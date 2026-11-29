@@ -1,7 +1,7 @@
 import api from "../../../services/axios";
 
 export type StudentDocumentItem = {
-  id: string; documentTypeId: string; fileId: string | null; status: "PENDING" | "SUBMITTED" | "VERIFIED" | "REJECTED";
+  id: string; documentTypeId: string; documentTypeName: string; required: boolean; fileId: string | null; status: "PENDING" | "SUBMITTED" | "VERIFIED" | "REJECTED";
   rejectionReason: string | null; scanStatus: string; seenInPerson: boolean; seenByName: string | null; seenAt: string | null; verifiedAt: string | null;
 };
 export type StudentDocumentTypeItem = { id: string; code: string; name: string; required: boolean; active: boolean; displayOrder: number };
