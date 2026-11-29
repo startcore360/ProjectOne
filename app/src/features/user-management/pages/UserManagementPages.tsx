@@ -47,6 +47,7 @@ import {
   BulkUploadModal,
   StudentStatusPanel,
   GuardianManagementPanel,
+  StudentFamilyImportModal,
 } from "../components";
 
 export {
@@ -59,6 +60,7 @@ export {
   BulkUploadModal,
   StudentStatusPanel,
   GuardianManagementPanel,
+  StudentFamilyImportModal,
 };
 
 type LoadState = "idle" | "loading" | "loaded" | "denied" | "error";
@@ -285,6 +287,7 @@ export function UserListPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showCreateStudentModal, setShowCreateStudentModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
+  const [showStudentFamilyImport, setShowStudentFamilyImport] = useState(false);
   const [showGovernanceModal, setShowGovernanceModal] = useState(false);
   const [createdUser, setCreatedUser] = useState<CreateUserResponse | TopUserResponse | null>(null);
   const [createdStudent, setCreatedStudent] = useState<StudentProfileResponse | null>(null);
@@ -365,6 +368,7 @@ export function UserListPage() {
               items={[
                 { label: "Check if I can create a user", onClick: () => setShowCreateCheck(true) },
                 { label: "Create student profile", onClick: () => setShowCreateStudentModal(true) },
+                { label: "Add students from a file", onClick: () => setShowStudentFamilyImport(true) },
                 { label: "Bulk import user accounts", onClick: () => setShowBulkModal(true) },
                 { label: "Create governance user", onClick: () => setShowGovernanceModal(true) },
               ]}
@@ -486,6 +490,13 @@ export function UserListPage() {
         tenantId={tenantId}
         isOpen={showCreateCheck}
         onClose={() => setShowCreateCheck(false)}
+      />
+
+      <StudentFamilyImportModal
+        tenantId={tenantId}
+        isOpen={showStudentFamilyImport}
+        onClose={() => setShowStudentFamilyImport(false)}
+        onImportComplete={() => { void load(); }}
       />
 
       <BulkUploadModal
