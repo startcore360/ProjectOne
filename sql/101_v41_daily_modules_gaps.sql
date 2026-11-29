@@ -42,10 +42,10 @@ CREATE INDEX ix_hall_ticket_override_ticket
     ON app.hall_ticket_override(tenant_id, hall_ticket_id, created_at DESC);
 
 CREATE OR REPLACE FUNCTION app.fn_hall_ticket_override_immutable()
-RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $fn$
 BEGIN
     RAISE EXCEPTION 'HALL_TICKET_OVERRIDE_IMMUTABLE' USING ERRCODE='55000';
-END $;
+END $fn$;
 
 CREATE TRIGGER trg_hall_ticket_override_immutable
     BEFORE UPDATE OR DELETE ON app.hall_ticket_override
