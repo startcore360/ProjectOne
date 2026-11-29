@@ -147,7 +147,6 @@ export const supportSessionNavigation: NavItem[] = [
   { label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.none },
   { label: "Academic Structure", to: "/university/setup/structure", icon: "grid", important: true, group: GROUP.none },
   { label: "Calendar & Sessions", to: "/university/setup/calendar-events", icon: "calendar", important: true, group: GROUP.none },
-  { label: "Role Previews", to: "/role-previews", icon: "eye", important: false, group: GROUP.none },
   { label: "Support Status", to: "/support", icon: "help", important: true, group: GROUP.none },
 ];
 
