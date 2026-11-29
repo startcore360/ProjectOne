@@ -521,7 +521,8 @@ class PlatformTenantControllerTest {
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().state()).isEqualTo(TenantState.ACTIVE);
 
-        verify(platformAuditWriter).record(any(PlatformPrincipal.class), eq(tenantId), eq("TENANT_ACTIVATED"), eq("TENANT_ACTIVATE"), eq("TENANT"), eq(tenantId));
+        verify(platformAuditWriter).record(any(PlatformPrincipal.class), eq(tenantId), eq("TENANT_ACTIVATED"), eq("UPDATE"),
+                eq("TENANT_ACTIVATE"), eq("TENANT"), eq(tenantId), eq("SUCCESS"), any());
     }
 
     @Test
