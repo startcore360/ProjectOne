@@ -41,6 +41,22 @@ class StaffCsvRowValidatorTest {
         assertThat(hod.issues()).extracting(StaffCsvRowValidator.Issue::code).contains("ROLE_NOT_AVAILABLE");
     }
 
+    @Test void acceptsExplicitAcademicYearAndRejectsInvalidExperienceAndMissingHodDepartment() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        when(jdbc.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
+        StaffCsvRowValidator validator=new StaffCsvRowValidator(jdbc);
+        var valid=validator.validate(new StaffCsvRowValidator.Row("Asha Rao","asha@example.edu","+919876543210",
+                "Class Teacher","Mathematics","Class 8/A",null,"2026-06-01","PERMANENT","BEd","5","2025"),
+                UUID.randomUUID(),UUID.randomUUID(),new HashSet<>(),false);
+        assertThat(valid.valid()).isTrue();
+        var invalid=validator.validate(new StaffCsvRowValidator.Row("Asha Rao","asha2@example.edu","+919876543210",
+                "HOD",null,null,null,"2026-06-01","PERMANENT",null,"1000.0","2025"),
+                UUID.randomUUID(),UUID.randomUUID(),new HashSet<>(),true);
+        assertThat(invalid.issues()).extracting(StaffCsvRowValidator.Issue::code)
+                .contains("HOD_DEPARTMENT_REQUIRED","INVALID_EXPERIENCE_YEARS");
+    }
+
     @Test void detectsDuplicateEmailInFileAndInvalidEmploymentType() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         when(jdbc.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
