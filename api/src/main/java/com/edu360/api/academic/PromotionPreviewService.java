@@ -43,7 +43,6 @@ public class PromotionPreviewService {
         if (!List.of("DRAFT", "PENDING_APPROVAL").contains(run.getStatus())) {
             throw new BusinessRuleViolationException("PROMOTION_PREVIEW_LOCKED", "This promotion run can no longer be previewed. Create a new draft or contact the institution administrator.");
         }
-        BigDecimal passMark = resolvePassMark(tenantId, run.getInstitutionId(), null);
         items.deleteByIdTenantIdAndPromotionRunId(tenantId, runId);
         List<Map<String,Object>> rows = jdbc.query("""
             SELECT e.enrollment_id,e.student_profile_id,e.section_id,e.roll_number,
@@ -129,12 +128,12 @@ public class PromotionPreviewService {
     private BigDecimal resolvePassMark(UUID tenantId,UUID institutionId,UUID programId) {
         List<String> rules=jdbc.query("SELECT rules::text FROM app.program_rule_set WHERE tenant_id=? AND (institution_id=? OR institution_id IS NULL) AND (program_id=? OR program_id IS NULL) AND status='ACTIVE' AND effective_from<=CURRENT_DATE ORDER BY (program_id IS NOT NULL) DESC,(institution_id IS NOT NULL) DESC,effective_from DESC,version_no DESC LIMIT 1",
                 (rs,n)->rs.getString(1),tenantId,institutionId,programId);
-        if(rules.isEmpty()) return new BigDecimal("35.00");
+        if(rules.isEmpty()) throw new BusinessRuleViolationException("PROMOTION_RULE_MISSING","No active promotion rule is configured for this institution or programme. Set the pass percentage in Program Rules, then preview again.");
         try {
             JsonNode node=mapper.readTree(rules.get(0));
             for(String key:List.of("promotionPassPercentage","passPercentage","minimumPassPercentage","pass_percentage","minimum_percentage"))
                 if(node.has(key)&&node.get(key).isNumber()) return node.get(key).decimalValue();
-            return new BigDecimal("35.00");
+            throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule does not define a supported pass percentage. Update the institution or programme rule before previewing.");
         } catch(Exception ex) {
             throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule could not be read. Correct the institution's program rules and preview again.");
         }
