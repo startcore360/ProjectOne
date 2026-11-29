@@ -121,7 +121,7 @@ export default function FeeStructureManagementPage() {
     try {
       await api.post("/tenants/" + tenantId + "/fee-heads", { institutionId, name: headName.trim(), category: "ACADEMIC" });
       await loadOptions(institutionId, false, policyId); setHeadName("");
-      setNotice("Fee head created. It is now available in the fee-head dropdown.");
+      setNotice("Fee head created. It is now available in the fee-head list; select it for this draft or contact your institution administrator if it is not visible.");
     } catch (e) { setError(errorMessage(e, "Fee head was not created. Check its name and access, then contact support if this continues.")); }
     finally { setSaving(false); }
   }
@@ -148,7 +148,7 @@ export default function FeeStructureManagementPage() {
         institutionId, name: policyName.trim(), effectiveFrom: effectiveFrom || null, penaltyPolicyNote: policyNote || null,
       });
       await loadOptions(institutionId, false, result.data.id); setPolicyId(result.data.id); setShowNewPolicy(false); setPolicyName("");
-      setNotice("Fee policy created and available by name.");
+      setNotice("Fee policy created. Select it from the policy list for your next draft; contact your finance administrator if its default ranges need changing.");
     } catch (e) { setError(errorMessage(e, "Policy was not created. Check the name and your permissions.")); }
     finally { setSaving(false); }
   }
@@ -171,7 +171,7 @@ export default function FeeStructureManagementPage() {
         })),
       });
       await loadOptions(institutionId, false, policyId);
-      setNotice("Fee policy updated. Submitted fee structures remain frozen and unchanged.");
+      setNotice("Fee policy updated. Submitted fee structures remain frozen; the updated ranges apply to future drafts. Contact your finance administrator if a policy exception is needed.");
     } catch (e) { setError(errorMessage(e, "Policy could not be updated. Check your access and contact your administrator if needed.")); }
     finally { setSaving(false); }
   }
@@ -208,9 +208,9 @@ export default function FeeStructureManagementPage() {
         lines: lines.map((l) => ({ feeHeadId: l.feeHeadId, amount: Number(l.amount) })),
         installments: installments.map((i, index) => ({ installmentNo: index + 1, dueDate: i.dueDate, amount: Number(i.amount) })),
       });
-      setNotice("Draft fee structure created. It remains editable until you submit it for independent approval.");
+      setNotice("Draft fee structure created. It remains editable until independent approval; review the fee heads and installment schedule, then submit it. Contact your Accountant if the totals look wrong.");
       await loadStructures(institutionId);
-    } catch (e) { setError(errorMessage(e, "Draft was not saved. Check the selected academic scope, policy ranges and finance permissions.")); }
+    } catch (e) { setError(errorMessage(e, "Draft was not saved. Check the selected academic year, class or programme, policy ranges and installment total; contact your Accountant if it continues.")); }
     finally { setSaving(false); }
   }
 
@@ -224,7 +224,7 @@ export default function FeeStructureManagementPage() {
         return;
       }
       await api.post("/tenants/" + tenantId + "/fee-structures/" + id + "/submit");
-      setNotice("Fee structure submitted for approval. The independent approver will review it in Approvals; you cannot approve your own request.");
+      setNotice("Fee structure submitted for approval. A second person will review it in Approvals; you cannot approve your own request. Contact your Principal or Management if approval is delayed.");
       await loadStructures(institutionId);
     } catch (e) { setError(errorMessage(e, "The structure was not submitted. Check its status and your permissions, then contact your institution administrator.")); }
     finally { setSaving(false); }
@@ -248,7 +248,7 @@ export default function FeeStructureManagementPage() {
       setNotice("Assignment complete: " + result.data.enrollmentsAssigned + " new student assignments and " +
         result.data.invoicesCreated + " invoices created. Repeating this action creates no duplicates.");
       setAssignmentPreviews((old) => ({ ...old, [id]: { ...old[id], eligibleStudents: 0 } }));
-    } catch (e) { setError(errorMessage(e, "Assignments were not completed. Existing records remain unchanged; contact support if this continues.")); }
+    } catch (e) { setError(errorMessage(e, "Assignments were not completed. Existing records remain unchanged; refresh the preview and contact your Accountant if this continues.")); }
     finally { setBusyAssignment(""); }
   }
 
@@ -275,7 +275,7 @@ export default function FeeStructureManagementPage() {
       const url = URL.createObjectURL(result.data);
       const link = document.createElement("a"); link.href = url; link.download = "fee-collection.csv"; link.click();
       URL.revokeObjectURL(url);
-    } catch (e) { setError(errorMessage(e, "CSV export failed. Refresh the report and try again.")); }
+    } catch (e) { setError(errorMessage(e, "CSV export failed. Refresh the report and retry; contact your finance administrator if the problem continues.")); }
   }
 
   return (
