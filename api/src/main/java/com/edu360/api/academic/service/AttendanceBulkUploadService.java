@@ -130,6 +130,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             if(issues.isEmpty()) {
                 row=resolveRow(tenantId,institutionId,className.trim(),sectionName.trim(),date,admission.trim(),status.toUpperCase(java.util.Locale.ROOT));
                 if(row==null) issues.add("No matching enrolled student and open attendance register was found for this class, section and date.");
+                else if(!adminUpload && !actor.userAccountId().equals(row.markerUserId())) issues.add("You can upload attendance only for classes or periods assigned to you.");
                 else if("NOT_HELD".equals(row.heldStatus()) && !"NOT_HELD".equals(row.status())) issues.add("The register is marked not held; use NOT_HELD status.");
                 else if("HELD".equals(row.heldStatus()) && "NOT_HELD".equals(row.status())) issues.add("The register is held; NOT_HELD is not a valid entry.");
             }
@@ -212,6 +213,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             String status=get(cells,header,"status").toUpperCase(java.util.Locale.ROOT);
             Row row=resolveRow(tenantId,(UUID)upload.get("institution_id"),get(cells,header,"class"),get(cells,header,"section"),date,get(cells,header,"student_admission_number"),status);
             if(row==null) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_STALE","A previously validated row no longer matches an open attendance register. Validate a fresh file.");
+            if("ASSIGNED_TEACHER".equals(upload.get("uploader_kind"))&&!actor.equals(row.markerUserId())) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_SCOPE_CHANGED","You can apply only attendance sessions assigned to you.");
             if(("NOT_HELD".equals(row.heldStatus())&&!"NOT_HELD".equals(status))||("HELD".equals(row.heldStatus())&&"NOT_HELD".equals(status)))
                 throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_STALE","The register's held status changed after validation. Validate a fresh file.");
             jdbc.update("""
@@ -234,7 +236,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
 
     private Row resolveRow(UUID tenant,UUID institution,String className,String sectionName,LocalDate date,String admission,String status) {
         List<Map<String,Object>> rows=jdbc.queryForList("""
-                SELECT s.attendance_session_id,s.academic_year,s.held_status,e.enrollment_id
+                SELECT s.attendance_session_id,s.academic_year,s.held_status,s.marked_by_user_id,e.enrollment_id
                   FROM app.section sec
                   JOIN app.attendance_session s ON s.tenant_id=sec.tenant_id AND s.institution_id=sec.institution_id
                    AND s.section_id=sec.section_id AND s.attendance_date=? AND s.submitted_at IS NULL
@@ -253,14 +255,15 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         if(rows.size()!=1) return null;
         Map<String,Object> row=rows.get(0);
         return new Row((UUID)row.get("attendance_session_id"),(UUID)row.get("enrollment_id"),
-                ((Number)row.get("academic_year")).shortValue(),String.valueOf(row.get("held_status")),status);
+                ((Number)row.get("academic_year")).shortValue(),String.valueOf(row.get("held_status")),
+                (UUID)row.get("marked_by_user_id"),status);
     }
 
     private void authorize(UUID tenant,TenantPrincipal actor,UUID institution,String action) {
         if(actor==null||!tenant.equals(actor.tenantId())) throw new com.edu360.api.exception.UnauthorizedException("Sign in to the correct institution before using attendance uploads.");
         permissions.authorize(new RbacPrincipal(tenant,actor.userAccountId()),action,RbacScope.institution(institution),RbacTarget.NONE);
     }
-    private record Row(UUID sessionId,UUID enrollmentId,short academicYear,String heldStatus,String status) {}
+    private record Row(UUID sessionId,UUID enrollmentId,short academicYear,String heldStatus,UUID markerUserId,String status) {}
     private static boolean blank(List<String> row){return row.stream().allMatch(String::isBlank);}
     private static LocalDate parseDate(String value){try{return value==null?null:LocalDate.parse(value.trim());}catch(Exception ex){return null;}}
     private static String get(List<String> row,Map<String,Integer> header,String key){Integer i=header.get(key);return i==null||i>=row.size()?null:row.get(i).trim();}
