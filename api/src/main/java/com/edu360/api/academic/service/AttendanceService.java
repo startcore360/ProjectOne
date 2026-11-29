@@ -99,9 +99,16 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section));
   return jdbc.queryForList("""
    SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,a.attendance_entry_id,e.enrollment_id,p.student_profile_id,
-    p.student_code,p.full_name,a.status AS attendance_status
+    p.student_code,p.full_name,COALESCE(correction.new_status,a.status) AS attendance_status
    FROM app.attendance_session s
    LEFT JOIN app.attendance_entry a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id AND a.attendance_session_id=s.attendance_session_id AND a.academic_year=s.academic_year
+   LEFT JOIN LATERAL (
+    SELECT c.new_status FROM app.attendance_correction c
+    JOIN app.attendance_correction_request r ON r.tenant_id=c.tenant_id AND r.attendance_correction_request_id=c.attendance_correction_request_id
+    WHERE c.tenant_id=a.tenant_id AND c.institution_id=a.institution_id AND c.attendance_entry_id=a.attendance_entry_id
+      AND c.academic_year=a.academic_year AND r.status='APPROVED' AND r.applied_at IS NOT NULL
+    ORDER BY r.applied_at DESC,c.created_at DESC LIMIT 1
+   ) correction ON true
    LEFT JOIN app.student_enrollment e ON e.tenant_id=a.tenant_id AND e.institution_id=a.institution_id AND e.enrollment_id=a.enrollment_id
    LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
    WHERE s.tenant_id=? AND s.institution_id=? AND s.section_id=? AND s.attendance_date=? ORDER BY s.session_kind,p.full_name
