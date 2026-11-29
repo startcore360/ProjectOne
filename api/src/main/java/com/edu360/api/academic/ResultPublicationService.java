@@ -66,13 +66,13 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
             result=jdbc.queryForMap("""
                     SELECT r.result_id,r.institution_id,r.exam_id,r.enrollment_id,p.full_name,p.student_code,p.admission_id,
                            x.exam_name,r.total_marks,r.max_total_marks,r.percentage,r.overall_outcome,
-                           r.semester_gpa,r.cgpa,r.status,r.calculated_at,gsv.scheme_name
+                           r.semester_gpa,r.cgpa,'PUBLISHED' AS status,r.calculated_at,gsv.scheme_name
                       FROM app.result r
                       JOIN app.student_enrollment e ON e.tenant_id=r.tenant_id AND e.institution_id=r.institution_id AND e.enrollment_id=r.enrollment_id
                       JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
                       JOIN app.exam x ON x.tenant_id=r.tenant_id AND x.institution_id=r.institution_id AND x.exam_id=r.exam_id
                       JOIN app.grading_scheme_version gsv ON gsv.tenant_id=r.tenant_id AND gsv.grading_scheme_version_id=r.grading_scheme_version_id
-                     WHERE r.tenant_id=? AND r.institution_id=? AND r.exam_id=? AND r.status='PUBLISHED'
+                     WHERE r.tenant_id=? AND r.institution_id=? AND r.exam_id=?
                        AND (p.admission_id=? OR p.student_code=?)
                        AND EXISTS (
                          SELECT 1 FROM app.result_publication rp
