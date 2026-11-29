@@ -40,7 +40,6 @@ public class PromotionPreviewService {
                 .orElseThrow(() -> new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND", "The promotion run was not found. Reload the academic year and contact your institution administrator if it continues."));
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "PROMOTION_RUN",
                 RbacScope.institution(run.getInstitutionId()), RbacTarget.NONE);
-        if (List.of("APPROVED","PENDING_APPROVAL","EXECUTED","PARTIAL_EXECUTED","REVERTED").contains(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId(),run.getFromSessionId());
         if (!"DRAFT".equals(run.getStatus())) {
             if(!items.existsByIdTenantIdAndPromotionRunId(tenantId,runId))
                 throw new BusinessRuleViolationException("PROMOTION_PREVIEW_MISSING","This older promotion run has no saved student-by-student preview and cannot be safely applied or undone. Create a new run and review its preview, or contact the institution administrator to reconcile the old run.");
