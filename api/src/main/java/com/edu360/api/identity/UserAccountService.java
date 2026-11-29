@@ -18,8 +18,6 @@ import com.edu360.api.config.keycloak.KeycloakProvisioningException;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.DuplicateResourceException;
 import com.edu360.api.platform.PlanRepository;
-import com.edu360.api.institution.Institution;
-import com.edu360.api.institution.InstitutionRepository;
 import com.edu360.api.notifications.email.NotificationEmailPort;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
@@ -66,8 +64,6 @@ public class UserAccountService {
     @Autowired(required = false)
     private NotificationEmailPort notificationEmailPort;
 
-    @Autowired(required = false)
-    private InstitutionRepository institutionRepository;
 
     /**
      * Creates a new user account with Keycloak credentials and optional initial role (USER_CREATE).
@@ -227,29 +223,25 @@ public class UserAccountService {
         }
 
         boolean emailConfigured = false;
-        String institutionName = "EDU 360";
         try {
             emailConfigured = notificationEmailPort != null && notificationEmailPort.isConfigured();
         } catch (RuntimeException providerCheckFailure) {
             log.warn("Email provider status could not be checked for tenant {}", tenantId);
         }
-        try {
-            institutionName = request.institutionId() != null && institutionRepository != null
-                    ? institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, request.institutionId())
-                            .map(Institution::getInstitutionName)
-                            .orElseGet(() -> tenantRepository.findById(tenantId).map(Tenant::getTenantName).orElse("EDU 360"))
-                    : tenantRepository.findById(tenantId).map(Tenant::getTenantName).orElse("EDU 360");
-        } catch (RuntimeException tenantDetailsFailure) {
-            log.warn("Welcome email details could not be loaded for tenant {}", tenantId);
-        }
         if (notificationEmailPort != null && TransactionSynchronizationManager.isSynchronizationActive()) {
-            final String welcomeInstitutionName = institutionName;
             final String welcomeEmail = normalizedEmail;
             final String welcomeName = savedAccount.getDisplayName();
             final String welcomeSignInName = normalizedEmail;
             final UUID welcomeActorId = principal.userAccountId();
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override public void afterCommit() {
+                    String welcomeInstitutionName = "EDU 360";
+                    try {
+                        welcomeInstitutionName = tenantRepository.findById(tenantId)
+                                .map(Tenant::getTenantName).orElse("EDU 360");
+                    } catch (RuntimeException tenantDetailsFailure) {
+                        log.warn("Welcome email tenant name could not be loaded for tenant {}", tenantId);
+                    }
                     try {
                         notificationEmailPort.enqueueWelcome(tenantId, welcomeActorId, welcomeEmail,
                                 welcomeName, welcomeInstitutionName, welcomeSignInName);
