@@ -125,6 +125,7 @@ public class StaffCsvImportService {
                 "select institution_type from app.institution where tenant_id=? and institution_id=?",
                 String.class,actor.tenantId(),job.getInstitutionId()));
         Set<String> seenEmails=new HashSet<>();
+        int lateValidationErrors=0;
         for(int i=1;i<parsed.size();i++) if(!bad.contains(i+1)&&!parsed.get(i).stream().allMatch(String::isBlank)) {
             StaffBulkImportRowService.Row raw=row(parsed.get(i),header);
             StaffCsvRowValidator.Result checked=validator.validate(
@@ -133,6 +134,7 @@ public class StaffCsvImportService {
                             raw.employmentType(),raw.qualification(),raw.experienceYears()),
                     actor.tenantId(),job.getInstitutionId(),seenEmails,college);
             if(!checked.valid()) {
+                lateValidationErrors++;
                 for(StaffCsvRowValidator.Issue issue:checked.issues()) errors.save(ImportRowError.builder()
                         .id(new ImportRowErrorId(actor.tenantId(),UUID.randomUUID())).importJobId(jobId).rowNumber(i+1)
                         .fieldName(issue.field()).errorCode(issue.code()).errorMessage(issue.message()).rowData("{}")
@@ -145,6 +147,7 @@ public class StaffCsvImportService {
                     raw.department(),raw.joiningDate(),raw.employmentType(),raw.qualification(),raw.experienceYears())));
         }
         job.setImportMode(mode.toUpperCase());job.setStatus("IMPORTING");job.setStartedAt(Instant.now());
+        job.setErrorRows((job.getErrorRows()==null?0:job.getErrorRows())+lateValidationErrors);
         return ImportJobResponse.from(job,executor.execute(actor,job,rows).signInSheetAvailable());
     }
 
