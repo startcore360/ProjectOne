@@ -95,6 +95,14 @@ class PlatformRoleTemplateServiceTest {
     }
 
     @Test
+    void templateCanNotDelegateProductOwnerTenantDeletionRequest() {
+        assertThatThrownBy(() -> service.createTemplate(request("TENANT_DELETION_REQUEST"), OWNER))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("Product Owner");
+        verify(templateRepository, never()).save(any());
+    }
+
+    @Test
     void duplicateTemplateNameIsRefused() {
         when(templateRepository.existsByTemplateNameIgnoreCase("Billing Manager")).thenReturn(true);
 
