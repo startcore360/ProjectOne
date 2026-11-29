@@ -391,12 +391,15 @@ public class PromotionService {
         List<PromotionRunItem> applied=promotionItems.findByIdTenantIdAndPromotionRunIdOrderByCreatedAt(tenantId,runId)
                 .stream().filter(item->"SUCCEEDED".equals(item.getExecutionStatus())).toList();
         int reverted=0,blocked=0;
+        StringBuilder blockerDetails=new StringBuilder();
         for(PromotionRunItem item:applied) {
             try {
                 studentTransactions.undoOne(tenantId,runId,item.getId().getPromotionRunItemId(),principal.userAccountId());
                 reverted++;
             } catch(RuntimeException failure) {
                 blocked++;
+                if(blockerDetails.length()>0) blockerDetails.append(" | ");
+                blockerDetails.append(failure.getMessage()==null?"A new-year record prevents reversal.":failure.getMessage());
             }
         }
         run.setStatus(blocked==0?"REVERTED":"PARTIAL_EXECUTED");
@@ -405,7 +408,7 @@ public class PromotionService {
         run.setUpdatedAt(Instant.now()); run.setUpdatedBy(principal.userAccountId());
         run=repository.save(run);
         String message=reverted+" student placement(s) restored; "+blocked+" could not be undone. "
-                +(blocked==0?"The previous academic-year placements are restored.":"Open each blocked student's message, remove attendance, marks or invoice records through the owning module where policy allows, and contact the institution administrator.");
+                +(blocked==0?"The previous academic-year placements are restored.":"Undo is blocked by: "+blockerDetails+". Review those records through the owning module and contact the institution administrator.");
         auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED,null,principal.userAccountId().toString(),
                 tenantId.toString(),"Promotion run "+runId+" undo attempted; reverted="+reverted+", blocked="+blocked);
         return PromotionRunResponse.from(run,message);
