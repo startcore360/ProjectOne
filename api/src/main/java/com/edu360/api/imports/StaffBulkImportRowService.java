@@ -110,7 +110,7 @@ public class StaffBulkImportRowService {
                 where tenant_id=? and institution_id=? and department_id=?
                 """, staffAssignmentId, actor.userAccountId(), actor.tenantId(), institutionId, departmentId);
 
-        List<UUID> sections = resolveSections(actor.tenantId(), institutionId, row.classes());
+        List<UUID> sections = resolveSections(actor.tenantId(), institutionId, row.classes(), row.academicYear());
         if ("CLASS_TEACHER".equals(row.roleCode())) {
             for (UUID sectionId : sections) jdbc.update("""
                     insert into app.class_teacher_assignment
@@ -127,7 +127,7 @@ public class StaffBulkImportRowService {
                     select co.course_offering_id from app.course_offering co
                     join app.subject s on s.tenant_id=co.tenant_id and s.subject_id=co.subject_id
                     join app.section sec on sec.tenant_id=co.tenant_id and sec.academic_session_id=co.academic_session_id
-                    join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
+                    join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id
                     where co.tenant_id=? and co.institution_id=? and sec.section_id=?
                       and lower(s.subject_name)=lower(?) and s.status='ACTIVE'
                     """, (rs,n)->rs.getObject(1,UUID.class), actor.tenantId(), institutionId, sectionId, subject);
@@ -166,12 +166,26 @@ public class StaffBulkImportRowService {
     }
 
 
-    private List<UUID> resolveSections(UUID tenantId, UUID institutionId, String classes) {
+    private List<UUID> resolveSections(UUID tenantId, UUID institutionId, String classes, String academicYearText) {
         List<String> names = split(classes);
         if (names.isEmpty()) return List.of();
         boolean college=Boolean.TRUE.equals(jdbc.queryForObject(
                 "select upper(institution_type)='COLLEGE' from app.institution where tenant_id=? and institution_id=?",
                 Boolean.class,tenantId,institutionId));
+        boolean explicitYear=academicYearText!=null && !academicYearText.isBlank();
+        Integer academicYear;
+        if (explicitYear) {
+            try { academicYear=Integer.valueOf(academicYearText.trim()); }
+            catch (NumberFormatException ex) { throw new BusinessRuleViolationException("INVALID_ACADEMIC_YEAR","Enter academic year as a four-digit year, for example 2026."); }
+            if (academicYear<2000 || academicYear>2200) throw new BusinessRuleViolationException("INVALID_ACADEMIC_YEAR","Enter an academic year between 2000 and 2200.");
+            Integer exists=jdbc.queryForObject("select count(*) from app.academic_session where tenant_id=? and (institution_id=? or institution_id is null) and academic_year=?",
+                    Integer.class,tenantId,institutionId,academicYear);
+            if (exists==null || exists==0) throw new BusinessRuleViolationException("ACADEMIC_YEAR_NOT_FOUND","The academic year was not found for this institution. Add it in academic setup or leave the field blank to use the current active year.");
+        } else {
+            academicYear=jdbc.queryForObject("select max(academic_year) from app.academic_session where tenant_id=? and (institution_id=? or institution_id is null) and status='ACTIVE'",
+                    Integer.class,tenantId,institutionId);
+            if (academicYear==null) throw new BusinessRuleViolationException("ACTIVE_ACADEMIC_YEAR_MISSING","No active academic year is configured for this institution. Set one in academic setup before importing classes.");
+        }
         List<UUID> resolved = new ArrayList<>();
         for (String name : names) {
             String[] pair = name.split("/", -1);
@@ -184,16 +198,18 @@ public class StaffBulkImportRowService {
                         join app.program_year py on py.tenant_id=sm.tenant_id and py.program_year_id=sm.program_year_id
                         join app.program p on p.tenant_id=py.tenant_id and p.program_id=py.program_id
                         where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
+                          and ac.academic_year=? and (?=true or ac.status='ACTIVE')
                           and lower(p.program_name)=lower(?) and lower(sm.label)=lower(?) and lower(sec.section_name)=lower(?)
-                        """,(rs,n)->rs.getObject(1,UUID.class),tenantId,institutionId,pair[0].trim(),pair[1].trim(),pair[2].trim());
+                        """,(rs,n)->rs.getObject(1,UUID.class),tenantId,institutionId,academicYear,explicitYear,pair[0].trim(),pair[1].trim(),pair[2].trim());
             } else if (!college && pair.length==2) {
                 ids=jdbc.query("""
                         select sec.section_id from app.section sec
                         join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
                         join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
                         where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
+                          and ac.academic_year=? and (?=true or ac.status='ACTIVE')
                           and lower(sc.class_name)=lower(?) and lower(sec.section_name)=lower(?)
-                        """,(rs,n)->rs.getObject(1,UUID.class),tenantId,institutionId,pair[0].trim(),pair[1].trim());
+                        """,(rs,n)->rs.getObject(1,UUID.class),tenantId,institutionId,academicYear,explicitYear,pair[0].trim(),pair[1].trim());
             } else {
                 throw new BusinessRuleViolationException("CLASS_FORMAT_INVALID",college
                         ? "Enter each college class as Program/Semester/Section, separated by semicolons. Correct the row and upload again."
