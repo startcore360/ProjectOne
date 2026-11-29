@@ -32,6 +32,14 @@ public class StudentDocumentController {
         return ResponseEntity.ok(service.checklist(tenantId, principal(authentication, tenantId), institutionId));
     }
 
+    @PostMapping("/institutions/{institutionId}/student-document-checklist")
+    public ResponseEntity<StudentDocumentTypeResponse> createChecklistType(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId, @RequestBody CreateChecklistTypeRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(service.createChecklistType(tenantId, principal(authentication, tenantId),
+                institutionId, request.code(), request.name(), request.required()));
+    }
+
     @PatchMapping("/institutions/{institutionId}/student-document-checklist/{typeId}")
     public ResponseEntity<StudentDocumentTypeResponse> updateChecklistType(@PathVariable UUID tenantId,
             @PathVariable UUID institutionId, @PathVariable UUID typeId,
@@ -92,5 +100,6 @@ public class StudentDocumentController {
 
     public record RejectDocumentRequest(String reason) {}
     public record UpdateChecklistTypeRequest(String name, boolean required, boolean active) {}
+    public record CreateChecklistTypeRequest(String code, String name, boolean required) {}
     public record PendingDocumentCountResponse(long pendingCount) {}
 }
