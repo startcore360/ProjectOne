@@ -86,7 +86,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 .purpose("ATTENDANCE_UPLOAD").storageKey(key).originalFilename("attendance_upload.csv")
                 .contentType("text/csv").sizeBytes((long)bytes.length).sha256(sha).scanStatus("CLEAN").status("ACTIVE")
                 .uploadedBy(actor.userAccountId()).createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build());
-        int total=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();
+        int total=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();\n        if(total==0) throw new BusinessRuleViolationException("ATTENDANCE_CSV_EMPTY","The file does not contain any student rows.");
         ImportJob job=ImportJob.builder().id(new ImportJobId(tenantId,jobId)).institutionId(institutionId)
                 .importKind("ATTENDANCE").uploadedBy(actor.userAccountId()).sourceFileId(fileId).status("VALIDATING")
                 .totalRows(total).validRows(0).errorRows(0).createdAt(Instant.now()).createdBy(actor.userAccountId())
@@ -129,7 +129,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         }
         job.setStatus("VALIDATED"); job.setValidRows(valid); job.setErrorRows(invalid); jobs.save(job);
         UUID approvalId=null;
-        if(adminApproval) {
+        if(adminApproval && invalid==0) {
             approvalId=UUID.randomUUID();
             String role= "SCHOOL".equalsIgnoreCase(jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",String.class,tenantId,institutionId))
                     ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
@@ -151,7 +151,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 """,tenantId,uploadId,institutionId,jobId,uploaderKind,adminApproval?"PENDING_APPROVAL":"STAGED",
                 approvalId,total,invalid,actor.userAccountId(),actor.userAccountId());
-        return jdbc.queryForMap("SELECT attendance_bulk_upload_id,status,row_count,error_count,approval_request_id FROM app.attendance_bulk_upload WHERE tenant_id=? AND attendance_bulk_upload_id=?",tenantId,uploadId);
+        Map<String,Object> result=jdbc.queryForMap("SELECT attendance_bulk_upload_id,status,row_count,error_count,approval_request_id FROM app.attendance_bulk_upload WHERE tenant_id=? AND attendance_bulk_upload_id=?",tenantId,uploadId);\n        result.put("rowErrors",errors.findByIdTenantIdAndImportJobIdOrderByRowNumberAsc(tenantId,jobId).stream().map(e->Map.of("row",e.getRowNumber(),"field",e.getFieldName(),"message",e.getErrorMessage())).toList());\n        return result;
     }
 
     @Transactional
