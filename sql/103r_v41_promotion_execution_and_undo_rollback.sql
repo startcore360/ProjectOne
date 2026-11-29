@@ -10,6 +10,9 @@ ALTER TABLE app.promotion_run_item
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_execution_status;
 ALTER TABLE app.promotion_run_item
     DROP COLUMN IF EXISTS undone_at,
+    DROP COLUMN IF EXISTS overridden,
+    DROP COLUMN IF EXISTS decision_reason,
+    DROP COLUMN IF EXISTS result_percentage,
     DROP COLUMN IF EXISTS new_enrollment_id,
     DROP COLUMN IF EXISTS previous_ended_on,
     DROP COLUMN IF EXISTS previous_outcome,
