@@ -20,8 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class YearEndCertificateController {
     private final YearEndCertificatePort certificates;
 
-    public record RequestTransferCertificate(@NotBlank @Size(max=2000) String details,String noDuesOverrideReason) {}
-    public record CompleteWithdrawal(@NotBlank @Size(max=500) String reason,String noDuesOverrideReason) {}
+    public record RequestTransferCertificate(@NotBlank @Size(max=2000) String details,@Size(max=500) String noDuesOverrideReason) {}
+    public record CompleteWithdrawal(@NotBlank @Size(max=500) String reason,@Size(max=500) String noDuesOverrideReason) {}
 
     @PostMapping({"/v1/tenants/{tenantId}/students/{studentId}/year-end-transfer-certificate","/api/tenants/{tenantId}/students/{studentId}/year-end-transfer-certificate"})
     public ResponseEntity<Map<String,Object>> request(@PathVariable UUID tenantId,@PathVariable UUID studentId,
