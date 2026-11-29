@@ -30,7 +30,8 @@ ALTER TABLE app.promotion_run_item
     CHECK (decision IN ('PROMOTE','LEFT_OUT'));
 ALTER TABLE app.promotion_run
     DROP CONSTRAINT IF EXISTS ck_promotion_run_execution_summary,
-    DROP CONSTRAINT IF EXISTS ck_promotion_run_approver_separation;
+    DROP CONSTRAINT IF EXISTS ck_promotion_run_approver_separation,
+    DROP CONSTRAINT IF EXISTS ck_promotion_run_approved_actor_required;
 ALTER TABLE app.promotion_run
     DROP COLUMN IF EXISTS execution_summary,
     DROP COLUMN IF EXISTS reverted_at,
