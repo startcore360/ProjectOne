@@ -69,6 +69,8 @@ public class StaffCsvRowValidator {
                 add(issues, "experienceYears", "INVALID_EXPERIENCE_YEARS", "Enter experience years as a number, for example 5 or 5.5.");
             }
         }
+        if ("HEAD_OF_DEPARTMENT".equals(roleCode) && blank(row.department()))
+            add(issues,"department","HOD_DEPARTMENT_REQUIRED","Choose the college department for this HOD in the CSV row.");
         if (institutionId == null) add(issues, "institutionId", "REQUIRED_FIELD", "Choose an institution before importing staff.");
         else validateAcademicNames(row,tenantId,institutionId,college,issues);
         return new Result(roleCode, joined, List.copyOf(issues));
@@ -79,7 +81,9 @@ public class StaffCsvRowValidator {
             boolean college, List<Issue> issues) {
         boolean explicitYear=!blank(row.academicYear());
         Integer academicYear;
-        if (explicitYear) {
+        if (!explicitYear && split(row.classes()).isEmpty() && split(row.subjects()).isEmpty()) {
+            academicYear=null;
+        } else if (explicitYear) {
             try { academicYear=Integer.valueOf(row.academicYear().trim()); }
             catch (NumberFormatException ex) {
                 add(issues,"academicYear","INVALID_ACADEMIC_YEAR","Enter academic year as a four-digit year, for example 2026.");
