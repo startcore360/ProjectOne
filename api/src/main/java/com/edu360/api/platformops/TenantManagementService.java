@@ -1140,6 +1140,7 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
         if (includePaymentCheck && !invoiceRepository.existsByTenantIdAndStatus(tenantId, "PAID")) {
             blockers.add(new TenantActivationBlockerResponse(
                     "PAYMENT_REQUIRED",
+                    "BLOCKER",
                     "Payment not verified",
                     "Record and verify a successful payment against an invoice for this tenant before activation.",
                     "Billing Manager or Product Owner",
@@ -1155,6 +1156,7 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
                 if (!vcApproverExists) {
                     blockers.add(new TenantActivationBlockerResponse(
                             "VC_LEAVE_APPROVER_MISSING",
+                            "BLOCKER",
                             "Vice-Chancellor leave approver missing",
                             "Configure an active Vice-Chancellor leave approver for this University Group before go-live.",
                             "University Administrator",
@@ -1174,6 +1176,7 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
                     String institutionName = institution.getInstitutionName();
                     blockers.add(new TenantActivationBlockerResponse(
                             "PRINCIPAL_LEAVE_APPROVER_MISSING",
+                            "BLOCKER",
                             "Principal leave approver missing",
                             "Configure an active leave approver for the Principal at " + institutionName + " before go-live.",
                             "Institution Administrator",
