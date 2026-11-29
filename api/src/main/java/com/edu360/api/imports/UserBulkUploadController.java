@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -47,6 +48,14 @@ public class UserBulkUploadController {
             @PathVariable UUID tenantId,
             @PathVariable String kind) {
         return ResponseEntity.ok(userBulkUploadService.getImportTemplate(kind));
+    }
+
+    @GetMapping("/institutions/{institutionId}/student-import-template")
+    @Operation(summary = "Download the School or College student-family template for the selected institution")
+    public ResponseEntity<ImportTemplateResponse> getStudentFamilyTemplate(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID institutionId) {
+        return ResponseEntity.ok(userBulkUploadService.getStudentFamilyTemplate(tenantId, institutionId));
     }
 
     @PostMapping("/user-imports")
