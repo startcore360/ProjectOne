@@ -22,6 +22,26 @@ public class AdmissionApplicationController {
     private final AdmissionEnrollmentService enrollment;
     private final FileService files;
     public AdmissionApplicationController(AdmissionService service,AdmissionEnrollmentService enrollment,FileService files){this.service=service;this.enrollment=enrollment;this.files=files;}
+    @PostMapping("/enquiries")
+    public ResponseEntity<Map<String,Object>> createEnquiry(@PathVariable UUID tenantId,@RequestBody Map<String,Object> body,Authentication auth){
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createEnquiry(AdmissionCycleController.actor(auth,tenantId),body));
+    }
+    @GetMapping("/enquiries")
+    public List<Map<String,Object>> enquiries(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth){
+        return service.enquiries(AdmissionCycleController.actor(auth,tenantId),institutionId);
+    }
+    @PatchMapping("/enquiries/{enquiryId}")
+    public Map<String,Object> updateEnquiry(@PathVariable UUID tenantId,@PathVariable UUID enquiryId,@RequestBody Map<String,String> body,Authentication auth){
+        return service.updateEnquiryStatus(AdmissionCycleController.actor(auth,tenantId),enquiryId,body.get("status"));
+    }
+    @GetMapping("/cycles/{cycleId}/document-checklist")
+    public List<String> documentChecklist(@PathVariable UUID tenantId,@PathVariable UUID cycleId,Authentication auth){
+        return service.documentChecklist(AdmissionCycleController.actor(auth,tenantId),cycleId);
+    }
+    @PutMapping("/cycles/{cycleId}/document-checklist")
+    public List<String> updateDocumentChecklist(@PathVariable UUID tenantId,@PathVariable UUID cycleId,@RequestBody List<String> documentTypes,Authentication auth){
+        return service.updateDocumentChecklist(AdmissionCycleController.actor(auth,tenantId),cycleId,documentTypes);
+    }
     @PostMapping("/cycles/{cycleId}/applications")
     public ResponseEntity<Map<String,Object>> submit(@PathVariable UUID tenantId,@PathVariable UUID cycleId,@RequestBody Map<String,Object> body,Authentication auth){
         return ResponseEntity.status(HttpStatus.CREATED).body(service.submitApplication(AdmissionCycleController.actor(auth,tenantId),cycleId,body));
