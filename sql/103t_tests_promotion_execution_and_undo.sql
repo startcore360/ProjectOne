@@ -16,6 +16,11 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.promotion_run_item'::regclass AND conname='ck_promotion_run_item_target_section') THEN
         RAISE EXCEPTION 'C15-DB-13: promote and detain decisions require a target section';
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='result_percentage')
+       OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='decision_reason')
+       OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='overridden') THEN
+        RAISE EXCEPTION 'C15-DB-15: preview result and student override columns are missing';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns
         WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='execution_status') THEN
         RAISE EXCEPTION 'C15-DB-03: per-student execution status is missing';
