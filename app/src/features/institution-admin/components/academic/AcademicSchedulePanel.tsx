@@ -40,7 +40,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   const [copyPlan,setCopyPlan]=useState<{copied:string[];skipped:string[]}|null>(null);
   const [copyPreviewed,setCopyPreviewed]=useState(false);
   const [copyCompleted,setCopyCompleted]=useState(false);
-  useEffect(()=>{setTemplate(school?"SCHOOL_STANDARD":"COLLEGE_STANDARD");setProgramId("");setYearId("");setSemesterId("");setGroupName("");setClassIds([]);setEditingId(null);setClassGroupId(null);},[school,institution.institutionId]);
+  useEffect(()=>{setTemplate(school?"SCHOOL_STANDARD":"COLLEGE_STANDARD");setProgramId("");setYearId("");setSemesterId("");setGroupName("");setClassIds([]);setEditingId(null);setClassGroupId(null);setCopyPlan(null);setCopyPreviewed(false);setCopyCompleted(false);},[school,institution.institutionId]);
 
   const load = useCallback(async()=>{
     setLoading(true);setError("");
@@ -52,7 +52,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
       ]);
       setSessions(s);setStructures(p);setRooms(r);
       setSessionId(current=>s.some(x=>x.academicSessionId===current)?current:(s.find(x=>x.status==="ACTIVE")?.academicSessionId??s[0]?.academicSessionId??""));
-    } catch(e) { setError(getApiErrorMessage(e)+" If you should have access, contact your institution Admin or EDU 360 support from the Support page."); }
+    } catch(e) { setError("The academic years, period structures and rooms could not be loaded. Check that the selected institution is correct, then reload. Contact your institution Admin or EDU 360 support from the Support page if it continues. "+getApiErrorMessage(e)); }
     finally {setLoading(false);}
   },[tenantId,institution.institutionId]);
   useEffect(()=>{void load();},[load]);
@@ -62,7 +62,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     let active=true;
     institutionService.listProgramYears(tenantId,institution.institutionId,programId).then(items=>{
       if(!active)return;setYears(items);setYearId(current=>items.some(x=>x.programYearId===current)?current:"");
-    }).catch(e=>{if(active)setError(getApiErrorMessage(e));});
+    }).catch(e=>{if(active)setError("Program years could not be loaded. Choose another program or reload, then contact your institution Admin or EDU 360 support if it continues. "+getApiErrorMessage(e));});
     return()=>{active=false;};
   },[tenantId,institution.institutionId,programId,school]);
   useEffect(()=>{
@@ -70,7 +70,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     let active=true;
     institutionService.listSemesters(tenantId,institution.institutionId,yearId).then(items=>{
       if(active){setSemesters(items);setSemesterId(current=>items.some(x=>x.semesterId===current)?current:"");}
-    }).catch(e=>{if(active)setError(getApiErrorMessage(e));});
+    }).catch(e=>{if(active)setError("Semesters could not be loaded. Choose another program year or reload, then contact your institution Admin or EDU 360 support if it continues. "+getApiErrorMessage(e));});
     return()=>{active=false;};
   },[tenantId,institution.institutionId,yearId,school]);
 
@@ -87,6 +87,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     setBusy(true);setError("");setMessage("");
     try{
       if(!sessionId)throw new Error("Choose the academic year before accepting a template.");
+      if(!name.trim())throw new Error("Enter a name for the period structure before accepting the template.");
       if(school&&(!groupName.trim()||!classIds.length))throw new Error("Name the class group and select at least one class before accepting the template.");
       if(!school&&!programId)throw new Error("Choose the college program before accepting the template.");
       const result=await institutionService.getPeriodTemplate(tenantId,institution.institutionId,template);
@@ -129,7 +130,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     catch(e){setError(explainFailure(e));}finally{setBusy(false);}
   };
   const confirmCopy=async()=>{
-    if(!sessionId){setError("Choose a target academic year before confirming the copy.");return;}setBusy(true);setError("");setMessage("");
+    if(!sessionId){setError("A target academic year is required before confirming the copy. Choose the academic year and try again; contact your institution Admin if it is unavailable.");return;}setBusy(true);setError("");setMessage("");
     try{const result=await institutionService.copyPreviousYearPeriodStructures(tenantId,institution.institutionId,sessionId);setCopyPlan(result);setCopyCompleted(true);setCopyPreviewed(true);setMessage(`Copied ${result.copied.length} structure(s) and skipped ${result.skipped.length}. The previous academic year was not changed. Review the copied schedules before publishing; contact your institution Admin or EDU 360 support if anything needs attention.`);await load();}
     catch(e){setError(explainFailure(e));}finally{setBusy(false);}
   };
@@ -140,7 +141,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   };
   const toggleRoom=async(room:RoomItem)=>{
     setBusy(true);setError("");setMessage("");
-    try{await institutionService.setRoomStatus(tenantId,institution.institutionId,room.room_id,room.status==="ACTIVE"?"INACTIVE":"ACTIVE");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));setMessage(`${room.name} is now ${room.status==="ACTIVE"?"inactive":"active"}. Existing timetable labels are unchanged; inactive rooms cannot be assigned to new timetable slots. Review current allocations and contact your institution Admin or EDU 360 support if this was unexpected.`);}
+    try{await institutionService.setRoomStatus(tenantId,institution.institutionId,room.room_id,room.status==="ACTIVE"?"INACTIVE":"ACTIVE");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));setMessage(`${room.name} is now ${room.status==="ACTIVE"?"inactive":"active"}. Existing timetable labels are unchanged; inactive rooms cannot be assigned to new timetable slots. Review current timetable allocations and contact your institution Admin or EDU 360 support if this was unexpected.`);}
     catch(e){setError(explainFailure(e));}finally{setBusy(false);}
   };
   const addBreak=()=>{
