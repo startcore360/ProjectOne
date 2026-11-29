@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -19,12 +20,22 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequiredArgsConstructor
 @Tag(name = "Promotion Runs", description = "Year-end student promotions [PROMOTION_RUN, PROMOTION_APPROVE / Actions #39 & #40]")
 public class PromotionController {
 
     private final PromotionService promotionService;
     private final PromotionPreviewService promotionPreviewService;
+
+    @Autowired
+    public PromotionController(PromotionService promotionService, PromotionPreviewService promotionPreviewService) {
+        this.promotionService = promotionService;
+        this.promotionPreviewService = promotionPreviewService;
+    }
+
+    /** Compatibility constructor for controller tests that exercise the original promotion endpoints. */
+    public PromotionController(PromotionService promotionService) {
+        this(promotionService, null);
+    }
 
     @PostMapping({"/v1/tenants/{tenantId}/promotion-runs", "/api/tenants/{tenantId}/promotion-runs"})
     @Operation(summary = "Create year-end promotion run [PROMOTION_RUN / Action #39]")
