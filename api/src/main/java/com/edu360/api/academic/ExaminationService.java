@@ -76,7 +76,7 @@ public class ExaminationService {
 
     @Transactional(readOnly = true)
     public List<Map<String,Object>> cycles(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
-        authorize(tenantId,actor,"HALL_TICKET_GENERATE",institutionId);
+        authorizeAny(tenantId,actor,institutionId,"HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
         return jdbc.queryForList("""
                 SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status
                   FROM app.exam_cycle
@@ -194,7 +194,7 @@ public class ExaminationService {
 
     @Transactional(readOnly = true)
     public Map<String,Object> hallTicketPolicy(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
-        authorize(tenantId,actor,"HALL_TICKET_CHECKS_SET",institutionId);
+        authorizeAny(tenantId,actor,institutionId,"HALL_TICKET_CHECKS_SET","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
         List<Map<String,Object>> rows=jdbc.queryForList("SELECT attendance_check_enabled,fee_check_enabled,row_version FROM app.hall_ticket_check_policy WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
         return rows.isEmpty()?Map.of("attendance_check_enabled",true,"fee_check_enabled",true,"row_version",0):rows.get(0);
     }
@@ -278,7 +278,7 @@ public class ExaminationService {
         UUID institutionId=jdbc.query("SELECT institution_id FROM app.exam_cycle WHERE tenant_id=? AND exam_cycle_id=?",
                 rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,cycleId);
         if(institutionId==null) throw new ResourceNotFoundException("Exam cycle not found.");
-        authorize(tenantId,actor,"HALL_TICKET_GENERATE",institutionId);
+        authorizeAny(tenantId,actor,institutionId,"HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
         return jdbc.queryForList("""
                 SELECT h.hall_ticket_id,h.ticket_number,h.is_eligible,h.ineligible_reason,h.issued_at,
                        p.full_name,p.student_code,p.admission_id
@@ -333,6 +333,12 @@ public class ExaminationService {
                 """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, scheduleId);
         if (institutionId == null) throw new ResourceNotFoundException("Exam schedule not found.");
         return institutionId;
+    }
+
+    private void authorizeAny(UUID tenantId,TenantPrincipal actor,UUID institutionId,String... actions) {
+        RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
+        for(String action:actions) if(permissions.can(principal,action,RbacScope.institution(institutionId),RbacTarget.NONE).allowed()) return;
+        throw new UnauthorizedException("You do not have permission to view hall tickets for this institution.");
     }
 
     private void authorize(UUID tenantId, TenantPrincipal actor, String action, UUID institutionId) {
