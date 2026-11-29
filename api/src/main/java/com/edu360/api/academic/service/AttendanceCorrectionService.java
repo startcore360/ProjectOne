@@ -57,13 +57,22 @@ public class AttendanceCorrectionService {
         try {
             entry = jdbc.queryForMap("""
                     SELECT s.institution_id, s.marked_by_user_id, s.submitted_at, s.academic_year,
-                           s.held_status, e.status AS old_status
+                           s.held_status, COALESCE(correction.new_status,e.status) AS old_status
                       FROM app.attendance_session s
                       JOIN app.attendance_entry e
                         ON e.tenant_id=s.tenant_id AND e.institution_id=s.institution_id
                        AND e.attendance_session_id=s.attendance_session_id
                      WHERE s.tenant_id=? AND s.institution_id=? AND s.attendance_session_id=?
                        AND e.attendance_entry_id=? AND e.academic_year=s.academic_year
+                      LEFT JOIN LATERAL (
+                        SELECT c.new_status FROM app.attendance_correction c
+                        JOIN app.attendance_correction_request r ON r.tenant_id=c.tenant_id
+                         AND r.attendance_correction_request_id=c.attendance_correction_request_id
+                        WHERE c.tenant_id=e.tenant_id AND c.institution_id=e.institution_id
+                          AND c.attendance_entry_id=e.attendance_entry_id AND c.academic_year=e.academic_year
+                          AND r.status='APPROVED' AND r.applied_at IS NOT NULL
+                        ORDER BY r.applied_at DESC,c.created_at DESC LIMIT 1
+                      ) correction ON true
                     """, tenantId, institutionId, attendanceSessionId, attendanceEntryId);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("The submitted attendance entry could not be found.");
