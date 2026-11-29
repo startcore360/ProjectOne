@@ -1,0 +1,150 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  Button,
+  DateField,
+  EmptyState,
+  Notice,
+  SelectField,
+  SkeletonText,
+  TextAreaField,
+} from "../../../design-system/components";
+import { selfServiceApi, type StaffLeaveTypeItem } from "../api/selfServiceApi";
+
+type Props = {
+  tenantId: string;
+  onSubmitted: () => void;
+};
+
+export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Props) {
+  const [types, setTypes] = useState<StaffLeaveTypeItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [leaveTypeId, setLeaveTypeId] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [unit, setUnit] = useState<"FULL_DAY" | "HALF_DAY">("FULL_DAY");
+  const [halfDayPart, setHalfDayPart] = useState<"FIRST_HALF" | "SECOND_HALF">("FIRST_HALF");
+  const [reason, setReason] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setDenied(false);
+    setLoadError("");
+    selfServiceApi.getStaffLeaveTypes(tenantId)
+      .then((items) => {
+        if (!active) return;
+        setTypes(items);
+        setLeaveTypeId(items[0]?.leaveTypeId ?? "");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        setDenied(status === 403);
+        setLoadError(status === 403
+          ? "Your current account cannot apply for staff leave. Ask your Admin if this access is expected, or contact EDU 360 support."
+          : "Leave types could not be loaded. Refresh this section; if the problem continues, contact your Admin or EDU 360 support.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [tenantId]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitError("");
+    setSuccess("");
+    if (!leaveTypeId || !startDate || !endDate || !reason.trim()) {
+      setSubmitError("Choose a leave type, both dates and a reason. Correct the missing fields and try again, or ask your Admin for help.");
+      return;
+    }
+    if (endDate < startDate) {
+      setSubmitError("The end date is before the start date. Correct the dates and try again, or contact your Admin if the dates are correct.");
+      return;
+    }
+    if (unit === "HALF_DAY" && startDate !== endDate) {
+      setSubmitError("A half-day request must cover one date. Correct the dates and try again, or contact your Admin for help.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await selfServiceApi.submitLeaveRequest(tenantId, {
+        leaveTypeId,
+        startDate,
+        endDate,
+        unit,
+        ...(unit === "HALF_DAY" ? { halfDayPart } : {}),
+        reason: reason.trim(),
+      });
+      setSuccess("Your leave request was submitted to the configured approver. Check Leave Requests for updates; contact your Admin if the status does not change.");
+      setReason("");
+      onSubmitted();
+    } catch (error) {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      setSubmitError(status === 403
+        ? "Your account is not allowed to submit this leave request. Ask your Admin to review your access, or contact EDU 360 support."
+        : "Your leave request could not be submitted. Check the dates and policy requirements, then try again; contact your Admin or EDU 360 support if it continues.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="app-card app-stack">
+      <div>
+        <h3 className="app-section-title">Apply for leave</h3>
+        <p className="app-card__meta">Choose a leave type and dates. Your request follows the institution's existing approval chain.</p>
+      </div>
+      {loading ? (
+        <div role="status" aria-busy="true"><SkeletonText lines={3} /></div>
+      ) : denied ? (
+        <Notice tone="danger" inline>{loadError}</Notice>
+      ) : loadError ? (
+        <Notice tone="danger" inline>{loadError}</Notice>
+      ) : types.length === 0 ? (
+        <EmptyState
+          title="No staff leave types are available."
+          description="Your Admin needs to configure staff leave types and policies before you can apply. Contact your Admin or EDU 360 support."
+        />
+      ) : (
+        <form className="app-stack" onSubmit={submit}>
+          {success && <Notice tone="success" inline>{success}</Notice>}
+          {submitError && <Notice tone="danger" inline>{submitError}</Notice>}
+          <SelectField
+            id="staff-leave-type"
+            label="Leave type"
+            value={leaveTypeId}
+            onChange={(event) => setLeaveTypeId(event.target.value)}
+            options={types.map((item) => ({ value: item.leaveTypeId, label: item.leaveName }))}
+            required
+          />
+          <div className="app-grid app-grid--2">
+            <DateField id="staff-leave-start" label="Start date" value={startDate}
+              onChange={(event) => setStartDate(event.target.value)} required />
+            <DateField id="staff-leave-end" label="End date" value={endDate}
+              onChange={(event) => setEndDate(event.target.value)} required />
+          </div>
+          <div className="app-grid app-grid--2">
+            <SelectField id="staff-leave-unit" label="Duration" value={unit}
+              onChange={(event) => setUnit(event.target.value as "FULL_DAY" | "HALF_DAY")}
+              options={[{ value: "FULL_DAY", label: "Full day(s)" }, { value: "HALF_DAY", label: "Half day" }]} />
+            {unit === "HALF_DAY" && (
+              <SelectField id="staff-leave-half-day" label="Half-day period" value={halfDayPart}
+                onChange={(event) => setHalfDayPart(event.target.value as "FIRST_HALF" | "SECOND_HALF")}
+                options={[{ value: "FIRST_HALF", label: "First half" }, { value: "SECOND_HALF", label: "Second half" }]} />
+            )}
+          </div>
+          <TextAreaField id="staff-leave-reason" label="Reason" value={reason}
+            onChange={(event) => setReason(event.target.value)} rows={3} required
+            maxLength={1000} hint="Do not include sensitive medical details in the reason. Attach supporting documents through the institution's approved process if the policy requires them." />
+          <div>
+            <Button type="submit" disabled={submitting}>{submitting ? "Submitting…" : "Submit leave request"}</Button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
