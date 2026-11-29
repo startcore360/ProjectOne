@@ -354,11 +354,24 @@ describe("Sprint 1 platform screens", () => {
     expect(screen.queryByText("Edu@abc12345!")).not.toBeInTheDocument();
   });
 
-  it("opens activation dialog for a trial tenant and calls activation endpoint upon confirmation", async () => {
-    mockedApi.get.mockResolvedValue({
-      data: {
-        items: [
-          {
+  it("opens activation dialog for a trial tenant and activates only against a verified paid invoice", async () => {
+    mockedApi.get.mockImplementation((url: string) => {
+      if (url.includes("/activation-payments")) {
+        return Promise.resolve({
+          data: [{
+            invoiceId: "invoice-verified-1",
+            invoiceNumber: "INV-2026-0003",
+            paymentReference: "PAY-2026-X8841",
+            totalAmount: 12500,
+            currencyCode: "INR",
+            paidAt: "2026-11-20T10:00:00Z",
+            status: "PAID",
+          }],
+        });
+      }
+      return Promise.resolve({
+        data: {
+          items: [{
             tenantId: "TEN-0003",
             tenantName: "Riverbank College",
             tenantType: "STANDALONE_COLLEGE",
@@ -368,15 +381,16 @@ describe("Sprint 1 platform screens", () => {
             subdomain: "riverbank",
             timeZone: "Asia/Kolkata",
             dataRegion: "IN",
-            keycloakRealm: "riverbank-realm", rowVersion: 7,
+            keycloakRealm: "riverbank-realm",
+            rowVersion: 7,
             createdAt: "2026-11-01T00:00:00Z",
-          },
-        ],
-        page: 0,
-        size: 50,
-        totalElements: 1,
-        totalPages: 1,
-      },
+          }],
+          page: 0,
+          size: 50,
+          totalElements: 1,
+          totalPages: 1,
+        },
+      });
     });
     mockedApi.post.mockResolvedValue({
       data: {
@@ -388,30 +402,22 @@ describe("Sprint 1 platform screens", () => {
 
     renderWithStore(<TenantsPage />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Riverbank College")).toBeInTheDocument();
-    });
-
-    const activateButtons = screen.getAllByRole("button", { name: /^Activate$/i });
-    expect(activateButtons.length).toBeGreaterThan(0);
-    fireEvent.click(activateButtons[0]);
+    expect(await screen.findByText("Riverbank College")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /^Activate$/i })[0]);
 
     expect(screen.getByRole("dialog", { name: /Activate Tenant: Riverbank College/i })).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/Payment \/ Transaction Reference/i), {
-      target: { value: "PAY-2026-X8841" },
-    });
-    fireEvent.change(screen.getByLabelText(/Activation Note/i), {
-      target: { value: "Verified" },
-    });
-
+    const invoiceSelect = await screen.findByLabelText(/Verified paid invoice/i);
+    await screen.findByRole("option", { name: /PAY-2026-X8841.*INV-2026-0003/i });
+    fireEvent.change(invoiceSelect, { target: { value: "invoice-verified-1" } });
+    fireEvent.change(screen.getByLabelText(/Activation Note/i), { target: { value: "Verified" } });
     fireEvent.click(screen.getByRole("button", { name: /Confirm Activation/i }));
 
     await waitFor(() => {
+      expect(mockedApi.get).toHaveBeenCalledWith("/platform/tenants/TEN-0003/activation-payments");
       expect(mockedApi.post).toHaveBeenCalledWith(
         "/platform/tenants/TEN-0003/activation",
-        { paymentReference: "PAY-2026-X8841", note: "Verified" },
-        { headers: { "Idempotency-Key": expect.any(String), "If-Match": "\"7\"" } }
+        { invoiceId: "invoice-verified-1", note: "Verified" },
+        { headers: { "Idempotency-Key": expect.any(String), "If-Match": "\\"7\\"" } }
       );
     });
   });
