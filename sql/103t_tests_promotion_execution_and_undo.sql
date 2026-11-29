@@ -10,6 +10,12 @@ BEGIN
         WHERE table_schema='app' AND table_name='promotion_run' AND column_name='approved_by') THEN
         RAISE EXCEPTION 'C15-DB-02: approver identity is not persisted';
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.promotion_run'::regclass AND conname='ck_promotion_run_approved_actor_required') THEN
+        RAISE EXCEPTION 'C15-DB-12: approved runs must persist a distinct approver';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.promotion_run_item'::regclass AND conname='ck_promotion_run_item_target_section') THEN
+        RAISE EXCEPTION 'C15-DB-13: promote and detain decisions require a target section';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns
         WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='execution_status') THEN
         RAISE EXCEPTION 'C15-DB-03: per-student execution status is missing';
