@@ -159,6 +159,7 @@ describe("LoginPage", () => {
     await reachCodeStep();
     const button = screen.getByRole("button", { name: /Use a backup code instead/i });
     expect(button.className).toContain("eds-button--secondary");
+    expect(button.closest(".auth-options--mfa")).toBeInTheDocument();
   });
 
   it("MFA-01-FE-7: letters typed into the authenticator box move to the backup box, keeping what was typed", async () => {
