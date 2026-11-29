@@ -437,6 +437,10 @@ public class ApprovalInboxService {
                 || (processCode != null && processCode.toUpperCase(java.util.Locale.ROOT).startsWith("ATTENDANCE_BULK_UPLOAD_"))) {
             return "ATTENDANCE_BULK_UPLOAD_APPROVE";
         }
+        if ("RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(subjectType)
+                || "RESULT_WITHDRAW_STANDALONE".equalsIgnoreCase(processCode)) {
+            return "RESULT_WITHDRAW_APPROVE";
+        }
         if (isStaffAttendanceCheckinReview(request)) {
             return "STAFF_ATTENDANCE_CHECKIN_REVIEW";
         }
@@ -536,7 +540,8 @@ public class ApprovalInboxService {
                 || isStaffAttendanceCheckinReview(request)
                 || ("CONCESSION".equalsIgnoreCase(request.getProcessCode()) && "CONCESSION".equalsIgnoreCase(request.getSubjectType()))
                 || "SCHOLARSHIP_LIST".equalsIgnoreCase(request.getProcessCode())
-                || "FEE_STRUCTURE".equalsIgnoreCase(request.getProcessCode())) {
+                || "FEE_STRUCTURE".equalsIgnoreCase(request.getProcessCode())
+                || "RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
             ApprovalOutcomeHandler handler = outcomeHandlers.stream().filter(candidate -> candidate.supports(request))
                     .findFirst().orElseThrow(() -> new BusinessRuleViolationException(
                             "APPROVAL_HANDLER_NOT_REGISTERED",
