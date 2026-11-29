@@ -63,6 +63,12 @@ run edu360_v4_test 93_v41_fee_setup_and_college_semester_scope.sql > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/93t_tests_fee_setup_and_college_semester_scope.sql" > /dev/null
 run edu360_v4_test 94_v41_fee_collection_and_dues_reports.sql > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/94t_tests_fee_collection_and_dues_reports.sql" > /dev/null
+run edu360_v4_test 94r_v41_fee_collection_and_dues_reports_rollback.sql > /dev/null
+run edu360_v4_test 93r_v41_fee_setup_and_college_semester_scope_rollback.sql > /dev/null
+run edu360_v4_test 93_v41_fee_setup_and_college_semester_scope.sql > /dev/null
+run edu360_v4_test 94_v41_fee_collection_and_dues_reports.sql > /dev/null
+$PSQL -q -d edu360_v4_test -f "$D/93t_tests_fee_setup_and_college_semester_scope.sql" > /dev/null
+$PSQL -q -d edu360_v4_test -f "$D/94t_tests_fee_collection_and_dues_reports.sql" > /dev/null
 run edu360_v4_test 71_v41_id_cards_and_certificates.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/71t_tests_id_cards_and_certificates.sql" > /dev/null
 run edu360_v4_test 72_v41_disciplinary_and_grievance_guard.sql > /dev/null
