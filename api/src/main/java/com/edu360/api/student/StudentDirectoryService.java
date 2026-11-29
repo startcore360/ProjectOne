@@ -253,8 +253,9 @@ public class StudentDirectoryService {
         } catch(com.fasterxml.jackson.core.JsonProcessingException ex) {
             throw new BusinessRuleViolationException("RECORD_CORRECTION_PAYLOAD_INVALID","The approved correction details could not be read. Contact the student records office.");
         }
-        jdbc.getJdbcTemplate().update("UPDATE app.certificate_request SET status='APPLIED',applied_by_user_id=?,applied_at=now(),updated_by=? WHERE tenant_id=? AND certificate_request_id=? AND status='APPROVED'",
+        int applied=jdbc.getJdbcTemplate().update("UPDATE app.certificate_request SET status='APPLIED',applied_by_user_id=?,applied_at=now(),updated_by=? WHERE tenant_id=? AND certificate_request_id=? AND status='APPROVED'",
                 actor.userAccountId(),actor.userAccountId(),tenantId,requestId);
+        if(applied!=1) throw new BusinessRuleViolationException("RECORD_CORRECTION_STALE","This record correction was already applied or its approval status changed. Refresh the queue.");
         return jdbc.getJdbcTemplate().queryForMap("SELECT certificate_request_id,status,applied_at FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,requestId);
     }
 
