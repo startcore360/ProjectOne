@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ErrorState, Panel, Spinner } from "../../../../design-system/components";
+import { Badge, ErrorState, Panel, Spinner } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { studentOnboardingService, type StudentReference } from "../../api/studentOnboardingService";
 import { StudentDocumentsPanel } from "./StudentDocumentsPanel";
@@ -11,12 +11,21 @@ export function StudentOnboardingSection({ tenantId, userAccountId }: { tenantId
   const [student, setStudent] = useState<StudentReference | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [pendingCount, setPendingCount] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true); setError("");
     studentOnboardingService.studentReference(tenantId, userAccountId)
-      .then((result) => { if (active) setStudent(result.data); })
+      .then((result) => {
+        if (!active) return;
+        setStudent(result.data);
+        if (result.data.institutionId) {
+          studentOnboardingService.pendingCount(tenantId, result.data.institutionId)
+            .then((count) => { if (active) setPendingCount(count.data.pendingCount); })
+            .catch(() => { if (active) setPendingCount(null); });
+        }
+      })
       .catch((cause: unknown) => { if (active) setError(`${getApiErrorMessage(cause)} Contact your Institution Admin or EDU 360 support if the problem continues.`); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -27,7 +36,8 @@ export function StudentOnboardingSection({ tenantId, userAccountId }: { tenantId
 
   return (
     <>
-      <Panel title="Student profile" description={`Admission number: ${student.admissionNumber}`}>
+      <Panel title="Student profile" description={`Admission number: ${student.admissionNumber}`}
+        action={pendingCount !== null ? <Badge tone={pendingCount > 0 ? "warning" : "success"}>{pendingCount} pending</Badge> : undefined}>
         <div className="app-panel__body"><strong>{student.name}</strong><span className="app-muted"> · {student.status}</span></div>
       </Panel>
       <StudentStatusPanel tenantId={tenantId} studentId={student.id} />
