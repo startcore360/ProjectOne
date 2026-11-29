@@ -115,6 +115,40 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForEnrollment(tenant,institution,enrollment));
   try{return calculator.eligibility(tenant,institution,enrollment);}catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Exam eligibility could not be calculated; verify an active threshold policy.");}
  }
+ @Transactional(readOnly=true) public List<Map<String,Object>> shortage(UUID tenant,TenantPrincipal actor,UUID institution,UUID classId,UUID programId){
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,null);
+  if(classId!=null&&programId!=null)throw new IllegalArgumentException("Choose either a class or a program, not both.");
+  return jdbc.queryForList("""
+   SELECT p.full_name,p.student_code,p.admission_id,sec.section_name,
+          sc.class_name,pr.program_name,sem.label AS semester_label,
+          eligibility.attendance_percentage,eligibility.threshold_percentage
+     FROM app.student_enrollment e
+     JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
+     JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id AND sec.section_id=e.section_id
+     LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+     LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+     LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+     LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+     CROSS JOIN LATERAL app.fn_attendance_exam_eligibility(?,?,e.enrollment_id) eligibility
+    WHERE e.tenant_id=? AND e.institution_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+      AND p.status='ACTIVE' AND NOT eligibility.eligible
+      AND (? IS NULL OR sec.class_id=?)
+      AND (? IS NULL OR pr.program_id=?)
+    ORDER BY COALESCE(sc.class_name,pr.program_name),sec.section_name,p.full_name
+   """,tenant,institution,tenant,institution,classId,classId,programId,programId);
+ }
+ @Transactional(readOnly=true) public String shortageCsv(UUID tenant,TenantPrincipal actor,UUID institution,UUID classId,UUID programId){
+  List<Map<String,Object>> rows=shortage(tenant,actor,institution,classId,programId);
+  StringBuilder csv=new StringBuilder("Student name,Admission number,Student code,Class or Program,Section or Semester,Attendance percentage,Required threshold\n");
+  for(Map<String,Object> row:rows){
+   csv.append(csv(row.get("full_name"))).append(',').append(csv(row.get("admission_id"))).append(',')
+    .append(csv(row.get("student_code"))).append(',').append(csv(row.get("class_name")!=null?row.get("class_name"):row.get("program_name"))).append(',')
+    .append(csv(row.get("section_name")!=null?row.get("section_name"):row.get("semester_label"))).append(',')
+    .append(csv(row.get("attendance_percentage"))).append(',').append(csv(row.get("threshold_percentage"))).append('\n');
+  }
+  return csv.toString();
+ }
+ private static String csv(Object value){String s=value==null?"":String.valueOf(value);return "\""+s.replace("\"","\"\"")+"\"";}
  @Transactional(readOnly=true) public Map<String,Object> threshold(UUID tenant,TenantPrincipal actor,UUID institution,UUID department){
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,department);
   try{return jdbc.queryForMap("""
