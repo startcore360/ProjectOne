@@ -74,17 +74,17 @@ class PromotionStudentTransactionServiceTest {
         when(students.findById(studentId)).thenReturn(Optional.of(student()));
         when(sessions.findByTenantIdAndAcademicSessionId(tenant,fromSessionId)).thenReturn(Optional.of(
                 AcademicSession.builder().academicSessionId(fromSessionId).tenantId(tenant).institutionId(institution)
-                        .startDate(LocalDate.of(2026,4,1)).endDate(LocalDate.of(2027,3,31)).build()));
+                        .startDate(LocalDate.of(2026,4,1)).endDate(LocalDate.of(2027,3,31)).status("CLOSED").build()));
         when(sessions.findByTenantIdAndAcademicSessionId(tenant,toSessionId)).thenReturn(Optional.of(
                 AcademicSession.builder().academicSessionId(toSessionId).tenantId(tenant).institutionId(institution)
-                        .startDate(LocalDate.of(2027,4,1)).endDate(LocalDate.of(2028,3,31)).build()));
+                        .startDate(LocalDate.of(2027,4,1)).endDate(LocalDate.of(2028,3,31)).status("ACTIVE").build()));
         when(enrollments.save(any(StudentEnrollment.class))).thenAnswer(call->call.getArgument(0));
         when(items.save(any(PromotionRunItem.class))).thenAnswer(call->call.getArgument(0));
     }
 
     @Test void detainedStudentRemainsInSameClassInNextYear(){
         common("DETAIN");
-        Section oldSection=Section.builder().sectionId(oldSectionId).institutionId(institution).classId(UUID.fromString("00000000-0000-0000-0000-000000000011")).sectionName("A").build();
+        Section oldSection=Section.builder().sectionId(oldSectionId).institutionId(institution).classId(UUID.fromString("00000000-0000-0000-0000-000000000011")).sectionName("A").status("ACTIVE").build();
         Section target=Section.builder().sectionId(targetSectionId).institutionId(institution).academicSessionId(toSessionId).classId(oldSection.getClassId()).sectionName("A").build();
         when(sections.findByTenantIdAndSectionId(tenant,oldSectionId)).thenReturn(Optional.of(oldSection),Optional.of(oldSection));
         when(sections.findByTenantIdAndSectionId(tenant,targetSectionId)).thenReturn(Optional.of(target));
