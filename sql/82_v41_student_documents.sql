@@ -83,7 +83,7 @@ CREATE TABLE app.student_document (
     OR (seen_in_person AND seen_by_name IS NOT NULL AND char_length(seen_by_name) BETWEEN 1 AND 150 AND seen_at IS NOT NULL)
   ),
   CONSTRAINT ck_student_document_verified_gate CHECK (
-    status <> 'VERIFIED' OR (seen_in_person OR (file_id IS NOT NULL AND scan_status = 'CLEAN'))
+    status <> 'VERIFIED' OR ((seen_in_person AND file_id IS NULL) OR (file_id IS NOT NULL AND scan_status = 'CLEAN'))
   ),
   CONSTRAINT ck_student_document_row_version CHECK (row_version >= 1),
   CONSTRAINT ck_student_document_updated CHECK (updated_at >= created_at)
