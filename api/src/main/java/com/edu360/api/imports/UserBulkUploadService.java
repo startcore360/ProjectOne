@@ -727,10 +727,10 @@ public class UserBulkUploadService {
                         "This admission number is too long (maximum 40 characters). Shorten it, or leave the cell empty and we will generate one."));
             } else if (!seenAdmissionNumbers.add(admissionNumber.toLowerCase())) {
                 errors.add(new RowValidationError("admissionNumber", "DUPLICATE_RESOURCE",
-                        "Admission number is repeated in this file. Give each student a different number, or clear the cell to generate one."));
+                        "Admission number is repeated in this file. Give each student a different number, or clear the cell to generate one; contact your Institution Admin if you need help."));
             } else if (studentProfileRepository.existsByTenantIdAndStudentCode(tenantId, admissionNumber)) {
                 errors.add(new RowValidationError("admissionNumber", "DUPLICATE_RESOURCE",
-                        "This admission number already belongs to another student. Check it or clear the cell to generate a new one."));
+                        "This admission number already belongs to another student. Check it or clear the cell to generate a new one; contact your Institution Admin if you need help."));
             }
         } else if (!idFormatService.hasStudentFormat(tenantId, institutionId)) {
             errors.add(new RowValidationError("admissionNumber", "STUDENT_ID_FORMAT_NOT_SET",
@@ -751,15 +751,15 @@ public class UserBulkUploadService {
         validateOptionalLength(cells, headerMap, "emergencycontactrelationship", "emergencyContactRelationship", 60, errors);
         String gender = getCell(cells, headerMap, "gender");
         if (gender != null && !List.of("FEMALE", "MALE", "NON_BINARY", "UNDISCLOSED").contains(gender.toUpperCase())) {
-            errors.add(new RowValidationError("gender", "INVALID_VALUE", "Use FEMALE, MALE, NON_BINARY or UNDISCLOSED, or leave gender blank."));
+            errors.add(new RowValidationError("gender", "INVALID_VALUE", "Use FEMALE, MALE, NON_BINARY or UNDISCLOSED, or leave gender blank; contact your Institution Admin if you need help."));
         }
         String countryCode = getCell(cells, headerMap, "countrycode");
         if (countryCode != null && !countryCode.matches("(?i)^[A-Z]{2}$")) {
-            errors.add(new RowValidationError("countryCode", "INVALID_VALUE", "Country code must be a two-letter ISO code, for example IN."));
+            errors.add(new RowValidationError("countryCode", "INVALID_VALUE", "Country code must be a two-letter ISO code, for example IN. Correct the value or contact your Institution Admin."));
         }
         String emergencyMobile = getCell(cells, headerMap, "emergencycontactmobile");
         if (emergencyMobile != null && normalizeMobile(emergencyMobile) == null) {
-            errors.add(new RowValidationError("emergencyContactMobile", "INVALID_PHONE_FORMAT", "Emergency contact mobile must be a valid 10-digit or international number."));
+            errors.add(new RowValidationError("emergencyContactMobile", "INVALID_PHONE_FORMAT", "Emergency contact mobile must be a valid 10-digit or international number. Correct it or contact your Institution Admin."));
         }
         validateGuardianSlot(tenantId, cells, headerMap, "guardian1", guardiansInFile, errors);
         validateGuardianSlot(tenantId, cells, headerMap, "guardian2", guardiansInFile, errors);
@@ -776,7 +776,7 @@ public class UserBulkUploadService {
         String value = getCell(cells, headerMap, key);
         if (value != null && value.length() > max) {
             errors.add(new RowValidationError(field, "INVALID_FIELD_LENGTH",
-                    field + " must not exceed " + max + " characters. Shorten the value or leave it blank."));
+                    field + " must not exceed " + max + " characters. Shorten the value or leave it blank; contact your Institution Admin if you need help."));
         }
     }
 
@@ -789,21 +789,21 @@ public class UserBulkUploadService {
         if (!any) return;
         String label = prefix.equals("guardian") ? "Guardian" : prefix.equals("guardian1") ? "Guardian 1" : "Guardian 2";
         if (name == null) errors.add(new RowValidationError(prefix + "Name", "REQUIRED_FIELD",
-                label + " name is missing. Add the name or clear this guardian's other columns."));
+                label + " name is missing. Add the name or clear this guardian's other columns; contact your Institution Admin if you need help."));
         String mobile = normalizeMobile(mobileRaw);
         if (mobileRaw == null) {
             errors.add(new RowValidationError(prefix + "Mobile", "REQUIRED_FIELD",
-                    label + " mobile is required. Add a mobile number or clear this guardian's columns."));
+                    label + " mobile is required. Add a mobile number or clear this guardian's columns; contact your Institution Admin if you need help."));
             return;
         }
         if (mobile == null) {
             errors.add(new RowValidationError(prefix + "Mobile", "INVALID_PHONE_FORMAT",
-                    label + " mobile must be a valid 10-digit number or full international number."));
+                    label + " mobile must be a valid 10-digit number or full international number. Correct it or contact your Institution Admin."));
             return;
         }
         if (email != null && !EMAIL_PATTERN.matcher(email.toLowerCase()).matches()) {
             errors.add(new RowValidationError(prefix + "Email", "INVALID_EMAIL_FORMAT",
-                    label + " email is invalid. Correct it or leave it empty if this guardian already exists."));
+                    label + " email is invalid. Correct it or leave it empty if this guardian already exists; contact your Institution Admin if you need help."));
             return;
         }
         boolean accountExists = userAccountRepository
@@ -813,10 +813,10 @@ public class UserBulkUploadService {
         if (!accountExists && !createdEarlier) {
             if (email == null) {
                 errors.add(new RowValidationError(prefix + "Email", "GUARDIAN_EMAIL_REQUIRED",
-                        label + " is new and needs an email address. Add it here or on an earlier row with the same mobile."));
+                        label + " is new and needs an email address. Add it here or on an earlier row with the same mobile; contact your Institution Admin if you need help."));
             } else if (userAccountRepository.existsByIdTenantIdAndEmail(tenantId, email.toLowerCase())) {
                 errors.add(new RowValidationError(prefix + "Email", "DUPLICATE_RESOURCE",
-                        label + " email already belongs to another user. Check the address or ask your Admin to review the account."));
+                        label + " email already belongs to another user. Check the address or ask your Institution Admin to review the account."));
             } else {
                 guardiansInFile.put(mobile, Boolean.TRUE);
             }
