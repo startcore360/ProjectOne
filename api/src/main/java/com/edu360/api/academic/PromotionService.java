@@ -178,6 +178,10 @@ public class PromotionService {
                 RbacTarget.NONE
         );
 
+        if (promotionItems == null || !promotionItems.existsByIdTenantIdAndPromotionRunId(tenantId,runId)) {
+            throw new BusinessRuleViolationException("PROMOTION_PREVIEW_REQUIRED",
+                    "Preview the student outcomes before submitting this promotion run for approval.");
+        }
         run.setStatus("PENDING_APPROVAL");
         UUID approvalRequestId = UUID.randomUUID();
         run.setApprovalRequestId(approvalRequestId);
