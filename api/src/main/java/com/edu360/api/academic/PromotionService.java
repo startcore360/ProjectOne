@@ -51,6 +51,9 @@ public class PromotionService {
     @Autowired(required = false)
     private PromotionStudentTransactionService studentTransactions;
 
+    @Autowired(required = false)
+    private AcademicSessionRepository academicSessionRepository;
+
     @Autowired
     public PromotionService(
             PromotionRunRepository repository,
