@@ -21,6 +21,24 @@ class AcademicPdfServiceTest {
     }
 
     @Test
+    void rendersSchoolReportCardWithoutCollegeGpaFields() throws Exception {
+        java.util.Map<String,Object> schoolCard=new java.util.HashMap<>();
+        schoolCard.put("full_name","Sample Student");
+        schoolCard.put("student_code","ST-002");
+        schoolCard.put("academic_session_label","2026-27");
+        schoolCard.put("semester_label","Term 1");
+        schoolCard.put("grade_letter","A");
+        schoolCard.put("status","PUBLISHED");
+        schoolCard.put("verification_hash","abc123");
+        byte[] pdf=service.renderReportCard(schoolCard);
+        try (org.apache.pdfbox.pdmodel.PDDocument document=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            String text=new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+            assertThat(text).contains("Grade: A","Academic session: 2026-27");
+            assertThat(text).doesNotContain("SGPA: null","CGPA: null");
+        }
+    }
+
+    @Test
     void rendersSchoolGradeBandsAndCollegeGpaOnMarksheetPdf() {
         byte[] pdf=service.renderMarksheet(Map.of(
                 "full_name","Sample Student","admission_id","ADM-001","exam_name","Term Exam",
