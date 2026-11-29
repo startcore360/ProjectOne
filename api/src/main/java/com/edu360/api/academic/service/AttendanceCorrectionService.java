@@ -123,7 +123,7 @@ public class AttendanceCorrectionService {
         String process = "SCHOOL".equalsIgnoreCase(institutionType)
                 ? "ATTENDANCE_CORRECTION_SCHOOL" : "ATTENDANCE_CORRECTION_COLLEGE";
         String approverRole = "SCHOOL".equalsIgnoreCase(institutionType)
-                ? "School Principal or Vice-Principal (School)" : "HOD (College)";
+                ? "School Principal or Vice-Principal (School)" : "HOD";
         String activeRole = TenantContext.currentActiveRoleCode();
         if (activeRole == null || activeRole.isBlank()) {
             throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED",
