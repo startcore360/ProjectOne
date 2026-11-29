@@ -60,6 +60,8 @@ import com.edu360.api.platformops.dto.CreatePlanRequest;
 import com.edu360.api.platformops.dto.PlanResponse;
 import com.edu360.api.platformops.billing.Invoice;
 import com.edu360.api.platformops.billing.dto.TenantActivationPaymentOptionResponse;
+import com.edu360.api.platformops.dto.TenantActivationBlockerResponse;
+import com.edu360.api.platformops.dto.TenantActivationReadinessResponse;
 import com.edu360.api.platformops.dto.TenantActivationRequest;
 import com.edu360.api.platformops.dto.TenantCreateRequest;
 import com.edu360.api.platformops.dto.TenantPageResponse;
@@ -1125,6 +1127,67 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
     }
 
     @Transactional(readOnly = true)
+    public TenantActivationReadinessResponse getActivationReadiness(UUID tenantId) {
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found: " + tenantId));
+        List<TenantActivationBlockerResponse> blockers = collectActivationBlockers(tenantId, tenant, true);
+        return new TenantActivationReadinessResponse(tenantId, blockers.isEmpty(), blockers);
+    }
+
+    private List<TenantActivationBlockerResponse> collectActivationBlockers(
+            UUID tenantId, Tenant tenant, boolean includePaymentCheck) {
+        List<TenantActivationBlockerResponse> blockers = new ArrayList<>();
+        if (includePaymentCheck && !invoiceRepository.existsByTenantIdAndStatus(tenantId, "PAID")) {
+            blockers.add(new TenantActivationBlockerResponse(
+                    "PAYMENT_REQUIRED",
+                    "Payment not verified",
+                    "Record and verify a successful payment against an invoice for this tenant before activation.",
+                    "Billing Manager or Product Owner",
+                    "/platform/invoices",
+                    "Open Billing & Planning"));
+        }
+
+        openTenantScope(tenantId);
+        try {
+            if ("UNIVERSITY_GROUP".equalsIgnoreCase(tenant.getTenantType())) {
+                boolean vcApproverExists = leaveApproverSettingRepository
+                        .existsByIdTenantIdAndSubjectRoleAndStatus(tenantId, "VICE_CHANCELLOR", "ACTIVE");
+                if (!vcApproverExists) {
+                    blockers.add(new TenantActivationBlockerResponse(
+                            "VC_LEAVE_APPROVER_MISSING",
+                            "Vice-Chancellor leave approver missing",
+                            "Configure an active Vice-Chancellor leave approver for this University Group before go-live.",
+                            "University Administrator",
+                            "/university/institutions",
+                            "Open institution setup"));
+                }
+            }
+
+            List<Institution> activeOrDraftInstitutions = institutionRepository
+                    .findByIdTenantIdAndStatusIn(tenantId, List.of("DRAFT", "ACTIVE"));
+            for (Institution institution : activeOrDraftInstitutions) {
+                UUID institutionId = institution.getId().getInstitutionId();
+                boolean principalApproverExists = leaveApproverSettingRepository
+                        .existsByIdTenantIdAndSubjectRoleAndInstitutionIdAndStatus(
+                                tenantId, "PRINCIPAL", institutionId, "ACTIVE");
+                if (!principalApproverExists) {
+                    String institutionName = institution.getInstitutionName();
+                    blockers.add(new TenantActivationBlockerResponse(
+                            "PRINCIPAL_LEAVE_APPROVER_MISSING",
+                            "Principal leave approver missing",
+                            "Configure an active leave approver for the Principal at " + institutionName + " before go-live.",
+                            "Institution Administrator",
+                            "/university/institutions/" + institutionId,
+                            "Open " + institutionName + " setup"));
+                }
+            }
+        } finally {
+            closeTenantScope();
+        }
+        return blockers;
+    }
+
+    @Transactional(readOnly = true)
     public List<TenantActivationPaymentOptionResponse> listActivationPayments(UUID tenantId) {
         tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant not found: " + tenantId));
@@ -1184,36 +1247,14 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
                     "Select a verified paid invoice belonging to this tenant.");
         }
 
-        // Statutory go-live blocker evaluation (Rule 02_rules.sql app.go_live_blockers)
-        List<String> blockers = new ArrayList<>();
-        openTenantScope(tenantId);
-        try {
-
-        if ("UNIVERSITY_GROUP".equalsIgnoreCase(tenant.getTenantType())) {
-            boolean vcApproverExists = leaveApproverSettingRepository
-                    .existsByIdTenantIdAndSubjectRoleAndStatus(tenantId, "VICE_CHANCELLOR", "ACTIVE");
-            if (!vcApproverExists) {
-                blockers.add("VC_LEAVE_APPROVER_MISSING");
-            }
-        }
-
-        List<Institution> activeOrDraftInstitutions = institutionRepository
-                .findByIdTenantIdAndStatusIn(tenantId, List.of("DRAFT", "ACTIVE"));
-        for (Institution inst : activeOrDraftInstitutions) {
-            UUID instId = inst.getId().getInstitutionId();
-            boolean principalApproverExists = leaveApproverSettingRepository
-                    .existsByIdTenantIdAndSubjectRoleAndInstitutionIdAndStatus(tenantId, "PRINCIPAL", instId, "ACTIVE");
-            if (!principalApproverExists) {
-                blockers.add("PRINCIPAL_LEAVE_APPROVER_MISSING for institution " + inst.getInstitutionName() + " (" + instId + ")");
-            }
-        }
-        } finally {
-            closeTenantScope();
-        }
-
+        // Reuse the same statutory preflight rules shown in the readiness checklist.
+        List<TenantActivationBlockerResponse> blockers = collectActivationBlockers(tenantId, tenant, false);
         if (!blockers.isEmpty()) {
+            String details = blockers.stream()
+                    .map(blocker -> blocker.code() + ": " + blocker.description())
+                    .collect(java.util.stream.Collectors.joining("; "));
             throw new BusinessRuleViolationException("GO_LIVE_BLOCKED",
-                    "Tenant activation refused: statutory go-live blockers exist: " + String.join("; ", blockers));
+                    "Tenant activation refused: " + details);
         }
 
         tenant.setState(TenantState.ACTIVE);
