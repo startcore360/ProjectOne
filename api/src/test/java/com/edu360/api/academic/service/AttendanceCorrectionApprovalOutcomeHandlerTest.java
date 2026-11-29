@@ -1,0 +1,43 @@
+package com.edu360.api.academic.service;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.edu360.api.approval.ApprovalRequest;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+@ExtendWith(MockitoExtension.class)
+class AttendanceCorrectionApprovalOutcomeHandlerTest {
+    @Mock JdbcTemplate jdbc;
+    @InjectMocks AttendanceCorrectionApprovalOutcomeHandler handler;
+
+    @Test
+    void approvalActivatesOverlayWithoutUpdatingOriginalAttendanceEntry() {
+        UUID tenantId=UUID.randomUUID();
+        UUID requestId=UUID.randomUUID();
+        UUID approver=UUID.randomUUID();
+        ApprovalRequest request=ApprovalRequest.builder()
+                .subjectType("ATTENDANCE_CORRECTION_REQUEST")
+                .subjectId(requestId)
+                .build();
+
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
+        when(jdbc.update(contains("UPDATE app.attendance_correction_request"),any(Object[].class))).thenReturn(1);
+
+        handler.apply(tenantId,request,true,approver);
+
+        verify(jdbc).update(contains("UPDATE app.attendance_correction_request"),any(Object[].class));
+        verify(jdbc,never()).update(contains("UPDATE app.attendance_entry"),any(Object[].class));
+    }
+}
