@@ -70,6 +70,7 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
   return <Panel title="Year-end promotion preview and results">
     {error && (denied ? <Notice tone="warning" title="Access denied">You cannot complete this action with your current permissions. Ask the institution administrator to review your active role and approval scope.</Notice> : <Notice tone="danger">{error} Correct the issue and contact the institution administrator if it continues.</Notice>)}
     {message && <Notice tone="success">{message}</Notice>}
+  {preview && <Notice tone="info">This student-by-student preview is saved for this run so approval and application use the same decisions. If results or promotion rules change, create a new run and review a new preview; contact the institution administrator if the saved results look incorrect.</Notice>}
     {loading && <Notice tone="info">Loading results and matching next-year sections…</Notice>}
     {!loading && !preview && !error && <EmptyState title="No preview available" description="Create a promotion run and load its preview. Contact the institution administrator if the run cannot be opened." />}
     {preview && <>
