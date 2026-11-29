@@ -67,7 +67,6 @@ public class AcademicPdfService {
             float y=750;
             for(int i=0;i<lines.size();i++) {
                 if(y<55) {
-                    stream.endTextIfNeeded();
                     stream.close();
                     page=new PDPage(); document.addPage(page);
                     stream=new PDPageContentStream(document,page); y=750;
