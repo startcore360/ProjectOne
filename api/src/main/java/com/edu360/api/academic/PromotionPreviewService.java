@@ -40,6 +40,7 @@ public class PromotionPreviewService {
                 .orElseThrow(() -> new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND", "The promotion run was not found. Reload the academic year and contact your institution administrator if it continues."));
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "PROMOTION_RUN",
                 RbacScope.institution(run.getInstitutionId()), RbacTarget.NONE);
+        if ("APPROVED".equals(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
         if (!List.of("DRAFT", "PENDING_APPROVAL").contains(run.getStatus())) {
             throw new BusinessRuleViolationException("PROMOTION_PREVIEW_LOCKED", "This promotion run can no longer be previewed. Create a new draft or contact the institution administrator.");
         }
@@ -123,6 +124,47 @@ public class PromotionPreviewService {
         items.save(item);
         return new PromotionPreviewResponse.StudentDecision(itemId,item.getEnrollmentId(),null,null,null,decision,
                 item.getResultPercentage(),item.getDecisionReason(),item.getTargetSectionId(),true);
+    }
+
+
+    private PromotionPreviewResponse loadSavedPreview(UUID tenantId,UUID runId,UUID institutionId) {
+        List<Map<String,Object>> saved=jdbc.query("""
+            SELECT i.promotion_run_item_id,i.enrollment_id,e.student_profile_id,e.section_id,s.section_name,
+                   p.full_name,p.student_code,i.decision,i.result_percentage,i.decision_reason,
+                   i.target_section_id,i.overridden
+              FROM app.promotion_run_item i
+              JOIN app.student_enrollment e ON e.tenant_id=i.tenant_id AND e.enrollment_id=i.enrollment_id
+              JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
+              JOIN app.section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
+             WHERE i.tenant_id=? AND i.institution_id=? AND i.promotion_run_id=?
+             ORDER BY s.section_name,e.roll_number NULLS LAST,p.student_code
+            """,(rs,n)->{
+                Map<String,Object> row=new LinkedHashMap<>();
+                row.put("itemId",rs.getObject("promotion_run_item_id",UUID.class));
+                row.put("enrollmentId",rs.getObject("enrollment_id",UUID.class));
+                row.put("studentId",rs.getObject("student_profile_id",UUID.class));
+                row.put("sectionId",rs.getObject("section_id",UUID.class));
+                row.put("sectionName",rs.getString("section_name"));
+                row.put("name",rs.getString("full_name"));row.put("code",rs.getString("student_code"));
+                row.put("decision",rs.getString("decision"));row.put("percentage",rs.getBigDecimal("result_percentage"));
+                row.put("reason",rs.getString("decision_reason"));row.put("target",rs.getObject("target_section_id",UUID.class));
+                row.put("overridden",rs.getBoolean("overridden"));return row;
+            },tenantId,institutionId,runId);
+        Map<UUID,List<PromotionPreviewResponse.StudentDecision>> grouped=new LinkedHashMap<>();
+        Map<UUID,String> names=new LinkedHashMap<>();
+        int promote=0,detain=0,held=0,graduate=0;
+        for(Map<String,Object> row:saved){
+            UUID section=(UUID)row.get("sectionId");names.put(section,(String)row.get("sectionName"));
+            String decision=(String)row.get("decision");
+            switch(decision){case "PROMOTE"->promote++;case "DETAIN"->detain++;case "GRADUATE"->graduate++;default->held++;}
+            grouped.computeIfAbsent(section,k->new ArrayList<>()).add(new PromotionPreviewResponse.StudentDecision(
+                    (UUID)row.get("itemId"),(UUID)row.get("enrollmentId"),(UUID)row.get("studentId"),
+                    (String)row.get("name"),(String)row.get("code"),decision,(BigDecimal)row.get("percentage"),
+                    (String)row.get("reason"),(UUID)row.get("target"),(Boolean)row.get("overridden")));
+        }
+        List<PromotionPreviewResponse.SectionPreview> sections=new ArrayList<>();
+        grouped.forEach((id,students)->sections.add(new PromotionPreviewResponse.SectionPreview(id,names.get(id),students)));
+        return new PromotionPreviewResponse(runId,sections,promote,detain,held,graduate);
     }
 
     private BigDecimal resolvePassMark(UUID tenantId,UUID institutionId,UUID programId) {
