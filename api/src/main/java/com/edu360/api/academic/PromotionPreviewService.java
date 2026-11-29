@@ -44,6 +44,7 @@ public class PromotionPreviewService {
         if (!"DRAFT".equals(run.getStatus())) {
             throw new BusinessRuleViolationException("PROMOTION_PREVIEW_LOCKED", "This promotion run can no longer be previewed. Create a new draft or contact the institution administrator.");
         }
+        if(items.existsByIdTenantIdAndPromotionRunId(tenantId,runId)) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
         items.deleteByIdTenantIdAndPromotionRunId(tenantId, runId);
         List<Map<String,Object>> rows = jdbc.query("""
             SELECT e.enrollment_id,e.student_profile_id,e.section_id,e.roll_number,
