@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../../../components/ui/Icon";
-import { Button, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
+import { Button, Notice, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import {
   approvalDelegationService,
@@ -34,7 +34,7 @@ export default function ApprovalInboxPage() {
     if (!tenantId) {
       setItems([]);
       setLoading(false);
-      setError("Your signed-in account does not have a tenant context.");
+      setError("Your signed-in account has no institution context. Sign out and sign in again; contact platform support if this continues.");
       return;
     }
     setLoading(true);
@@ -49,7 +49,7 @@ export default function ApprovalInboxPage() {
           : nextItems[0]?.approvalRequestId ?? "";
       });
     } catch {
-      setError("The approval inbox could not be loaded. Check your connection and retry.");
+      setError("The approval inbox could not be loaded. Check your connection and retry; contact your institution administrator if the problem continues.");
     } finally {
       setLoading(false);
     }
@@ -84,7 +84,7 @@ export default function ApprovalInboxPage() {
   const decide = async (decision: Decision) => {
     if (!tenantId || !request || busy) return;
     if (decision === "REJECTED" && !remark.trim()) {
-      setFeedback("A remark is required when rejecting an approval request.");
+      setFeedback("Add a decision remark before rejecting. The remark is required for the approval record.");
       return;
     }
     setBusy(true);
@@ -93,11 +93,11 @@ export default function ApprovalInboxPage() {
       await approvalDelegationService.decideApproval(
         tenantId, request.approvalRequestId, decision, remark.trim() || undefined, request.currentStepNo,
       );
-      setFeedback(decision === "APPROVED" ? "Approval decision recorded." : "Request rejected.");
+      setFeedback(decision === "APPROVED" ? "Approval decision recorded. The next approver or requester can continue." : "Request rejected. The requester can review your remark and follow up with the institution office.");
       setRemark("");
       await loadInbox();
     } catch {
-      setFeedback("The decision could not be recorded. The request may have changed or your approval scope may no longer be valid. Refresh and try again.");
+      setFeedback("The decision could not be recorded because the request may have changed or your approval scope may no longer be valid. Refresh and retry; contact your institution administrator if it continues.");
     } finally {
       setBusy(false);
     }
@@ -114,8 +114,8 @@ export default function ApprovalInboxPage() {
         </div>
         <Button type="button" variant="secondary" size="sm" onClick={() => void loadInbox()} disabled={loading || busy}><Icon name="refresh" size={16} /> Refresh inbox</Button>
       </div>
-      {error && <div className="app-approval-alert" role="alert">{error}</div>}
-      {feedback && <div className="app-approval-feedback" role="status">{feedback}</div>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {feedback && <Notice tone={feedback.startsWith("The decision could not") ? "danger" : "success"}>{feedback}</Notice>}
 
       <div className="app-approval-layout">
         <Panel title="Assigned requests" description="This list shows only the requests that are waiting for your decision.">
@@ -159,7 +159,7 @@ export default function ApprovalInboxPage() {
           ) : detailLoading ? (
             <p className="app-approval-muted" role="status">Loading request details…</p>
           ) : !request ? (
-            <div className="app-approval-alert" role="alert">Request details are unavailable or the request is no longer in your scope. Refresh the inbox.</div>
+            <Notice tone="warning">Request details are unavailable or the request is no longer in your approval scope. Refresh the inbox; contact your institution administrator if it remains unavailable.</Notice>
           ) : (
             <div className="app-approval-detail">
               <div className="app-approval-detail__heading">
