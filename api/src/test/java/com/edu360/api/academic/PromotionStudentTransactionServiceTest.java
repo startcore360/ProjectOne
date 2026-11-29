@@ -69,7 +69,7 @@ class PromotionStudentTransactionServiceTest {
     }
     private void common(String decision){
         when(runs.findByIdTenantIdAndIdPromotionRunId(tenant,runId)).thenReturn(Optional.of(run("APPROVED")));
-        when(items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenant,runId,itemId)).thenReturn(Optional.of(item(decision)));
+        when(items.findForUpdate(tenant,runId,itemId)).thenReturn(Optional.of(item(decision)));
         when(enrollments.findById(new StudentEnrollmentId(tenant,oldEnrollmentId))).thenReturn(Optional.of(oldEnrollment()));
         when(students.findById(studentId)).thenReturn(Optional.of(student()));
         when(sessions.findByTenantIdAndAcademicSessionId(tenant,fromSessionId)).thenReturn(Optional.of(
