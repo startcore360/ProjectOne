@@ -108,6 +108,16 @@ public class StaffOnboardingChecklistService {
             ON CONFLICT (tenant_id,institution_id,staff_profile_id,item_code)
               WHERE staff_profile_id IS NOT NULL DO NOTHING
             """, staffProfileId, actor.userAccountId(), actor.userAccountId(), actor.tenantId(), institutionId);
+        // Qualification evidence is collected later; every new staff member gets this pending item without a fake file.
+        jdbc.update("""
+            INSERT INTO app.staff_onboarding_checklist
+              (tenant_id,staff_onboarding_checklist_id,institution_id,staff_profile_id,item_code,
+               item_label,owner_role,due_date,status,is_enabled,created_by,updated_by)
+            VALUES (?,?,?,?,'QUALIFICATIONS','Qualification documents','STAFF',NULL,'PENDING',true,?,?)
+            ON CONFLICT (tenant_id,institution_id,staff_profile_id,item_code)
+              WHERE staff_profile_id IS NOT NULL DO NOTHING
+            """, actor.tenantId(), UUID.randomUUID(), institutionId, staffProfileId,
+                actor.userAccountId(), actor.userAccountId());
         return jdbc.query("""
             SELECT staff_onboarding_checklist_id,item_code,item_label,owner_role,due_date,status,
                    waived_reason,completed_by,completed_at
