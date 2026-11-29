@@ -57,4 +57,7 @@ CREATE POLICY p_institution ON app.admission_enquiry AS RESTRICTIVE
  WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
 GRANT SELECT,INSERT,UPDATE,DELETE ON app.admission_enquiry TO edu_app;
 GRANT SELECT ON app.admission_enquiry TO edu_report;
+ALTER TABLE app.certificate_request DROP CONSTRAINT IF EXISTS ck_certificate_request_requester_kind;
+ALTER TABLE app.certificate_request ADD CONSTRAINT ck_certificate_request_requester_kind
+ CHECK (requester_kind IN ('STUDENT_SELF','SCHOOL_PARENT','INSTITUTION_ADMIN'));
 COMMIT;
