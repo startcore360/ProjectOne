@@ -151,7 +151,7 @@ ALTER TABLE app.leave_balance DROP CONSTRAINT IF EXISTS ck_leave_balance_r1;
 CREATE OR REPLACE FUNCTION app.fn_staff_leave_balance_policy_guard()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $fn$
 DECLARE
     v_category text;
     v_can_go_negative boolean;
@@ -190,7 +190,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$fn$;
 
 DROP TRIGGER IF EXISTS trg_staff_leave_balance_policy_guard ON app.leave_balance;
 CREATE TRIGGER trg_staff_leave_balance_policy_guard
