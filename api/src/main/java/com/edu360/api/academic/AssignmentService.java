@@ -61,7 +61,7 @@ public class AssignmentService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID sectionId) {
-        authorizeAny(tenantId, actor, institutionId, "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
+        authorizeAny(tenantId, actor, institutionId, "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
         return jdbc.queryForList("""
                 SELECT assignment_id, institution_id, section_id, course_offering_id, teacher_user_id,
                        title, description, max_marks, due_at, allow_late_submission,
