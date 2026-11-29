@@ -30,11 +30,12 @@ export default function AcademicYearRolloverWizard({ tenantId, institutionId, fr
     catch(e){setError(getApiErrorMessage(e));}
     finally{setBusy(false);}
   };
+  const denied = /denied|forbidden|permission/i.test(error);
   const counts=(values:Record<string,number>)=>Object.entries(values).map(([key,value])=><li key={key}>{key.replace(/[A-Z]/g," x").replace(/x/g," ").replace(/^./,s=>s.toUpperCase())}: {value}</li>);
   return <Panel title="Open next academic year">
     <p>Prepare the next {institutionType === "SCHOOL" ? "school year and class sections" : "college year and programme sections"}. Preview the copy before opening it. Fee structures are copied as drafts and are never published by this action.</p>
     {busy&&<Notice tone="info">Preparing the academic-year preview or copying eligible records…</Notice>}
-    {error&&<Notice tone="danger">{error} If access is denied, ask the institution administrator to review your active role.</Notice>}
+    {error&&(denied?<Notice tone="warning" title="Access denied">You cannot open an academic year with your current permissions. Ask the institution administrator to review your active role and calendar scope.</Notice>:<Notice tone="danger">{error} Correct the year details or contact the institution administrator if it continues.</Notice>)}
     {message&&<Notice tone="success">{message}</Notice>}
     <div className="app-form-grid">
       <TextField id="rollover-label" label="Next academic year label" value={sessionLabel} onChange={e=>setSessionLabel(e.target.value)} placeholder="e.g. 2027-28"/>
