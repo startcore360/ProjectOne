@@ -1,0 +1,400 @@
+package com.edu360.api.selfservice;
+
+import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.selfservice.dto.LeaveCarryForwardPreviewResponse;
+import com.edu360.api.selfservice.dto.StaffLeavePolicyRequest;
+import com.edu360.api.selfservice.dto.StaffLeavePolicyResponse;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class StaffLeavePolicyService {
+    private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(1);
+    private static final String STAFF_CATEGORY_SQL = """
+            CASE
+              WHEN upper(COALESCE(sp.employment_type, '')) = 'CONTRACT' THEN 'CONTRACT'
+              WHEN upper(COALESCE(sa.designation, '')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+              ELSE 'NON_TEACHING'
+            END
+            """;
+
+    private final JdbcTemplate jdbc;
+    private final PermissionEvaluatorService permissions;
+
+    public StaffLeavePolicyService(JdbcTemplate jdbc, PermissionEvaluatorService permissions) {
+        this.jdbc = jdbc;
+        this.permissions = permissions;
+    }
+
+    @Transactional(readOnly = true)
+    public List<StaffLeavePolicyResponse> listPolicies(UUID tenantId, UUID actorId, UUID institutionId) {
+        authorizePolicyAdmin(tenantId, actorId, institutionId);
+        return jdbc.query("""
+                SELECT p.staff_leave_policy_id,p.leave_type_id,lt.leave_code,lt.leave_name,p.staff_category,
+                       p.days_per_year,p.days_per_month,p.leave_year_start_month,p.carry_forward_limit,
+                       p.encashment_allowed,p.can_go_negative,p.document_required_after_days,
+                       p.half_day_allowed,p.count_weekends,p.count_holidays
+                  FROM app.staff_leave_policy p
+                  JOIN app.leave_type lt ON lt.tenant_id=p.tenant_id
+                   AND lt.institution_id=p.institution_id AND lt.leave_type_id=p.leave_type_id
+                 WHERE p.tenant_id=? AND p.institution_id=? AND p.is_active
+                 ORDER BY lt.leave_name,p.staff_category
+                """, (rs, row) -> response(
+                    rs.getObject("staff_leave_policy_id", UUID.class),
+                    rs.getObject("leave_type_id", UUID.class), rs.getString("leave_code"),
+                    rs.getString("leave_name"), rs.getString("staff_category"),
+                    rs.getBigDecimal("days_per_year"), rs.getBigDecimal("days_per_month"),
+                    rs.getInt("leave_year_start_month"), rs.getBigDecimal("carry_forward_limit"),
+                    rs.getBoolean("encashment_allowed"), rs.getBoolean("can_go_negative"),
+                    rs.getBigDecimal("document_required_after_days"), rs.getBoolean("half_day_allowed"),
+                    rs.getBoolean("count_weekends"), rs.getBoolean("count_holidays")), tenantId, institutionId);
+    }
+
+    @Transactional
+    public StaffLeavePolicyResponse savePolicy(UUID tenantId, UUID actorId, UUID institutionId,
+            StaffLeavePolicyRequest request) {
+        authorizePolicyAdmin(tenantId, actorId, institutionId);
+        if (request == null || request.leaveTypeId() == null
+                || !List.of("TEACHING", "NON_TEACHING", "CONTRACT").contains(request.staffCategory())
+                || ((request.daysPerYear() == null) == (request.daysPerMonth() == null))
+                || (request.daysPerYear() != null && request.daysPerYear().signum() < 0)
+                || (request.daysPerMonth() != null && request.daysPerMonth().signum() < 0)
+                || request.leaveYearStartMonth() == null
+                || request.leaveYearStartMonth() < 1 || request.leaveYearStartMonth() > 12
+                || request.carryForwardLimit() == null || request.carryForwardLimit().signum() < 0
+                || (request.documentRequiredAfterDays() != null
+                    && request.documentRequiredAfterDays().signum() < 0)) {
+            throw new BusinessRuleViolationException("INVALID_LEAVE_POLICY",
+                    "Choose one non-negative yearly or monthly entitlement, a valid leave-year month and non-negative policy limits.");
+        }
+        Integer typeExists = jdbc.queryForObject("""
+                SELECT count(*) FROM app.leave_type
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                   AND audience='STAFF' AND status='ACTIVE'
+                """, Integer.class, tenantId, institutionId, request.leaveTypeId());
+        if (typeExists == null || typeExists == 0) {
+            throw new ResourceNotFoundException("The selected staff leave type is not active in this institution.");
+        }
+        jdbc.update("""
+                INSERT INTO app.staff_leave_policy
+                  (tenant_id,staff_leave_policy_id,institution_id,staff_category,leave_type_id,
+                   days_per_year,days_per_month,leave_year_start_month,carry_forward_limit,
+                   encashment_allowed,can_go_negative,document_required_after_days,half_day_allowed,
+                   count_weekends,count_holidays,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT (tenant_id,institution_id,staff_category,leave_type_id)
+                DO UPDATE SET days_per_year=EXCLUDED.days_per_year,
+                    days_per_month=EXCLUDED.days_per_month,
+                    leave_year_start_month=EXCLUDED.leave_year_start_month,
+                    carry_forward_limit=EXCLUDED.carry_forward_limit,
+                    encashment_allowed=EXCLUDED.encashment_allowed,
+                    can_go_negative=EXCLUDED.can_go_negative,
+                    document_required_after_days=EXCLUDED.document_required_after_days,
+                    half_day_allowed=EXCLUDED.half_day_allowed,
+                    count_weekends=EXCLUDED.count_weekends,
+                    count_holidays=EXCLUDED.count_holidays,
+                    is_active=true,updated_by=EXCLUDED.updated_by
+                """, tenantId, UUID.randomUUID(), institutionId, request.staffCategory(),
+                request.leaveTypeId(), request.daysPerYear(), request.daysPerMonth(),
+                request.leaveYearStartMonth(), request.carryForwardLimit(), request.encashmentAllowed(),
+                request.canGoNegative(), request.documentRequiredAfterDays(), request.halfDayAllowed(),
+                request.countWeekends(), request.countHolidays(), actorId, actorId);
+        return listPolicies(tenantId, actorId, institutionId).stream()
+                .filter(p -> p.leaveTypeId().equals(request.leaveTypeId())
+                        && p.staffCategory().equals(request.staffCategory()))
+                .findFirst().orElseThrow(() -> new ResourceNotFoundException("The leave policy could not be reloaded."));
+    }
+
+    @Transactional(readOnly = true)
+    public LeaveCarryForwardPreviewResponse previewCarryForward(UUID tenantId, UUID actorId,
+            UUID institutionId, int leaveYear) {
+        authorizePolicyAdmin(tenantId, actorId, institutionId);
+        if (leaveYear < 2000 || leaveYear >= 2200) {
+            throw new BusinessRuleViolationException("INVALID_LEAVE_YEAR", "Choose a valid source leave year.");
+        }
+        return carryForwardPreview(tenantId, institutionId, leaveYear);
+    }
+
+    @Transactional
+    public LeaveCarryForwardPreviewResponse applyCarryForward(UUID tenantId, UUID actorId,
+            UUID institutionId, int leaveYear) {
+        authorizePolicyAdmin(tenantId, actorId, institutionId);
+        if (leaveYear < 2000 || leaveYear >= 2200) {
+            throw new BusinessRuleViolationException("INVALID_LEAVE_YEAR", "Choose a valid source leave year.");
+        }
+        LeaveCarryForwardPreviewResponse preview = carryForwardPreview(tenantId, institutionId, leaveYear);
+        LocalDate yearStart = jdbc.queryForObject("""
+                SELECT make_date(?, p.leave_year_start_month, 1)
+                  FROM app.staff_leave_policy p
+                 WHERE p.tenant_id=? AND p.institution_id=? AND p.is_active
+                 ORDER BY p.leave_year_start_month LIMIT 1
+                """, (rs, row) -> rs.getDate(1).toLocalDate(), leaveYear, tenantId, institutionId);
+        LocalDate yearEnd = yearStart.plusYears(1).minusDays(1);
+        UUID runId = ensureRun(tenantId, institutionId, null, yearEnd, yearEnd, "CARRY_FORWARD", actorId);
+        String status = jdbc.queryForObject("""
+                SELECT status FROM app.staff_leave_credit_run
+                 WHERE tenant_id=? AND staff_leave_credit_run_id=? FOR UPDATE
+                """, String.class, tenantId, runId);
+        if ("APPLIED".equals(status)) {
+            return new LeaveCarryForwardPreviewResponse(preview.staffCount(), preview.carryForwardDays(),
+                    preview.daysForfeited(), leaveYear, leaveYear + 1,
+                    "Carry-forward was already applied. No balance was credited twice.");
+        }
+
+        List<Map<String, Object>> balances = jdbc.queryForList("""
+                SELECT lb.staff_profile_id,lb.leave_type_id,lb.credited_days-lb.used_days AS available_days,
+                       p.staff_category,p.carry_forward_limit,lt.leave_code
+                  FROM app.leave_balance lb
+                  JOIN app.staff_profile sp ON sp.tenant_id=lb.tenant_id AND sp.staff_profile_id=lb.staff_profile_id
+                  JOIN LATERAL (
+                      SELECT sa.designation FROM app.staff_assignment sa
+                       WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                         AND sa.institution_id=lb.institution_id AND sa.status='ACTIVE'
+                         AND sa.effective_from<=? AND (sa.effective_to IS NULL OR sa.effective_to>=?)
+                       ORDER BY sa.effective_from DESC LIMIT 1
+                  ) sa ON true
+                  JOIN app.staff_leave_policy p ON p.tenant_id=lb.tenant_id
+                   AND p.institution_id=lb.institution_id AND p.leave_type_id=lb.leave_type_id
+                   AND p.staff_category=
+                     CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
+                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                          ELSE 'NON_TEACHING' END
+                  JOIN app.leave_type lt ON lt.tenant_id=lb.tenant_id AND lt.leave_type_id=lb.leave_type_id
+                 WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=? AND p.is_active
+                """, Date.valueOf(yearEnd), Date.valueOf(yearEnd), tenantId, institutionId, leaveYear);
+
+        for (Map<String, Object> row : balances) {
+            BigDecimal available = ((BigDecimal) row.get("available_days")).max(BigDecimal.ZERO);
+            BigDecimal carry = available.min((BigDecimal) row.get("carry_forward_limit"))
+                    .setScale(1, RoundingMode.DOWN);
+            if (carry.signum() <= 0) continue;
+            UUID staffId = (UUID) row.get("staff_profile_id");
+            UUID leaveTypeId = (UUID) row.get("leave_type_id");
+            UUID balanceId = jdbc.queryForObject("""
+                    INSERT INTO app.leave_balance
+                      (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
+                       credited_days,used_days,credited_by,created_by,updated_by)
+                    VALUES (?,?,?,?,?,?,?,0,?,?,?)
+                    ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year)
+                    DO UPDATE SET credited_days=app.leave_balance.credited_days+EXCLUDED.credited_days,
+                                  credited_by=EXCLUDED.credited_by,updated_by=EXCLUDED.updated_by
+                    RETURNING leave_balance_id
+                    """, UUID.class, tenantId, UUID.randomUUID(), institutionId, staffId, leaveTypeId,
+                    leaveYear + 1, carry, actorId, actorId, actorId);
+            jdbc.update("""
+                    INSERT INTO app.staff_leave_credit_audit
+                      (tenant_id,staff_leave_credit_audit_id,staff_leave_credit_run_id,institution_id,
+                       staff_profile_id,leave_balance_id,credit_days,credit_reason,created_by)
+                    VALUES (?,?,?,?,?,?,?,'CARRY_FORWARD',?)
+                    ON CONFLICT (tenant_id,staff_leave_credit_run_id,staff_profile_id) DO NOTHING
+                    """, tenantId, UUID.randomUUID(), runId, institutionId, staffId, balanceId, carry, actorId);
+        }
+        jdbc.update("""
+                UPDATE app.staff_leave_credit_run SET status='APPLIED',applied_at=now(),updated_by=?
+                 WHERE tenant_id=? AND staff_leave_credit_run_id=?
+                """, actorId, tenantId, runId);
+        return new LeaveCarryForwardPreviewResponse(preview.staffCount(), preview.carryForwardDays(),
+                preview.daysForfeited(), leaveYear, leaveYear + 1,
+                "Carry-forward was applied. Staff balances now include eligible unused days.");
+    }
+
+    @Transactional
+    public void runScheduledCredits() {
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        LocalDate monthStart = today.withDayOfMonth(1).minusMonths(1);
+        LocalDate monthEnd = monthStart.plusMonths(1).minusDays(1);
+        List<Map<String, Object>> policies = jdbc.queryForList("""
+                SELECT DISTINCT tenant_id,institution_id,leave_type_id,created_by
+                  FROM app.staff_leave_policy WHERE is_active
+                """);
+        for (Map<String, Object> policy : policies) {
+            UUID tenantId = (UUID) policy.get("tenant_id");
+            UUID institutionId = (UUID) policy.get("institution_id");
+            UUID leaveTypeId = (UUID) policy.get("leave_type_id");
+            UUID actorId = (UUID) policy.get("created_by");
+            Boolean monthly = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM app.staff_leave_policy
+                     WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND is_active
+                       AND days_per_month IS NOT NULL)
+                    """, Boolean.class, tenantId, institutionId, leaveTypeId);
+            if (Boolean.TRUE.equals(monthly)) {
+                runAccrualPeriod(tenantId, institutionId, leaveTypeId, "MONTHLY_ACCRUAL",
+                        monthStart, monthEnd, actorId);
+            }
+            Boolean annual = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM app.staff_leave_policy
+                     WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND is_active
+                       AND days_per_year IS NOT NULL AND leave_year_start_month=?)
+                    """, Boolean.class, tenantId, institutionId, leaveTypeId, today.getMonthValue());
+            if (Boolean.TRUE.equals(annual)) {
+                LocalDate start = today.withDayOfMonth(1);
+                LocalDate end = start.plusYears(1).minusDays(1);
+                runAccrualPeriod(tenantId, institutionId, leaveTypeId, "YEARLY_ENTITLEMENT",
+                        start, end, actorId);
+            }
+        }
+    }
+
+    @Transactional
+    public void runAccrualPeriod(UUID tenantId, UUID institutionId, UUID leaveTypeId,
+            String runKind, LocalDate periodStart, LocalDate periodEnd, UUID actorId) {
+        if (!List.of("MONTHLY_ACCRUAL", "YEARLY_ENTITLEMENT").contains(runKind)
+                || periodEnd.isBefore(periodStart)) {
+            throw new BusinessRuleViolationException("INVALID_LEAVE_CREDIT_PERIOD", "The leave credit period is invalid.");
+        }
+        UUID runId = ensureRun(tenantId, institutionId, leaveTypeId, periodStart, periodEnd, runKind, actorId);
+        String status = jdbc.queryForObject("""
+                SELECT status FROM app.staff_leave_credit_run
+                 WHERE tenant_id=? AND staff_leave_credit_run_id=? FOR UPDATE
+                """, String.class, tenantId, runId);
+        if ("APPLIED".equals(status)) return;
+
+        String entitlementColumn = "MONTHLY_ACCRUAL".equals(runKind) ? "days_per_month" : "days_per_year";
+        String query = """
+                SELECT sp.staff_profile_id,sp.joined_on,p.staff_category,p.days_per_year,p.days_per_month,
+                       p.leave_year_start_month,sa.designation
+                  FROM app.staff_leave_policy p
+                  JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
+                  JOIN LATERAL (
+                      SELECT a.designation FROM app.staff_assignment a
+                       WHERE a.tenant_id=sp.tenant_id AND a.staff_profile_id=sp.staff_profile_id
+                         AND a.institution_id=p.institution_id AND a.status='ACTIVE'
+                         AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
+                       ORDER BY a.effective_from DESC LIMIT 1
+                  ) sa ON true
+                 WHERE p.tenant_id=? AND p.institution_id=? AND p.leave_type_id=? AND p.is_active
+                   AND p.%s IS NOT NULL
+                   AND (?='MONTHLY_ACCRUAL' OR p.leave_year_start_month=?)
+                   AND sp.employment_status='ACTIVE'
+                   AND (sp.joined_on IS NULL OR sp.joined_on<=?)
+                   AND p.staff_category=
+                     CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
+                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                          ELSE 'NON_TEACHING' END
+                """.formatted(entitlementColumn);
+        List<Map<String, Object>> staff = jdbc.queryForList(query,
+                Date.valueOf(periodEnd), Date.valueOf(periodEnd), tenantId, institutionId, leaveTypeId,
+                runKind, periodStart.getMonthValue(), Date.valueOf(periodEnd));
+        for (Map<String, Object> row : staff) {
+            BigDecimal base = (BigDecimal) row.get(entitlementColumn);
+            LocalDate joined = row.get("joined_on") == null ? null : ((Date) row.get("joined_on")).toLocalDate();
+            BigDecimal credit = prorate(base, joined, periodStart, periodEnd);
+            if (credit.signum() <= 0) continue;
+            int leaveYearStartMonth = ((Number) row.get("leave_year_start_month")).intValue();
+            int leaveYear = periodStart.getMonthValue() >= leaveYearStartMonth
+                    ? periodStart.getYear() : periodStart.getYear() - 1;
+            UUID staffId = (UUID) row.get("staff_profile_id");
+            UUID balanceId = jdbc.queryForObject("""
+                    INSERT INTO app.leave_balance
+                      (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
+                       credited_days,used_days,credited_by,created_by,updated_by)
+                    VALUES (?,?,?,?,?,?,?,0,?,?,?)
+                    ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year)
+                    DO UPDATE SET credited_days=app.leave_balance.credited_days+EXCLUDED.credited_days,
+                                  credited_by=EXCLUDED.credited_by,updated_by=EXCLUDED.updated_by
+                    RETURNING leave_balance_id
+                    """, UUID.class, tenantId, UUID.randomUUID(), institutionId, staffId, leaveTypeId,
+                    leaveYear, credit, actorId, actorId, actorId);
+            String reason = joined != null && joined.isAfter(periodStart)
+                    ? "PRO_RATA" : runKind;
+            jdbc.update("""
+                    INSERT INTO app.staff_leave_credit_audit
+                      (tenant_id,staff_leave_credit_audit_id,staff_leave_credit_run_id,institution_id,
+                       staff_profile_id,leave_balance_id,credit_days,credit_reason,created_by)
+                    VALUES (?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT (tenant_id,staff_leave_credit_run_id,staff_profile_id) DO NOTHING
+                    """, tenantId, UUID.randomUUID(), runId, institutionId, staffId, balanceId, credit, reason, actorId);
+        }
+        jdbc.update("""
+                UPDATE app.staff_leave_credit_run SET status='APPLIED',applied_at=now(),updated_by=?
+                 WHERE tenant_id=? AND staff_leave_credit_run_id=?
+                """, actorId, tenantId, runId);
+    }
+
+    static BigDecimal prorate(BigDecimal entitlement, LocalDate joinedOn,
+            LocalDate periodStart, LocalDate periodEnd) {
+        if (entitlement == null || entitlement.signum() <= 0 || periodEnd.isBefore(periodStart)) return ZERO;
+        LocalDate effectiveStart = joinedOn == null || joinedOn.isBefore(periodStart) ? periodStart : joinedOn;
+        if (effectiveStart.isAfter(periodEnd)) return ZERO;
+        long periodDays = java.time.temporal.ChronoUnit.DAYS.between(periodStart, periodEnd) + 1;
+        long activeDays = java.time.temporal.ChronoUnit.DAYS.between(effectiveStart, periodEnd) + 1;
+        return entitlement.multiply(BigDecimal.valueOf(activeDays))
+                .divide(BigDecimal.valueOf(periodDays), 1, RoundingMode.HALF_UP);
+    }
+
+    private UUID ensureRun(UUID tenantId, UUID institutionId, UUID leaveTypeId,
+            LocalDate start, LocalDate end, String runKind, UUID actorId) {
+        UUID runId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO app.staff_leave_credit_run
+                  (tenant_id,staff_leave_credit_run_id,institution_id,leave_type_id,staff_category,
+                   period_start,period_end,run_kind,status,created_by,updated_by)
+                VALUES (?,?,?,?, 'ALL',?,?,?,'PREVIEW',?,?)
+                ON CONFLICT DO NOTHING
+                """, tenantId, runId, institutionId, leaveTypeId, start, end, runKind, actorId, actorId);
+        return jdbc.queryForObject("""
+                SELECT staff_leave_credit_run_id FROM app.staff_leave_credit_run
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id IS NOT DISTINCT FROM ?
+                   AND period_start=? AND period_end=? FOR UPDATE
+                """, UUID.class, tenantId, institutionId, leaveTypeId, start, end);
+    }
+
+    private LeaveCarryForwardPreviewResponse carryForwardPreview(UUID tenantId, UUID institutionId, int leaveYear) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT count(DISTINCT lb.staff_profile_id) AS staff_count,
+                       COALESCE(sum(least(greatest(lb.credited_days-lb.used_days,0),p.carry_forward_limit)),0) AS carry_days,
+                       COALESCE(sum(greatest(greatest(lb.credited_days-lb.used_days,0)-p.carry_forward_limit,0)),0) AS forfeited_days
+                  FROM app.leave_balance lb
+                  JOIN app.staff_profile sp ON sp.tenant_id=lb.tenant_id AND sp.staff_profile_id=lb.staff_profile_id
+                  JOIN LATERAL (
+                      SELECT sa.designation FROM app.staff_assignment sa
+                       WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                         AND sa.institution_id=lb.institution_id AND sa.status='ACTIVE'
+                       ORDER BY sa.effective_from DESC LIMIT 1
+                  ) sa ON true
+                  JOIN app.staff_leave_policy p ON p.tenant_id=lb.tenant_id
+                   AND p.institution_id=lb.institution_id AND p.leave_type_id=lb.leave_type_id
+                   AND p.staff_category=
+                     CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
+                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                          ELSE 'NON_TEACHING' END
+                 WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=? AND p.is_active
+                """, tenantId, institutionId, leaveYear);
+        Map<String, Object> row = rows.get(0);
+        int count = ((Number) row.get("staff_count")).intValue();
+        BigDecimal carry = ((BigDecimal) row.get("carry_days")).setScale(1, RoundingMode.HALF_UP);
+        BigDecimal forfeited = ((BigDecimal) row.get("forfeited_days")).setScale(1, RoundingMode.HALF_UP);
+        return new LeaveCarryForwardPreviewResponse(count, carry, forfeited, leaveYear, leaveYear + 1,
+                "Preview only. No balance changes have been made. Review the carry-forward totals before applying.");
+    }
+
+    private static StaffLeavePolicyResponse response(UUID policyId, UUID leaveTypeId, String code,
+            String name, String category, BigDecimal perYear, BigDecimal perMonth, int startMonth,
+            BigDecimal carry, boolean encash, boolean negative, BigDecimal documentAfter,
+            boolean halfDay, boolean weekends, boolean holidays) {
+        String amount = perMonth != null ? perMonth.stripTrailingZeros().toPlainString() + " per month"
+                : perYear.stripTrailingZeros().toPlainString() + " per year";
+        String preview = "A new " + category.toLowerCase().replace('_', ' ')
+                + " staff member gets " + amount + " of " + name.toLowerCase() + ".";
+        return new StaffLeavePolicyResponse(policyId, leaveTypeId, code, name, category, perYear,
+                perMonth, startMonth, carry, encash, negative, documentAfter, halfDay, weekends, holidays, preview);
+    }
+
+    private void authorizePolicyAdmin(UUID tenantId, UUID actorId, UUID institutionId) {
+        permissions.authorize(new RbacPrincipal(tenantId, actorId), "LEAVE_TYPES_SET",
+                RbacScope.institution(institutionId), RbacTarget.NONE);
+    }
+}
