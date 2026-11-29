@@ -420,7 +420,7 @@ describe("Sprint 1 platform screens", () => {
       expect(mockedApi.post).toHaveBeenCalledWith(
         "/platform/tenants/TEN-0003/activation",
         { invoiceId: "invoice-verified-1", note: "Verified" },
-        { headers: { "Idempotency-Key": expect.any(String), "If-Match": "\\"7\\"" } }
+        { headers: { "Idempotency-Key": expect.any(String), "If-Match": '"7"' } }
       );
     });
   });
