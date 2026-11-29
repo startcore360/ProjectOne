@@ -98,7 +98,8 @@ public class StaffCsvImportService {
             StaffBulkImportRowService.Row raw=row(cells,header);
             StaffCsvRowValidator.Row row=new StaffCsvRowValidator.Row(raw.fullName(),raw.email(),raw.mobile(),
                     get(cells,header,"role"),raw.subjects(),raw.classes(),raw.department(),
-                    get(cells,header,"joiningdate"),raw.employmentType(),raw.qualification(),raw.experienceYears());
+                    get(cells,header,"joiningdate"),raw.employmentType(),raw.qualification(),raw.experienceYears(),
+                    get(cells,header,"academicyear"));
             StaffCsvRowValidator.Result result=validator.validate(row,tenantId,institutionId,seen,college);
             if(result.valid()) valid++;
             else { invalid++; for(StaffCsvRowValidator.Issue issue:result.issues()) errors.save(ImportRowError.builder()
@@ -138,7 +139,7 @@ public class StaffCsvImportService {
             StaffCsvRowValidator.Result checked=validator.validate(
                     new StaffCsvRowValidator.Row(raw.fullName(),raw.email(),raw.mobile(),get(parsed.get(i),header,"role"),
                             raw.subjects(),raw.classes(),raw.department(),get(parsed.get(i),header,"joiningdate"),
-                            raw.employmentType(),raw.qualification(),raw.experienceYears()),
+                            raw.employmentType(),raw.qualification(),raw.experienceYears(),get(parsed.get(i),header,"academicyear")),
                     actor.tenantId(),job.getInstitutionId(),seenEmails,college);
             if(!checked.valid()) {
                 lateValidationErrors++;
@@ -151,7 +152,8 @@ public class StaffCsvImportService {
             }
             rows.add(new StaffBulkImportExecutor.NumberedRow(i+1,new StaffBulkImportRowService.Row(
                     raw.fullName(),raw.email(),raw.mobile(),checked.roleCode(),raw.subjects(),raw.classes(),
-                    raw.department(),raw.joiningDate(),raw.employmentType(),raw.qualification(),raw.experienceYears())));
+                    raw.department(),raw.joiningDate(),raw.employmentType(),raw.qualification(),raw.experienceYears(),
+                    get(parsed.get(i),header,"academicyear"))));
         }
         job.setImportMode(mode.toUpperCase());job.setStatus("IMPORTING");job.setStartedAt(Instant.now());
         job.setErrorRows((job.getErrorRows()==null?0:job.getErrorRows())+lateValidationErrors);
@@ -173,7 +175,8 @@ public class StaffCsvImportService {
     private static StaffBulkImportRowService.Row row(List<String> cells,Map<String,Integer> h) {
         return new StaffBulkImportRowService.Row(get(cells,h,"fullname"),get(cells,h,"email"),get(cells,h,"mobile"),
                 null,get(cells,h,"subjects"),get(cells,h,"classes"),get(cells,h,"department"),
-                parseDate(get(cells,h,"joiningdate")),get(cells,h,"employmenttype"),get(cells,h,"qualification"),get(cells,h,"experienceyears"));
+                parseDate(get(cells,h,"joiningdate")),get(cells,h,"employmenttype"),get(cells,h,"qualification"),get(cells,h,"experienceyears"),
+                get(cells,h,"academicyear"));
     }
     private static java.time.LocalDate parseDate(String value) { try{return value==null||value.isBlank()?null:java.time.LocalDate.parse(value.trim());}catch(Exception e){return null;} }
     private static String get(List<String> c,Map<String,Integer> h,String name){Integer i=h.get(key(name));return i==null||i>=c.size()?null:c.get(i);}
