@@ -51,6 +51,7 @@ const GrievanceCaseManagementPage = lazy(() => import("../features/governance/pa
 const DisciplinaryIncidentManagementPage = lazy(() => import("../features/governance/pages/DisciplinaryIncidentManagementPage"));
 const TenantSupportPage = lazy(() => import("../features/institution-admin/pages/TenantSupportPage"));
 const StaffRecordsPage = lazy(() => import("../features/institution-admin/pages/StaffRecordsPage"));
+const StaffPeopleReadinessPage = lazy(() => import("../features/institution-admin/pages/StaffPeopleReadinessPage"));
 const StaffAppraisalPage = lazy(() => import("../features/staff/pages/StaffAppraisalPage"));
 const TenantDataProtectionPage = lazy(() => import("../features/dataprotection/TenantDataProtectionPage"));
 
@@ -202,6 +203,7 @@ export default function AppRoutes() {
 
               <Route path="/university/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
               <Route path="/university/staff" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/people-readiness" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffPeopleReadinessPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/appraisals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffAppraisalPage /></ActionGate>} />
               <Route path="/university/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
               <Route path="/university/roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.roles}><RolesPermissionsPage /></ActionGate>} />
