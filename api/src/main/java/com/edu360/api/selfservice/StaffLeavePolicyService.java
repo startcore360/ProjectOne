@@ -140,6 +140,11 @@ public class StaffLeavePolicyService {
                   FROM app.staff_leave_policy
                  WHERE tenant_id=? AND institution_id=? AND is_active
                 """, tenantId, institutionId);
+        if (policyPeriods.isEmpty()) {
+            return new LeaveCarryForwardPreviewResponse(0, BigDecimal.ZERO, BigDecimal.ZERO,
+                    leaveYear, leaveYear + 1,
+                    "No active leave policies were found. No balances changed. Configure policies first or contact your Admin.");
+        }
         for (Map<String, Object> policyPeriod : policyPeriods) {
             UUID leaveTypeId = (UUID) policyPeriod.get("leave_type_id");
             int startMonth = ((Number) policyPeriod.get("leave_year_start_month")).intValue();
