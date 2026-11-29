@@ -578,7 +578,7 @@ export default function StaffRecordsPage() {
         </div>
       </div>
 
-      {tenantId && importInstitutionId && <StaffImportModal tenantId={tenantId} institutionId={importInstitutionId} isOpen={staffImportOpen} onClose={() => setStaffImportOpen(false)} onComplete={() => { setStaffImportOpen(false); void loadDirectory(""); }} />}
+      {tenantId && importInstitutionId && <StaffImportModal tenantId={tenantId} institutionId={importInstitutionId} isOpen={staffImportOpen} onClose={() => setStaffImportOpen(false)} onComplete={() => { void loadDirectory(""); }} />}
       <CreatedCredentialsModal
         isOpen={!!newStaffCreds}
         user={newStaffCreds ?? { displayName: "" }}
