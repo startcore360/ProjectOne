@@ -377,10 +377,21 @@ public class StaffLeavePolicyService {
             String name, String category, BigDecimal perYear, BigDecimal perMonth, int startMonth,
             BigDecimal carry, boolean encash, boolean negative, BigDecimal documentAfter,
             boolean halfDay, boolean weekends, boolean holidays) {
-        String amount = perMonth != null ? perMonth.stripTrailingZeros().toPlainString() + " per month"
-                : perYear.stripTrailingZeros().toPlainString() + " per year";
-        String preview = "A new " + category.toLowerCase().replace('_', ' ')
-                + " staff member gets " + amount + " of " + name.toLowerCase() + ".";
+        String person = switch (category) {
+            case "TEACHING" -> "teacher or faculty member";
+            case "CONTRACT" -> "contract staff member";
+            default -> "non-teaching staff member";
+        };
+        String preview;
+        if (perMonth != null) {
+            String annual = perMonth.multiply(BigDecimal.valueOf(12)).stripTrailingZeros().toPlainString();
+            String monthly = perMonth.stripTrailingZeros().toPlainString();
+            preview = "A new " + person + " gets " + annual + " days of " + name.toLowerCase()
+                    + " a year, " + monthly + " per month.";
+        } else {
+            preview = "A new " + person + " gets " + perYear.stripTrailingZeros().toPlainString()
+                    + " days of " + name.toLowerCase() + " a year.";
+        }
         return new StaffLeavePolicyResponse(policyId, leaveTypeId, code, name, category, perYear,
                 perMonth, startMonth, carry, encash, negative, documentAfter, halfDay, weekends, holidays, preview);
     }
