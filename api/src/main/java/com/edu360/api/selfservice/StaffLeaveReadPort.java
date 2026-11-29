@@ -17,5 +17,5 @@ public interface StaffLeaveReadPort {
             UUID tenantId, UUID institutionId, LocalDate from, LocalDate through);
 
     record ApprovedLeavePeriod(UUID staffProfileId, LocalDate startDate, LocalDate endDate) {}
-    record UnpaidLeaveDays(UUID staffProfileId, BigDecimal days) {}
+    record UnpaidLeaveDays(UUID staffProfileId, LocalDate startDate, LocalDate endDate, BigDecimal days) {}
 }
