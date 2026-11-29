@@ -20,6 +20,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.files.FileObject;
+import com.edu360.api.files.FileContentInspector;
 import com.edu360.api.files.FileObjectRepository;
 import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.identity.StudentProfile;
@@ -35,6 +36,7 @@ class StudentDocumentServiceTest {
     @Mock StudentProfileRepository students;
     @Mock FileObjectRepository files;
     @Mock LocalFileStorage storage;
+    @Mock FileContentInspector inspector;
     @Mock FileScanner scanner;
     @Mock InstitutionRepository institutions;
     @Mock PermissionEvaluatorService permissions;
@@ -48,13 +50,14 @@ class StudentDocumentServiceTest {
     private StudentDocumentService service;
 
     @BeforeEach void setUp() {
-        service = new StudentDocumentService(documents, types, students, files, storage, scanner, institutions, permissions);
+        service = new StudentDocumentService(documents, types, students, files, storage, inspector, scanner, institutions, permissions);
         when(students.findById(studentId)).thenReturn(Optional.of(student()));
         when(types.findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(tenant, institution, typeId))
                 .thenReturn(Optional.of(type()));
     }
 
     @Test void uploadedFileRemainsPendingWhenScannerIsNotConfigured() throws Exception {
+        when(inspector.inspect(anyString(), anyString(), any(byte[].class))).thenReturn("application/pdf");
         when(storage.store(eq(tenant), any(UUID.class), any())).thenReturn("tenants/test/document");
         when(scanner.scan(anyString(), anyString(), anyLong())).thenReturn(FileScanner.Result.NOT_CONFIGURED);
         when(documents.save(any(StudentDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
