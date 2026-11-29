@@ -200,6 +200,8 @@ public class PromotionPreviewService {
                     return value;
                 }
             throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule does not define a supported pass percentage. Update the institution or programme rule before previewing.");
+        } catch(BusinessRuleViolationException ex) {
+            throw ex;
         } catch(Exception ex) {
             throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule could not be read. Correct the institution's program rules and preview again.");
         }
