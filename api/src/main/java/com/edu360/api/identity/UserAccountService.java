@@ -252,7 +252,7 @@ public class UserAccountService {
             });
         }
         String emailMessage = emailConfigured
-                ? "Your account was created. A welcome email is queued; your Admin will share sign-in details if needed. Contact EDU 360 support if delivery does not arrive."
+                ? "Your account was created. A welcome email will be attempted; your Admin will share sign-in details if it does not arrive. Contact EDU 360 support if you need help."
                 : "Email is not set up yet. The person was created. Give them the password shown here, or ask EDU 360 support to switch email on.";
         return CreateUserResponse.from(savedAccount, tempPassword, assignedRole, emailMessage);
     }
