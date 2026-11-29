@@ -25,7 +25,7 @@ public class AcademicYearRolloverService {
 
     @Transactional(readOnly=true)
     public AcademicYearRolloverResponse preview(RbacPrincipal actor,OpenAcademicYearRequest r){
-        authorize(actor,r.institutionId()); validateSource(actor.tenantId(),r);
+        authorize(actor,r.institutionId()); validateTargetDates(r); validateSource(actor.tenantId(),r);
         Map<String,Integer> counts=counts(actor.tenantId(),r.institutionId(),r.fromSessionId());
         return new AcademicYearRolloverResponse(null,null,true,counts,Map.of(),
                 "Preview only. No new year or records have been created. Review the counts, then choose Open next academic year. Contact the institution administrator if a source item is missing.");
@@ -34,10 +34,7 @@ public class AcademicYearRolloverService {
     @Transactional
     public AcademicYearRolloverResponse open(RbacPrincipal actor,OpenAcademicYearRequest r){
         authorize(actor,r.institutionId()); validateSource(actor.tenantId(),r);
-        if(r.startDate()==null||r.endDate()==null||!r.endDate().isAfter(r.startDate()))
-            throw new BusinessRuleViolationException("ROLLOVER_DATES_INVALID","The next academic year's end date must be after its start date.");
-        if(r.academicYear()==null||r.academicYear()<2000||r.academicYear()>2200)
-            throw new BusinessRuleViolationException("ROLLOVER_YEAR_INVALID","Enter a valid academic year between 2000 and 2200.");
+        validateTargetDates(r);
         UUID t=actor.tenantId(),i=r.institutionId(),to=findOrCreateSession(t,i,r,actor.userAccountId());
         jdbc.update("UPDATE app.academic_session SET is_current=false,updated_by=? WHERE tenant_id=? AND institution_id=? AND is_current=true AND academic_session_id<>?",
                 actor.userAccountId(),t,i,to);
@@ -64,6 +61,12 @@ public class AcademicYearRolloverService {
                 "The next academic year is open. Sections, subject allocations, bell schedules and fee drafts were copied where available. Fee drafts remain unpublished. Unpaid balances remain on each student's existing fee account and were recorded as carried forward. Review the skipped items and copied drafts before use. Contact the institution administrator if you need help.");
     }
 
+    private void validateTargetDates(OpenAcademicYearRequest r){
+        if(r.startDate()==null||r.endDate()==null||!r.endDate().isAfter(r.startDate()))
+            throw new BusinessRuleViolationException("ROLLOVER_DATES_INVALID","The next academic year's end date must be after its start date. Correct the dates and contact the institution administrator if they are unclear.");
+        if(r.academicYear()==null||r.academicYear()<2000||r.academicYear()>2200)
+            throw new BusinessRuleViolationException("ROLLOVER_YEAR_INVALID","Enter a valid academic year between 2000 and 2200. Contact the institution administrator if the year is not listed.");
+    }
     private void authorize(RbacPrincipal actor,UUID institution){permissions.authorize(actor,"CALENDAR_MASTER_SET",RbacScope.institution(institution),RbacTarget.NONE);}
     private void validateSource(UUID t,OpenAcademicYearRequest r){
         if(count("SELECT count(*) FROM app.academic_session WHERE tenant_id=? AND academic_session_id=? AND institution_id=?",t,r.fromSessionId(),r.institutionId())!=1)
