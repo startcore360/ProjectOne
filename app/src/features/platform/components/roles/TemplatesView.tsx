@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Button,
   ConfirmDialog,
@@ -8,6 +8,7 @@ import {
   Notice,
   Panel,
   SkeletonPage,
+  SearchBox,
   StatusBadge,
   TextField,
 } from "../../../../design-system/components";
@@ -141,6 +142,7 @@ function TemplateEditorModal({
 
 export function TemplatesView() {
   const [templates, setTemplates] = useState<RoleTemplateItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [catalog, setCatalog] = useState<ActionCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -167,6 +169,16 @@ export function TemplatesView() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const filteredTemplates = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    if (!query) return templates;
+    return templates.filter((template) => [
+      template.templateName,
+      template.description ?? "",
+      PLATFORM_ROLE_LABELS[template.basePlatformRole] ?? template.basePlatformRole,
+    ].some((value) => value.toLocaleLowerCase().includes(query)));
+  }, [templates, searchQuery]);
 
   const runConfirm = async () => {
     if (!confirm) return;
@@ -209,12 +221,15 @@ export function TemplatesView() {
         />
       ) : (
         <Panel title="Templates">
+          <div style={{ marginBottom: "var(--space-3)", maxWidth: "min(100%, 420px)" }}>
+            <SearchBox value={searchQuery} onChange={setSearchQuery} placeholder="Search templates by name, description or role" />
+          </div>
           <DataTable
             headers={["Template", "Based on", "Type", "Status", "Permissions", "Actions"]}
-            empty={templates.length === 0}
-            emptyMessage="No templates yet."
+            empty={filteredTemplates.length === 0}
+            emptyMessage={templates.length === 0 ? "No templates yet." : "No templates match your search."}
           >
-            {templates.map((t) => (
+            {filteredTemplates.map((t) => (
               <tr key={t.platformRoleTemplateId}>
                 <td>
                   <strong>{t.templateName}</strong>
