@@ -81,6 +81,7 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
       {preview.sections.length === 0 ? <EmptyState title="No active enrollments found" description="There are no active student enrollments in the selected academic year." /> :
         preview.sections.map(section => <section key={section.sourceSectionId} className="app-section-block">
           <h3>{section.sectionName}</h3>
+          {section.students.length===0 && <p>No active students are enrolled in this section for the selected academic year.</p>}
           {section.students.map(student => <article key={student.promotionRunItemId} className="app-list-row">
             <div>
               <strong>{student.studentName || "Student"}</strong>
