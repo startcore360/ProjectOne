@@ -114,7 +114,7 @@ public class AcademicYearRolloverService {
             JOIN app.course_offering oo ON oo.tenant_id=a.tenant_id AND oo.course_offering_id=a.course_offering_id
             JOIN app.course_offering no ON no.tenant_id=oo.tenant_id AND no.institution_id=oo.institution_id AND no.academic_session_id=? AND no.subject_id=oo.subject_id AND no.semester_id IS NOT DISTINCT FROM oo.semester_id AND no.class_id IS NOT DISTINCT FROM oo.class_id
             JOIN app.section os ON os.tenant_id=a.tenant_id AND os.section_id=a.section_id
-            JOIN app.section ns ON ns.tenant_id=os.tenant_id AND ns.institution_id=os.institution_id AND ns.academic_session_id=? AND ns.class_id IS NOT DISTINCT FROM os.class_id AND ns.semester_id IS NOT DISTINCT FROM os.semester_id AND ns.section_name=os.section_name
+            JOIN app.section ns ON ns.tenant_id=os.tenant_id AND ns.institution_id=os.institution_id AND ns.academic_session_id=? AND ns.status='ACTIVE' AND ns.class_id IS NOT DISTINCT FROM os.class_id AND ns.semester_id IS NOT DISTINCT FROM os.semester_id AND ns.section_name=os.section_name
            WHERE a.tenant_id=? AND a.institution_id=? AND oo.academic_session_id=? AND a.section_id IS NOT NULL AND a.status='ACTIVE'
              AND NOT EXISTS(SELECT 1 FROM app.subject_allocation z WHERE z.tenant_id=a.tenant_id AND z.course_offering_id=no.course_offering_id AND z.section_id=ns.section_id AND z.staff_assignment_id=a.staff_assignment_id)
           """,actor,actor,to,to,t,i,from);
@@ -198,7 +198,7 @@ public class AcademicYearRolloverService {
                  CASE WHEN room.status='ACTIVE' THEN ts.room_id ELSE NULL END,ts.is_online,'DRAFT',NULL,?,?,?,?
             FROM app.timetable_slot ts
             JOIN app.section os ON os.tenant_id=ts.tenant_id AND os.section_id=ts.section_id
-            JOIN app.section ns ON ns.tenant_id=os.tenant_id AND ns.institution_id=os.institution_id AND ns.academic_session_id=?
+            JOIN app.section ns ON ns.tenant_id=os.tenant_id AND ns.institution_id=os.institution_id AND ns.academic_session_id=? AND ns.status='ACTIVE'
                  AND ns.class_id IS NOT DISTINCT FROM os.class_id AND ns.semester_id IS NOT DISTINCT FROM os.semester_id AND ns.section_name=os.section_name
             JOIN app.subject_allocation oa ON oa.tenant_id=ts.tenant_id AND oa.subject_allocation_id=ts.subject_allocation_id AND oa.status='ACTIVE'
             JOIN app.course_offering oo ON oo.tenant_id=oa.tenant_id AND oo.course_offering_id=oa.course_offering_id
