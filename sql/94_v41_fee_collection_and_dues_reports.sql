@@ -26,14 +26,14 @@ SELECT p.tenant_id,
     ON e.tenant_id=fa.tenant_id AND e.enrollment_id=fa.enrollment_id
   JOIN app.student_profile sp
     ON sp.tenant_id=e.tenant_id AND sp.student_profile_id=e.student_profile_id
-  JOIN app.section s
-    ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
+  JOIN app.fee_structure fs
+    ON fs.tenant_id=fa.tenant_id AND fs.fee_structure_id=fa.fee_structure_id
   LEFT JOIN app.school_class sc
-    ON sc.tenant_id=s.tenant_id AND sc.class_id=s.class_id
+    ON sc.tenant_id=fs.tenant_id AND sc.class_id=fs.class_id
   LEFT JOIN app.semester sem
-    ON sem.tenant_id=s.tenant_id AND sem.semester_id=s.semester_id
+    ON sem.tenant_id=fs.tenant_id AND sem.semester_id=fs.semester_id
   LEFT JOIN app.program_year py
-    ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+    ON py.tenant_id=fs.tenant_id AND py.program_year_id=COALESCE(fs.program_year_id, sem.program_year_id)
   LEFT JOIN app.program pr
     ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
  WHERE p.status='PAID'
