@@ -18,6 +18,7 @@ class StaffCsvRowValidatorTest {
     @Test void mapsSchoolClassTeacherAndAcceptsValidRow() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         when(jdbc.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
         StaffCsvRowValidator validator=new StaffCsvRowValidator(jdbc);
         var result=validator.validate(new StaffCsvRowValidator.Row("Asha Rao","asha@example.edu","+919876543210",
                 "Class Teacher","Mathematics","Class 8/A",null,"2026-06-01","PERMANENT","BEd","5"),
