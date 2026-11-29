@@ -68,7 +68,7 @@ public class StaffPeopleReadinessService {
                 from app.subject s join app.course_offering co on co.tenant_id=s.tenant_id and co.subject_id=s.subject_id
                 left join app.section sec on sec.tenant_id=co.tenant_id and sec.academic_session_id=co.academic_session_id
                   and sec.status='ACTIVE' and (sec.class_id=co.class_id or sec.semester_id=co.semester_id)
-                left join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
+                join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
                 left join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
                 left join app.semester sm on sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id
                 left join app.subject_allocation sa on sa.tenant_id=co.tenant_id and sa.course_offering_id=co.course_offering_id
