@@ -4,6 +4,7 @@ import com.edu360.api.academic.ReportCardService;
 import com.edu360.api.academic.AcademicPdfService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.UnauthorizedException;
 import java.util.Map;
 import java.util.UUID;
@@ -28,6 +29,7 @@ public class ReportCardController {
     @GetMapping(value = "/{reportCardId}/pdf", produces = "application/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable UUID tenantId, @PathVariable UUID reportCardId, Authentication auth) {
         Map<String,Object> card=service.get(tenantId,principal(auth,tenantId),reportCardId);
+        if(!"PUBLISHED".equals(card.get("status"))) throw new BusinessRuleViolationException("REPORT_CARD_NOT_PUBLISHED","This report card is not published yet. Complete moderation and the publish checks before downloading it.");
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=report-card.pdf")
                 .contentType(MediaType.APPLICATION_PDF).body(pdfService.renderReportCard(card));
     }
