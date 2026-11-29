@@ -117,8 +117,21 @@ public class PromotionPreviewService {
             throw new BusinessRuleViolationException("INVALID_PROMOTION_DECISION","Choose Promote, Detain, Hold back or Graduate.");
         PromotionRunItem item=items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenantId,runId,itemId)
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_STUDENT_NOT_FOUND","The student is not part of this promotion preview."));
-        if(("PROMOTE".equals(decision)||"DETAIN".equals(decision)) && item.getTargetSectionId()==null)
-            throw new BusinessRuleViolationException("TARGET_SECTION_REQUIRED","Create the next-year section before promoting or detaining this student.");
+        PromotionRunItem selected=item;
+        if("PROMOTE".equals(decision)||"DETAIN".equals(decision)) {
+            PromotionRun run=runs.findByIdTenantIdAndIdPromotionRunId(tenantId,runId)
+                    .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","The promotion run was not found."));
+            Map<String,Object> current=jdbc.queryForMap("""
+                SELECT s.class_id,s.semester_id,s.section_name FROM app.student_enrollment e
+                JOIN app.section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
+                WHERE e.tenant_id=? AND e.enrollment_id=? AND e.institution_id=?
+                """,tenantId,item.getEnrollmentId(),run.getInstitutionId());
+            TargetPlacement target=resolveTargetPlacement(tenantId,run,(UUID)current.get("class_id"),
+                    (UUID)current.get("semester_id"),(String)current.get("section_name"),"PROMOTE".equals(decision));
+            if(!decision.equals(target.decision())||target.targetSectionId()==null)
+                throw new BusinessRuleViolationException("TARGET_SECTION_REQUIRED",target.reason());
+            selected.setTargetSectionId(target.targetSectionId());
+        } else selected.setTargetSectionId(null);
         item.setDecision(decision); item.setDecisionReason(request.reason().trim()); item.setLeftOutReason("PROMOTE".equals(decision)?null:request.reason().trim());
         item.setOverridden(true); item.setUpdatedAt(Instant.now()); item.setUpdatedBy(actor.userAccountId());
         items.save(item);
