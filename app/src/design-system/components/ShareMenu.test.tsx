@@ -22,6 +22,23 @@ describe("ShareMenu", () => {
     expect(screen.getByRole("menuitem", { name: /email/i })).toBeInTheDocument();
   });
 
+  it("moves focus through menu items with arrow keys and Home/End", () => {
+    render(<ShareMenu text="https://example.com/share" label="Share document" />);
+    fireEvent.click(screen.getByRole("button", { name: /share document/i }));
+
+    const items = screen.getAllByRole("menuitem");
+    expect(items[0]).toHaveFocus();
+
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+    expect(items[1]).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "End" });
+    expect(items[items.length - 1]).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "ArrowDown" });
+    expect(items[0]).toHaveFocus();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Home" });
+    expect(items[0]).toHaveFocus();
+  });
+
   it("closes with Escape and restores focus to the trigger", () => {
     render(<ShareMenu text="https://example.com/share" label="Share document" />);
     const trigger = screen.getByRole("button", { name: /share document/i });
