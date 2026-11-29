@@ -36,7 +36,7 @@ export const staffLeavePolicyService = {
   save: (tenantId: string, institutionId: string, policy: StaffLeavePolicyInput) =>
     api.put<StaffLeavePolicy>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies`, policy),
   previewCarryForward: (tenantId: string, institutionId: string, leaveYear: number) =>
-    api.get<CarryForwardPreview>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward-preview`, { params: { leaveYear } }),
+    api.post<CarryForwardPreview>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward-preview`, null, { params: { leaveYear } }),
   applyCarryForward: (tenantId: string, institutionId: string, leaveYear: number) =>
     api.post<CarryForwardPreview>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward`, null, { params: { leaveYear } }),
 };
