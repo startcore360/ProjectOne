@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +54,8 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     private final FileObjectRepository files;
     private final LocalFileStorage storage;
     private final com.edu360.api.files.FileScanner scanner;
+    private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
+    @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
 
@@ -209,6 +212,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         List<List<String>> parsed=parse(new String(storage.read(file.getStorageKey()),StandardCharsets.UTF_8));
         Map<String,Integer> header=index(parsed.get(0));
         int applied=0;
+        Map<UUID,List<UUID>> notifications=new HashMap<>();
         for(int i=1;i<parsed.size();i++) {
             List<String> cells=parsed.get(i); if(blank(cells)) continue;
             LocalDate date=parseDate(get(cells,header,"date"));
@@ -225,8 +229,10 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                     ON CONFLICT (tenant_id,institution_id,attendance_session_id,enrollment_id,academic_year)
                     DO UPDATE SET status=EXCLUDED.status,recorded_via='BULK_UPLOAD',recorded_by_user_id=EXCLUDED.recorded_by_user_id,updated_by=EXCLUDED.updated_by
                     """,tenantId,UUID.randomUUID(),upload.get("institution_id"),row.sessionId(),row.enrollmentId(),row.academicYear(),row.status(),actor,actor,actor);
+            notifications.computeIfAbsent(row.sessionId(),ignored->new ArrayList<>()).add(row.enrollmentId());
             applied++;
         }
+        notifications.forEach((sessionId,enrollmentIds)->messagePort.attendanceRecorded(tenantId,(UUID)upload.get("institution_id"),sessionId,List.copyOf(enrollmentIds)));
         jdbc.update("UPDATE app.attendance_bulk_upload SET status='APPLIED',applied_at=now(),updated_by=? WHERE tenant_id=? AND attendance_bulk_upload_id=?",actor,tenantId,uploadId);
         job.setStatus("COMPLETED"); job.setFinishedAt(Instant.now()); job.setUpdatedAt(Instant.now()); job.setUpdatedBy(actor); jobs.save(job);
     }
