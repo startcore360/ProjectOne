@@ -238,7 +238,7 @@ public class FeeSetupService {
                 .addValue("effectiveFrom", request.effectiveFrom() == null ? LocalDate.now() : request.effectiveFrom())
                 .addValue("actorId", actor.userAccountId()));
         if (changed == 0) throw new ResourceNotFoundException("Fee policy not found for this institution.");
-        audit.record(AuditEventType.UPDATE, null, actor.userAccountId().toString(), tenantId.toString(), "Fee policy "" + name + "" updated.");
+        audit.record(AuditEventType.EDIT, null, actor.userAccountId().toString(), tenantId.toString(), "Fee policy "" + name + "" updated.");
         return Map.of("id", policyId, "name", name, "status", "UPDATED");
     }
 
@@ -368,8 +368,8 @@ public class FeeSetupService {
                AND ((:classId IS NOT NULL AND s.class_id=:classId)
                  OR (:programYearId IS NOT NULL AND sem.program_year_id=:programYearId)
                  OR (:semesterId IS NOT NULL AND sem.semester_id=:semesterId))
-             ORDER BY e.enrollment_id
-            """.formatted(projection);
+             %s
+            """.formatted(projection, "COUNT(*)".equals(projection) ? "" : "ORDER BY e.enrollment_id");
     }
 
     private MapSqlParameterSource params(UUID tenantId, UUID structureId, Map<String,Object> scope) {
@@ -384,7 +384,7 @@ public class FeeSetupService {
             SELECT fee_policy_id AS id, policy_name AS name, status, version_no AS "versionNo",
                    effective_from AS "effectiveFrom", penalty_policy_note AS "penaltyPolicyNote"
               FROM app.fee_policy
-             WHERE tenant_id=:tenantId AND institution_id=:institutionId
+             WHERE tenant_id=:tenantId AND institution_id=:institutionId AND status='PUBLISHED'
              ORDER BY version_no DESC
             """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("institutionId", institutionId));
     }

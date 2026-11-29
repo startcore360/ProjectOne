@@ -50,6 +50,11 @@ public class FeeStructureService {
                     .addValue("institutionId", request.institutionId()),
                 rs -> rs.next() ? rs.getString(1) : null);
         if (institutionType == null) throw new ResourceNotFoundException("Institution not found.");
+        if (("SCHOOL".equalsIgnoreCase(institutionType) && request.classId() == null)
+                || ("COLLEGE".equalsIgnoreCase(institutionType) && request.classId() != null)) {
+            throw new BusinessRuleViolationException("FEE_STRUCTURE_SCOPE_TYPE_MISMATCH",
+                    "Choose a school class for a school, or a program year/semester for a college.");
+        }
 
         int versionNo = jdbc.queryForObject("""
             SELECT COALESCE(MAX(version_no),0)+1
@@ -130,15 +135,16 @@ public class FeeStructureService {
             """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("structureId", structureId),
                 rs -> {
                     if (!rs.next()) return null;
-                    return Map.of(
-                            "institutionId", rs.getObject("institution_id", UUID.class),
-                            "institutionType", rs.getString("institution_type"),
-                            "academicSessionId", rs.getObject("academic_session_id", UUID.class),
-                            "semesterId", rs.getObject("semester_id", UUID.class),
-                            "versionNo", rs.getInt("version_no"),
-                            "status", rs.getString("status"),
-                            "appliesFromDate", rs.getDate("applies_from_date") == null
-                                    ? LocalDate.MIN : rs.getDate("applies_from_date").toLocalDate());
+                    Map<String, Object> row = new java.util.HashMap<>();
+                    row.put("institutionId", rs.getObject("institution_id", UUID.class));
+                    row.put("institutionType", rs.getString("institution_type"));
+                    row.put("academicSessionId", rs.getObject("academic_session_id", UUID.class));
+                    row.put("semesterId", rs.getObject("semester_id", UUID.class));
+                    row.put("versionNo", rs.getInt("version_no"));
+                    row.put("status", rs.getString("status"));
+                    row.put("appliesFromDate", rs.getDate("applies_from_date") == null
+                            ? LocalDate.MIN : rs.getDate("applies_from_date").toLocalDate());
+                    return row;
                 });
         if (structure == null) throw new ResourceNotFoundException("Fee structure not found.");
         UUID institutionId = (UUID) structure.get("institutionId");
@@ -198,7 +204,7 @@ public class FeeStructureService {
                 .updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
 
         audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(),
-                "Fee structure " + structureId + " submitted for Principal approval.");
+                "Fee structure " + structureId + " submitted for independent approval.");
         return Map.of("feeStructureId", structureId, "approvalRequestId", approvalRequestId,
                 "status", "PENDING_APPROVAL", "approverRole", principalRole);
     }
@@ -240,7 +246,7 @@ public class FeeStructureService {
                 ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
               JOIN app.role_action ra
                 ON ra.tenant_id=rd.tenant_id AND ra.role_definition_id=rd.role_definition_id
-               AND ra.action_code='FEE_STRUCTURE_APPROVE'
+               AND (ra.action_code='FEE_STRUCTURE_APPROVE' OR rd.role_code='MANAGEMENT')
              WHERE ura.tenant_id=:tenantId
                AND ura.user_account_id<>:preparerId
                AND ura.status='ACTIVE' AND rd.status='ACTIVE'
@@ -256,7 +262,7 @@ public class FeeStructureService {
                     .addValue("institutionId", institutionId), rs -> rs.next() ? rs.getString(1) : null);
     }
 
-    private static void validateSchedule(FeeStructureRequest request) {
+    static void validateSchedule(FeeStructureRequest request) {
         if (request.institutionId() == null || request.academicSessionId() == null || request.feePolicyId() == null) {
             throw new IllegalArgumentException("Institution, academic session and fee policy are required.");
         }
