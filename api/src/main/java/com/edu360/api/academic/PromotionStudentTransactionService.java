@@ -52,6 +52,11 @@ public class PromotionStudentTransactionService {
                 .orElseThrow(()->new BusinessRuleViolationException("SOURCE_YEAR_NOT_FOUND","The previous academic year could not be found."));
         AcademicSession to=sessions.findByTenantIdAndAcademicSessionId(tenantId,run.getToSessionId())
                 .orElseThrow(()->new BusinessRuleViolationException("TARGET_YEAR_NOT_FOUND","The next academic year could not be found."));
+        if((from.getInstitutionId()!=null&&!run.getInstitutionId().equals(from.getInstitutionId()))
+                ||(to.getInstitutionId()!=null&&!run.getInstitutionId().equals(to.getInstitutionId())))
+            throw new BusinessRuleViolationException("SESSION_INSTITUTION_MISMATCH","The academic year belongs to another institution.");
+        if(!"ACTIVE".equals(to.getStatus()))
+            throw new BusinessRuleViolationException("TARGET_SESSION_NOT_ACTIVE","Open the next academic year before applying promotion. Contact the institution administrator if the year is already open.");
         StudentProfile student=students.findById(old.getStudentProfileId())
                 .filter(s->tenantId.equals(s.getTenantId()) && run.getInstitutionId().equals(s.getInstitutionId()))
                 .orElseThrow(()->new BusinessRuleViolationException("STUDENT_NOT_FOUND","The student record could not be found."));
@@ -77,7 +82,7 @@ public class PromotionStudentTransactionService {
                 throw new BusinessRuleViolationException("PROMOTION_DECISION_NOT_APPLICABLE","This student is held back and has no eligible next-year placement.");
             UUID targetId=item.getTargetSectionId();
             Section target=sections.findByTenantIdAndSectionId(tenantId,targetId)
-                    .filter(s->run.getInstitutionId().equals(s.getInstitutionId()) && run.getToSessionId().equals(s.getAcademicSessionId()))
+                    .filter(s->"ACTIVE".equals(s.getStatus()) && run.getInstitutionId().equals(s.getInstitutionId()) && run.getToSessionId().equals(s.getAcademicSessionId()))
                     .orElseThrow(()->new BusinessRuleViolationException("TARGET_SECTION_INVALID","The target section is no longer available in the next academic year."));
             if("DETAIN".equals(item.getDecision())) {
                 if(!java.util.Objects.equals(target.getClassId(),sections.findByTenantIdAndSectionId(tenantId,old.getSectionId()).orElseThrow().getClassId())
