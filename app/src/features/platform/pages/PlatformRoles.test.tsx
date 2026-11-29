@@ -271,4 +271,22 @@ describe("Role templates page", () => {
       ),
     );
   });
+
+  it("searches templates by name, description and base role, and restores results when cleared", async () => {
+    serve();
+    renderPage(<PlatformRoleTemplatesPage />);
+    await screen.findByRole("button", { name: "Edit" });
+
+    const search = screen.getByRole("textbox", { name: "Search" });
+    fireEvent.change(search, { target: { value: "Data Protection" } });
+    expect(screen.getByText("Data Protection Officer")).toBeInTheDocument();
+    expect(screen.queryByText("Billing Manager")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "no matching template" } });
+    expect(screen.getByText("No templates match your search.")).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getByText("Billing Manager")).toBeInTheDocument();
+    expect(screen.getByText("Data Protection Officer")).toBeInTheDocument();
+  });
 });
