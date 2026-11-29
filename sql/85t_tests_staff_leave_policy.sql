@@ -33,3 +33,18 @@ BEGIN
         RAISE EXCEPTION 'seeded leave policy must define exactly one entitlement basis';
     END IF;
 END $$;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.leave_balance'::regclass
+               AND conname='ck_leave_balance_r1') THEN
+        RAISE EXCEPTION 'legacy unconditional non-negative balance constraint must be replaced';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='app.leave_balance'::regclass
+                   AND tgname='trg_staff_leave_balance_policy_guard' AND NOT tgisinternal) THEN
+        RAISE EXCEPTION 'policy-aware negative balance trigger is missing';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname='fn_staff_leave_balance_policy_guard') THEN
+        RAISE EXCEPTION 'policy-aware negative balance function is missing';
+    END IF;
+END $$;
