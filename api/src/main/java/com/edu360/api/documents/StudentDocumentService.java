@@ -51,7 +51,7 @@ public class StudentDocumentService {
         ensureStudentRows(tenantId, actor.userAccountId(), student);
         return documents.findByTenantIdAndInstitutionIdAndStudentProfileIdOrderByCreatedAtAsc(
                 tenantId, student.getInstitutionId(), studentId).stream()
-                .map(StudentDocumentResponse::from).toList();
+                .map(this::response).toList();
     }
 
     @Transactional
@@ -131,7 +131,7 @@ public class StudentDocumentService {
         document.setCreatedBy(actor.userAccountId());
         document.setUpdatedBy(actor.userAccountId());
         StudentDocument saved = documents.save(document);
-        return StudentDocumentResponse.from(saved);
+        return response(saved);
     }
 
     @Transactional
@@ -148,7 +148,7 @@ public class StudentDocumentService {
         document.setVerifiedBy(actor.userAccountId());
         document.setVerifiedAt(Instant.now());
         document.setUpdatedBy(actor.userAccountId());
-        return StudentDocumentResponse.from(documents.save(document));
+        return response(documents.save(document));
     }
 
     @Transactional
@@ -242,6 +242,13 @@ public class StudentDocumentService {
             type.setUpdatedBy(actorId);
             types.save(type);
         }
+    }
+
+    private StudentDocumentResponse response(StudentDocument document) {
+        StudentDocumentType type = types.findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(
+                document.getTenantId(), document.getInstitutionId(), document.getStudentDocumentTypeId())
+                .orElseThrow(() -> new ResourceNotFoundException("The document checklist item is no longer available. Contact your Institution Admin."));
+        return StudentDocumentResponse.from(document, type);
     }
 
     private StudentProfile requireStudent(UUID tenantId, UUID studentId) {
