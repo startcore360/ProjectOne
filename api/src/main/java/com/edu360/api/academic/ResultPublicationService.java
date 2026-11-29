@@ -40,13 +40,13 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> exams(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
-        authorize(tenantId,actor,"RESULT_VIEW",institutionId);
+        authorizeAny(tenantId,actor,institutionId,"RESULT_VIEW","RESULT_PUBLISH","RESULT_WITHDRAW");
         return jdbc.queryForList("SELECT exam_id,exam_name,exam_type,start_date,end_date,status FROM app.exam WHERE tenant_id=? AND institution_id=? ORDER BY start_date DESC,exam_name",tenantId,institutionId);
     }
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> publications(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
-        authorize(tenantId,actor,"RESULT_VIEW",institutionId);
+        authorizeAny(tenantId,actor,institutionId,"RESULT_VIEW","RESULT_PUBLISH","RESULT_WITHDRAW");
         return jdbc.queryForList("""
                 SELECT rp.result_publication_id,rp.exam_id,e.exam_name,rp.section_id,s.section_name,
                        rp.status,rp.published_at,rp.withdrawn_at,rp.publisher_basis
@@ -192,6 +192,12 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         if(message!=null&&message.contains("RESULT_NOT_APPROVED")) return new BusinessRuleViolationException("RESULT_NOT_APPROVED","Results are not ready to publish. Complete the required marks approval steps first.");
         if(message!=null&&message.contains("WRONG_PUBLISHER_FOR_MODE")) return new BusinessRuleViolationException("WRONG_PUBLISHER_FOR_MODE","Your role is not authorized to publish results for this institution.");
         return new BusinessRuleViolationException("RESULT_PUBLISH_BLOCKED","The result publish gate did not pass. Check marks approval and publisher authority, then contact the examination office.");
+    }
+
+    private void authorizeAny(UUID tenantId,TenantPrincipal actor,UUID institutionId,String... actions) {
+        RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
+        for(String action:actions) if(permissions.can(principal,action,RbacScope.institution(institutionId),RbacTarget.NONE).allowed()) return;
+        throw new com.edu360.api.exception.UnauthorizedException("You do not have permission to view result publications for this institution.");
     }
 
     private void authorize(UUID tenantId,TenantPrincipal actor,String action,UUID institutionId) {
