@@ -152,8 +152,8 @@ export default function TimetableGridView(){
  async function createRoom(event:FormEvent){
   event.preventDefault();if(!tenantId)return;setBusy(true);setFeedback("");
   try{const res=await api.post("/api/tenants/"+tenantId+"/timetable/rooms",{institutionId,roomNumber,capacity:Number(roomCapacity),roomType});
-   setRoomId(res.data.room_id??res.data.roomId);setFeedback("Room created.");
-  }catch(e){setFeedback(e instanceof Error?e.message:"Unable to create room.");}finally{setBusy(false);}
+   setRoomId(res.data.room_id??res.data.roomId);setFeedback("The room was added to this institution and is available for timetable selection. Review the room name and capacity before assigning it; contact your institution Admin or EDU 360 support if details need correction.");
+  }catch(e){setFeedback((e instanceof Error?e.message:"Unable to create room.")+" Next, check that you have structure-management access and try again. Contact your institution Admin or EDU 360 support if access is missing.");}finally{setBusy(false);}
  }
  function dropOn(dayOfWeek:number,time:string,event:DragEvent<HTMLElement>){
   event.preventDefault();if(!dragged||!tenantId||dragged.status!=="DRAFT")return;
@@ -343,6 +343,7 @@ export default function TimetableGridView(){
       ))}
      </DataTable>
     </Panel>
+    {canManageStructure && (
     <Panel title="Add a room">
      <form onSubmit={createRoom} className="app-form">
       <div className="app-form-grid">
@@ -357,6 +358,7 @@ export default function TimetableGridView(){
       <div style={{display:"flex",justifyContent:"flex-end"}}><Button type="submit" busy={busy} disabled={busy||!institutionId}>Add room</Button></div>
      </form>
     </Panel>
+    )}
    </div>
   )}
 
