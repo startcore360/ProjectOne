@@ -1,0 +1,121 @@
+-- EDU 360 V4.1 / C3 institution checklist and per-student document tracking.
+-- The repository has no sql/66 or sql/71 migration files; this copies the exact RLS,
+-- institution-scope GUC, and audit-column conventions from sql/03_bindings.sql and
+-- app.student_profile / app.file_object in sql/01_schema.sql.
+BEGIN;
+
+ALTER TABLE app.file_object DROP CONSTRAINT IF EXISTS ck_file_object_purpose;
+ALTER TABLE app.file_object ADD CONSTRAINT ck_file_object_purpose CHECK (purpose IN (
+  'MESSAGE_ATTACHMENT', 'ASSIGNMENT_SUBMISSION', 'STUDY_MATERIAL', 'STAFF_DOCUMENT',
+  'POLICY', 'DEPARTMENT_DOCUMENT', 'ACCREDITATION', 'COMPLIANCE', 'LEAVE_DOCUMENT',
+  'HALL_TICKET', 'COMMUNITY_MEDIA', 'IMPORT_SOURCE', 'EXPORT', 'PROFILE_PHOTO',
+  'BRANDING', 'ATTENDANCE_UPLOAD', 'MARKS_SOURCE', 'SYLLABUS', 'CERTIFICATE',
+  'CONSENT_FORM', 'SERVICE_RECORD', 'STUDENT_DOCUMENT'
+));
+
+CREATE TABLE app.student_document_type (
+  tenant_id uuid NOT NULL,
+  student_document_type_id uuid NOT NULL,
+  institution_id uuid NOT NULL,
+  document_code text NOT NULL,
+  document_name text NOT NULL,
+  is_required boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT true,
+  display_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid NOT NULL,
+  row_version integer NOT NULL DEFAULT 1,
+  CONSTRAINT pk_student_document_type PRIMARY KEY (tenant_id, student_document_type_id),
+  CONSTRAINT uq_student_document_type_code UNIQUE (tenant_id, institution_id, document_code),
+  CONSTRAINT uq_student_document_type_scope UNIQUE (tenant_id, institution_id, student_document_type_id),
+  CONSTRAINT ck_student_document_type_code CHECK (document_code ~ '^[A-Z][A-Z0-9_]{1,59}$'),
+  CONSTRAINT ck_student_document_type_name CHECK (char_length(document_name) BETWEEN 1 AND 120),
+  CONSTRAINT ck_student_document_type_order CHECK (display_order >= 0),
+  CONSTRAINT ck_student_document_type_row_version CHECK (row_version >= 1),
+  CONSTRAINT ck_student_document_type_updated CHECK (updated_at >= created_at)
+);
+
+CREATE TABLE app.student_document (
+  tenant_id uuid NOT NULL,
+  student_document_id uuid NOT NULL,
+  institution_id uuid NOT NULL,
+  student_profile_id uuid NOT NULL,
+  student_document_type_id uuid NOT NULL,
+  file_id uuid,
+  status text NOT NULL DEFAULT 'PENDING',
+  rejection_reason text,
+  scan_status text NOT NULL DEFAULT 'PENDING',
+  seen_in_person boolean NOT NULL DEFAULT false,
+  seen_by_name text,
+  seen_at timestamptz,
+  verified_by uuid,
+  verified_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid NOT NULL,
+  row_version integer NOT NULL DEFAULT 1,
+  CONSTRAINT pk_student_document PRIMARY KEY (tenant_id, student_document_id),
+  CONSTRAINT fk_student_document_student FOREIGN KEY (tenant_id, institution_id, student_profile_id)
+    REFERENCES app.student_profile (tenant_id, institution_id, student_profile_id),
+  CONSTRAINT fk_student_document_type FOREIGN KEY (tenant_id, institution_id, student_document_type_id)
+    REFERENCES app.student_document_type (tenant_id, institution_id, student_document_type_id),
+  CONSTRAINT fk_student_document_file FOREIGN KEY (tenant_id, file_id)
+    REFERENCES app.file_object (tenant_id, file_id),
+  CONSTRAINT ck_student_document_status CHECK (status IN ('PENDING','SUBMITTED','VERIFIED','REJECTED')),
+  CONSTRAINT ck_student_document_scan_status CHECK (scan_status IN ('PENDING','CLEAN','INFECTED','SCAN_FAILED','NOT_APPLICABLE')),
+  CONSTRAINT ck_student_document_rejection CHECK (
+    (status <> 'REJECTED') OR (rejection_reason IS NOT NULL AND char_length(rejection_reason) BETWEEN 1 AND 500)
+  ),
+  CONSTRAINT ck_student_document_seen_in_person CHECK (
+    (NOT seen_in_person AND seen_by_name IS NULL AND seen_at IS NULL)
+    OR (seen_in_person AND seen_by_name IS NOT NULL AND char_length(seen_by_name) BETWEEN 1 AND 150 AND seen_at IS NOT NULL)
+  ),
+  CONSTRAINT ck_student_document_verified_gate CHECK (
+    status <> 'VERIFIED' OR (seen_in_person OR (file_id IS NOT NULL AND scan_status = 'CLEAN'))
+  ),
+  CONSTRAINT ck_student_document_row_version CHECK (row_version >= 1),
+  CONSTRAINT ck_student_document_updated CHECK (updated_at >= created_at)
+);
+
+CREATE INDEX ix_student_document_type_institution
+  ON app.student_document_type (tenant_id, institution_id, is_active, display_order);
+CREATE INDEX ix_student_document_student_status
+  ON app.student_document (tenant_id, institution_id, student_profile_id, status);
+CREATE INDEX ix_student_document_pending
+  ON app.student_document (tenant_id, institution_id, status) WHERE status IN ('PENDING','SUBMITTED','REJECTED');
+
+CREATE TRIGGER trg_touch BEFORE UPDATE ON app.student_document_type
+  FOR EACH ROW EXECUTE FUNCTION app.fn_touch();
+CREATE TRIGGER trg_touch BEFORE UPDATE ON app.student_document
+  FOR EACH ROW EXECUTE FUNCTION app.fn_touch();
+
+ALTER TABLE app.student_document_type ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.student_document_type FORCE ROW LEVEL SECURITY;
+CREATE POLICY p_tenant ON app.student_document_type
+  USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY p_institution ON app.student_document_type AS RESTRICTIVE
+  USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+    OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
+  WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+    OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.student_document_type TO edu_app;
+GRANT SELECT ON app.student_document_type TO edu_report;
+
+ALTER TABLE app.student_document ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.student_document FORCE ROW LEVEL SECURITY;
+CREATE POLICY p_tenant ON app.student_document
+  USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY p_institution ON app.student_document AS RESTRICTIVE
+  USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+    OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
+  WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+    OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.student_document TO edu_app;
+GRANT SELECT ON app.student_document TO edu_report;
+
+COMMIT;
