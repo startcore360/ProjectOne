@@ -220,7 +220,7 @@ public class FeeSetupService {
                status, published_by, published_at, penalty_policy_note, effective_from, created_by, updated_by)
             VALUES (:tenantId, :id, :policyName, 'PRINCIPAL', :institutionId, :version,
                     'PUBLISHED', :actorId, now(),
-                    'Full instalments only. No partial payments or refunds. Late fees are configured separately.',
+                    'Full instalments only. No partial payments, refunds or tax handling in this phase. Late fees are configured separately.',
                     :effectiveFrom, :actorId, :actorId)
             """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("id", policyId)
                 .addValue("policyName", standardName).addValue("institutionId", institutionId).addValue("version", version)
