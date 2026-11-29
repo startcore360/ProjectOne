@@ -95,11 +95,12 @@ class PlatformRoleTemplateServiceTest {
     }
 
     @Test
-    void templateCanNotDelegateProductOwnerTenantDeletionRequest() {
-        assertThatThrownBy(() -> service.createTemplate(request("TENANT_DELETION_REQUEST"), OWNER))
-                .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("Product Owner");
-        verify(templateRepository, never()).save(any());
+    void templateCanIncludeTenantDeletionRequestWhenGrantedByProductOwner() {
+        PlatformRoleTemplateResponse response = service.createTemplate(request("TENANT_DELETION_REQUEST"), OWNER);
+
+        assertThat(response.actionCodes()).containsExactly("TENANT_DELETION_REQUEST");
+        verify(templateRepository).save(any());
+        verify(actionRepository).saveAll(any());
     }
 
     @Test
