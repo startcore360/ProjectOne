@@ -149,9 +149,11 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 INSERT INTO app.attendance_bulk_upload
                 (tenant_id,attendance_bulk_upload_id,institution_id,import_job_id,uploader_kind,status,approval_request_id,row_count,error_count,created_by,updated_by)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """,tenantId,uploadId,institutionId,jobId,uploaderKind,adminApproval?"PENDING_APPROVAL":"STAGED",
+                """,tenantId,uploadId,institutionId,jobId,uploaderKind,invalid>0?"FAILED":(adminApproval?"PENDING_APPROVAL":"STAGED"),
                 approvalId,total,invalid,actor.userAccountId(),actor.userAccountId());
-        Map<String,Object> result=jdbc.queryForMap("SELECT attendance_bulk_upload_id,status,row_count,error_count,approval_request_id FROM app.attendance_bulk_upload WHERE tenant_id=? AND attendance_bulk_upload_id=?",tenantId,uploadId);\n        result.put("rowErrors",errors.findByIdTenantIdAndImportJobIdOrderByRowNumberAsc(tenantId,jobId).stream().map(e->Map.of("row",e.getRowNumber(),"field",e.getFieldName(),"message",e.getErrorMessage())).toList());\n        return result;
+        Map<String,Object> result=jdbc.queryForMap("SELECT attendance_bulk_upload_id,status,row_count,error_count,approval_request_id FROM app.attendance_bulk_upload WHERE tenant_id=? AND attendance_bulk_upload_id=?",tenantId,uploadId);
+        result.put("rowErrors",errors.findByIdTenantIdAndImportJobIdOrderByRowNumberAsc(tenantId,jobId).stream().map(e->Map.of("row",e.getRowNumber(),"field",e.getFieldName(),"message",e.getErrorMessage())).toList());
+        return result;
     }
 
     @Transactional
