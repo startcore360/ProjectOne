@@ -61,7 +61,9 @@ class StudentDetailsServiceTest {
     }
 
     private StudentProfile student() {
-        StudentProfile profile = new StudentProfile(studentId, tenant, institution, userId, "ADM-01", "ACTIVE");
+        StudentProfile profile = new StudentProfile();
+        profile.setStudentProfileId(studentId); profile.setTenantId(tenant); profile.setInstitutionId(institution);
+        profile.setUserAccountId(userId); profile.setStudentCode("ADM-01"); profile.setStatus("ACTIVE");
         profile.setFullName("Student Name");
         profile.setBloodGroup("B+");
         profile.setAllergies("Peanuts");
