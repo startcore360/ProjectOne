@@ -69,6 +69,28 @@ class StudentDocumentServiceTest {
         assertThat(fileCaptor.getValue().getScanStatus()).isEqualTo("PENDING");
     }
 
+    @Test void scannerCallbackMovesPendingDocumentToCleanBeforeVerification() {
+        UUID fileId = UUID.randomUUID();
+        StudentDocument document = document();
+        document.setFileId(fileId);
+        document.setStatus("SUBMITTED");
+        document.setScanStatus("PENDING");
+        FileObject file = FileObject.builder().id(new com.edu360.api.files.FileObjectId(tenant, fileId))
+                .uploadedBy(actorId).scanStatus("PENDING").status("ACTIVE").build();
+        when(files.findById(new com.edu360.api.files.FileObjectId(tenant, fileId))).thenReturn(Optional.of(file));
+        when(documents.findByTenantIdAndFileId(tenant, fileId)).thenReturn(java.util.List.of(document));
+        when(documents.findByTenantIdAndInstitutionIdAndStudentDocumentId(tenant, institution, document.getStudentDocumentId()))
+                .thenReturn(Optional.of(document));
+        when(documents.save(any(StudentDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.applyScannerResult(tenant, fileId, FileScanner.Result.CLEAN);
+        StudentDocumentResponse verified = service.verify(tenant, actor, studentId, document.getStudentDocumentId());
+
+        assertThat(file.getScanStatus()).isEqualTo("CLEAN");
+        assertThat(verified.status()).isEqualTo("VERIFIED");
+        assertThat(verified.scanStatus()).isEqualTo("CLEAN");
+    }
+
     @Test void verificationIsBlockedUntilScannerReportsClean() {
         StudentDocument document = document();
         document.setFileId(UUID.randomUUID());
