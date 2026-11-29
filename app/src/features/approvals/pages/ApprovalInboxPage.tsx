@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../../../components/ui/Icon";
-import { PageHeader, Panel } from "../../../design-system/components";
+import { Button, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import {
   approvalDelegationService,
@@ -76,7 +76,7 @@ export default function ApprovalInboxPage() {
     const query = search.trim().toLowerCase();
     if (!query) return items;
     return items.filter((item) =>
-      [item.processCode, item.subjectType, item.subjectId, item.requesterActiveRole, item.approverRoleCode]
+      [item.processCode, item.subjectType, item.subjectDisplay ?? "", item.requesterActiveRole, item.approverRoleCode]
         .some((value) => value.toLowerCase().includes(query)),
     );
   }, [items, search]);
@@ -112,9 +112,7 @@ export default function ApprovalInboxPage() {
           <strong>{loading ? "…" : items.length}</strong>
           <span>Current approval steps assigned to your account</span>
         </div>
-        <button type="button" className="app-approval-refresh" onClick={() => void loadInbox()} disabled={loading || busy}>
-          <Icon name="refresh" size={16} /> Refresh inbox
-        </button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void loadInbox()} disabled={loading || busy}><Icon name="refresh" size={16} /> Refresh inbox</Button>
       </div>
       {error && <div className="app-approval-alert" role="alert">{error}</div>}
       {feedback && <div className="app-approval-feedback" role="status">{feedback}</div>}
@@ -122,7 +120,7 @@ export default function ApprovalInboxPage() {
       <div className="app-approval-layout">
         <Panel title="Assigned requests" description="This list shows only the requests that are waiting for your decision.">
           <div className="app-approval-list-tools">
-            <input aria-label="Search approval requests" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search type, role or reference" />
+            <TextField id="approval-search" label="Search approval requests" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by request details or role" />
           </div>
           {loading ? (
             <p className="app-approval-muted" role="status">Loading approval requests…</p>
@@ -139,10 +137,10 @@ export default function ApprovalInboxPage() {
                   className={item.approvalRequestId === selectedId ? "app-approval-item is-selected" : "app-approval-item"}
                   onClick={() => setSelectedId(item.approvalRequestId)}>
                   <span className="app-approval-item__top">
-                    <strong>{readable(item.processCode || item.subjectType)}</strong>
+                    <strong>{item.subjectDisplay || readable(item.processCode || item.subjectType)}</strong>
                     <span className="app-approval-status">Pending</span>
                   </span>
-                  <span className="app-approval-item__meta">{readable(item.subjectType)} · Step {item.stepNo}</span>
+                  <span className="app-approval-item__meta">Step {item.stepNo}</span>
                   <span className="app-approval-item__meta">Requested by {readable(item.requesterActiveRole)}</span>
                   <span className="app-approval-item__date">{formatDate(item.requestedAt)}</span>
                 </button>
@@ -167,13 +165,11 @@ export default function ApprovalInboxPage() {
               <div className="app-approval-detail__heading">
                 <div>
                   <span className="app-eyebrow">{readable(request.processCode)}</span>
-                  <h2>{readable(request.subject.type)}</h2>
-                  <p>Reference: <code>{request.subject.id}</code></p>
+                  <h2>{request.subject.display || readable(request.subject.type)}</h2>
                 </div>
                 <span className="app-approval-status">{readable(request.status)}</span>
               </div>
               <dl className="app-approval-facts">
-                <div><dt>Request ID</dt><dd><code>{request.approvalRequestId}</code></dd></div>
                 <div><dt>Current step</dt><dd>{request.currentStepNo}</dd></div>
               </dl>
               <h3>Approval chain</h3>
@@ -193,15 +189,10 @@ export default function ApprovalInboxPage() {
               </ol>
               {request.status === "PENDING" && (
                 <div className="app-approval-decision">
-                  <label htmlFor="approval-remark">Decision remark (required for rejection)</label>
-                  <textarea id="approval-remark" rows={3} value={remark} onChange={(event) => setRemark(event.target.value)} placeholder="Add context for your decision" />
+                  <TextAreaField id="approval-remark" label="Decision remark (required for rejection)" rows={3} value={remark} onChange={(event) => setRemark(event.target.value)} placeholder="Add context for your decision" />
                   <div className="app-approval-decision__actions">
-                    <button type="button" className="app-approval-reject" onClick={() => void decide("REJECTED")} disabled={busy}>
-                      {busy ? "Saving…" : "Reject"}
-                    </button>
-                    <button type="button" className="app-approval-approve" onClick={() => void decide("APPROVED")} disabled={busy}>
-                      {busy ? "Saving…" : "Approve"}
-                    </button>
+                    <Button type="button" variant="danger" busy={busy} onClick={() => void decide("REJECTED")}>Reject</Button>
+                    <Button type="button" variant="primary" busy={busy} onClick={() => void decide("APPROVED")}>Approve</Button>
                   </div>
                   <p className="app-approval-muted">The server rechecks your active role, approval sequence, delegation and institution/department scope when you submit.</p>
                 </div>
