@@ -111,9 +111,9 @@ CREATE POLICY p_tenant ON app.student_document_type
   WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 DROP POLICY IF EXISTS p_institution ON app.student_document_type;
 CREATE POLICY p_institution ON app.student_document_type AS RESTRICTIVE
-  USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+  USING (current_setting('app.institution_scope', true) = 'ALL'
     OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
-  WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+  WITH CHECK (current_setting('app.institution_scope', true) = 'ALL'
     OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.student_document_type TO edu_app;
 GRANT SELECT ON app.student_document_type TO edu_report;
@@ -126,9 +126,9 @@ CREATE POLICY p_tenant ON app.student_document
   WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 DROP POLICY IF EXISTS p_institution ON app.student_document;
 CREATE POLICY p_institution ON app.student_document AS RESTRICTIVE
-  USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+  USING (current_setting('app.institution_scope', true) = 'ALL'
     OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
-  WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+  WITH CHECK (current_setting('app.institution_scope', true) = 'ALL'
     OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.student_document TO edu_app;
 GRANT SELECT ON app.student_document TO edu_report;
