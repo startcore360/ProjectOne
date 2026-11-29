@@ -36,7 +36,7 @@ public class StaffPeopleReadinessService {
         long pending=jdbc.queryForObject("""
                 select count(*) from app.staff_onboarding_checklist c
                 join app.staff_profile sp on sp.tenant_id=c.tenant_id and sp.staff_profile_id=c.staff_profile_id
-                where c.tenant_id=? and c.institution_id=? and c.enabled=true and c.status='PENDING'
+                where c.tenant_id=? and c.institution_id=? and c.is_enabled=true and c.status='PENDING'
                 """,Long.class,actor.tenantId(),institutionId);
         List<Gap> gaps=new ArrayList<>();
         Boolean hasPrincipal=jdbc.queryForObject("""
@@ -75,14 +75,14 @@ public class StaffPeopleReadinessService {
                   and sa.subject_allocation_id is null
                 """,rs->gaps.add(new Gap("SUBJECT_WITHOUT_TEACHER",
                 "Subject "+rs.getString(1)+" in "+rs.getString(2)+" has no teacher. Assign a teacher in subject allocation.",
-                "/institution-admin/academic-structure")),actor.tenantId(),institutionId);
+                "/university/setup/structure")),actor.tenantId(),institutionId);
         if("COLLEGE".equals(type)) {
             jdbc.query("""
                     select department_name from app.department where tenant_id=? and institution_id=?
                       and status='ACTIVE' and hod_staff_assignment_id is null order by department_name
                     """,rs->gaps.add(new Gap("PROGRAM_WITHOUT_HOD",
                     "Department "+rs.getString(1)+" has no HOD. Assign a Head of Department in department setup.",
-                    "/institution-admin/academic-structure")),actor.tenantId(),institutionId);
+                    "/university/setup/structure")),actor.tenantId(),institutionId);
         }
         return new Readiness(staff,pending,gaps.size(),List.copyOf(gaps));
     }
