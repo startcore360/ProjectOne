@@ -31,11 +31,11 @@ CREATE TABLE app.staff_leave_policy (
         (days_per_year IS NOT NULL AND days_per_month IS NULL)
         OR (days_per_year IS NULL AND days_per_month IS NOT NULL)
     ),
-    CONSTRAINT ck_staff_leave_policy_days_year CHECK (days_per_year IS NULL OR days_per_year >= 0),
-    CONSTRAINT ck_staff_leave_policy_days_month CHECK (days_per_month IS NULL OR days_per_month >= 0),
+    CONSTRAINT ck_staff_leave_policy_days_year CHECK (days_per_year IS NULL OR (days_per_year >= 0 AND days_per_year * 2 = floor(days_per_year * 2))),
+    CONSTRAINT ck_staff_leave_policy_days_month CHECK (days_per_month IS NULL OR (days_per_month >= 0 AND days_per_month * 2 = floor(days_per_month * 2))),
     CONSTRAINT ck_staff_leave_policy_year_month CHECK (leave_year_start_month BETWEEN 1 AND 12),
-    CONSTRAINT ck_staff_leave_policy_carry CHECK (carry_forward_limit >= 0),
-    CONSTRAINT ck_staff_leave_policy_document CHECK (document_required_after_days IS NULL OR document_required_after_days >= 0),
+    CONSTRAINT ck_staff_leave_policy_carry CHECK (carry_forward_limit >= 0 AND carry_forward_limit * 2 = floor(carry_forward_limit * 2)),
+    CONSTRAINT ck_staff_leave_policy_document CHECK (document_required_after_days IS NULL OR (document_required_after_days >= 0 AND document_required_after_days * 2 = floor(document_required_after_days * 2))),
     CONSTRAINT ck_staff_leave_policy_row_version CHECK (row_version >= 1),
     CONSTRAINT ck_staff_leave_policy_updated CHECK (updated_at >= created_at),
     CONSTRAINT fk_staff_leave_policy_tenant FOREIGN KEY (tenant_id)
