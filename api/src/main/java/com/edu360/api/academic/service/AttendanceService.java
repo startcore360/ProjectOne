@@ -140,8 +140,8 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
      CROSS JOIN LATERAL app.fn_attendance_exam_eligibility(?,?,e.enrollment_id) eligibility
     WHERE e.tenant_id=? AND e.institution_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
       AND p.status='ACTIVE' AND NOT eligibility.eligible
-      AND (? IS NULL OR sec.class_id=?)
-      AND (? IS NULL OR pr.program_id=?)
+      AND (?::uuid IS NULL OR sec.class_id=?::uuid)
+      AND (?::uuid IS NULL OR pr.program_id=?::uuid)
     ORDER BY COALESCE(sc.class_name,pr.program_name),sec.section_name,p.full_name
    """,tenant,institution,tenant,institution,classId,classId,programId,programId);
  }
