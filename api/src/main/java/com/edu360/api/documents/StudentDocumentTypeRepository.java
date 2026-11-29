@@ -9,6 +9,7 @@ public interface StudentDocumentTypeRepository extends JpaRepository<StudentDocu
     List<StudentDocumentType> findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(
             UUID tenantId, UUID institutionId);
     boolean existsByTenantIdAndInstitutionId(UUID tenantId, UUID institutionId);
+    boolean existsByTenantIdAndInstitutionIdAndDocumentCode(UUID tenantId, UUID institutionId, String documentCode);
     java.util.Optional<StudentDocumentType> findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(
             UUID tenantId, UUID institutionId, UUID studentDocumentTypeId);
 }
