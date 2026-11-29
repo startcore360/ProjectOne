@@ -4,6 +4,7 @@ import com.edu360.api.approval.ApprovalOutcomeHandler;
 import com.edu360.api.approval.ApprovalRequest;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.EmptyResultDataAccessException;
@@ -64,30 +65,72 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
             if (!confirmed) throw new BusinessRuleViolationException("LOSS_OF_PAY_CONFIRMATION_REQUIRED",
                     "HR must confirm the loss-of-pay leave before final approval.");
         } else if (Boolean.TRUE.equals(type.get("tracks_balance"))) {
+            LocalDate startDate = ((java.sql.Date) leave.get("start_date")).toLocalDate();
+            Map<String, Object> policy;
+            try {
+                policy = jdbc.queryForMap("""
+                        SELECT p.can_go_negative,p.leave_year_start_month
+                          FROM app.staff_leave_policy p
+                          JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
+                           AND sp.staff_profile_id=?
+                          JOIN LATERAL (
+                              SELECT sa.designation FROM app.staff_assignment sa
+                               WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                                 AND sa.institution_id=p.institution_id AND sa.status='ACTIVE'
+                               ORDER BY sa.effective_from DESC LIMIT 1
+                          ) sa ON true
+                         WHERE p.tenant_id=? AND p.institution_id=? AND p.leave_type_id=? AND p.is_active
+                           AND p.staff_category=
+                             CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
+                                  WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                                  ELSE 'NON_TEACHING' END
+                        """, leave.get("for_staff_profile_id"), tenantId, leave.get("institution_id"),
+                        leave.get("leave_type_id"));
+            } catch (EmptyResultDataAccessException ex) {
+                throw new BusinessRuleViolationException("LEAVE_POLICY_MISSING",
+                        "The leave policy is no longer available. Ask your Admin to review it, or contact EDU 360 support.");
+            }
+            int startMonth = ((Number) policy.get("leave_year_start_month")).intValue();
+            int leaveYear = startDate.getMonthValue() >= startMonth ? startDate.getYear() : startDate.getYear() - 1;
+            boolean canGoNegative = Boolean.TRUE.equals(policy.get("can_go_negative"));
             Map<String, Object> balance = null;
             try {
                 balance = jdbc.queryForMap("""
                         SELECT leave_balance_id,credited_days,used_days FROM app.leave_balance
                          WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
                          FOR UPDATE
-                        """, tenantId, leave.get("for_staff_profile_id"), leave.get("leave_type_id"),
-                        ((java.sql.Date) leave.get("start_date")).toLocalDate().getYear());
+                        """, tenantId, leave.get("for_staff_profile_id"), leave.get("leave_type_id"), leaveYear);
             } catch (EmptyResultDataAccessException ignored) {
-                // A missing balance is zero available days; HR may confirm the resulting loss of pay.
+                // A missing balance starts at zero; a policy that permits negative balance may still approve it.
+            }
+            if (balance == null && canGoNegative) {
+                UUID balanceId = UUID.randomUUID();
+                jdbc.update("""
+                        INSERT INTO app.leave_balance
+                          (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
+                           credited_days,used_days,credited_by,created_by,updated_by)
+                        VALUES (?,?,?,?,?,?,0,0,?,?,?)
+                        ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year) DO NOTHING
+                        """, tenantId, balanceId, leave.get("institution_id"), leave.get("for_staff_profile_id"),
+                        leave.get("leave_type_id"), leaveYear, actorId, actorId, actorId);
+                balance = jdbc.queryForMap("""
+                        SELECT leave_balance_id,credited_days,used_days FROM app.leave_balance
+                         WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
+                        """, tenantId, leave.get("for_staff_profile_id"), leave.get("leave_type_id"), leaveYear);
             }
             BigDecimal available = balance == null ? BigDecimal.ZERO
                     : ((BigDecimal) balance.get("credited_days")).subtract((BigDecimal) balance.get("used_days"));
-            BigDecimal debit = days.min(available.max(BigDecimal.ZERO));
-            BigDecimal shortage = days.subtract(debit).max(BigDecimal.ZERO);
+            BigDecimal debit = canGoNegative ? days : days.min(available.max(BigDecimal.ZERO));
+            BigDecimal shortage = canGoNegative ? BigDecimal.ZERO : days.subtract(debit).max(BigDecimal.ZERO);
             if (shortage.signum() > 0 && !confirmed) {
                 throw new BusinessRuleViolationException("INSUFFICIENT_LEAVE_BALANCE",
                         "Insufficient leave balance. HR must confirm the loss-of-pay portion before approval.");
             }
-            if (debit.signum() > 0) {
+            if (debit.signum() > 0 && balance != null) {
                 jdbc.update("""
                         UPDATE app.leave_balance SET used_days=used_days+?,updated_by=?
-                         WHERE tenant_id=? AND leave_balance_id=? AND used_days+?<=credited_days
-                        """, debit, actorId, tenantId, balance.get("leave_balance_id"), debit);
+                         WHERE tenant_id=? AND leave_balance_id=?
+                        """, debit, actorId, tenantId, balance.get("leave_balance_id"));
             }
             existingLop = shortage;
         }
