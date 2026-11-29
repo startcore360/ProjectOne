@@ -58,7 +58,7 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
     @Transactional
     public Map<String,Object> completeYearEndWithdrawal(TenantPrincipal actor,UUID requestId,String reason){
         Map<String,Object> request=jdbc.query("SELECT * FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",
-                rs->rs.next()?new java.util.HashMap<String,Object>(){{for(int n=1;n<=rs.getMetaData().getColumnCount();n++)put(rs.getMetaData().getColumnLabel(n),rs.getObject(n));}}:null,
+                rs->{ if(!rs.next()) return null; Map<String,Object> row=new java.util.HashMap<>(); java.sql.ResultSetMetaData md=rs.getMetaData(); for(int n=1;n<=md.getColumnCount();n++) row.put(md.getColumnLabel(n),rs.getObject(n)); return row; },
                 actor.tenantId(),requestId);
         if(request==null) throw new BusinessRuleViolationException("CERTIFICATE_REQUEST_NOT_FOUND","The transfer certificate request was not found.");
         UUID institution=(UUID)request.get("institution_id"),studentId=(UUID)request.get("student_profile_id");
@@ -87,7 +87,9 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
     }
 
     private Map<String,Object> student(UUID tenant,UUID id){
-        return jdbc.query("SELECT student_profile_id,institution_id FROM app.student_profile WHERE tenant_id=? AND student_profile_id=?",
+        Map<String,Object> result=jdbc.query("SELECT student_profile_id,institution_id FROM app.student_profile WHERE tenant_id=? AND student_profile_id=?",
                 rs->rs.next()?Map.of("student_profile_id",rs.getObject(1,UUID.class),"institution_id",rs.getObject(2,UUID.class)):null,tenant,id);
+        if(result==null) throw new BusinessRuleViolationException("STUDENT_NOT_FOUND","The student record was not found in this institution.");
+        return result;
     }
 }
