@@ -98,6 +98,13 @@ public class StudentDocumentService {
         StudentDocumentType type = types.findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(
                 tenantId, student.getInstitutionId(), documentTypeId)
                 .orElseThrow(() -> new ResourceNotFoundException("That document type is not available for this institution. Refresh the checklist or contact your Institution Admin."));
+        java.util.Optional<StudentDocument> existingDocument = documents
+                .findFirstByTenantIdAndInstitutionIdAndStudentProfileIdAndStudentDocumentTypeIdOrderByCreatedAtAsc(
+                        tenantId, student.getInstitutionId(), studentId, type.getStudentDocumentTypeId());
+        if (existingDocument.map(d -> "VERIFIED".equals(d.getStatus())).orElse(false)) {
+            throw new BusinessRuleViolationException("DOCUMENT_ALREADY_VERIFIED",
+                    "This document is already verified and cannot be replaced from this screen. Contact your Institution Admin if a correction is required.");
+        }
         byte[] bytes;
         try { bytes = file.getBytes(); }
         catch (java.io.IOException ex) { throw new BusinessRuleViolationException("DOCUMENT_READ_FAILED",
@@ -120,9 +127,7 @@ public class StudentDocumentService {
                 .createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build();
         files.save(fileObject);
 
-        StudentDocument document = documents.findFirstByTenantIdAndInstitutionIdAndStudentProfileIdAndStudentDocumentTypeIdOrderByCreatedAtAsc(
-                tenantId, student.getInstitutionId(), studentId, type.getStudentDocumentTypeId())
-                .orElseGet(() -> {
+        StudentDocument document = existingDocument.orElseGet(() -> {
                     StudentDocument created = new StudentDocument();
                     created.setTenantId(tenantId);
                     created.setStudentDocumentId(UUID.randomUUID());
@@ -226,6 +231,10 @@ public class StudentDocumentService {
                     "Enter a rejection reason of up to 500 characters, then try again. Contact your Institution Admin if you need help.");
         }
         StudentDocument document = requireDocument(tenantId, student, documentId);
+        if ("VERIFIED".equals(document.getStatus())) {
+            throw new BusinessRuleViolationException("DOCUMENT_ALREADY_VERIFIED",
+                    "This document is already verified and cannot be rejected from this screen. Contact your Institution Admin if a correction is required.");
+        }
         document.setStatus("REJECTED");
         document.setRejectionReason(reason.trim());
         document.setUpdatedBy(actor.userAccountId());
