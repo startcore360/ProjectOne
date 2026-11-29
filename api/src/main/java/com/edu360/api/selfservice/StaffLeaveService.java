@@ -256,11 +256,38 @@ public class StaffLeaveService {
                 || !institutionId.equals(type.get("institution_id"))) {
             throw new BusinessRuleViolationException("INVALID_STAFF_LEAVE_TYPE", "Select an active staff leave type for your institution.");
         }
-        BigDecimal days = workingDays(tenantId, institutionId, request.startDate(), request.endDate());
+        String staffCategory = "CONTRACT".equalsIgnoreCase(staff.getEmploymentType()) ? "CONTRACT"
+                : isTeaching(assignment.getDesignation(), TenantContext.currentActiveRoleCode())
+                    ? "TEACHING" : "NON_TEACHING";
+        Map<String, Object> policy;
+        try {
+            policy = jdbc.queryForMap("""
+                    SELECT half_day_allowed,count_weekends,count_holidays,document_required_after_days,
+                           can_go_negative,leave_year_start_month
+                      FROM app.staff_leave_policy
+                     WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                       AND staff_category=? AND is_active
+                    """, tenantId, institutionId, request.leaveTypeId(), staffCategory);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new BusinessRuleViolationException("LEAVE_POLICY_MISSING",
+                    "This leave type has no active policy for your staff category. Ask your Admin to configure it, or contact EDU 360 support.");
+        }
+        if ("HALF_DAY".equals(unit) && !Boolean.TRUE.equals(policy.get("half_day_allowed"))) {
+            throw new BusinessRuleViolationException("HALF_DAY_NOT_ALLOWED",
+                    "Half-day leave is not allowed by this policy. Choose a full day or ask your Admin for guidance.");
+        }
+        BigDecimal days = workingDays(tenantId, institutionId, request.startDate(), request.endDate(),
+                Boolean.TRUE.equals(policy.get("count_weekends")), Boolean.TRUE.equals(policy.get("count_holidays")));
         if ("HALF_DAY".equals(unit)) days = days.subtract(BigDecimal.ONE).add(new BigDecimal("0.5"));
         if (days.signum() <= 0) {
             throw new BusinessRuleViolationException("NO_WORKING_DAYS", "The selected date range contains no working days.");
         }
+        BigDecimal documentThreshold = (BigDecimal) policy.get("document_required_after_days");
+        if (documentThreshold != null && days.compareTo(documentThreshold) >= 0 && request.documentFileId() == null) {
+            throw new BusinessRuleViolationException("LEAVE_DOCUMENT_REQUIRED",
+                    "This leave duration requires a supporting document. Attach it before submitting, or ask your Admin for help.");
+        }
+
         if (unit.equals("HALF_DAY") && !request.startDate().equals(request.endDate())) {
             throw new BusinessRuleViolationException("HALF_DAY_SINGLE_DATE", "A half-day request must cover one date.");
         }
@@ -279,10 +306,13 @@ public class StaffLeaveService {
         boolean isLossOfPay = Boolean.TRUE.equals(type.get("is_loss_of_pay"));
         BigDecimal available = ZERO;
         if (tracksBalance) {
+            int leaveYearStartMonth = ((Number) policy.get("leave_year_start_month")).intValue();
+            int leaveYear = request.startDate().getMonthValue() >= leaveYearStartMonth
+                    ? request.startDate().getYear() : request.startDate().getYear() - 1;
             List<BigDecimal> amounts = jdbc.query("""
                     SELECT credited_days-used_days FROM app.leave_balance
                      WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
-                    """, (rs, row) -> rs.getBigDecimal(1), tenantId, staffId, request.leaveTypeId(), request.startDate().getYear());
+                    """, (rs, row) -> rs.getBigDecimal(1), tenantId, staffId, request.leaveTypeId(), leaveYear);
             if (!amounts.isEmpty()) available = amounts.get(0);
         }
         if (request.designatedDelegateStaffProfileId() != null) {
@@ -305,7 +335,9 @@ public class StaffLeaveService {
                 throw new BusinessRuleViolationException("LEAVE_COVER_UNAVAILABLE", "The designated leave cover has overlapping leave.");
             }
         }
-        BigDecimal lossOfPay = isLossOfPay ? days : (tracksBalance ? days.subtract(available).max(ZERO) : ZERO);
+        BigDecimal lossOfPay = isLossOfPay ? days
+                : (tracksBalance && !Boolean.TRUE.equals(policy.get("can_go_negative"))
+                    ? days.subtract(available).max(ZERO) : ZERO);
         UUID requestId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         String activeRole = TenantContext.currentActiveRoleCode();
@@ -591,7 +623,8 @@ public class StaffLeaveService {
                 || value.contains("LECTURER") || value.contains("HOD") || value.contains("HEAD_OF_DEPARTMENT");
     }
 
-    private BigDecimal workingDays(UUID tenantId, UUID institutionId, LocalDate start, LocalDate end) {
+    private BigDecimal workingDays(UUID tenantId, UUID institutionId, LocalDate start, LocalDate end,
+            boolean countWeekends, boolean countHolidays) {
         List<java.sql.Date[]> holidays = jdbc.query("""
                 SELECT start_date,end_date FROM app.academic_calendar_event
                  WHERE tenant_id=? AND (institution_id=? OR (institution_id IS NULL AND source_level='UNIVERSITY'))
@@ -601,10 +634,12 @@ public class StaffLeaveService {
         BigDecimal days = ZERO;
         for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
             LocalDate currentDate = date;
-            if (currentDate.getDayOfWeek() == DayOfWeek.SATURDAY || currentDate.getDayOfWeek() == DayOfWeek.SUNDAY) continue;
+            boolean weekend = currentDate.getDayOfWeek() == DayOfWeek.SATURDAY
+                    || currentDate.getDayOfWeek() == DayOfWeek.SUNDAY;
+            if (!countWeekends && weekend) continue;
             boolean holiday = holidays.stream().anyMatch(range ->
                     !currentDate.isBefore(range[0].toLocalDate()) && !currentDate.isAfter(range[1].toLocalDate()));
-            if (!holiday) days = days.add(BigDecimal.ONE);
+            if (countHolidays || !holiday) days = days.add(BigDecimal.ONE);
         }
         return days.setScale(1, RoundingMode.HALF_UP);
     }
