@@ -108,6 +108,29 @@ class StudentCreationServiceTest {
                 eq(sectionId), eq(sessionId), eq("R-01"), eq(LocalDate.of(2026, 6, 1)));
     }
     @Test
+    void persistsOptionalOnboardingAndSensitiveProfileFields() {
+        arrangeCollege();
+        when(idFormats.nextStudentCode(tenantId, institutionId, 2026)).thenReturn("COL/2026/022");
+        when(students.saveAndFlush(any(StudentProfile.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.create(actor, new StudentCreateRequest(institutionId, "A Student", null,
+                LocalDate.of(2026, 6, 1), sectionId, sessionId, false, "R-22", "COL/2026/022",
+                "FEMALE", "B+", "Peanuts", "Asthma note", "OBC", "NCL", "Previous School",
+                "12 Main Road", "Apartment 4", "Bengaluru", "Karnataka", "560001", "IN",
+                "Emergency Contact", "+919876543210", "Mother"));
+
+        var captor = org.mockito.ArgumentCaptor.forClass(StudentProfile.class);
+        verify(students).saveAndFlush(captor.capture());
+        assertThat(captor.getValue().getBloodGroup()).isEqualTo("B+");
+        assertThat(captor.getValue().getAllergies()).isEqualTo("Peanuts");
+        assertThat(captor.getValue().getMedicalNote()).isEqualTo("Asthma note");
+        assertThat(captor.getValue().getCategory()).isEqualTo("OBC");
+        assertThat(captor.getValue().getQuota()).isEqualTo("NCL");
+        assertThat(captor.getValue().getEmergencyContactMobile()).isEqualTo("+919876543210");
+    }
+
+    @Test
     void rejectsAdmissionOutsideSessionBeforeProvisioningAccount() {
         arrangeCollege();
 
