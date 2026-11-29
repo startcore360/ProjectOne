@@ -76,4 +76,45 @@ describe("FeeStructureManagementPage", () => {
     expect(screen.getByRole("link", { name: "Open Users" })).toHaveAttribute("href", "/tenants/users");
     expect(mocks.post).not.toHaveBeenCalledWith(expect.stringContaining("/submit"), undefined);
   });
+
+  it("creates a standard fee policy in one click when the institution has none", async () => {
+    const user = userEvent.setup();
+    mocks.get.mockImplementation((url: string) => {
+      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [institution] });
+      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: { ...setup, feePolicies: [] } });
+      if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [] });
+      return Promise.resolve({ data: [] });
+    });
+    render(<FeeStructureManagementPage />);
+    await user.click(await screen.findByRole("button", { name: "Create the standard policy" }));
+    expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-policies/standard", {
+      institutionId: "internal-school-id", effectiveFrom: null,
+    });
+    expect(await screen.findByText(/Standard fee policy created with Tuition, Development, Library and Examination/)).toBeInTheDocument();
+  });
+
+  it("offers programme, program-year and semester choices for colleges instead of a school class", async () => {
+    const college = { institutionId: "internal-college-id", name: "North College", institutionType: "COLLEGE" };
+    const collegeSetup = {
+      institution: { name: "North College", institutionType: "COLLEGE" },
+      academicYears: [{ id: "year-id", name: "2026–27" }],
+      programs: [{ id: "program-id", name: "BSc Computer Science" }],
+      programYears: [{ id: "program-year-id", programId: "program-id", name: "Year 1" }],
+      semesters: [{ id: "semester-id", programId: "program-id", programYearName: "Year 1", name: "Semester 1" }],
+      feeHeads: [{ id: "head-id", name: "Tuition" }],
+      feePolicies: [{ id: "policy-id", name: "Standard fee policy", versionNo: 1 }],
+    };
+    mocks.get.mockImplementation((url: string) => {
+      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [college] });
+      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: collegeSetup });
+      if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [] });
+      return Promise.resolve({ data: [] });
+    });
+    render(<FeeStructureManagementPage />);
+    expect(await screen.findByRole("option", { name: "BSc Computer Science" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Year 1" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Year 1 · Semester 1" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Class")).not.toBeInTheDocument();
+  });
+
 });
