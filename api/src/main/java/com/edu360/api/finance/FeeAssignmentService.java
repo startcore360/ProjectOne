@@ -34,7 +34,7 @@ public class FeeAssignmentService {
                 || request.enrollmentIds().size() > 500
                 || new HashSet<>(request.enrollmentIds()).size() != request.enrollmentIds().size()) {
             throw new BusinessRuleViolationException("FEE_ASSIGNMENT_ENROLLMENTS_INVALID",
-                    "Provide 1–500 distinct enrollment IDs.");
+                    "Select 1–500 different enrolled students.");
         }
         Map<String, Object> structure = jdbc.query("""
             SELECT institution_id, academic_session_id, program_year_id, class_id, semester_id,
