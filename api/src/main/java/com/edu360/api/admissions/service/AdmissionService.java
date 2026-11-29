@@ -78,6 +78,11 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
           application_fee,total_seats,quota_capacity,status,created_by,updated_by)
           values(?,?,?,?,?,?,?,?,?,?,?::jsonb,'DRAFT',?,?)
           """,actor.tenantId(),id,institution,session,program,name,start,end,fee,seats,quota,actor.userAccountId(),actor.userAccountId());
+        for(String type:List.of("PHOTO","IDENTITY","QUALIFICATION")) {
+            String label=switch(type){case "PHOTO"->"Applicant photo";case "IDENTITY"->"Identity proof";default->"Previous qualification proof";};
+            jdbc.update("insert into app.admission_document_checklist(tenant_id,checklist_item_id,institution_id,cycle_id,document_type,display_name,is_required,is_active,display_order,created_by,updated_by) values(?,?,?,?,?,?,true,true,?,?,?)",
+                    actor.tenantId(),UUID.randomUUID(),institution,id,type,label,type.equals("PHOTO")?1:type.equals("IDENTITY")?2:3,actor.userAccountId(),actor.userAccountId());
+        }
         return one("select * from app.admission_cycle where tenant_id=? and id=?",actor.tenantId(),id);
     }
 
@@ -207,12 +212,11 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
         if(!Set.of("VERIFIED","DEFECTIVE","REJECTED").contains(decision)) throw new BusinessRuleViolationException("VALIDATION_FAILED","Unsupported scrutiny decision.");
         if("VERIFIED".equals(decision)) {
             Integer missingRequired=jdbc.queryForObject("""
-              select count(*) from app.admission_cycle c
-               cross join lateral jsonb_array_elements_text(c.required_documents_json) required(code)
-               join app.admission_application a on a.tenant_id=c.tenant_id and a.cycle_id=c.id
-               where a.tenant_id=? and a.id=?
+              select count(*) from app.admission_document_checklist required
+               join app.admission_application a on a.tenant_id=required.tenant_id and a.cycle_id=required.cycle_id
+               where a.tenant_id=? and a.id=? and required.is_active and required.is_required
                  and not exists(select 1 from jsonb_array_elements(a.documents_json) doc
-                                 where doc->>'documentType'=required.code)
+                                 where doc->>'documentType'=required.document_type)
               """,Integer.class,actor.tenantId(),applicationId);
             if(missingRequired!=null&&missingRequired>0)
                 throw new BusinessRuleViolationException("ADMISSION_DOCUMENT_CHECKLIST_INCOMPLETE","Required application documents are missing. Upload every item in the application checklist, then resubmit for verification.");
@@ -503,8 +507,7 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
     public List<String> documentChecklist(TenantPrincipal actor,UUID cycleId) {
         Map<String,Object> cycle=one("select * from app.admission_cycle where tenant_id=? and id=?",actor.tenantId(),cycleId);
         authorizeAny(actor,(UUID)cycle.get("institution_id"),"ADMISSION_FORM_CREATE","APPLICATION_SUBMIT","APPLICATION_VERIFY");
-        try{return json.readValue(String.valueOf(cycle.get("required_documents_json")),new TypeReference<List<String>>(){});}
-        catch(Exception ex){return List.of("PHOTO","IDENTITY","QUALIFICATION");}
+        return jdbc.queryForList("select document_type from app.admission_document_checklist where tenant_id=? and cycle_id=? and is_active order by display_order,document_type",String.class,actor.tenantId(),cycleId);
     }
 
     @Transactional
@@ -515,8 +518,13 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
         List<String> normalized=documentTypes==null?List.of():documentTypes.stream().map(x->x==null?"":x.trim().toUpperCase(Locale.ROOT)).toList();
         if(normalized.stream().anyMatch(x->!allowed.contains(x))||new HashSet<>(normalized).size()!=normalized.size())
             throw new BusinessRuleViolationException("ADMISSION_CHECKLIST_INVALID","Use unique supported document types: photo, identity, qualification or supporting document.");
-        jdbc.update("update app.admission_cycle set required_documents_json=?::jsonb,updated_by=? where tenant_id=? and id=?",
-                serialize(normalized),actor.userAccountId(),actor.tenantId(),cycleId);
+        jdbc.update("delete from app.admission_document_checklist where tenant_id=? and cycle_id=?",actor.tenantId(),cycleId);
+        for(int index=0;index<normalized.size();index++) {
+            String type=normalized.get(index);
+            String label=switch(type){case "PHOTO"->"Applicant photo";case "IDENTITY"->"Identity proof";case "QUALIFICATION"->"Previous qualification proof";default->"Supporting document";};
+            jdbc.update("insert into app.admission_document_checklist(tenant_id,checklist_item_id,institution_id,cycle_id,document_type,display_name,is_required,is_active,display_order,created_by,updated_by) values(?,?,?,?,?,?,true,true,?,?,?)",
+                    actor.tenantId(),UUID.randomUUID(),cycle.get("institution_id"),cycleId,type,label,index+1,actor.userAccountId(),actor.userAccountId());
+        }
         return normalized;
     }
 
