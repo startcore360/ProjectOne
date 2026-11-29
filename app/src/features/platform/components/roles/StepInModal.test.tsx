@@ -24,7 +24,8 @@ describe("StepInModal", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Step in" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("We could not start step-in access.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("network down");
+    expect(screen.getByRole("alert")).toHaveTextContent("Try again.");
     expect(screen.getByRole("alert")).toHaveTextContent("Check that your reason is clear");
     expect(screen.getByRole("alert")).toHaveTextContent("contact your platform administrator");
   });
