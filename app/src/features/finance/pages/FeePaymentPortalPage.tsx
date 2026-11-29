@@ -131,7 +131,6 @@ export default function FeePaymentPortalPage() {
     }
   }
 
-
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       <header>
