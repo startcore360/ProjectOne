@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ErrorState, Panel, SkeletonText } from "../../../../design-system/components";
+import { ErrorState, Panel, Spinner } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { studentOnboardingService, type StudentReference } from "../../api/studentOnboardingService";
 import { StudentDocumentsPanel } from "./StudentDocumentsPanel";
@@ -22,7 +22,7 @@ export function StudentOnboardingSection({ tenantId, userAccountId }: { tenantId
     return () => { active = false; };
   }, [tenantId, userAccountId]);
 
-  if (loading) return <Panel title="Student record"><div role="status" aria-busy="true"><SkeletonText lines={3} /></div></Panel>;
+  if (loading) return <Panel title="Student record"><div role="status" aria-busy="true"><Spinner /> Loading student record…</div></Panel>;
   if (error || !student) return <ErrorState title="Could not load student record" message={error || "The student profile is not linked to this user account. Contact your Institution Admin to correct the link."} />;
 
   return (
