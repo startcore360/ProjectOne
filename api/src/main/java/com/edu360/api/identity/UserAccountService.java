@@ -70,16 +70,16 @@ public class UserAccountService {
      */
     @Transactional
     public CreateUserResponse createUser(RbacPrincipal principal, CreateUserRequest request) {
-        return createUserInternal(principal, request, false);
+        return createUserInternal(principal, request, false, "USER_CREATE");
     }
 
     @Transactional
     public CreateUserResponse createUserWithWelcomeEmail(RbacPrincipal principal, CreateUserRequest request) {
-        return createUserInternal(principal, request, true);
+        return createUserInternal(principal, request, true, "USER_CREATE");
     }
 
     private CreateUserResponse createUserInternal(RbacPrincipal principal, CreateUserRequest request,
-            boolean queueWelcomeEmail) {
+            boolean queueWelcomeEmail, String actionCode) {
         Objects.requireNonNull(principal, "principal is required");
         Objects.requireNonNull(request, "request is required");
 
@@ -89,7 +89,7 @@ public class UserAccountService {
         RbacScope actingScope = resolveActingScope(request);
         permissionEvaluatorService.authorize(
                 principal,
-                "USER_CREATE",
+                actionCode,
                 actingScope,
                 RbacTarget.NONE
         );
