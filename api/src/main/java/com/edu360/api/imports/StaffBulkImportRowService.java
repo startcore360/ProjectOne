@@ -66,6 +66,7 @@ public class StaffBulkImportRowService {
                 null, row.fullName(), null, row.email(), row.roleCode(), null, null, null, null,
                 "ACTIVE", row.joiningDate(), null));
         UUID staffId = created.staff().id();
+        jdbc.update(\"update app.user_account set mobile=? where tenant_id=? and user_account_id=?\", row.mobile(), actor.tenantId(), created.login().userAccountId());
         UUID staffAssignmentId = jdbc.queryForObject("""
                 select staff_assignment_id from app.staff_assignment
                 where tenant_id=? and staff_profile_id=? and institution_id=? and status='ACTIVE'
@@ -118,7 +119,7 @@ public class StaffBulkImportRowService {
                     select sec.section_id from app.section sec
                     left join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
                     where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
-                      and lower(coalesce(sc.class_name,(select sm.semester_name from app.semester sm where sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id)))=lower(?)
+                      and lower(coalesce(sc.class_name,(select sm.label from app.semester sm where sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id)))=lower(?)
                       and lower(sec.section_name)=lower(?)
                     """, (rs,n)->rs.getObject(1,UUID.class), tenantId, institutionId, pair[0].trim(), pair[1].trim());
             if (ids.size()!=1) throw new BusinessRuleViolationException("CLASS_OR_SECTION_NOT_FOUND",
