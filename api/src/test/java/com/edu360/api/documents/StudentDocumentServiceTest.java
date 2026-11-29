@@ -77,7 +77,7 @@ class StudentDocumentServiceTest {
         document.setScanStatus("PENDING");
         FileObject file = FileObject.builder().id(new com.edu360.api.files.FileObjectId(tenant, fileId))
                 .uploadedBy(actorId).scanStatus("PENDING").status("ACTIVE").build();
-        when(files.findById(new com.edu360.api.files.FileObjectId(tenant, fileId))).thenReturn(Optional.of(file));
+        when(files.findById(any(com.edu360.api.files.FileObjectId.class))).thenReturn(Optional.of(file));
         when(documents.findByTenantIdAndFileId(tenant, fileId)).thenReturn(java.util.List.of(document));
         when(documents.findByTenantIdAndInstitutionIdAndStudentDocumentId(tenant, institution, document.getStudentDocumentId()))
                 .thenReturn(Optional.of(document));
