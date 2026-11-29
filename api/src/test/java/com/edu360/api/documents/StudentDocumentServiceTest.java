@@ -1,0 +1,117 @@
+package com.edu360.api.documents;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.files.FileObject;
+import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.LocalFileStorage;
+import com.edu360.api.identity.StudentProfile;
+import com.edu360.api.identity.StudentProfileRepository;
+import com.edu360.api.identity.UserType;
+import com.edu360.api.institution.InstitutionRepository;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+
+@ExtendWith(MockitoExtension.class)
+class StudentDocumentServiceTest {
+    @Mock StudentDocumentRepository documents;
+    @Mock StudentDocumentTypeRepository types;
+    @Mock StudentProfileRepository students;
+    @Mock FileObjectRepository files;
+    @Mock LocalFileStorage storage;
+    @Mock FileScanner scanner;
+    @Mock InstitutionRepository institutions;
+    @Mock PermissionEvaluatorService permissions;
+
+    private final UUID tenant = UUID.randomUUID();
+    private final UUID institution = UUID.randomUUID();
+    private final UUID studentId = UUID.randomUUID();
+    private final UUID typeId = UUID.randomUUID();
+    private final UUID actorId = UUID.randomUUID();
+    private final TenantPrincipal actor = new TenantPrincipal(tenant, actorId, UserType.STAFF, "Registrar", false);
+    private StudentDocumentService service;
+
+    @BeforeEach void setUp() {
+        service = new StudentDocumentService(documents, types, students, files, storage, scanner, institutions, permissions);
+        when(students.findById(studentId)).thenReturn(Optional.of(student()));
+        when(types.findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(tenant, institution, typeId))
+                .thenReturn(Optional.of(type()));
+    }
+
+    @Test void uploadedFileRemainsPendingWhenScannerIsNotConfigured() throws Exception {
+        when(storage.store(eq(tenant), any(UUID.class), any())).thenReturn("tenants/test/document");
+        when(scanner.scan(anyString(), anyString(), anyLong())).thenReturn(FileScanner.Result.NOT_CONFIGURED);
+        when(documents.save(any(StudentDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        MockMultipartFile upload = new MockMultipartFile("file", "birth.pdf", "application/pdf", "pdf-bytes".getBytes());
+
+        StudentDocumentResponse response = service.upload(tenant, actor, studentId, typeId, upload);
+
+        assertThat(response.status()).isEqualTo("SUBMITTED");
+        assertThat(response.scanStatus()).isEqualTo("PENDING");
+        ArgumentCaptor<FileObject> fileCaptor = ArgumentCaptor.forClass(FileObject.class);
+        verify(files).save(fileCaptor.capture());
+        assertThat(fileCaptor.getValue().getScanStatus()).isEqualTo("PENDING");
+    }
+
+    @Test void verificationIsBlockedUntilScannerReportsClean() {
+        StudentDocument document = document();
+        document.setFileId(UUID.randomUUID());
+        document.setStatus("SUBMITTED");
+        document.setScanStatus("PENDING");
+        when(documents.findByTenantIdAndInstitutionIdAndStudentDocumentId(tenant, institution, document.getStudentDocumentId()))
+                .thenReturn(Optional.of(document));
+
+        assertThatThrownBy(() -> service.verify(tenant, actor, studentId, document.getStudentDocumentId()))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("The file is waiting for a security check");
+        verify(documents, never()).save(any(StudentDocument.class));
+    }
+
+    @Test void seenInPersonAllowsVerificationWithoutAFile() {
+        StudentDocument document = document();
+        when(documents.findByTenantIdAndInstitutionIdAndStudentDocumentId(tenant, institution, document.getStudentDocumentId()))
+                .thenReturn(Optional.of(document));
+        when(documents.save(any(StudentDocument.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        StudentDocumentResponse response = service.markSeenInPerson(tenant, actor, studentId, document.getStudentDocumentId());
+
+        assertThat(response.status()).isEqualTo("VERIFIED");
+        assertThat(response.seenInPerson()).isTrue();
+        assertThat(response.seenByName()).isEqualTo("Registrar");
+        assertThat(response.scanStatus()).isEqualTo("NOT_APPLICABLE");
+    }
+
+    private StudentProfile student() {
+        return new StudentProfile(studentId, tenant, institution, null, "ADM-01", "ACTIVE");
+    }
+    private StudentDocumentType type() {
+        StudentDocumentType value = new StudentDocumentType();
+        value.setStudentDocumentTypeId(typeId); value.setTenantId(tenant); value.setInstitutionId(institution);
+        value.setDocumentName("Birth certificate"); value.setRequired(true); value.setActive(true);
+        return value;
+    }
+    private StudentDocument document() {
+        StudentDocument value = new StudentDocument();
+        value.setStudentDocumentId(UUID.randomUUID()); value.setTenantId(tenant);
+        value.setInstitutionId(institution); value.setStudentProfileId(studentId);
+        value.setStudentDocumentTypeId(typeId); value.setStatus("PENDING"); value.setScanStatus("PENDING");
+        value.setCreatedBy(actorId); value.setUpdatedBy(actorId);
+        return value;
+    }
+}
