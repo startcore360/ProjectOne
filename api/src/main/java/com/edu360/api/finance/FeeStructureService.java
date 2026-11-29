@@ -244,17 +244,38 @@ public class FeeStructureService {
               FROM app.user_role_assignment ura
               JOIN app.role_definition rd
                 ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
-              JOIN app.role_action ra
+              JOIN app.user_account ua
+                ON ua.tenant_id=ura.tenant_id AND ua.user_account_id=ura.user_account_id
+              LEFT JOIN app.role_action ra
                 ON ra.tenant_id=rd.tenant_id AND ra.role_definition_id=rd.role_definition_id
-               AND (ra.action_code='FEE_STRUCTURE_APPROVE' OR rd.role_code='MANAGEMENT')
+               AND ra.action_code='FEE_STRUCTURE_APPROVE'
              WHERE ura.tenant_id=:tenantId
                AND ura.user_account_id<>:preparerId
-               AND ura.status='ACTIVE' AND rd.status='ACTIVE'
-               AND rd.role_code IN ('MANAGEMENT', :principalRole)
-               AND (ura.effective_from IS NULL OR ura.effective_from<=now())
+               AND ura.status='ACTIVE' AND rd.status='ACTIVE' AND ua.status='ACTIVE'
+               AND COALESCE(rd.base_standard_role, rd.role_code) IN ('MANAGEMENT', :principalRole)
+               AND ura.effective_from<=now()
                AND (ura.effective_to IS NULL OR ura.effective_to>now())
                AND (ura.scope_type='TENANT' OR
                     (ura.scope_type='INSTITUTION' AND ura.institution_id=:institutionId))
+               AND (ra.action_code='FEE_STRUCTURE_APPROVE'
+                    OR COALESCE(rd.base_standard_role, rd.role_code)='MANAGEMENT')
+               AND (
+                    NOT EXISTS (
+                        SELECT 1 FROM app.user_role_assignment other
+                         WHERE other.tenant_id=ura.tenant_id
+                           AND other.user_account_id=ura.user_account_id
+                           AND other.status='ACTIVE'
+                           AND other.effective_from<=now()
+                           AND (other.effective_to IS NULL OR other.effective_to>now())
+                           AND other.user_role_assignment_id<>ura.user_role_assignment_id
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM app.user_active_role active
+                         WHERE active.tenant_id=ura.tenant_id
+                           AND active.user_account_id=ura.user_account_id
+                           AND active.user_role_assignment_id=ura.user_role_assignment_id
+                    )
+               )
              ORDER BY CASE rd.role_code WHEN 'MANAGEMENT' THEN 1 ELSE 2 END
              LIMIT 1
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)

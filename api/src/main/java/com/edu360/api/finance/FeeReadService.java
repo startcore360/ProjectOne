@@ -55,8 +55,8 @@ public class FeeReadService {
         authorize(actor, tenantId, institutionId);
         String sql = """
             SELECT fs.fee_structure_id AS "feeStructureId", fs.institution_id AS "institutionId",
-                   fs.academic_session_id AS "academicSessionId", fs.program_year_id AS "programYearId",
-                   fs.class_id AS "classId", fs.semester_id AS "semesterId",
+                   fs.academic_session_id AS "academicSessionId", ac.session_label AS "academicYearName",
+                   fs.program_year_id AS "programYearId", fs.class_id AS "classId", fs.semester_id AS "semesterId",
                    sc.class_name AS "className", pr.program_name AS "programName",
                    py.label AS "programYearName", sem.label AS "semesterName",
                    fp.policy_name AS "feePolicyName", fs.fee_policy_id AS "feePolicyId",
@@ -65,6 +65,8 @@ public class FeeReadService {
                    COALESCE(lines.total_amount, 0) AS "totalAmount",
                    COALESCE(inst.installment_count, 0) AS "installmentCount"
               FROM app.fee_structure fs
+              LEFT JOIN app.academic_session ac
+                ON ac.tenant_id=fs.tenant_id AND ac.academic_session_id=fs.academic_session_id
               LEFT JOIN app.school_class sc
                 ON sc.tenant_id=fs.tenant_id AND sc.class_id=fs.class_id
               LEFT JOIN app.semester sem

@@ -97,7 +97,7 @@ public class FeeAssignmentService {
                     rs -> rs.next() ? rs.getObject(1, UUID.class) : null);
             if (studentProfileId == null) {
                 throw new BusinessRuleViolationException("FEE_ASSIGNMENT_ENROLLMENT_MISMATCH",
-                        "Enrollment " + enrollmentId + " is not active in the fee structure's institution, session and class/program year.");
+                        "A selected student is not actively enrolled in the fee structure's institution, academic year and class/programme. Refresh the student list and contact the institution office if this appears incorrect.");
             }
 
             jdbc.update("""
