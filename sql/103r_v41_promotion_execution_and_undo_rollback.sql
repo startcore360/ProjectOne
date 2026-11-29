@@ -6,6 +6,7 @@ ALTER TABLE app.promotion_run_item
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_override_reason,
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_decision_reason,
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_result_percentage,
+    DROP CONSTRAINT IF EXISTS ck_promotion_run_item_previous_outcome,
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_execution_message,
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_execution_status;
 ALTER TABLE app.promotion_run_item
