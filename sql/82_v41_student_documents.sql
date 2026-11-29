@@ -64,6 +64,7 @@ CREATE TABLE app.student_document (
     REFERENCES app.student_document_type (tenant_id, institution_id, student_document_type_id),
   CONSTRAINT fk_student_document_file FOREIGN KEY (tenant_id, file_id)
     REFERENCES app.file_object (tenant_id, file_id),
+  CONSTRAINT uq_student_document_student_type UNIQUE (tenant_id, institution_id, student_profile_id, student_document_type_id),
   CONSTRAINT ck_student_document_status CHECK (status IN ('PENDING','SUBMITTED','VERIFIED','REJECTED')),
   CONSTRAINT ck_student_document_scan_status CHECK (scan_status IN ('PENDING','CLEAN','INFECTED','SCAN_FAILED','NOT_APPLICABLE')),
   CONSTRAINT ck_student_document_rejection CHECK (
