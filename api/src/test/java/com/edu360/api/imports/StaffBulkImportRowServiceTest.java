@@ -69,7 +69,7 @@ class StaffBulkImportRowServiceTest {
         assertThat(request.getValue().initialRoleCode()).isNull();
         verify(roleAssignments).assignRole(eq(actor),eq(userId),argThat(r->r.scopeType()==ScopeType.DEPARTMENT
                 && institution.equals(r.institutionId()) && department.equals(r.departmentId())));
-        verify(jdbc).update(contains("employment_type"),any(Object[].class));
+        verify(jdbc).update(contains("employment_type"),eq("PERMANENT"),eq("MSc Mathematics"),eq(new BigDecimal("8.5")),eq(actorId),eq(tenant),eq(staffId));
         verify(checklist).checklist(actor,institution,staffId);
     }
 
