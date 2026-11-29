@@ -106,7 +106,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         int total=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();
         if(total==0) throw new BusinessRuleViolationException("ATTENDANCE_CSV_EMPTY","The file does not contain any student rows.");
         ImportJob job=ImportJob.builder().id(new ImportJobId(tenantId,jobId)).institutionId(institutionId)
-                .importKind("ATTENDANCE").uploadedBy(actor.userAccountId()).sourceFileId(fileId).status("VALIDATING")
+                .importKind("ATTENDANCE").uploadedBy(actor.userAccountId()).sourceFileId(fileId).status("VALIDATED")
                 .totalRows(total).validRows(0).errorRows(0).createdAt(Instant.now()).createdBy(actor.userAccountId())
                 .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).rowVersion(1).build();
         jobs.save(job);
@@ -201,6 +201,8 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         UUID jobId=(UUID)upload.get("import_job_id");
         ImportJob job=jobs.findByIdTenantIdAndIdImportJobId(tenantId,jobId).orElseThrow(()->new ResourceNotFoundException("Attendance import job not found."));
         if(!"VALIDATED".equals(job.getStatus())) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_NOT_VALIDATED","Validate the complete attendance file again before applying it.");
+        job.setStatus("IMPORTING"); job.setImportMode("CLEAN_ONLY"); job.setStartedAt(Instant.now());
+        job.setUpdatedAt(Instant.now()); job.setUpdatedBy(actor); jobs.save(job);
         if(job.getErrorRows()!=null && job.getErrorRows()>0) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_HAS_ERRORS","This file contains row errors. Correct them and upload a clean file before approval or application.");
         FileObject file=files.findById(new FileObjectId(tenantId,job.getSourceFileId())).orElseThrow(()->new ResourceNotFoundException("Attendance CSV source file is unavailable."));
         if(!"CLEAN".equals(file.getScanStatus())) throw new BusinessRuleViolationException("ATTENDANCE_CSV_SCAN_PENDING","The attendance file has not passed security scanning. Contact your institution administrator.");
@@ -226,7 +228,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             applied++;
         }
         jdbc.update("UPDATE app.attendance_bulk_upload SET status='APPLIED',applied_at=now(),updated_by=? WHERE tenant_id=? AND attendance_bulk_upload_id=?",actor,tenantId,uploadId);
-        jdbc.update("UPDATE app.import_job SET status='COMPLETED',import_mode='CLEAN_ONLY',started_at=COALESCE(started_at,now()),finished_at=now(),updated_at=now(),updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND import_job_id=?",actor,tenantId,jobId);
+        job.setStatus("COMPLETED"); job.setFinishedAt(Instant.now()); job.setUpdatedAt(Instant.now()); job.setUpdatedBy(actor); jobs.save(job);
     }
 
     private Map<String,Object> upload(UUID tenantId,UUID uploadId) {
