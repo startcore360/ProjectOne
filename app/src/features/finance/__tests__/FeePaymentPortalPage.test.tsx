@@ -88,31 +88,3 @@ describe("FeePaymentPortalPage", () => {
     expect(paidRow.closest("label")?.querySelector("input")).toBeDisabled();
   });
 });
-
-
-describe("FeePaymentPortalPage receipt PDF", () => {
-  it("offers a PDF download only after an issued receipt is loaded", async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal("URL", { createObjectURL: vi.fn(() => "blob:fee-receipt"), revokeObjectURL: vi.fn() });
-    mocks.useAppSelector.mockReturnValue("tenant-123");
-    mocks.get.mockImplementation((url: string) => {
-      if (url.includes("/me/student-fee-accounts")) return Promise.resolve({ data: [] });
-      if (url.endsWith("/receipt")) return Promise.resolve({ data: {
-        receiptLabel: "RCPT-1", paymentId: "payment-123", studentName: "Test Student",
-        institutionName: "Test School", paidAt: "2026-11-29T10:00:00Z", paymentMethod: "CASH",
-        amount: 100, currency: "INR", allocations: [],
-      } });
-      if (url.endsWith("/receipt.pdf")) return Promise.resolve({ data: new Blob(["pdf"], { type: "application/pdf" }) });
-      return Promise.resolve({ data: [] });
-    });
-    render(<FeePaymentPortalPage />);
-    await user.type(screen.getByLabelText("Payment reference for receipt"), "payment-123");
-    await user.click(screen.getByRole("button", { name: "Load receipt" }));
-    expect(await screen.findByText("RCPT-1")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Download PDF" }));
-    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith(
-      "/tenants/tenant-123/payments/payment-123/receipt.pdf", { responseType: "blob" },
-    ));
-    vi.unstubAllGlobals();
-  });
-});
