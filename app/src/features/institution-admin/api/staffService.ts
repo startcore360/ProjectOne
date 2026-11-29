@@ -11,6 +11,9 @@ export type StaffProfile = {
   nationalIdLast4?: string | null;
   photoFileId?: string | null;
   employmentStatus: "ACTIVE" | "INACTIVE" | "LEFT" | string;
+  employmentType?: "PERMANENT" | "CONTRACT" | "PART_TIME" | "VISITING" | string | null;
+  qualification?: string | null;
+  experienceYears?: number | null;
   joinedOn?: string | null;
   leftOn?: string | null;
   version: number;
