@@ -162,7 +162,6 @@ export function RoleEditorModal({ role, catalog, templates, onClose, onSaved }: 
       />
       {!role && (
         <div className="app-form-grid">
-          <div className="app-form-grid">
           <SelectField
             id="role-start-template"
             label="Start from template"
