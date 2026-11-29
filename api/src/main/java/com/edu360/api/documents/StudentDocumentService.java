@@ -274,9 +274,12 @@ public class StudentDocumentService {
         return StudentDocumentResponse.from(documents.save(document));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public long pendingCount(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
         authorize(actor, tenantId, institutionId, "STUDENT_SEARCH");
+        if (!types.existsByTenantIdAndInstitutionId(tenantId, institutionId)) {
+            seedDefaults(tenantId, institutionId, actor.userAccountId());
+        }
         return documents.countPending(tenantId, institutionId);
     }
 
