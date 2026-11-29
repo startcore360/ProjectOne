@@ -123,14 +123,15 @@ public class StudentImportResolver {
                 throw new PlacementException("Program year '" + programYearName.trim() + "' does not identify one year in program '" + program.getProgramName() + "'. Check programYear against Academic structure.");
             }
         }
+        java.util.Set<UUID> selectedYearIds = new java.util.HashSet<>();
+        if (notBlank(programYearName)) yearMatches.forEach(y -> selectedYearIds.add(y.getProgramYearId()));
         List<Semester> semesterMatches = new java.util.ArrayList<>();
         if (notBlank(semesterName)) {
             semesterMatches = allYears.stream().flatMap(y -> semesters
                     .findByTenantIdAndProgramYearIdOrderBySemesterNumberAsc(tenantId, y.getProgramYearId()).stream())
                     .filter(s -> same(s.getLabel(), semesterName)
                             || String.valueOf(s.getSemesterNumber()).equals(semesterName.trim()))
-                    .filter(s -> !notBlank(programYearName) || yearMatches.stream()
-                            .anyMatch(y -> y.getProgramYearId().equals(s.getProgramYearId())))
+                    .filter(s -> !notBlank(programYearName) || selectedYearIds.contains(s.getProgramYearId()))
                     .toList();
             if (semesterMatches.size() != 1) {
                 throw new PlacementException("Semester '" + semesterName.trim() + "' does not identify one semester in program '" + program.getProgramName() + "'. Fill programYear as well if semester labels repeat.");
