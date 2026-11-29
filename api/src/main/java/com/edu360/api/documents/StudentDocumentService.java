@@ -44,7 +44,7 @@ public class StudentDocumentService {
     private final InstitutionRepository institutions;
     private final PermissionEvaluatorService permissions;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<StudentDocumentResponse> list(UUID tenantId, TenantPrincipal actor, UUID studentId) {
         StudentProfile student = requireStudent(tenantId, studentId);
         authorize(actor, tenantId, student.getInstitutionId(), "STUDENT_SEARCH");
@@ -163,7 +163,7 @@ public class StudentDocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("The scanned file is no longer available in this tenant."));
         String status = result.name();
         file.setScanStatus(status);
-        if (result == FileScanner.Result.INFECTED) file.setStatus("QUARANTINED");
+        file.setStatus(result == FileScanner.Result.INFECTED ? "QUARANTINED" : "ACTIVE");
         file.setUpdatedBy(file.getUploadedBy());
         files.save(file);
         for (StudentDocument document : documents.findByTenantIdAndFileId(tenantId, fileId)) {
