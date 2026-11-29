@@ -118,17 +118,35 @@ public class StudentDocumentService {
                 .createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build();
         files.save(fileObject);
 
-        StudentDocument document = new StudentDocument();
-        document.setTenantId(tenantId);
-        document.setStudentDocumentId(UUID.randomUUID());
-        document.setInstitutionId(student.getInstitutionId());
-        document.setStudentProfileId(studentId);
-        document.setStudentDocumentTypeId(type.getStudentDocumentTypeId());
+        StudentDocument document = documents.findFirstByTenantIdAndInstitutionIdAndStudentProfileIdAndStudentDocumentTypeIdOrderByCreatedAtAsc(
+                tenantId, student.getInstitutionId(), studentId, type.getStudentDocumentTypeId())
+                .orElseGet(() -> {
+                    StudentDocument created = new StudentDocument();
+                    created.setTenantId(tenantId);
+                    created.setStudentDocumentId(UUID.randomUUID());
+                    created.setInstitutionId(student.getInstitutionId());
+                    created.setStudentProfileId(studentId);
+                    created.setStudentDocumentTypeId(type.getStudentDocumentTypeId());
+                    created.setCreatedBy(actor.userAccountId());
+                    return created;
+                });
+        if (document.getFileId() != null) {
+            files.findById(new FileObjectId(tenantId, document.getFileId())).ifPresent(previous -> {
+                storage.delete(previous.getStorageKey());
+                previous.setStatus("DELETED");
+                previous.setUpdatedBy(actor.userAccountId());
+                files.save(previous);
+            });
+        }
         document.setFileId(fileId);
         document.setStatus("SUBMITTED");
+        document.setRejectionReason(null);
         document.setScanStatus(scanStatus);
         document.setSeenInPerson(false);
-        document.setCreatedBy(actor.userAccountId());
+        document.setSeenByName(null);
+        document.setSeenAt(null);
+        document.setVerifiedBy(null);
+        document.setVerifiedAt(null);
         document.setUpdatedBy(actor.userAccountId());
         StudentDocument saved = documents.save(document);
         return response(saved);
@@ -140,6 +158,10 @@ public class StudentDocumentService {
         StudentProfile student = requireStudent(tenantId, studentId);
         authorize(actor, tenantId, student.getInstitutionId(), "STUDENT_STATUS_CHANGE");
         StudentDocument document = requireDocument(tenantId, student, documentId);
+        if (document.getFileId() != null) {
+            throw new BusinessRuleViolationException("DOCUMENT_FILE_ALREADY_ATTACHED",
+                    "This checklist item already has a file. Use the security-check path for that file, or ask your Institution Admin to record a separate in-person document without an upload.");
+        }
         document.setSeenInPerson(true);
         document.setSeenByName(actor.displayName());
         document.setSeenAt(Instant.now());
@@ -195,7 +217,7 @@ public class StudentDocumentService {
                 .collect(java.util.stream.Collectors.toSet());
         List<StudentDocumentType> activeTypes = types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(
                 tenantId, student.getInstitutionId());
-        if (activeTypes.isEmpty()) {
+        if (activeTypes.isEmpty() && !types.existsByTenantIdAndInstitutionId(tenantId, student.getInstitutionId())) {
             seedDefaults(tenantId, student.getInstitutionId(), actorId);
             activeTypes = types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(
                     tenantId, student.getInstitutionId());
