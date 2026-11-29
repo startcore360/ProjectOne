@@ -24,6 +24,7 @@ ALTER TABLE app.promotion_run_item
     DROP COLUMN IF EXISTS execution_status;
 ALTER TABLE app.promotion_run_item
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_decision;
+UPDATE app.promotion_run_item SET decision='LEFT_OUT',target_section_id=NULL WHERE decision IN ('DETAIN','GRADUATE');
 ALTER TABLE app.promotion_run_item
     ADD CONSTRAINT ck_promotion_run_item_decision
     CHECK (decision IN ('PROMOTE','LEFT_OUT'));
@@ -38,6 +39,7 @@ ALTER TABLE app.promotion_run
     DROP COLUMN IF EXISTS approved_by;
 ALTER TABLE app.promotion_run
     DROP CONSTRAINT IF EXISTS ck_promotion_run_status;
+UPDATE app.promotion_run SET status='EXECUTED' WHERE status IN ('PARTIAL_EXECUTED','REVERTED');
 ALTER TABLE app.promotion_run
     ADD CONSTRAINT ck_promotion_run_status
     CHECK (status IN ('DRAFT','PENDING_APPROVAL','APPROVED','REJECTED','EXECUTED'));
