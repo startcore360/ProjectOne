@@ -83,6 +83,16 @@ export type TenantPageResponse = {
   totalPages: number;
 };
 
+export type TenantActivationPaymentOption = {
+  invoiceId: string;
+  invoiceNumber: string;
+  paymentReference?: string | null;
+  totalAmount: number;
+  currencyCode: string;
+  paidAt?: string | null;
+  status: "PAID";
+};
+
 // Who the first user of a new tenant is. ADMIN (School / College / University Admin) is the owner who runs the
 // institution and hires a Principal later. PRINCIPAL_ADMIN (owner and Principal in one account) is in the
 // contract but the server refuses it until that combined role exists.
@@ -397,8 +407,10 @@ export const platformTenantService = {
   // user action means a network retry of that action is replayed by the server instead of run twice.
   createTenant: (data: TenantCreateRequest) =>
     api.post<TenantItem>("/platform/tenants", data, { headers: idempotencyHeaders() }),
-  activateTenant: (tenantId: string, data?: { paymentReference?: string; note?: string }, rowVersion?: number) =>
-    api.post<TenantItem>(`/platform/tenants/${tenantId}/activation`, data || {}, { headers: idempotencyHeaders(rowVersion) }),
+  listActivationPayments: (tenantId: string) =>
+    api.get<TenantActivationPaymentOption[]>(`/platform/tenants/${tenantId}/activation-payments`),
+  activateTenant: (tenantId: string, data: { invoiceId: string; note?: string }, rowVersion?: number) =>
+    api.post<TenantItem>(`/platform/tenants/${tenantId}/activation`, data, { headers: idempotencyHeaders(rowVersion) }),
   suspendTenant: (tenantId: string, reason?: string, rowVersion?: number) =>
     api.post<TenantItem>(`/platform/tenants/${tenantId}/suspension`, { reason }, { headers: idempotencyHeaders(rowVersion) }),
   archiveTenant: (tenantId: string, reason?: string, rowVersion?: number) =>
