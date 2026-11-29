@@ -148,6 +148,8 @@ class UserCreationControllerTest {
         assertThat(response.getBody().status()).isEqualTo(UserAccountStatus.PENDING_ACTIVATION);
         assertThat(response.getBody().temporaryPassword()).isNotBlank();
         assertThat(response.getBody().initialRole()).isEqualTo("TEACHER");
+        assertThat(response.getBody().message()).isEqualTo(
+                "Email is not set up yet. The person was created. Give them the password shown here, or ask EDU 360 support to switch email on.");
 
         // Verify Keycloak provisioning
         verify(keycloakAdminClient).provisionUser(

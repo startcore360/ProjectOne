@@ -74,6 +74,16 @@ public class UserAccountService {
      */
     @Transactional
     public CreateUserResponse createUser(RbacPrincipal principal, CreateUserRequest request) {
+        return createUserInternal(principal, request, false);
+    }
+
+    @Transactional
+    public CreateUserResponse createUserWithWelcomeEmail(RbacPrincipal principal, CreateUserRequest request) {
+        return createUserInternal(principal, request, true);
+    }
+
+    private CreateUserResponse createUserInternal(RbacPrincipal principal, CreateUserRequest request,
+            boolean queueWelcomeEmail) {
         Objects.requireNonNull(principal, "principal is required");
         Objects.requireNonNull(request, "request is required");
 
@@ -211,6 +221,10 @@ public class UserAccountService {
                 "Created user account " + savedAccount.getDisplayName() + " ("
                         + (normalizedEmail != null ? normalizedEmail : userAccountId) + ") in tenant " + tenantId
         );
+
+        if (!queueWelcomeEmail) {
+            return CreateUserResponse.from(savedAccount, tempPassword, assignedRole);
+        }
 
         boolean emailConfigured = false;
         String institutionName = "EDU 360";
