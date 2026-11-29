@@ -43,6 +43,8 @@ public class PromotionStudentTransactionService {
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_ITEM_NOT_FOUND","Promotion student was not found."));
         if(!"APPROVED".equals(run.getStatus()) || run.getApprovedBy()==null || run.getApprovedBy().equals(run.getCreatedBy()))
             throw new BusinessRuleViolationException("PROMOTION_APPROVAL_INVALID","A different authorised approver must approve this run before it can be applied.");
+        if(!run.getInstitutionId().equals(item.getInstitutionId()))
+            throw new BusinessRuleViolationException("PROMOTION_ITEM_SCOPE_MISMATCH","The student decision does not belong to this institution.");
         if(!"PENDING".equals(item.getExecutionStatus())) return "This student's outcome was already processed.";
         if("LEFT_OUT".equals(item.getDecision())) {
             item.setExecutionStatus("SUCCEEDED");
@@ -127,6 +129,8 @@ public class PromotionStudentTransactionService {
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","Promotion run not found."));
         PromotionRunItem item=items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenantId,runId,itemId)
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_ITEM_NOT_FOUND","Promotion student was not found."));
+        if(!run.getInstitutionId().equals(item.getInstitutionId()))
+            throw new BusinessRuleViolationException("PROMOTION_ITEM_SCOPE_MISMATCH","The student decision does not belong to this institution.");
         if(item.getUndoneAt()!=null || !"SUCCEEDED".equals(item.getExecutionStatus()))
             throw new BusinessRuleViolationException("PROMOTION_ITEM_NOT_UNDOABLE","This student's placement was not successfully applied or has already been reversed.");
         if(run.getUndoUntil()==null || Instant.now().isAfter(run.getUndoUntil()))
