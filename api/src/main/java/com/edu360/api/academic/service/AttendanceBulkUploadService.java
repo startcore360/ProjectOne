@@ -209,14 +209,22 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         if(job.getErrorRows()!=null && job.getErrorRows()>0) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_HAS_ERRORS","This file contains row errors. Correct them and upload a clean file before approval or application.");
         FileObject file=files.findById(new FileObjectId(tenantId,job.getSourceFileId())).orElseThrow(()->new ResourceNotFoundException("Attendance CSV source file is unavailable."));
         if(!"CLEAN".equals(file.getScanStatus())) throw new BusinessRuleViolationException("ATTENDANCE_CSV_SCAN_PENDING","The attendance file has not passed security scanning. Contact your institution administrator.");
-        List<List<String>> parsed=parse(new String(storage.read(file.getStorageKey()),StandardCharsets.UTF_8));
+        byte[] sourceBytes=storage.read(file.getStorageKey());
+        if(!java.util.Objects.equals(file.getSha256(),sha256(sourceBytes)))
+            throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_FILE_CHANGED","The stored attendance file no longer matches the validated upload. Upload a fresh copy.");
+        List<List<String>> parsed=parse(new String(sourceBytes,StandardCharsets.UTF_8));
+        if(parsed.isEmpty()) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_FILE_EMPTY","The validated attendance file is empty. Upload a fresh copy.");
         Map<String,Integer> header=index(parsed.get(0));
+        if(!header.keySet().containsAll(HEADERS)||parsed.size()-1!=(job.getTotalRows()==null?0:job.getTotalRows()))
+            throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_FILE_CHANGED","The stored attendance file no longer matches the validated upload. Upload a fresh copy.");
         int applied=0;
         Map<UUID,List<UUID>> notifications=new HashMap<>();
         for(int i=1;i<parsed.size();i++) {
             List<String> cells=parsed.get(i); if(blank(cells)) continue;
             LocalDate date=parseDate(get(cells,header,"date"));
-            String status=get(cells,header,"status").toUpperCase(java.util.Locale.ROOT);
+            String rawStatus=get(cells,header,"status");
+            if(date==null||rawStatus==null) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_FILE_CHANGED","A validated attendance row is now incomplete. Upload a fresh copy.");
+            String status=rawStatus.toUpperCase(java.util.Locale.ROOT);
             Row row=resolveRow(tenantId,(UUID)upload.get("institution_id"),get(cells,header,"class"),get(cells,header,"section"),date,get(cells,header,"student_admission_number"),status);
             if(row==null) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_STALE","A previously validated row no longer matches an open attendance register. Validate a fresh file.");
             if("ASSIGNED_TEACHER".equals(upload.get("uploader_kind"))&&!actor.equals(row.markerUserId())) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_SCOPE_CHANGED","You can apply only attendance sessions assigned to you.");
