@@ -243,6 +243,10 @@ export const userManagementService = {
   getImportTemplate: (tenantId: string, kind: string = "USERS") =>
     api.get<ImportTemplateResponse>(`/tenants/${tenantId}/import-templates/${kind}`),
 
+  // GET institution-specific student-family CSV template (School or College).
+  getStudentFamilyTemplate: (tenantId: string, institutionId: string) =>
+    api.get<ImportTemplateResponse>(`/tenants/${tenantId}/institutions/${institutionId}/student-import-template`),
+
   // POST /api/tenants/{tenantId}/user-imports (USER_BULK_UPLOAD / Rule MD-27 pre-validation)
   createUserImport: (
     tenantId: string,
