@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ActivateTenantModal } from "./ActivateTenantModal";
 import type { Tenant } from "../common/types";
@@ -18,12 +19,12 @@ const paymentOptions = [{
   status: "PAID" as const,
 }];
 
-function renderModal(overrides: Partial<React.ComponentProps<typeof ActivateTenantModal>> = {}) {
+function renderModal(overrides: Partial<ComponentProps<typeof ActivateTenantModal>> = {}) {
   return render(
     <ActivateTenantModal
       isOpen
       onClose={vi.fn()}
-      onSubmit={vi.fn((event) => event.preventDefault())}
+      onSubmit={(event) => event.preventDefault()}
       tenant={tenant}
       paymentOptions={paymentOptions}
       paymentOptionsLoading={false}
