@@ -403,8 +403,6 @@ export const platformTenantService = {
     api.post<CustomerQuoteResponse>("/platform/subscriptions/quote", request),
   getTenants: (page = 0, size = 50) =>
     api.get<TenantPageResponse>(`/platform/tenants?page=${page}&size=${size}`),
-  getActivationPayments: (tenantId: string) =>
-    api.get<TenantActivationPaymentOption[]>(`/platform/tenants/${tenantId}/activation-payments`),
   // E8-S5: D5 marks these writes IdempotencyKey (and If-Match where a version is passed); a fresh key per
   // user action means a network retry of that action is replayed by the server instead of run twice.
   createTenant: (data: TenantCreateRequest) =>
