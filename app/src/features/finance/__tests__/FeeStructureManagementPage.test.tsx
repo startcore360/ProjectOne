@@ -14,6 +14,8 @@ const setup = {
   classes: [{ id: "internal-class-id", name: "Class 5" }],
   feeHeads: [{ id: "internal-head-id", name: "Tuition" }],
   feePolicies: [{ id: "internal-policy-id", name: "Standard fee policy", versionNo: 1, effectiveFrom: "2026-04-01" }],
+  feeHeadRules: [{ feePolicyId: "internal-policy-id", feeHeadId: "internal-head-id", feeHeadName: "Tuition",
+    minAmount: 0, maxAmount: 99999999.99, prorationMode: "FULL" }],
 };
 
 describe("FeeStructureManagementPage", () => {
@@ -115,6 +117,22 @@ describe("FeeStructureManagementPage", () => {
     expect(screen.getByRole("option", { name: "Year 1" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Year 1 · Semester 1" })).toBeInTheDocument();
     expect(screen.queryByLabelText("Class")).not.toBeInTheDocument();
+  });
+
+
+  it("lets the admin edit a fee policy's head ranges by name", async () => {
+    const user = userEvent.setup();
+    render(<FeeStructureManagementPage />);
+    await screen.findByRole("option", { name: "Standard fee policy · v1" });
+    expect(screen.getByText("Tuition")).toBeInTheDocument();
+    const maximum = screen.getByLabelText("Maximum amount");
+    await user.clear(maximum);
+    await user.type(maximum, "50000");
+    await user.click(screen.getByRole("button", { name: "Save policy changes" }));
+    expect(mocks.put).toHaveBeenCalledWith("/tenants/tenant-123/fee-policies/internal-policy-id",
+      expect.objectContaining({ headRules: [{
+        feeHeadId: "internal-head-id", minAmount: 0, maxAmount: 50000, prorationMode: "FULL",
+      }] }));
   });
 
 });
