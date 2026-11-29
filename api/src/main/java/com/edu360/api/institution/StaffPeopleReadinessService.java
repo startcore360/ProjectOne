@@ -47,7 +47,7 @@ public class StaffPeopleReadinessService {
                 """,Boolean.class,actor.tenantId(),institutionId);
         if(!Boolean.TRUE.equals(hasPrincipal)) gaps.add(new Gap("NO_PRINCIPAL",
                 "This institution has no active Principal. Assign a Principal to keep leadership responsibilities covered.",
-                "/institution-admin/people"));
+                "/university/staff"));
         if("SCHOOL".equals(type)) {
             jdbc.query("""
                     select sc.class_name,sec.section_name from app.section sec
@@ -60,7 +60,7 @@ public class StaffPeopleReadinessService {
                     order by sc.display_order,sec.section_name
                     """,rs->gaps.add(new Gap("CLASS_WITHOUT_TEACHER",
                     "Class "+rs.getString(1)+", section "+rs.getString(2)+" has no Class Teacher. Assign one in class and section setup.",
-                    "/institution-admin/academic-structure")),actor.tenantId(),institutionId);
+                    "/university/setup/class-teacher")),actor.tenantId(),institutionId);
         }
         jdbc.query("""
                 select distinct s.subject_name,coalesce(sc.class_name,sm.label,'the selected group')
