@@ -31,6 +31,11 @@ BEGIN
         RAISE EXCEPTION 'C15-DB-06: detained and graduating outcomes are not supported';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint
+        WHERE conrelid='app.promotion_run'::regclass
+          AND conname='ck_promotion_run_approver_separation') THEN
+        RAISE EXCEPTION 'C15-DB-09: database must reject self-approval';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
         WHERE conrelid='app.promotion_run_item'::regclass
           AND conname='ck_promotion_run_item_execution_status') THEN
         RAISE EXCEPTION 'C15-DB-07: per-student status domain is missing';
