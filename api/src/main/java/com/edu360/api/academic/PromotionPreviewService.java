@@ -225,4 +225,46 @@ public class PromotionPreviewService {
                 tenantId,institutionId,enrollmentId,sessionId);
         return rows.isEmpty()?null:rows.get(0);
     }
+
+    private UUID programForSection(UUID tenantId,UUID institutionId,UUID semesterId) {
+        if(semesterId==null) return null;
+        List<UUID> rows=jdbc.query("""
+            SELECT py.program_id FROM app.semester sm
+              JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.institution_id=sm.institution_id AND py.program_year_id=sm.program_year_id
+             WHERE sm.tenant_id=? AND sm.institution_id=? AND sm.semester_id=?
+            """,(rs,n)->rs.getObject("program_id",UUID.class),tenantId,institutionId,semesterId);
+        if(rows.isEmpty()) throw new BusinessRuleViolationException("PROMOTION_PROGRAM_NOT_FOUND","The college semester is not linked to a program. Correct the academic structure or contact the institution administrator.");
+        return rows.get(0);
+    }
+
+    private BigDecimal resolvePassMark(UUID tenantId,UUID institutionId,UUID programId) {
+        List<String> rules=jdbc.query("""
+            SELECT rules::text FROM app.program_rule_set
+             WHERE tenant_id=? AND status='ACTIVE'
+               AND (institution_id=? OR institution_id IS NULL)
+               AND (program_id=? OR program_id IS NULL)
+               AND effective_from<=CURRENT_DATE
+             ORDER BY (CASE WHEN institution_id=? THEN 2 ELSE 0 END
+                      +CASE WHEN program_id=? THEN 1 ELSE 0 END) DESC,version_no DESC
+             LIMIT 1
+            """,(rs,n)->rs.getString(1),tenantId,institutionId,programId,institutionId,programId);
+        if(rules.isEmpty()) throw new BusinessRuleViolationException("PROMOTION_RULE_MISSING","No active promotion rule is configured for this institution or program. Ask the Registrar or institution administrator to publish the rule before previewing promotion.");
+        try {
+            JsonNode root=mapper.readTree(rules.get(0));
+            for(String key:List.of("promotionPassPercentage","passPercentage","minimumPassPercentage","pass_percentage","minimum_percentage")) {
+                if(root.has(key)&&(root.get(key).isNumber()||root.get(key).isTextual())) {
+                    BigDecimal value=new BigDecimal(root.get(key).asText());
+                    if(value.compareTo(BigDecimal.ZERO)<0||value.compareTo(new BigDecimal("100"))>0)
+                        throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The configured pass percentage must be between 0 and 100. Correct the institution's program rules and preview again.");
+                    return value;
+                }
+            }
+            throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule does not contain a supported pass-percentage field. Ask the Registrar to confirm the rule format.");
+        } catch(BusinessRuleViolationException ex) {
+            throw ex;
+        } catch(Exception ex) {
+            throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule could not be read. Correct the institution's program rules and preview again.");
+        }
+    }
+
 }
