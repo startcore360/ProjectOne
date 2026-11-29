@@ -75,14 +75,17 @@ describe("PlatformNotificationBell", () => {
   it("shows the empty state", async () => {
     render(<PlatformNotificationBell />);
     fireEvent.click(await screen.findByRole("button", { name: "Notifications" }));
-    expect(await screen.findByText("You have no notifications.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No notifications yet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh notifications" })).toBeInTheDocument();
   });
 
   it("shows the error state", async () => {
     vi.mocked(platformNotificationsApi.list).mockRejectedValue(new Error("network"));
     render(<PlatformNotificationBell />);
     fireEvent.click(await screen.findByRole("button", { name: "Notifications" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load notifications.");
+    expect(await screen.findByRole("heading", { name: "Notifications are unavailable" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load notifications.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
   it("refreshes the list every 30 seconds and clears the interval on unmount", async () => {
