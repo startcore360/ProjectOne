@@ -40,8 +40,8 @@ public class PromotionPreviewService {
                 .orElseThrow(() -> new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND", "The promotion run was not found. Reload the academic year and contact your institution administrator if it continues."));
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "PROMOTION_RUN",
                 RbacScope.institution(run.getInstitutionId()), RbacTarget.NONE);
-        if ("APPROVED".equals(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
-        if (!List.of("DRAFT", "PENDING_APPROVAL").contains(run.getStatus())) {
+        if ("APPROVED".equals(run.getStatus()) || "PENDING_APPROVAL".equals(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
+        if (!"DRAFT".equals(run.getStatus())) {
             throw new BusinessRuleViolationException("PROMOTION_PREVIEW_LOCKED", "This promotion run can no longer be previewed. Create a new draft or contact the institution administrator.");
         }
         items.deleteByIdTenantIdAndPromotionRunId(tenantId, runId);
