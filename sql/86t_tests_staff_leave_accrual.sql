@@ -31,3 +31,13 @@ BEGIN
         RAISE EXCEPTION 'credit audit must reference staff profile and credited balance';
     END IF;
 END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='staff_leave_credit_run'
+                   AND policyname='p_institution' AND permissive='RESTRICTIVE')
+       OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='staff_leave_credit_audit'
+                   AND policyname='p_institution' AND permissive='RESTRICTIVE') THEN
+        RAISE EXCEPTION 'credit ledger institution RLS is missing';
+    END IF;
+END $$;
