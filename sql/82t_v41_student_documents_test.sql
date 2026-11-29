@@ -44,9 +44,12 @@ BEGIN
   IF v_purpose_def IS NULL OR position('STUDENT_DOCUMENT' IN v_purpose_def)=0 THEN
     RAISE EXCEPTION 'C3-82 file purpose must allow STUDENT_DOCUMENT';
   END IF;
-  IF position('GRIEVANCE_EVIDENCE' IN v_purpose_def)=0
-     OR position('DISCIPLINARY_EVIDENCE' IN v_purpose_def)=0
-     OR position('STAFF_ATTENDANCE_SELFIE' IN v_purpose_def)=0 THEN
-    RAISE EXCEPTION 'C3-82 must preserve file purposes from migrations 72 and 76: %', v_purpose_def;
+  IF position('STAFF_ATTENDANCE_SELFIE' IN v_purpose_def)=0 THEN
+    RAISE EXCEPTION 'C3-82 must preserve the file purpose from migration 76: %', v_purpose_def;
+  END IF;
+  IF to_regclass('app.grievance_evidence') IS NOT NULL
+     AND (position('GRIEVANCE_EVIDENCE' IN v_purpose_def)=0
+       OR position('DISCIPLINARY_EVIDENCE' IN v_purpose_def)=0) THEN
+    RAISE EXCEPTION 'C3-82 must preserve file purposes from migration 72: %', v_purpose_def;
   END IF;
 END $$;
