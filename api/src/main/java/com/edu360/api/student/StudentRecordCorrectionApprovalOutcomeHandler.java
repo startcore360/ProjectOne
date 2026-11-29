@@ -30,13 +30,16 @@ public class StudentRecordCorrectionApprovalOutcomeHandler implements ApprovalOu
     public void apply(UUID tenantId,ApprovalRequest approval,boolean approved,UUID actorUserId) {
         if(!supports(approval)) return;
         Map<String,Object> request;
-        try { request=jdbc.queryForMap("SELECT student_profile_id,request_type,status,no_dues_result FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,approval.getSubjectId()); }
+        try { request=jdbc.queryForMap("SELECT student_profile_id,request_type,status,no_dues_result,no_dues_override_by FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,approval.getSubjectId()); }
         catch(org.springframework.dao.EmptyResultDataAccessException ex) { return; }
         if(!"RECORD_CORRECTION".equals(request.get("request_type"))) return;
         if(approved) {
             NoDuesVerificationService.ClearanceResult clearance=noDues.verifyClearance((UUID)request.get("student_profile_id"));
-            if(!clearance.clear()) throw new BusinessRuleViolationException("NO_DUES_PENDING","The record correction cannot be approved until outstanding dues or clearances are resolved. Contact the finance or owning department office.");
-            int changed=jdbc.update("UPDATE app.certificate_request SET status='APPROVED',no_dues_result='CLEAR',updated_by=? WHERE tenant_id=? AND certificate_request_id=? AND status='REQUESTED'",actorUserId,tenantId,approval.getSubjectId());
+            if(!clearance.clear()&&request.get("no_dues_override_by")==null)
+                throw new BusinessRuleViolationException("NO_DUES_PENDING","The record correction cannot be approved until outstanding dues or clearances are resolved, or an authorized no-dues override is recorded.");
+            String noDuesResult=clearance.clear()?"CLEAR":"DUES_PENDING";
+            int changed=jdbc.update("UPDATE app.certificate_request SET status='APPROVED',no_dues_result=?,updated_by=? WHERE tenant_id=? AND certificate_request_id=? AND status='REQUESTED'",
+                    noDuesResult,actorUserId,tenantId,approval.getSubjectId());
             if(changed!=1) throw new BusinessRuleViolationException("RECORD_CORRECTION_STALE","This record correction request is no longer awaiting approval.");
         } else {
             jdbc.update("UPDATE app.certificate_request SET status='REJECTED',updated_by=? WHERE tenant_id=? AND certificate_request_id=? AND status='REQUESTED'",actorUserId,tenantId,approval.getSubjectId());
