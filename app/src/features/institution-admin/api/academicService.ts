@@ -55,6 +55,8 @@ export interface PromotionStudentDecision {
   reason: string;
   targetSectionId: string | null;
   overridden: boolean;
+  executionStatus: string;
+  executionMessage: string | null;
 }
 export interface PromotionPreview {
   promotionRunId: string;
