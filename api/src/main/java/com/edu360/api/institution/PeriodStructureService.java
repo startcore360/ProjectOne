@@ -84,7 +84,7 @@ public class PeriodStructureService {
   return jdbc.queryForMap("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),id);
  }
  @Transactional public void roomStatus(RbacPrincipal actor,UUID institution,UUID room,String status){
-  authorize(actor,institution);if(!Set.of("ACTIVE","INACTIVE").contains(status))throw rule("ROOM_STATUS_INVALID","Choose Active or Inactive.");
+  authorize(actor,institution);if(status==null||!Set.of("ACTIVE","INACTIVE").contains(status))throw rule("ROOM_STATUS_INVALID","Choose Active or Inactive.");
   if(jdbc.update("UPDATE app.room SET status=?,updated_by=? WHERE tenant_id=? AND institution_id=? AND room_id=?",status,actor.userAccountId(),actor.tenantId(),institution,room)!=1)throw new ResourceNotFoundException("The selected room was not found. Reload the room list and contact EDU 360 support if it continues.");
  }
 
