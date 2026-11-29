@@ -13,6 +13,9 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='app.admission_enquiry'::regclass AND relrowsecurity AND relforcerowsecurity) THEN
   RAISE EXCEPTION 'C15-DB-105-04: enquiry tenant isolation must be enforced by RLS';
  END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.certificate_request'::regclass AND conname='ck_certificate_request_requester_kind' AND position('INSTITUTION_ADMIN' IN pg_get_constraintdef(oid))>0) THEN
+  RAISE EXCEPTION 'C15-DB-105-06: institution admins must be able to request year-end transfer certificates';
+ END IF;
  IF to_regclass('app.seat_allotment') IS NULL THEN
   RAISE EXCEPTION 'C15-DB-105-05: existing seat offer workflow must remain the offer source of truth';
  END IF;
