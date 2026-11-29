@@ -32,6 +32,8 @@ export function BulkUploadModal({
   const [job, setJob] = useState<ImportJobResponse | null>(null);
   const [rowErrors, setRowErrors] = useState<ImportRowErrorResponse[]>([]);
   const [completedMessage, setCompletedMessage] = useState<string | null>(null);
+  const [signInSheetState, setSignInSheetState] = useState<"idle" | "loading" | "empty" | "success" | "error" | "denied">("idle");
+  const [signInSheetError, setSignInSheetError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -85,6 +87,8 @@ export function BulkUploadModal({
     setJob(null);
     setRowErrors([]);
     setCompletedMessage(null);
+    setSignInSheetState("idle");
+    setSignInSheetError(null);
     try {
       const { data } = await userManagementService.createUserImport(
         tenantId,
@@ -110,12 +114,69 @@ export function BulkUploadModal({
     try {
       const { data } = await userManagementService.startImport(tenantId, job.importJobId, mode);
       setJob(data);
+      setSignInSheetState(data.signInSheetAvailable ? "idle" : "empty");
+      setSignInSheetError(null);
       setCompletedMessage(`Import completed successfully under ${mode} mode!`);
       onImportComplete();
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setStarting(false);
+    }
+  };
+
+  const handleSignInSheet = async () => {
+    if (!job) return;
+    setSignInSheetState("loading");
+    setSignInSheetError(null);
+    try {
+      const { data } = await userManagementService.downloadSignInSheet(tenantId, job.importJobId);
+      const pdf = data instanceof Blob ? data : new Blob([data], { type: "application/pdf" });
+      const downloadPdf = () => {
+        const url = URL.createObjectURL(pdf);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "edu360-sign-in-sheet.pdf";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+
+      let shared = false;
+      if (typeof navigator.share === "function" && typeof File !== "undefined" && typeof navigator.canShare === "function") {
+        const file = new File([pdf], "edu360-sign-in-sheet.pdf", { type: "application/pdf" });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({
+              files: [file],
+              title: "EDU 360 sign-in sheet",
+              text: "Confidential. Hand to the person only.",
+            });
+            shared = true;
+          } catch {
+            // A cancelled or unavailable share target must not strand the one-time PDF.
+            downloadPdf();
+            shared = true;
+          }
+        }
+      }
+      if (!shared) downloadPdf();
+      setSignInSheetState("success");
+    } catch (cause) {
+      const failure = cause as { response?: { status?: number; data?: unknown } };
+      const status = failure.response?.status;
+      let message = getApiErrorMessage(cause);
+      if (failure.response?.data instanceof Blob) {
+        try {
+          const body = JSON.parse(await failure.response.data.text()) as { message?: string };
+          if (typeof body.message === "string") message = body.message;
+        } catch {
+          // Keep the shared API error message if the response body is not JSON.
+        }
+      }
+      setSignInSheetError(message);
+      setSignInSheetState(status === 401 || status === 403 ? "denied" : "error");
     }
   };
 
@@ -329,10 +390,49 @@ export function BulkUploadModal({
                 </Button>
               </div>
             ) : (
-              <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                <Button type="button" variant="primary" onClick={onClose}>
-                  Done
-                </Button>
+              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                {job.signInSheetAvailable ? (
+                  <>
+                    <Notice tone="warning" inline>
+                      This sheet contains temporary passwords. This is shown once. Keep it private and hand each row only to the person named. The sheet expires after 10 minutes. If it is lost or expires, use Reset password from Users. Contact your Admin for help.
+                    </Notice>
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={handleSignInSheet}
+                        busy={signInSheetState === "loading"}
+                        disabled={signInSheetState === "loading" || signInSheetState === "success"}
+                      >
+                        Share / download sign-in sheet (PDF)
+                      </Button>
+                    </div>
+                    {signInSheetState === "success" && (
+                      <Notice tone="success" inline>
+                        The sign-in sheet was shared or downloaded. Hand each row only to the person named; do not forward the full sheet. Contact your Admin if someone cannot sign in.
+                      </Notice>
+                    )}
+                    {signInSheetState === "error" && (
+                      <Notice tone="danger" inline>
+                        {signInSheetError || "The sign-in sheet could not be downloaded. Use Reset password from Users or contact EDU 360 support."}
+                      </Notice>
+                    )}
+                    {signInSheetState === "denied" && (
+                      <Notice tone="danger" inline>
+                        {signInSheetError || "Access denied. Only the person who ran this import and still has import permission can download the sheet. Contact your Admin if this is unexpected."}
+                      </Notice>
+                    )}
+                  </>
+                ) : (
+                  <Notice tone="info" inline>
+                    No temporary sign-in credentials were created by this import, so there is no sign-in sheet to download. Use Reset password from Users for anyone who needs access, or contact your Admin.
+                  </Notice>
+                )}
+                <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                  <Button type="button" variant="primary" onClick={onClose}>
+                    Done
+                  </Button>
+                </div>
               </div>
             )}
           </div>
