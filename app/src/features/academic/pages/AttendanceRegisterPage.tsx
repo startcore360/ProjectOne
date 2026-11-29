@@ -207,6 +207,7 @@ export default function AttendanceRegisterPage() {
         attendanceSessionId: response.data.attendance_session_id,
         entries,
       });
+      await api.post("/api/tenants/" + tenantId + "/academic/attendance/sessions/" + response.data.attendance_session_id + "/submit", null, { params: { institutionId } });
       setSessionId(response.data.attendance_session_id);
       setFeedback("Attendance session and entries saved.");
       setIsError(false);
