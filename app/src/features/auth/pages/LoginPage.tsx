@@ -380,7 +380,7 @@ export default function LoginPage() {
           {(step === "code" || step === "backup") && (
             // MFA-01: switching between the authenticator code and a backup code is a real (outlined)
             // button, always visible - a plain text link here was easy to miss.
-            <div className="auth-options">
+            <div className="auth-options auth-options--mfa">
               {step === "code" ? (
                 <>
                   <Button variant="secondary" size="sm" onClick={() => switchToBackupCode()}>
