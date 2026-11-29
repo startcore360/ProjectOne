@@ -9,6 +9,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -29,6 +30,14 @@ public class StudentDocumentController {
     public ResponseEntity<List<StudentDocumentTypeResponse>> checklist(@PathVariable UUID tenantId,
             @PathVariable UUID institutionId, Authentication authentication) {
         return ResponseEntity.ok(service.checklist(tenantId, principal(authentication, tenantId), institutionId));
+    }
+
+    @PatchMapping("/institutions/{institutionId}/student-document-checklist/{typeId}")
+    public ResponseEntity<StudentDocumentTypeResponse> updateChecklistType(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId, @PathVariable UUID typeId,
+            @RequestBody UpdateChecklistTypeRequest request, Authentication authentication) {
+        return ResponseEntity.ok(service.updateChecklistType(tenantId, principal(authentication, tenantId),
+                institutionId, typeId, request.name(), request.required(), request.active()));
     }
 
     @GetMapping("/students/{studentId}/documents")
@@ -82,5 +91,6 @@ public class StudentDocumentController {
     }
 
     public record RejectDocumentRequest(String reason) {}
+    public record UpdateChecklistTypeRequest(String name, boolean required, boolean active) {}
     public record PendingDocumentCountResponse(long pendingCount) {}
 }
