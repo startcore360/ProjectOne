@@ -95,7 +95,7 @@ public class UserBulkImportRowService {
             if (!exists) {
                 if (guardian.email() == null || guardian.email().isBlank()) {
                     throw new BusinessRuleViolationException("GUARDIAN_EMAIL_REQUIRED",
-                            "A new guardian needs an email address to sign in. Add the email to guardian1Email or guardian2Email, or remove the guardian details from this row.");
+                            "A new guardian needs an email address to sign in. Add the email to guardian1Email or guardian2Email, or remove the guardian details from this row. Contact your Institution Admin if you cannot provide an email.");
                 }
                 String institutionType = institutions
                         .findByIdTenantIdAndIdInstitutionId(tenantId, request.institutionId())
