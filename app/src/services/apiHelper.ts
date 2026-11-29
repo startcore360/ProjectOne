@@ -85,6 +85,9 @@ function cleanUserMessage(value: string | undefined): string | null {
 
 function friendlyValidationMessage(field: string, message: string | undefined): string {
   const value = message ?? "";
+  if (/already exists|duplicate|already in use|is taken/i.test(value)) {
+    return cleanUserMessage(value) ?? "This value is already in use.";
+  }
   if (/email/i.test(field) || /well-formed email|invalid email/i.test(value)) {
     return "Enter a valid email address.";
   }
@@ -103,8 +106,13 @@ function validationFailureMessage(data: ApiErrorResponse | undefined): string {
     return [...new Set(Object.entries(fields).map(([field, message]) => friendlyValidationMessage(field, message)))].join(" ");
   }
   const text = [data?.message, data?.error, data?.details].filter(Boolean).join(" ");
-  if (/email/i.test(text)) return "Enter a valid email address.";
-  if (/(phone|mobile)/i.test(text)) return "Enter a valid mobile number with country code.";
+  if (/already exists|duplicate|already in use|is taken/i.test(text)) {
+    return cleanUserMessage(text) ?? "This value is already in use.";
+  }
+  if (/email/i.test(text) && /well-formed|invalid/i.test(text)) return "Enter a valid email address.";
+  if (/(phone|mobile)/i.test(text) && /(valid|well-formed|invalid)/i.test(text)) {
+    return "Enter a valid mobile number with country code.";
+  }
   return "Please check the information you entered and try again.";
 }
 
