@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, Modal, Notice, SkeletonCard, SkeletonText, TextField } from "../../../../design-system/components";
+import { Button, EmptyState, ErrorState, Modal, Notice, SkeletonCard, SkeletonText, TextField } from "../../../../design-system/components";
 import api from "../../../../services/axios";
 import { readErrorMessage } from "../common/types";
 
@@ -32,6 +32,8 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
   const [saveError, setSaveError] = useState("");
 
   const load = useCallback(async () => {
+    setLoadError("");
+    setLoading(true);
     try {
       const { data } = await api.get<Branding>(`/platform/tenants/${tenantId}/branding`);
       setBranding(data);
@@ -47,6 +49,12 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
       setLoading(false);
     }
   }, [tenantId]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError("");
+    void load();
+  };
 
   useEffect(() => {
     if (isOpen) void load();
@@ -119,7 +127,11 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
           </SkeletonCard>
         </div>
       ) : loadError ? (
-        <Notice tone="danger">{loadError}</Notice>
+        <ErrorState
+          title="Branding details could not be loaded"
+          message={loadError + " Try again. If the problem continues, contact your platform administrator."}
+          action={<Button type="button" variant="secondary" onClick={retryLoad}>Try again</Button>}
+        />
       ) : branding ? (
         <div style={{ display: "grid", gap: "var(--space-4)" }}>
           {saveError && <Notice tone="danger">{saveError}</Notice>}
@@ -155,7 +167,13 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
               hint={branding.colorsAllowed ? "Highlights." : undefined} />
           </div>
         </div>
-      ) : null}
+      ) : (
+        <EmptyState
+          title="Branding details are unavailable"
+          description="The server did not return branding details for this institution. Try loading them again. If the problem continues, contact your platform administrator."
+          action={<Button type="button" variant="secondary" onClick={retryLoad}>Refresh branding</Button>}
+        />
+      )}
     </Modal>
   );
 }
