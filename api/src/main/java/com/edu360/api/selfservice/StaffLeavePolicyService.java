@@ -64,13 +64,13 @@ public class StaffLeavePolicyService {
                     || "NON_TEACHING".equals(request.staffCategory())
                     || "CONTRACT".equals(request.staffCategory()))
                 || ((request.daysPerYear() == null) == (request.daysPerMonth() == null))
-                || (request.daysPerYear() != null && request.daysPerYear().signum() < 0)
-                || (request.daysPerMonth() != null && request.daysPerMonth().signum() < 0)
+                || (request.daysPerYear() != null && (request.daysPerYear().signum() < 0 || !halfDayIncrement(request.daysPerYear())))
+                || (request.daysPerMonth() != null && (request.daysPerMonth().signum() < 0 || !halfDayIncrement(request.daysPerMonth())))
                 || request.leaveYearStartMonth() == null
                 || request.leaveYearStartMonth() < 1 || request.leaveYearStartMonth() > 12
-                || request.carryForwardLimit() == null || request.carryForwardLimit().signum() < 0
+                || request.carryForwardLimit() == null || request.carryForwardLimit().signum() < 0 || !halfDayIncrement(request.carryForwardLimit())
                 || (request.documentRequiredAfterDays() != null
-                    && request.documentRequiredAfterDays().signum() < 0)) {
+                    && (request.documentRequiredAfterDays().signum() < 0 || !halfDayIncrement(request.documentRequiredAfterDays())))) {
             throw new BusinessRuleViolationException("INVALID_LEAVE_POLICY",
                     "Choose one non-negative yearly or monthly entitlement, a valid leave-year month and non-negative policy limits.");
         }
@@ -312,6 +312,10 @@ public class StaffLeavePolicyService {
                 UPDATE app.staff_leave_credit_run SET status='APPLIED',applied_at=now(),updated_by=?
                  WHERE tenant_id=? AND staff_leave_credit_run_id=?
                 """, actorId, tenantId, runId);
+    }
+
+    private static boolean halfDayIncrement(BigDecimal value) {
+        return value.multiply(BigDecimal.valueOf(2)).stripTrailingZeros().scale() <= 0;
     }
 
     static void validateHalfDayPolicy(boolean policyAllowsHalfDay, boolean halfDayRequested) {
