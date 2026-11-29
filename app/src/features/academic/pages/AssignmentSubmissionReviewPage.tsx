@@ -8,6 +8,13 @@ type Assignment = { assignment_id: string; title: string; max_marks: number; due
 type Criterion = { criterion: string; weight: number };
 type Submission = { submission_id: string; submitted_at: string; is_late: boolean; late_penalty_marks: number; status: string; marks_awarded: number | null; final_marks: number | null; feedback: string | null; full_name: string; student_code: string; admission_id: string; original_filename: string };
 
+function assignmentStatusLabel(status: string) {
+  return ({ DRAFT: "Draft", PUBLISHED: "Published", CLOSED: "Closed" } as Record<string,string>)[status] ?? status;
+}
+function submissionStatusLabel(status: string) {
+  return ({ SUBMITTED: "Submitted", GRADED: "Graded", RETURNED: "Returned" } as Record<string,string>)[status] ?? status;
+}
+
 export default function AssignmentSubmissionReviewPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -99,7 +106,7 @@ export default function AssignmentSubmissionReviewPage() {
         </SelectField>
         <SelectField id="submission-review-assignment" label="Assignment or homework" required value={assignmentId} disabled={!institutionId} onChange={(event) => setAssignmentId(event.target.value)}>
           <option value="">Choose an assignment</option>
-          {assignments.map((item) => <option key={item.assignment_id} value={item.assignment_id}>{item.title} · {item.status}</option>)}
+          {assignments.map((item) => <option key={item.assignment_id} value={item.assignment_id}>{item.title} · {assignmentStatusLabel(item.status)}</option>)}
         </SelectField>
       </div>
     </Panel>
