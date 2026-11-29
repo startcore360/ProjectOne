@@ -23,6 +23,7 @@ const ApplicantPortalPage = lazy(() => import("../features/admissions/pages/Appl
 const AdmissionCyclesPage = lazy(() => import("../features/admissions/pages/AdmissionCyclesPage"));
 const ApplicationScrutinyPage = lazy(() => import("../features/admissions/pages/ApplicationScrutinyPage"));
 const MeritListGenerationPage = lazy(() => import("../features/admissions/pages/MeritListGenerationPage"));
+const YearEndOperationsPage = lazy(() => import("../features/institution-admin/pages/YearEndOperationsPage"));
 
 const StudentDirectoryPage = lazy(() => import("../features/students/pages/StudentDirectoryPage").then((m) => ({ default: m.StudentDirectoryPage })));
 const StudentDetailPage = lazy(() => import("../features/students/pages/StudentDirectoryPage").then((m) => ({ default: m.StudentDetailPage })));
@@ -319,6 +320,7 @@ export default function AppRoutes() {
             <Route path="/admissions/cycles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.admissionCycles}><AdmissionCyclesPage /></ActionGate>} />
             <Route path="/admissions/scrutiny" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicationScrutiny}><ApplicationScrutinyPage /></ActionGate>} />
             <Route path="/admissions/merit" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.meritLists}><MeritListGenerationPage /></ActionGate>} />
+            <Route path="/academic/year-end" element={<ActionGate anyOf={["PROMOTION_RUN", "CALENDAR_MASTER_SET"]}><YearEndOperationsPage /></ActionGate>} />
             <Route path="/support" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.support}><TenantSupportPage /></ActionGate>} />
             <Route element={<PlatformOwnerRoute />}>
               <Route path="/role-previews" element={<RoleDashboardPage />} />
