@@ -1,4 +1,4 @@
-﻿import { Badge } from "../../../../design-system/components";
+﻿import { Badge, CheckboxField, SelectField } from "../../../../design-system/components";
 import type { PlatformRole } from "../../api/platformUserService";
 import { baseLimitReason, type AccessMode, type ActionCatalogItem } from "../../api/platformRoleService";
 
@@ -53,38 +53,42 @@ export function PermissionPicker({
                     borderTop: "1px solid var(--color-border)",
                   }}
                 >
-                  <label style={{ display: "flex", gap: "var(--space-2)", flex: "1 1 240px", minWidth: 0 }}>
-                    <input
-                      type="checkbox"
-                      checked={isOn}
-                      disabled={readOnly || !!lockedReason}
-                      onChange={(e) => toggle(item.actionCode, e.target.checked)}
-                    />
-                    <span>
-                      {item.description}
-                      {item.sensitive && (
-                        <>
-                          {" "}
-                          <Badge tone="warning">Sensitive</Badge>
-                        </>
-                      )}
-                      <small className="app-cell-sub">{lockedReason ?? item.actionCode}</small>
-                    </span>
-                  </label>
+                  <CheckboxField
+                    id={`permission-${item.actionCode}`}
+                    className="permission-picker__checkbox"
+                    checked={isOn}
+                    disabled={readOnly || !!lockedReason}
+                    title={lockedReason ?? undefined}
+                    onChange={(e) => toggle(item.actionCode, e.target.checked)}
+                    label={
+                      <span>
+                        {item.description}
+                        {item.sensitive && (
+                          <>
+                            {" "}
+                            <Badge tone="warning">Sensitive</Badge>
+                          </>
+                        )}
+                        <small className="app-cell-sub">{lockedReason ?? item.actionCode}</small>
+                      </span>
+                    }
+                  />
                   {lockedReason ? (
                     <Badge tone="neutral">Locked</Badge>
                   ) : (
                     showAccessMode &&
                     isOn && (
-                      <select
-                        aria-label={`Who does ${item.description}`}
+                      <SelectField
+                        id={`permission-access-${item.actionCode}`}
+                        label={`Who does ${item.description}`}
                         value={selected[item.actionCode]}
                         disabled={readOnly}
                         onChange={(e) => onChange({ ...selected, [item.actionCode]: e.target.value as AccessMode })}
-                      >
-                        <option value="SHARED">Shared with me</option>
-                        <option value="HANDED_OVER">Only this person</option>
-                      </select>
+                        options={[
+                          { value: "SHARED", label: "Shared with me" },
+                          { value: "HANDED_OVER", label: "Only this person" },
+                        ]}
+                      />
                     )
                   )}
                 </div>
