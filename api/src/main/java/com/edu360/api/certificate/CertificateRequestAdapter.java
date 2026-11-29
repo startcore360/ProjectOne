@@ -34,12 +34,12 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
         if(details==null||details.isBlank()||details.trim().length()>2000)
             throw new BusinessRuleViolationException("CERTIFICATE_DETAILS_REQUIRED","Enter a reason for the transfer certificate or year-end withdrawal.");
         NoDuesVerificationService.ClearanceResult clearance=noDues.verifyClearance(studentId);
-        boolean overridden=overrideReason!=null&&!overrideReason.isBlank();
+        boolean overridden=!clearance.clear()&&overrideReason!=null&&!overrideReason.isBlank();
         if(!clearance.clear()&&!overridden){
             String blockers=clearance.items().stream().filter(NoDuesVerificationService.DuesItem::blocking)
                     .map(item->item.description()+" ("+item.itemCount()+" item(s), "+item.outstandingAmount()+")")
                     .collect(java.util.stream.Collectors.joining("; "));
-            throw new BusinessRuleViolationException("NO_DUES_PENDING","Transfer certificate and withdrawal are on hold because these dues or clearances remain: "+blockers+". Clear them through the owning department or ask the Principal to use the existing no-dues override. Contact the institution office for help.");
+            throw new BusinessRuleViolationException("NO_DUES_PENDING","Transfer certificate and withdrawal are on hold because these dues or clearances remain: "+(blockers.isBlank()?"the no-dues check could not confirm clearance":blockers)+". Clear them through the owning department or ask the Principal to use the existing no-dues override. Contact the institution office for help.");
         }
         if(overridden) permissions.authorize(principal,"NO_DUES_OVERRIDE",RbacScope.institution(institution),RbacTarget.NONE);
         UUID requestId=UUID.randomUUID();
@@ -57,7 +57,7 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
     @Override
     @Transactional
     public Map<String,Object> completeYearEndWithdrawal(TenantPrincipal actor,UUID requestId,String reason){
-        Map<String,Object> request=jdbc.query("SELECT * FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",
+        Map<String,Object> request=jdbc.query("SELECT * FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=? FOR UPDATE",
                 rs->{ if(!rs.next()) return null; Map<String,Object> row=new java.util.HashMap<>(); java.sql.ResultSetMetaData md=rs.getMetaData(); for(int n=1;n<=md.getColumnCount();n++) row.put(md.getColumnLabel(n),rs.getObject(n)); return row; },
                 actor.tenantId(),requestId);
         if(request==null) throw new BusinessRuleViolationException("CERTIFICATE_REQUEST_NOT_FOUND","The transfer certificate request was not found.");
