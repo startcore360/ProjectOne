@@ -135,11 +135,11 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   const createRoom=async()=>{
     setBusy(true);setError("");setMessage("");
     try{if(roomCapacity&&(!Number.isInteger(Number(roomCapacity))||Number(roomCapacity)<0))throw new Error("Room capacity must be a whole number of zero or greater.");await institutionService.createRoom(tenantId,institution.institutionId,{name:roomName,kind:roomKind,capacity:roomCapacity?Number(roomCapacity):null});setRoomName("");setRoomCapacity("");setMessage("The room was added to this institution. You can now select it when assigning a timetable slot. Contact your institution Admin or EDU 360 support if the room details need correction.");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));}
-    catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+    catch(e){setError(explainFailure(e));}finally{setBusy(false);}
   };
   const toggleRoom=async(room:RoomItem)=>{
     setBusy(true);setError("");setMessage("");
-    try{await institutionService.setRoomStatus(tenantId,institution.institutionId,room.room_id,room.status==="ACTIVE"?"INACTIVE":"ACTIVE");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));setMessage(`${room.name} is now ${room.status==="ACTIVE"?"inactive":"active"}. Existing timetable labels are unchanged. Contact your institution Admin or EDU 360 support if this was unexpected.`);}
+    try{await institutionService.setRoomStatus(tenantId,institution.institutionId,room.room_id,room.status==="ACTIVE"?"INACTIVE":"ACTIVE");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));setMessage(`${room.name} is now ${room.status==="ACTIVE"?"inactive":"active"}. Existing timetable labels are unchanged; inactive rooms cannot be assigned to new timetable slots. Review current allocations and contact your institution Admin or EDU 360 support if this was unexpected.`);}
     catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
   };
   const addBreak=()=>{

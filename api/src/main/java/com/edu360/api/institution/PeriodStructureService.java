@@ -70,7 +70,8 @@ public class PeriodStructureService {
      JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
      JOIN app.program p ON p.tenant_id=py.tenant_id AND p.program_id=py.program_id
     WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED' AND p.program_id=?
-  """,String.class,tenant,institution,s.get("academic_session_id"),s.get("program_id"));
+      AND (?::uuid IS NULL OR py.program_year_id=?) AND (?::uuid IS NULL OR sem.semester_id=?)
+  """,String.class,tenant,institution,s.get("academic_session_id"),s.get("program_id"),s.get("program_year_id"),s.get("program_year_id"),s.get("semester_id"),s.get("semester_id"));
  }
 
  @Transactional(readOnly=true) public List<Map<String,Object>> rooms(RbacPrincipal actor,UUID institution){authorize(actor,institution);return jdbc.queryForList("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND institution_id=? ORDER BY name",actor.tenantId(),institution);}
