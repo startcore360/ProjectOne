@@ -20,6 +20,7 @@ const CATALOG = [
   { actionCode: "OVERDUE_FLAG", description: "Flag overdue tenants", moduleName: "Platform", sensitive: false, lockedReason: null },
   { actionCode: "DISCOUNT_APPLY", description: "Give a discount", moduleName: "Platform", sensitive: false, lockedReason: null },
   { actionCode: "TENANT_DELETION_APPROVE", description: "Approve tenant deletion", moduleName: "Governance", sensitive: true, lockedReason: "Stays with the Data Protection Officer." },
+  { actionCode: "TENANT_DELETION_REQUEST", description: "Request tenant deletion", moduleName: "Governance", sensitive: true, lockedReason: "Stays with the Product Owner; deletion requests cannot be delegated to custom roles." },
 ];
 const TEMPLATES = [
   { platformRoleTemplateId: "tpl-1", templateName: "Billing Manager", description: "Standard", basePlatformRole: "BILLING_MANAGER", standard: true, locked: false, status: "ACTIVE", actionCodes: ["INVOICE_MANAGE", "OVERDUE_FLAG"] },
@@ -287,6 +288,18 @@ describe("Role templates page", () => {
 
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getByText("Billing Manager")).toBeInTheDocument();
-    expect(screen.getByText("Data Protection Officer")).toBeInTheDocument();
+    expect(screen.getAllByText("Data Protection Officer").length).toBeGreaterThan(0);
   });
+  it("explains and locks tenant deletion requests in non-owner role templates", async () => {
+    serve();
+    renderPage(<PlatformRoleTemplatesPage />);
+    await screen.findByRole("button", { name: "Edit" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const requestDeletion = within(dialog).getByRole("checkbox", { name: /Request tenant deletion/i });
+    expect(requestDeletion).toBeDisabled();
+    expect(within(dialog).getByText("Stays with the Product Owner; deletion requests cannot be delegated to custom roles.")).toBeInTheDocument();
+  });
+
 });
