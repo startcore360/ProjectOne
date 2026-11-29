@@ -81,15 +81,25 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
   const startImport = async () => {
     if (!job) return;
     setStarting(true); setError("");
+    const poller = window.setInterval(() => {
+      void userManagementService.getImportJob(tenantId, job.importJobId)
+        .then(({ data }) => setJob(data))
+        .catch(() => { /* The import request remains authoritative; final failure is shown below. */ });
+    }, 1200);
     try {
       const { data } = await userManagementService.startImport(tenantId, job.importJobId, "GOOD_ROWS_ONLY");
       setJob(data); onImportComplete();
     } catch (cause) { setError(getApiErrorMessage(cause)); }
-    finally { setStarting(false); }
+    finally { window.clearInterval(poller); setStarting(false); }
+  };
+
+  const close = () => {
+    setCsvContent(""); setJob(null); setRowErrors([]); setError("");
+    onClose();
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} kicker="STUDENT ONBOARDING" title="Add students from a file" size="lg"
+    <Modal isOpen={isOpen} onClose={close} kicker="STUDENT ONBOARDING" title="Add students from a file" size="lg"
       description="Import student profiles, enrolments and up to two guardians per row. Each row is processed independently; invalid rows do not stop valid rows.">
       <div className="app-stack">
         {institutionsLoading ? <div role="status" aria-busy="true"><SkeletonText lines={2} /></div> : (
@@ -123,10 +133,11 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
             {rowErrors.length > 0 && <DataTable headers={["Row", "Column", "What happened and what to do"]}>
               {rowErrors.map((item) => <tr key={item.id}><td>{item.rowNumber}</td><td>{item.fieldName || "Row"}</td><td>{item.errorMessage}</td></tr>)}
             </DataTable>}
+            {job.status === "IMPORTING" && <Notice tone="info" inline>Import in progress. The counts refresh as each independent row is committed.</Notice>}
             {job.status === "COMPLETED" ? <Notice tone="success">Import completed. {job.validRows} rows were created and {job.errorRows} rows need correction. Review the row messages and contact EDU 360 support if a row continues to fail.</Notice> : (
               <div className="app-row app-row--between">
                 <Badge tone="neutral">GOOD ROWS ONLY</Badge>
-                <Button onClick={() => void startImport()} busy={starting} disabled={job.validRows === 0}>Import {job.validRows} valid rows</Button>
+                <Button onClick={() => void startImport()} busy={starting} disabled={job.validRows === 0 || starting}>Import {job.validRows} valid rows</Button>
               </div>
             )}
             <Notice tone="info" inline>Temporary student credentials are handed to the in-memory C1 sign-in-sheet hook; passwords are not shown here or stored in this screen.</Notice>
