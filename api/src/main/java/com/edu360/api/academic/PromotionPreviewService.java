@@ -56,7 +56,6 @@ public class PromotionPreviewService {
               LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
                    AND p.status='ACTIVE'
              WHERE s.tenant_id=? AND s.institution_id=? AND s.academic_session_id=? AND s.status='ACTIVE'
-               AND (e.enrollment_id IS NULL OR p.student_profile_id IS NOT NULL)
              ORDER BY s.section_name,e.roll_number NULLS LAST,p.student_code
             """, (rs, n) -> {
                 Map<String,Object> row=new LinkedHashMap<>();
@@ -79,7 +78,7 @@ public class PromotionPreviewService {
             UUID sectionId=(UUID)row.get("sectionId");
             sectionNames.putIfAbsent(sectionId,(String)row.get("sectionName"));
             bySection.computeIfAbsent(sectionId,k->new ArrayList<>());
-            if(enrollmentId==null) continue;
+            if(enrollmentId==null||row.get("studentProfileId")==null) continue;
             BigDecimal percentage=resultPercentage(tenantId,run.getInstitutionId(),run.getFromSessionId(),(UUID)row.get("studentProfileId"));
             TargetPlacement placement;
             if(percentage==null) {
