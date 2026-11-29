@@ -272,10 +272,8 @@ public class StaffLeaveService {
             throw new BusinessRuleViolationException("LEAVE_POLICY_MISSING",
                     "This leave type has no active policy for your staff category. Ask your Admin to configure it, or contact EDU 360 support.");
         }
-        if ("HALF_DAY".equals(unit) && !Boolean.TRUE.equals(policy.get("half_day_allowed"))) {
-            throw new BusinessRuleViolationException("HALF_DAY_NOT_ALLOWED",
-                    "Half-day leave is not allowed by this policy. Choose a full day or ask your Admin for guidance.");
-        }
+        StaffLeavePolicyService.validateHalfDayPolicy(
+                Boolean.TRUE.equals(policy.get("half_day_allowed")), "HALF_DAY".equals(unit));
         BigDecimal days = workingDays(tenantId, institutionId, request.startDate(), request.endDate(),
                 Boolean.TRUE.equals(policy.get("count_weekends")), Boolean.TRUE.equals(policy.get("count_holidays")));
         if ("HALF_DAY".equals(unit)) days = days.subtract(BigDecimal.ONE).add(new BigDecimal("0.5"));
@@ -335,9 +333,10 @@ public class StaffLeaveService {
                 throw new BusinessRuleViolationException("LEAVE_COVER_UNAVAILABLE", "The designated leave cover has overlapping leave.");
             }
         }
-        BigDecimal lossOfPay = isLossOfPay ? days
-                : (tracksBalance && !Boolean.TRUE.equals(policy.get("can_go_negative"))
-                    ? days.subtract(available.max(ZERO)).max(ZERO) : ZERO);
+        BigDecimal lossOfPay = tracksBalance
+                ? StaffLeavePolicyService.lossOfPayDays(days, available,
+                    Boolean.TRUE.equals(policy.get("can_go_negative")), isLossOfPay)
+                : (isLossOfPay ? days : ZERO);
         UUID requestId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         String activeRole = TenantContext.currentActiveRoleCode();
