@@ -367,25 +367,30 @@ public class PromotionService {
         }
         int succeeded = 0;
         int failed = 0;
+        int unrecordedFailures = 0;
         for (PromotionRunItem item : pending) {
             try {
                 studentTransactions.applyOne(tenantId, runId, item.getId().getPromotionRunItemId(), principal.userAccountId());
                 succeeded++;
             } catch (RuntimeException failure) {
                 failed++;
-                studentTransactions.markFailed(tenantId, runId, item.getId().getPromotionRunItemId(),
-                        principal.userAccountId(), "This student's placement could not be completed. Check the section and enrollment, correct the issue, and contact the institution administrator if it continues.");
+                try {
+                    studentTransactions.markFailed(tenantId, runId, item.getId().getPromotionRunItemId(),
+                            principal.userAccountId(), "This student's placement could not be completed. Check the section and enrollment, correct the issue, and contact the institution administrator if it continues.");
+                } catch(RuntimeException statusFailure) {
+                    unrecordedFailures++;
+                }
             }
         }
         run.setStatus(failed == 0 ? "EXECUTED" : "PARTIAL_EXECUTED");
         run.setExecutedAt(Instant.now());
         run.setUndoUntil(Instant.now().plus(java.time.Duration.ofDays(7)));
-        run.setExecutionSummary("{\"succeeded\":" + succeeded + ",\"failed\":" + failed + "}");
+        run.setExecutionSummary("{\"succeeded\":" + succeeded + ",\"failed\":" + failed + ",\"unrecordedFailures\":" + unrecordedFailures + "}");
         run.setUpdatedAt(Instant.now());
         run.setUpdatedBy(principal.userAccountId());
         run = repository.save(run);
         String summary = succeeded + " student placement(s) completed; " + failed
-                + " could not be completed. " + (failed == 0
+                + " could not be completed. " + (unrecordedFailures > 0 ? unrecordedFailures + " failure status record(s) could not be saved; do not retry until an administrator reconciles the run. " : "") + (failed == 0
                 ? "You can undo this run for seven days if no attendance, marks or invoices are recorded in the new year."
                 : "Review the failed student placements and correct the listed issues. Contact the institution administrator for help.");
         auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED, null,
