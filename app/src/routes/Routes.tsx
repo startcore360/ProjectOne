@@ -248,7 +248,7 @@ export default function AppRoutes() {
               <Route path="/academic/marks" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.marks}><MarksEntrySheetPage /></ActionGate>} />
               <Route path="/academic/report-cards" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.reportCards}><ReportCardViewerPage /></ActionGate>} />
               <Route path="/academic/results" element={<ActionGate anyOf={["RESULT_VIEW", "RESULT_PUBLISH", "RESULT_WITHDRAW"]}><ResultsAndMarksheetPage /></ActionGate>} />
-              <Route path="/academic/student-records/corrections" element={<ActionGate anyOf={["NOTE_CORRECT", "RECORD_CORRECTION_APPLY"]}><StudentRecordsCorrectionPage /></ActionGate>} />
+              <Route path="/academic/student-records/corrections" element={<ActionGate anyOf={["STUDENT_SEARCH", "NOTE_CORRECT", "RECORD_CORRECTION_APPLY"]}><StudentRecordsCorrectionPage /></ActionGate>} />
               <Route path="/tenants/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
               <Route path="/tenants/users/:userId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserDetailPage /></ActionGate>} />
               <Route path="/tenants/students" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentDirectoryPage /></ActionGate>} />
