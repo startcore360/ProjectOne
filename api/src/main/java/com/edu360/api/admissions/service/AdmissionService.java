@@ -207,8 +207,11 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
         if(!Set.of("VERIFIED","DEFECTIVE","REJECTED").contains(decision)) throw new BusinessRuleViolationException("VALIDATION_FAILED","Unsupported scrutiny decision.");
         if("VERIFIED".equals(decision)) {
             Integer missingRequired=jdbc.queryForObject("""
-              select count(*) from jsonb_array_elements_text(c.required_documents_json) required(code)
-               where not exists(select 1 from jsonb_array_elements(a.documents_json) doc
+              select count(*) from app.admission_cycle c
+               cross join lateral jsonb_array_elements_text(c.required_documents_json) required(code)
+               join app.admission_application a on a.tenant_id=c.tenant_id and a.cycle_id=c.id
+               where a.tenant_id=? and a.id=?
+                 and not exists(select 1 from jsonb_array_elements(a.documents_json) doc
                                  where doc->>'documentType'=required.code)
               """,Integer.class,actor.tenantId(),applicationId);
             if(missingRequired!=null&&missingRequired>0)
