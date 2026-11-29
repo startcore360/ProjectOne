@@ -482,7 +482,7 @@ public class UserBulkUploadService {
         }
 
         if (!"VALIDATED".equals(job.getStatus())) {
-            throw new BusinessRuleViolationException("IMPORT_NOT_VALIDATED", "This import has not completed validation. Validate the CSV again, correct any reported rows, then retry; contact your Institution Admin if it remains blocked."));
+            throw new BusinessRuleViolationException("IMPORT_NOT_VALIDATED", "This import has not completed validation. Validate the CSV again, correct any reported rows, then retry; contact your Institution Admin if it remains blocked.");
         }
 
         // Rule MD-27: CLEAN_ONLY mode must have zero errors
