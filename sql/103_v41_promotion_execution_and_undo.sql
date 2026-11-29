@@ -18,7 +18,7 @@ ALTER TABLE app.promotion_run
     ADD CONSTRAINT ck_promotion_run_approver_separation
     CHECK (approved_by IS NULL OR approved_by <> created_by),
     ADD CONSTRAINT ck_promotion_run_approved_actor_required
-    CHECK (status NOT IN ('APPROVED','EXECUTED','PARTIAL_EXECUTED','REVERTED') OR approved_by IS NOT NULL);
+    CHECK (status NOT IN ('APPROVED','EXECUTED','PARTIAL_EXECUTED','REVERTED') OR approved_by IS NOT NULL) NOT VALID;
 
 ALTER TABLE app.promotion_run_item
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_decision;
@@ -39,6 +39,8 @@ ALTER TABLE app.promotion_run_item
     ADD COLUMN IF NOT EXISTS undone_at timestamptz,
     ADD COLUMN IF NOT EXISTS previous_student_status text,
     ADD COLUMN IF NOT EXISTS previous_student_status_reason text;
+
+UPDATE app.promotion_run_item SET target_section_id=NULL WHERE decision='LEFT_OUT';
 
 ALTER TABLE app.promotion_run_item
     ADD CONSTRAINT ck_promotion_run_item_result_percentage
