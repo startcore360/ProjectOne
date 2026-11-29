@@ -587,7 +587,7 @@ describe("Sprint 1 platform screens", () => {
     await waitFor(() => expect(screen.getByText("Greenwood Public School")).toBeInTheDocument());
     const row = screen.getByText("Greenwood Public School").closest("tr") as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: /Tenant actions|⋯/i }));
-    expect(within(row).getByRole("menuitem", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Settings" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Activate" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Suspend" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reactivate" })).not.toBeInTheDocument();
@@ -946,7 +946,7 @@ describe("Sprint 1 platform screens", () => {
     // Settings is in the row's "⋯" menu.
     const row = screen.getByText("Greenwood Public School").closest("tr") as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: /Tenant actions|⋯/i }));
-    fireEvent.click(within(row).getByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Tenant Settings: Greenwood Public School/i })).toBeInTheDocument();
