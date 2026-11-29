@@ -50,7 +50,16 @@ class PromotionServiceExecutionTest {
     }
 
     @Test void approvalIsRejectedWhenRequesterAndApproverAreSame(){
-        // Database contract check is authoritative; this service guard is also asserted here.
-        assertTrue(PromotionService.class.getDeclaredMethods().stream().anyMatch(m->m.getName().equals("decidePromotionRun")));
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),actor=UUID.randomUUID(),runId=UUID.randomUUID();
+        PromotionRun run=PromotionRun.builder().id(new PromotionRunId(tenant,runId)).institutionId(institution)
+                .fromSessionId(UUID.randomUUID()).toSessionId(UUID.randomUUID()).status("PENDING_APPROVAL")
+                .approvalRequestId(UUID.randomUUID()).createdBy(actor).updatedBy(actor).build();
+        PromotionRunRepository runs=mock(PromotionRunRepository.class);
+        when(runs.findByIdTenantIdAndIdPromotionRunId(tenant,runId)).thenReturn(Optional.of(run));
+        PromotionService service=new PromotionService(runs,mock(PermissionEvaluatorService.class),mock(AuditLogService.class));
+        TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Administrator",false);
+        assertThrows(com.edu360.api.exception.UnauthorizedException.class,
+                ()->service.decidePromotionRun(tenant,principal,runId,new PromotionDecisionRequest("APPROVED",null)));
+        verify(runs,never()).save(any(PromotionRun.class));
     }
 }
