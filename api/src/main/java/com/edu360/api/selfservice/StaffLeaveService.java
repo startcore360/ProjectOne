@@ -665,7 +665,8 @@ public class StaffLeaveService {
     private static boolean isTeaching(String designation, String activeRole) {
         String value = ((designation == null ? "" : designation) + " " + (activeRole == null ? "" : activeRole)).toUpperCase();
         return value.contains("FACULTY") || value.contains("PROFESSOR") || value.contains("TEACHER")
-                || value.contains("LECTURER") || value.contains("HOD") || value.contains("HEAD_OF_DEPARTMENT");
+                || value.contains("LECTURER") || value.contains("HOD") || value.contains("HEAD_OF_DEPARTMENT")
+                || value.contains("HEAD OF DEPARTMENT");
     }
 
     private BigDecimal workingDays(UUID tenantId, UUID institutionId, LocalDate start, LocalDate end,
