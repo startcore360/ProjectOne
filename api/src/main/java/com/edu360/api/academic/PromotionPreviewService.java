@@ -42,9 +42,12 @@ public class PromotionPreviewService {
                 RbacScope.institution(run.getInstitutionId()), RbacTarget.NONE);
         if (List.of("APPROVED","PENDING_APPROVAL","EXECUTED","PARTIAL_EXECUTED","REVERTED").contains(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId(),run.getFromSessionId());
         if (!"DRAFT".equals(run.getStatus())) {
-            throw new BusinessRuleViolationException("PROMOTION_PREVIEW_LOCKED", "This promotion run can no longer be previewed. Create a new draft or contact the institution administrator.");
+            if(!items.existsByIdTenantIdAndPromotionRunId(tenantId,runId))
+                throw new BusinessRuleViolationException("PROMOTION_PREVIEW_MISSING","This older promotion run has no saved student-by-student preview and cannot be safely applied or undone. Create a new run and review its preview, or contact the institution administrator to reconcile the old run.");
+            return loadSavedPreview(tenantId,runId,run.getInstitutionId(),run.getFromSessionId());
         }
-        if(items.existsByIdTenantIdAndPromotionRunId(tenantId,runId)) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
+        if(items.existsByIdTenantIdAndPromotionRunId(tenantId,runId))
+            return loadSavedPreview(tenantId,runId,run.getInstitutionId(),run.getFromSessionId());
         items.deleteByIdTenantIdAndPromotionRunId(tenantId, runId);
         List<Map<String,Object>> rows = jdbc.query("""
             SELECT s.section_id,s.section_name,s.class_id,s.semester_id,e.enrollment_id,e.student_profile_id,
