@@ -171,7 +171,7 @@ public class StudentImportResolver {
                 .findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(tenantId, institutionId).stream()
                 .filter(s -> "ACTIVE".equals(s.getStatus())).toList();
         if (active.isEmpty()) {
-            throw new PlacementException("There is no active academic year yet, so students cannot be placed. Open Setup > Academic structure, create this year and make it active, then try again.");
+            throw new PlacementException("There is no active academic year yet, so students cannot be placed. Open Setup > Academic structure, create this year and make it active, then try again. Contact your Institution Admin if you cannot change the academic year.");
         }
         if (notBlank(academicYear)) {
             return active.stream()
@@ -179,12 +179,12 @@ public class StudentImportResolver {
                             || (s.getAcademicYear() != null && String.valueOf(s.getAcademicYear()).equals(academicYear.trim())))
                     .findFirst()
                     .orElseThrow(() -> new PlacementException("Academic year '" + academicYear.trim()
-                            + "' is not an active year here. Use the year exactly as it is named in Academic structure (for example 2026-27) or leave the cell empty to use the current year."));
+                            + "' is not an active year here. Use the year exactly as it is named in Academic structure (for example 2026-27) or leave the cell empty to use the current year. Contact your Institution Admin if the correct year is not listed."));
         }
         return active.stream().filter(AcademicSession::isCurrent).findFirst()
                 .orElseGet(() -> {
                     if (active.size() == 1) return active.get(0);
-                    throw new PlacementException("More than one academic year is active, so we cannot guess. Fill the academicYear column (for example 2026-27).");
+                    throw new PlacementException("More than one academic year is active, so we cannot guess. Fill the academicYear column (for example 2026-27), or ask your Institution Admin which year to use.");
                 });
     }
 
