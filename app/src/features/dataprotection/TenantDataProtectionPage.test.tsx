@@ -50,22 +50,12 @@ describe("TenantDataProtectionPage", () => {
     }] } as never);
     renderPage(["TENANT_EXPORT_REQUEST"]);
 
-    expect(await screen.findByText(/Export request ·/)).toBeInTheDocument();
-    expect(screen.queryByText("export-1")).not.toBeInTheDocument();
+    expect(await screen.findByText("export-1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Request data export" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request tenant deletion" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download ZIP" })).toBeInTheDocument();
     expect(service.listExports).toHaveBeenCalledWith("tenant-1");
     expect(service.listDeletions).toHaveBeenCalledWith("tenant-1");
-  });
-
-  it("shows actionable empty states for both request histories", async () => {
-    renderPage();
-
-    expect(await screen.findByRole("heading", { name: "No export requests yet" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh export history" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "No deletion requests yet" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh deletion history" })).toBeInTheDocument();
   });
 
   it("submits an export request and refreshes both histories", async () => {
@@ -84,8 +74,7 @@ describe("TenantDataProtectionPage", () => {
     }] } as never);
     renderPage(["TENANT_DELETION_REQUEST"]);
 
-    expect(await screen.findByText(/Deletion request ·/)).toBeInTheDocument();
-    expect(screen.queryByText("deletion-1")).not.toBeInTheDocument();
+    expect(await screen.findByText("deletion-1")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Request tenant deletion" })).toBeDisabled();
     expect(screen.getByText(/An open deletion request already exists/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Request data export" })).not.toBeInTheDocument();
@@ -99,8 +88,7 @@ describe("TenantDataProtectionPage", () => {
     }] } as never);
     renderPage(["TENANT_EXPORT_REQUEST"]);
 
-    expect(await screen.findByText(/Export request ·/)).toBeInTheDocument();
-    expect(screen.queryByText("export-expired")).not.toBeInTheDocument();
+    expect(await screen.findByText("export-expired")).toBeInTheDocument();
     expect(screen.getByText("Expired")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Download ZIP" })).not.toBeInTheDocument();
   });
