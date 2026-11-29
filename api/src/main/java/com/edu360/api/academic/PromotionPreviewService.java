@@ -95,7 +95,7 @@ public class PromotionPreviewService {
             PromotionRunItem saved=items.save(item);
             PromotionPreviewResponse.StudentDecision student=new PromotionPreviewResponse.StudentDecision(
                     saved.getId().getPromotionRunItemId(),enrollmentId,(UUID)row.get("studentProfileId"),
-                    (String)row.get("studentName"),(String)row.get("studentCode"),decision,percentage,reason,targetSection,false);
+                    (String)row.get("studentName"),(String)row.get("studentCode"),decision,percentage,reason,targetSection,false,"PENDING",null);
             bySection.computeIfAbsent(sectionId,k->new ArrayList<>()).add(student);
         }
         List<PromotionPreviewResponse.SectionPreview> sections=new ArrayList<>();
