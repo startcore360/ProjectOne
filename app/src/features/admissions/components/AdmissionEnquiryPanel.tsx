@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { Button, CheckboxField, EmptyState, Notice, Panel, SelectField, TextField, TextAreaField } from "../../../design-system/components";
@@ -19,7 +19,7 @@ export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId
  },[tenantId,institutionId,cycleId]);
  useEffect(()=>{void load();},[load]);
  useEffect(()=>{if(!cycleId)return;let active=true;api.get<string[]>(`/tenants/${tenantId}/admissions/cycles/${cycleId}/document-checklist`).then(r=>{if(active)setChecklist(r.data??[]);}).catch(err=>{if(active)setError(getApiErrorMessage(err));});return()=>{active=false;};},[tenantId,cycleId]);
- const create=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError("");setMessage("");try{await api.post(`/tenants/${tenantId}/admissions/enquiries`,{institutionId,cycleId:cycleId||null,contactName:name,email:email||null,phone,interestedProgram:program||null,notes:notes||null});setName("");setEmail("");setPhone("");setProgram("");setNotes("");setMessage("Enquiry captured. The admissions team can follow up and link it to an application.");await load();}catch(err){setError(getApiErrorMessage(err));}finally{setBusy(false);}};
+ const create=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");setMessage("");try{await api.post(`/tenants/${tenantId}/admissions/enquiries`,{institutionId,cycleId:cycleId||null,contactName:name,email:email||null,phone,interestedProgram:program||null,notes:notes||null});setName("");setEmail("");setPhone("");setProgram("");setNotes("");setMessage("Enquiry captured. The admissions team can follow up and link it to an application.");await load();}catch(err){setError(getApiErrorMessage(err));}finally{setBusy(false);}};
  const saveChecklist=async()=>{if(!cycleId)return;setBusy(true);setError("");setMessage("");try{await api.put(`/tenants/${tenantId}/admissions/cycles/${cycleId}/document-checklist`,checklist);setMessage("The required application document checklist was saved.");}catch(err){setError(getApiErrorMessage(err));}finally{setBusy(false);}};
  const updateStatus=async(id:string,status:string)=>{setBusy(true);setError("");try{await api.patch(`/tenants/${tenantId}/admissions/enquiries/${id}`,{status});await load();setMessage("Enquiry status updated.");}catch(err){setError(getApiErrorMessage(err));}finally{setBusy(false);}};
  return <Panel title="Admissions enquiries and application checklist">
@@ -36,7 +36,7 @@ export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId
   </form>
   <h3>Required application documents</h3>
   {!cycleId?<EmptyState title="Choose an admission cycle" description="Select a cycle to review or update its required application documents."/>:
-   <div className="app-form-grid">{checklistOptions.map(([value,label])=><CheckboxField key={value} id={"admission-check-"+value} label={label} checked={checklist.includes(value)} onChange={checked=>setChecklist(old=>checked?[...old,value]:old.filter(x=>x!==value))}/>)}
+   <div className="app-form-grid">{checklistOptions.map(([value,label])=><CheckboxField key={value} id={"admission-check-"+value} label={label} checked={checklist.includes(value)} onChange={e=>setChecklist(old=>e.target.checked?[...old,value]:old.filter(x=>x!==value))}/>)}
     <Button variant="secondary" onClick={()=>void saveChecklist()} busy={busy}>Save checklist</Button>
    </div>}
   <h3>Enquiry follow-up</h3>
