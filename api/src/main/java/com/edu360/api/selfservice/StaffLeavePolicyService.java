@@ -74,13 +74,29 @@ public class StaffLeavePolicyService {
             throw new BusinessRuleViolationException("INVALID_LEAVE_POLICY",
                     "Choose one non-negative yearly or monthly entitlement, a valid leave-year month and non-negative policy limits.");
         }
-        Integer typeExists = jdbc.queryForObject("""
-                SELECT count(*) FROM app.leave_type
-                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
-                   AND audience='STAFF' AND status='ACTIVE'
-                """, Integer.class, tenantId, institutionId, request.leaveTypeId());
-        if (typeExists == null || typeExists == 0) {
+        Map<String, Object> leaveType;
+        try {
+            leaveType = jdbc.queryForMap("""
+                    SELECT tracks_balance,is_loss_of_pay FROM app.leave_type
+                     WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                       AND audience='STAFF' AND status='ACTIVE'
+                    """, tenantId, institutionId, request.leaveTypeId());
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("The selected staff leave type is not active in this institution.");
+        }
+        BigDecimal entitlement = request.daysPerYear() != null ? request.daysPerYear() : request.daysPerMonth();
+        if (Boolean.TRUE.equals(request.canGoNegative()) && !Boolean.TRUE.equals(leaveType.get("tracks_balance"))) {
+            throw new BusinessRuleViolationException("NEGATIVE_BALANCE_NOT_SUPPORTED",
+                    "Negative balances apply only to balance-tracked leave types. Change this policy or contact your Admin.");
+        }
+        if (Boolean.TRUE.equals(leaveType.get("is_loss_of_pay"))
+                && (entitlement.signum() > 0 || request.canGoNegative() || request.encashmentAllowed())) {
+            throw new BusinessRuleViolationException("LOSS_OF_PAY_POLICY_INVALID",
+                    "Loss-of-pay leave cannot accrue, go negative or be encashed. Correct the policy or contact your Admin.");
+        }
+        if (!Boolean.TRUE.equals(leaveType.get("tracks_balance")) && entitlement.signum() > 0) {
+            throw new BusinessRuleViolationException("NON_BALANCE_LEAVE_CANNOT_ACCRUE",
+                    "This leave type does not track a balance and cannot receive automatic credits. Contact your Admin to review the leave type.");
         }
         jdbc.update("""
                 INSERT INTO app.staff_leave_policy
