@@ -257,7 +257,7 @@ public class StaffLeaveService {
             throw new BusinessRuleViolationException("INVALID_STAFF_LEAVE_TYPE", "Select an active staff leave type for your institution.");
         }
         String staffCategory = "CONTRACT".equalsIgnoreCase(staff.getEmploymentType()) ? "CONTRACT"
-                : isTeaching(assignment.getDesignation(), TenantContext.currentActiveRoleCode())
+                : isTeaching(assignment.getDesignation(), null)
                     ? "TEACHING" : "NON_TEACHING";
         Map<String, Object> policy;
         try {
