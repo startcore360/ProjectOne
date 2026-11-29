@@ -34,6 +34,7 @@ BEGIN
     SELECT 1 FROM pg_constraint
      WHERE conname='ck_student_document_verified_gate'
        AND pg_get_constraintdef(oid) LIKE '%CLEAN%'
+       AND pg_get_constraintdef(oid) LIKE '%file_id IS NULL%'
   ) THEN
     RAISE EXCEPTION 'C3-82 VERIFIED must require CLEAN scan or in-person sighting';
   END IF;
