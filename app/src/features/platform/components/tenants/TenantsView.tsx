@@ -22,9 +22,14 @@ function trialDaysLeft(trialEndsAt?: string): number | null {
 
 function RowMenu({ tenantName, children }: { tenantName?: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [alignLeft, setAlignLeft] = useState(() => typeof window !== "undefined" && window.innerWidth <= 640);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [menuPosition, setMenuPosition] = useState<React.CSSProperties>({
+    position: "fixed",
+    top: 8,
+    left: 8,
+    visibility: "hidden",
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -41,15 +46,43 @@ function RowMenu({ tenantName, children }: { tenantName?: string; children: Reac
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [open]);
 
-  useEffect(() => {
-    if (!open || !triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const spaceOnRight = window.innerWidth - rect.right;
-    // Default to right-aligned (opening inwards to the left into the table).
-    // Only align left if the button is close to the viewport's left edge and there is enough room on the right.
-    // DOM geometry is only available after the menu opens; this measurement is intentionally effect-driven.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAlignLeft(rect.left < 180 && spaceOnRight >= 180);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+      const rect = trigger.getBoundingClientRect();
+      const viewportPadding = 8;
+      const below = Math.max(0, window.innerHeight - rect.bottom - viewportPadding);
+      const above = Math.max(0, rect.top - viewportPadding);
+      const openAbove = below < Math.min(menu.scrollHeight, 220) && above > below;
+      const available = openAbove ? above : below;
+      const maxHeight = Math.max(64, available);
+      const height = Math.min(menu.scrollHeight, maxHeight);
+      const width = Math.max(140, menu.offsetWidth);
+      const top = openAbove
+        ? Math.max(viewportPadding, rect.top - height - 4)
+        : Math.min(rect.bottom + 4, window.innerHeight - height - viewportPadding);
+      const left = Math.max(viewportPadding, Math.min(rect.right - width, window.innerWidth - width - viewportPadding));
+      setMenuPosition({
+        position: "fixed",
+        top,
+        left,
+        maxHeight,
+        maxWidth: "calc(100vw - 16px)",
+        overflowY: "auto",
+        zIndex: 10000,
+        visibility: "visible",
+      });
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -119,18 +152,14 @@ function RowMenu({ tenantName, children }: { tenantName?: string; children: Reac
       >
         ⋯
       </Button>
-      {open && (
+      {open && typeof document !== "undefined" && createPortal(
         <div
           ref={menuRef}
           role="menu"
           className="app-row-menu__dropdown"
           aria-label={tenantName ? `Tenant actions for ${tenantName}` : "Tenant actions"}
           style={{
-            position: "absolute",
-            left: alignLeft ? 0 : "auto",
-            right: alignLeft ? "auto" : 0,
-            top: "calc(100% + 4px)",
-            zIndex: 50,
+            ...menuPosition,
             background: "var(--color-bg-surface)",
             border: "1px solid var(--color-border-divider)",
             borderRadius: "var(--radius-md)",
@@ -140,9 +169,11 @@ function RowMenu({ tenantName, children }: { tenantName?: string; children: Reac
             padding: "var(--space-1) 0",
           }}
           onClick={closeMenu}
+          onKeyDown={handleKeyDown}
         >
           {children}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
