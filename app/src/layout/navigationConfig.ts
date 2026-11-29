@@ -75,6 +75,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Marks entry", to: "/academic/marks", icon: "edit", important: false, group: GROUP.academics, anyOf: A.marks }),
   T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.academics, anyOf: A.reportCards }),
   T({ label: "Academic governance", to: "/university/setup/academic-governance", icon: "book", important: false, group: GROUP.academics, anyOf: A.academicGovernance, levels: ["university", "college"] }),
+  T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.academics, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),
 
   // Admissions
   T({ label: "Applicant portal", to: "/admissions/apply", icon: "file-text", important: true, group: GROUP.admissions, anyOf: A.applicantPortal }),
