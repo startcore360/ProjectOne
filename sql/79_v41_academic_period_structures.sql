@@ -93,7 +93,7 @@ CREATE TABLE app.period_slot (
  CONSTRAINT pk_period_slot PRIMARY KEY (tenant_id,period_slot_id),
  CONSTRAINT uq_period_slot_order UNIQUE (tenant_id,period_structure_id,slot_order),
  CONSTRAINT ck_period_slot_order CHECK (slot_order BETWEEN 1 AND 40),
- CONSTRAINT ck_period_slot_period_no CHECK ((is_break AND period_no IS NULL) OR (NOT is_break AND period_no BETWEEN 1 AND 20)),
+ CONSTRAINT ck_period_slot_period_no CHECK ((is_break AND period_no IS NULL) OR (NOT is_break AND period_no IS NOT NULL AND period_no BETWEEN 1 AND 20)),
  CONSTRAINT ck_period_slot_time CHECK (end_time>start_time),
  CONSTRAINT ck_period_slot_break_label CHECK (break_label IS NULL OR char_length(break_label) BETWEEN 1 AND 60),
  CONSTRAINT ck_period_slot_version CHECK (row_version>=1),
@@ -134,7 +134,7 @@ BEGIN
   LEFT JOIN app.class_group_member gm ON gm.tenant_id=ts.tenant_id AND gm.institution_id=ts.institution_id
     AND gm.academic_session_id=ts.academic_session_id AND gm.class_id=COALESCE(sec.class_id,co.class_id)
   WHERE ts.tenant_id=OLD.tenant_id AND ts.institution_id=OLD.institution_id
-    AND ts.academic_session_id=st.academic_session_id AND ts.status='PUBLISHED' AND ts.period_no=OLD.period_no
+    AND ts.academic_session_id=st.academic_session_id AND ts.status='PUBLISHED' AND (ts.period_no=OLD.period_no OR (TG_OP='UPDATE' AND ts.period_no=NEW.period_no))
     AND ((st.class_group_id IS NOT NULL AND gm.class_group_id=st.class_group_id)
       OR (st.program_id IS NOT NULL AND EXISTS (
        SELECT 1 FROM app.semester sem JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id

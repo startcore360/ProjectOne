@@ -1,7 +1,7 @@
 BEGIN;
 DO $guard$
 BEGIN
- IF EXISTS(SELECT 1 FROM app.period_structure) OR EXISTS(SELECT 1 FROM app.class_group_member) THEN
+ IF EXISTS(SELECT 1 FROM app.period_structure) OR EXISTS(SELECT 1 FROM app.class_group_member) OR EXISTS(SELECT 1 FROM app.class_group) THEN
   RAISE EXCEPTION 'ROLLBACK_79_REFUSED: configured schedules or class-group assignments exist; export/remove them before rollback';
  END IF;
 END $guard$;
