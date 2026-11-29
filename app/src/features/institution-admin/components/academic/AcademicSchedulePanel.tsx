@@ -5,6 +5,11 @@ import { institutionService, type InstitutionItem, type AcademicSessionItem, typ
 
 type Props = { tenantId: string; institution: InstitutionItem; schoolClasses: SchoolClassItem[]; programs: ProgramItem[]; readOnly?: boolean };
 const DAY_NAMES = [{value:1,label:"Monday"},{value:2,label:"Tuesday"},{value:3,label:"Wednesday"},{value:4,label:"Thursday"},{value:5,label:"Friday"},{value:6,label:"Saturday"},{value:7,label:"Sunday"}];
+const explainFailure = (error: unknown) => {
+  const message = error instanceof Error && !("response" in error) ? error.message : getApiErrorMessage(error);
+  return message + " Next, review the selected details and try again. Contact your institution Admin or EDU 360 support from the Support page if it continues.";
+};
+
 
 export function AcademicSchedulePanel({tenantId,institution,schoolClasses,programs,readOnly=false}:Props) {
   const school = institution.institutionType === "SCHOOL";
@@ -81,12 +86,12 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   const save=async()=>{
     setBusy(true);setError("");setMessage("");
     try{
-      if(!sessionId)throw new Error("Choose an academic year before saving.");
+      if(!sessionId)throw new Error("An academic year is required before saving. Choose an academic year, then save again.");
       
-      if(!slots.length)throw new Error("Choose a default template before saving.");
-      if(!workingDays.length)throw new Error("Choose at least one working day.");
-      if(school&&(!groupName.trim()||!classIds.length))throw new Error("Name the class group and select at least one class.");
-      if(!school&&!programId)throw new Error("Choose a program before saving.");
+      if(!slots.length)throw new Error("A period template is required before saving. Apply a school or college template, review its times, then save.");
+      if(!workingDays.length)throw new Error("At least one working day is required. Select one or more days, then save.");
+      if(school&&(!groupName.trim()||!classIds.length))throw new Error("A school class group needs a name and at least one class. Enter the group name and select its classes, then save.");
+      if(!school&&!programId)throw new Error("A college program is required for this period structure. Choose a program, then save.");
       const payload = { academicSessionId:sessionId,name,workingDays,
         ...(school?(editingId?{classGroupId}:{classGroupName:groupName.trim(),classIds}):{programId,programYearId:semesterId?null:(yearId||null),semesterId:semesterId||null}),
         slots };
@@ -96,17 +101,17 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
         ? "The period structure was updated. The server confirmed there are no published timetable slots that would be orphaned. Review the new timings before publishing; contact your institution Admin or EDU 360 support if anything looks incorrect."
         : "The period structure was saved for the selected academic year. It now appears in the schedule list. Review the timings before publishing a timetable; contact your institution Admin or EDU 360 support if anything looks incorrect.");
       setGroupName("");setClassIds([]);setClassGroupId(null);setEditingId(null);await load();
-    }catch(e){setError(e instanceof Error?e.message:getApiErrorMessage(e));}
+    }catch(e){setError(explainFailure(e));}
     finally{setBusy(false);}
   };
   const previewCopy=async()=>{
-    if(!sessionId){setError("Choose the target academic year before previewing the copy.");return;}
+    if(!sessionId){setError("A target academic year is required to preview a copy. Choose the academic year, then preview again; contact your institution Admin if the year is unavailable.");return;}
     setBusy(true);setError("");setMessage("");
     try{setCopyPlan(await institutionService.previewPeriodStructureCopy(tenantId,institution.institutionId,sessionId));setCopyCompleted(false);setCopyPreviewed(true);setMessage("The previous-year copy preview is ready. Review what will be copied and skipped before confirming. Contact your institution Admin or EDU 360 support if a schedule is missing.");}
-    catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+    catch(e){setError(explainFailure(e));}finally{setBusy(false);}
   };
   const confirmCopy=async()=>{
-    if(!sessionId)return;setBusy(true);setError("");setMessage("");
+    if(!sessionId){setError("Choose a target academic year before confirming the copy.");return;}setBusy(true);setError("");setMessage("");
     try{const result=await institutionService.copyPreviousYearPeriodStructures(tenantId,institution.institutionId,sessionId);setCopyPlan(result);setCopyCompleted(true);setCopyPreviewed(true);setMessage(`Copied ${result.copied.length} structure(s) and skipped ${result.skipped.length}. The previous academic year was not changed. Review the copied schedules before publishing; contact your institution Admin or EDU 360 support if anything needs attention.`);await load();}
     catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
   };
@@ -134,7 +139,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     });
   };
   const editStructure=async(item:PeriodStructureItem)=>{
-    setEditingId(item.periodStructureId);setName(item.name);setWorkingDays(item.workingDays);setSlots(item.slots);setClassGroupId(item.classGroupId);
+    setSemesters([]);setYears([]);setEditingId(item.periodStructureId);setName(item.name);setWorkingDays(item.workingDays);setSlots(item.slots);setClassGroupId(item.classGroupId);
     if(school){setGroupName(item.groupName||"");setClassIds(item.classIds||[]);}
     else if(item.programId){
       setProgramId(item.programId);
@@ -173,10 +178,10 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
       <fieldset disabled={readOnly||busy}><legend>Classes in this group</legend>{schoolClasses.length===0?<EmptyState title="No school classes yet" description="Add school classes first, then return here to group them and configure their timings."/>:schoolClasses.map(c=><label key={c.classId}><input type="checkbox" checked={classIds.includes(c.classId)} onChange={e=>setClassIds(v=>e.target.checked?[...v,c.classId]:v.filter(x=>x!==c.classId))}/>{c.className}</label>)}</fieldset>
     </>:<>
       <SelectField label="Program" value={programId} onChange={e=>{setProgramId(e.target.value);setYearId("");setSemesterId("");setYears([]);setSemesters([]);}}><option value="">Choose program</option>{programs.map(p=><option key={p.programId} value={p.programId}>{p.programName}</option>)}</SelectField>
-      <SelectField label="Program year override (optional)" value={yearId} onChange={e=>{setYearId(e.target.value);setSemesterId("");setSemesters([]);}}><option value="">Use program-wide schedule</option>{years.map(y=><option key={y.programYearId} value={y.programYearId}>{y.label}</option>)}</SelectField>
+      <SelectField label="Program year or semester override (optional)" value={yearId} onChange={e=>{setYearId(e.target.value);setSemesterId("");setSemesters([]);}}><option value="">Use program-wide schedule</option>{years.map(y=><option key={y.programYearId} value={y.programYearId}>{y.label}</option>)}</SelectField>
       <SelectField label="Semester override (optional)" value={semesterId} onChange={e=>setSemesterId(e.target.value)}><option value="">No semester override</option>{semesters.map(s=><option key={s.semesterId} value={s.semesterId}>{s.label}</option>)}</SelectField>
     </>}
-    <div className="app-schedule-slot-list"><strong>Periods and breaks</strong><Button type="button" variant="secondary" disabled={readOnly||busy||!slots.length} onClick={addBreak}>Add 10-minute break</Button>{slots.length===0?<p>Apply a template to start. You can then review the generated period times.</p>:slots.map(s=><div key={s.slotOrder} className="app-schedule-slot"><span>{s.isBreak?(s.breakLabel||"Break"):`Period ${s.periodNo}`}</span><span>{s.startTime}–{s.endTime}</span></div>)}</div>
+    <div className="app-schedule-slot-list"><strong>Periods and breaks</strong><Button type="button" variant="secondary" disabled={readOnly||busy||!slots.length} onClick={addBreak}>Add 10-minute break</Button>{slots.length===0?<p>Apply a template to start. You can then review the generated period times.</p>:slots.map(s=><div key={s.slotOrder} className="app-schedule-slot"><span>{s.isBreak?(s.breakLabel||"Break"):`Period ${s.periodNo}`}</span><TextField label="Start" type="time" value={s.startTime} disabled={readOnly||busy} onChange={e=>setSlots(v=>v.map(x=>x.slotOrder===s.slotOrder?{...x,startTime:e.target.value}:x))}/><TextField label="End" type="time" value={s.endTime} disabled={readOnly||busy} onChange={e=>setSlots(v=>v.map(x=>x.slotOrder===s.slotOrder?{...x,endTime:e.target.value}:x))}/></div>)}</div>
     <div className="app-inline-actions"><Button type="button" disabled={readOnly||busy||!sessionId} onClick={()=>void save()}>{busy?"Saving…":editingId?"Update period structure":"Save period structure"}</Button>{editingId&&<Button type="button" variant="secondary" disabled={busy} onClick={()=>{setEditingId(null);setClassGroupId(null);setMessage("");}}>Cancel edit</Button>}<Button type="button" variant="secondary" disabled={readOnly||busy||!sessionId} onClick={()=>void previewCopy()}>Preview previous-year copy</Button></div>
     {copyPlan&&copyPreviewed&&<div className="app-copy-preview"><h4>{copyCompleted?"Copy result":"Copy preview"}</h4><p>{copyCompleted?"Copied":"Will copy"} ({copyPlan.copied.length})</p>{copyPlan.copied.length?copyPlan.copied.map(x=><div key={x}>{x}</div>):<p>Nothing new to copy.</p>}<p>{copyCompleted?"Skipped":"Will skip"} ({copyPlan.skipped.length})</p>{copyPlan.skipped.map(x=><div key={x}>{x}</div>)}{!copyCompleted&&<Button type="button" disabled={readOnly||busy||!copyPlan.copied.length} onClick={()=>void confirmCopy()}>Confirm copy</Button>}</div>}
     <div className="app-schedule-list"><h3>Saved structures for this academic year</h3>{currentStructures.length===0?<EmptyState title="No period structures yet" description="Apply a template and save a structure, or preview a copy from the previous academic year."/>:currentStructures.map(x=><div key={x.periodStructureId} className="app-schedule-card"><strong>{x.name}</strong><span>{x.groupName||x.programName}</span><span>{x.slots.filter(s=>!s.isBreak).length} periods · {x.workingDays.length} working days</span><Button type="button" variant="secondary" disabled={readOnly||busy} onClick={()=>void editStructure(x)}>Edit schedule</Button></div>)}</div>
