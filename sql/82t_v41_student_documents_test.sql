@@ -1,6 +1,6 @@
 -- Reviewer SQL checks for 82_v41_student_documents.sql. Intentionally not executed here.
 DO $$
-DECLARE v_table text;
+DECLARE v_table text; v_purpose_def text;
 BEGIN
   FOREACH v_table IN ARRAY ARRAY['student_document_type','student_document'] LOOP
     IF NOT EXISTS (
@@ -37,5 +37,16 @@ BEGIN
        AND pg_get_constraintdef(oid) LIKE '%file_id IS NULL%'
   ) THEN
     RAISE EXCEPTION 'C3-82 VERIFIED must require CLEAN scan or in-person sighting';
+  END IF;
+  SELECT pg_get_constraintdef(oid) INTO v_purpose_def
+    FROM pg_constraint
+   WHERE conrelid='app.file_object'::regclass AND conname='ck_file_object_purpose';
+  IF v_purpose_def IS NULL OR position('STUDENT_DOCUMENT' IN v_purpose_def)=0 THEN
+    RAISE EXCEPTION 'C3-82 file purpose must allow STUDENT_DOCUMENT';
+  END IF;
+  IF position('GRIEVANCE_EVIDENCE' IN v_purpose_def)=0
+     OR position('DISCIPLINARY_EVIDENCE' IN v_purpose_def)=0
+     OR position('STAFF_ATTENDANCE_SELFIE' IN v_purpose_def)=0 THEN
+    RAISE EXCEPTION 'C3-82 must preserve file purposes from migrations 72 and 76: %', v_purpose_def;
   END IF;
 END $$;
