@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
-import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
+import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextAreaField, TextField } from "../../../design-system/components";
 import { institutionService, type InstitutionItem, type SectionItem } from "../../institution-admin/api/institutionService";
 
+type SubjectGroup = { subject_group_id: string; group_name: string; program_name?: string | null; semester_label?: string | null };
 type RegisterRow = {
   attendance_session_id: string;
   attendance_entry_id: string | null;
@@ -14,6 +15,7 @@ type RegisterRow = {
   attendance_status: string | null;
   submitted_at: string | null;
   session_kind: string;
+  session_label: string;
 };
 
 function attendanceStatusLabel(status: string) {
@@ -24,8 +26,11 @@ export default function AttendanceCorrectionRequestPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [sections, setSections] = useState<SectionItem[]>([]);
+  const [groups, setGroups] = useState<SubjectGroup[]>([]);
+  const [registerType, setRegisterType] = useState("SECTION");
   const [institutionId, setInstitutionId] = useState("");
   const [sectionId, setSectionId] = useState("");
+  const [groupId, setGroupId] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [rows, setRows] = useState<RegisterRow[]>([]);
   const [entryKey, setEntryKey] = useState("");
@@ -46,24 +51,29 @@ export default function AttendanceCorrectionRequestPage() {
   }, [tenantId]);
 
   useEffect(() => {
-    if (!tenantId || !institutionId) { setSections([]); setSectionId(""); return; }
+    if (!tenantId || !institutionId) { setSections([]); setSectionId(""); setGroups([]); setGroupId(""); return; }
     let active = true;
     institutionService.listSections(tenantId, institutionId)
       .then((result) => { if (active) setSections(result ?? []); })
       .catch(() => { if (active) setError("Classes or sections could not be loaded. Contact your institution administrator."); });
+    api.get<SubjectGroup[]>(`/api/tenants/${tenantId}/academic/attendance/subject-groups`, { params: { institutionId } })
+      .then((response) => { if (active) setGroups(response.data ?? []); })
+      .catch(() => { if (active) setGroups([]); });
     return () => { active = false; };
   }, [tenantId, institutionId]);
 
   useEffect(() => {
-    if (!tenantId || !institutionId || !sectionId || !date) { setRows([]); return; }
+    const scopeId = registerType === "SECTION" ? sectionId : groupId;
+    if (!tenantId || !institutionId || !scopeId || !date) { setRows([]); return; }
     let active = true;
     setLoading(true); setError(""); setNotice("");
-    api.get<RegisterRow[]>(`/api/tenants/${tenantId}/academic/attendance/register`, { params: { institutionId, sectionId, date } })
+    const endpoint = registerType === "SECTION" ? `/api/tenants/${tenantId}/academic/attendance/register` : `/api/tenants/${tenantId}/academic/attendance/subject-groups/${groupId}/register`;
+    api.get<RegisterRow[]>(endpoint, { params: { institutionId, ...(registerType === "SECTION" ? { sectionId } : {}), date } })
       .then((response) => { if (active) setRows(response.data ?? []); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Submitted attendance could not be loaded. Check your access or contact the school/college office."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [tenantId, institutionId, sectionId, date]);
+  }, [tenantId, institutionId, sectionId, groupId, registerType, date]);
 
   const submittedEntries = useMemo(() => rows.filter((row) => row.attendance_entry_id && row.submitted_at), [rows]);
   const selected = submittedEntries.find((row) => row.attendance_entry_id === entryKey);
@@ -89,16 +99,22 @@ export default function AttendanceCorrectionRequestPage() {
       description="Choose a submitted attendance entry, explain the correction, and send it to the designated approver. You cannot approve your own request." />
     {error && <Notice tone="danger">{error}</Notice>}
     {notice && <Notice tone="success">{notice}</Notice>}
-    <Panel title="Find submitted attendance" description="Select your institution, class or section, and attendance date.">
+    <Panel title="Find submitted attendance" description="Select a school class/section or a college subject group and period date.">
       <div className="app-form-grid">
         <SelectField id="correction-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setSectionId(""); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>
-        <SelectField id="correction-section" label="Class and section" required value={sectionId} onChange={(event) => setSectionId(event.target.value)} disabled={!institutionId}>
+        <SelectField id="correction-register-type" label="Attendance register" value={registerType} onChange={(event) => { setRegisterType(event.target.value); setSectionId(""); setGroupId(""); setRows([]); }} disabled={!institutionId}>
+          <option value="SECTION">School class or section</option><option value="SUBJECT_GROUP" disabled={groups.length === 0}>College subject group / period</option>
+        </SelectField>
+        {registerType === "SECTION" ? <SelectField id="correction-section" label="Class and section" required value={sectionId} onChange={(event) => setSectionId(event.target.value)} disabled={!institutionId}>
           <option value="">Choose a class or section</option>
           {sections.map((item) => <option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}
-        </SelectField>
+        </SelectField> : <SelectField id="correction-subject-group" label="Program, semester and subject group" required value={groupId} onChange={(event) => setGroupId(event.target.value)} disabled={!institutionId}>
+          <option value="">Choose a subject group</option>
+          {groups.map((item) => <option key={item.subject_group_id} value={item.subject_group_id}>{[item.program_name,item.semester_label,item.group_name].filter(Boolean).join(" · ")}</option>)}
+        </SelectField>}
         <TextField id="correction-date" label="Attendance date" type="date" required value={date} onChange={(event) => setDate(event.target.value)} />
       </div>
     </Panel>
@@ -109,13 +125,13 @@ export default function AttendanceCorrectionRequestPage() {
         <form className="app-form" onSubmit={submit}>
           <SelectField id="correction-entry" label="Student and submitted status" required value={entryKey} onChange={(event) => setEntryKey(event.target.value)}>
             <option value="">Choose a student</option>
-            {submittedEntries.map((row) => <option key={row.attendance_entry_id ?? ""} value={row.attendance_entry_id ?? ""}>{row.full_name ?? "Student"} · {attendanceStatusLabel(row.attendance_status ?? "")}</option>)}
+            {submittedEntries.map((row) => <option key={row.attendance_entry_id ?? ""} value={row.attendance_entry_id ?? ""}>{row.session_label} · {row.full_name ?? "Student"} · {attendanceStatusLabel(row.attendance_status ?? "")}</option>)}
           </SelectField>
           <SelectField id="correction-status" label="Correct status" required value={newStatus} onChange={(event) => setNewStatus(event.target.value)}>
             <option value="PRESENT">Present</option><option value="ABSENT">Absent</option>
             <option value="ON_APPROVED_LEAVE">On approved leave</option><option value="NOT_HELD">Not held</option>
           </SelectField>
-          <TextField id="correction-reason" label="Reason for correction" required value={reason} onChange={(event) => setReason(event.target.value)} />
+          <TextAreaField id="correction-reason" label="Reason for correction" required value={reason} onChange={(event) => setReason(event.target.value)} rows={3} />
           <div className="app-inline-actions"><Button type="submit" busy={saving} disabled={saving || !selected || !reason.trim()}>Send for approval</Button></div>
         </form>
       )}
