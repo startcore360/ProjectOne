@@ -2,6 +2,7 @@ package com.edu360.api.academic;
 
 import java.time.Instant;
 import java.util.UUID;
+import java.util.Map;
 
 public record PromotionRunResponse(
         UUID promotionRunId,
@@ -13,7 +14,7 @@ public record PromotionRunResponse(
         Instant executedAt,
         Instant createdAt,
         Instant undoUntil,
-        String executionSummary,
+        Map<String,Object> executionSummary,
         String message
 ) {
     public static PromotionRunResponse from(PromotionRun p) {
