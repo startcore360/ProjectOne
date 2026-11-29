@@ -68,7 +68,7 @@ export interface PromotionPreview {
 }
 export interface PromotionExecutionResult extends PromotionRunItem {
   undoUntil: string | null;
-  executionSummary: string | null;
+  executionSummary: Record<string, number> | null;
   message: string | null;
 }
 
