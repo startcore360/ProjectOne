@@ -31,7 +31,7 @@ public class StudentRecordCorrectionApprovalOutcomeHandler implements ApprovalOu
         if(!supports(approval)) return;
         Map<String,Object> request;
         try { request=jdbc.queryForMap("SELECT student_profile_id,request_type,status,no_dues_result,no_dues_override_by FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,approval.getSubjectId()); }
-        catch(org.springframework.dao.EmptyResultDataAccessException ex) { return; }
+        catch(org.springframework.dao.EmptyResultDataAccessException ex) { throw new BusinessRuleViolationException("RECORD_CORRECTION_NOT_FOUND","The student record correction request could not be found in this institution."); }
         if(!"RECORD_CORRECTION".equals(request.get("request_type"))) return;
         if(approved) {
             NoDuesVerificationService.ClearanceResult clearance=noDues.verifyClearance((UUID)request.get("student_profile_id"));
