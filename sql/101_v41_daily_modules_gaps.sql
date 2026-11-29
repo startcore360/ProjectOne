@@ -76,7 +76,8 @@ CREATE POLICY p_institution ON app.hall_ticket_override AS RESTRICTIVE
     WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
       OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON app.hall_ticket_check_policy, app.hall_ticket_override TO edu_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON app.hall_ticket_check_policy TO edu_app;
+GRANT SELECT, INSERT ON app.hall_ticket_override TO edu_app;
 GRANT SELECT ON app.hall_ticket_check_policy, app.hall_ticket_override TO edu_report;
 
 COMMIT;
