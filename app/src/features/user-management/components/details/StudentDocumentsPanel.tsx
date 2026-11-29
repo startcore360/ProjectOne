@@ -67,7 +67,7 @@ export function StudentDocumentsPanel({ tenantId, studentId }: StudentDocumentsP
             {item.seenInPerson && <p className="app-muted">Seen in person by {item.seenByName ?? "an administrator"} on {item.seenAt ? new Date(item.seenAt).toLocaleDateString() : "recorded date unavailable"}.</p>}
             <div className="app-row app-row--wrap">
               <label className="eds-field"><span>Upload file</span><input type="file" accept=".pdf,image/jpeg,image/png,application/pdf" disabled={savingId === item.id || item.status === "VERIFIED"} onChange={(event) => void upload(item, event.target.files?.[0])} /></label>
-              <Button size="sm" variant="secondary" disabled={savingId === item.id || item.status === "VERIFIED"} onClick={() => void runAction(item, "seen")}>Seen in person</Button>
+              {!item.fileId && <Button size="sm" variant="secondary" disabled={savingId === item.id || item.status === "VERIFIED"} onClick={() => void runAction(item, "seen")}>Seen in person</Button>}
               <Button size="sm" disabled={savingId === item.id || item.status === "VERIFIED" || (!item.seenInPerson && (!item.fileId || item.scanStatus !== "CLEAN"))} onClick={() => void runAction(item, "verify")}>Verify</Button>
             </div>
             {item.status !== "VERIFIED" && <div className="app-row app-row--wrap">
