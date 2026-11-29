@@ -430,6 +430,38 @@ class PlatformTenantControllerTest {
     }
 
     @Test
+    void activationReadinessExplainsPrincipalApproverBlockerAndResolutionPath() {
+        UUID tenantId = UUID.randomUUID();
+        Tenant tenant = Tenant.builder()
+                .tenantId(tenantId)
+                .tenantType("STANDALONE_SCHOOL")
+                .state(TenantState.TRIAL)
+                .build();
+        UUID institutionId = UUID.randomUUID();
+        Institution institution = new Institution();
+        institution.setId(new InstitutionId(tenantId, institutionId));
+        institution.setInstitutionName("Main School");
+
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        when(invoiceRepository.existsByTenantIdAndStatus(tenantId, "PAID")).thenReturn(true);
+        when(institutionRepository.findByIdTenantIdAndStatusIn(eq(tenantId), any())).thenReturn(List.of(institution));
+        when(leaveApproverSettingRepository.existsByIdTenantIdAndSubjectRoleAndInstitutionIdAndStatus(
+                tenantId, "PRINCIPAL", institutionId, "ACTIVE")).thenReturn(false);
+
+        ResponseEntity<TenantActivationReadinessResponse> response =
+                controller.getActivationReadiness(tenantId, authFor(PlatformRole.PRODUCT_OWNER));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody().ready()).isFalse();
+        assertThat(response.getBody().blockers()).singleElement().satisfies(blocker -> {
+            assertThat(blocker.code()).isEqualTo("PRINCIPAL_LEAVE_APPROVER_MISSING");
+            assertThat(blocker.description()).contains("Main School");
+            assertThat(blocker.requiredRole()).isEqualTo("Institution Administrator");
+            assertThat(blocker.resolutionPath()).isEqualTo("/university/institutions/" + institutionId);
+        });
+    }
+
+    @Test
     void activateTenant_allowsProductOwnerWhenNoBlockers() {
         UUID tenantId = UUID.randomUUID();
         Tenant tenant = Tenant.builder()
