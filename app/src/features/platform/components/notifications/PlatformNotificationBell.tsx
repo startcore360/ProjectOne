@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../../../components/ui/Icon";
-import { SkeletonText } from "../../../../design-system/components";
+import { Button, EmptyState, ErrorState, SkeletonText } from "../../../../design-system/components";
 import { platformNotificationsApi, type PlatformBellNotification } from "../../api/platformNotificationsApi";
 import { timeAgo } from "../../../notifications/utils/timeAgo";
 
@@ -120,7 +120,13 @@ export function PlatformNotificationBell() {
               </div>
             </header>
             <div className="notif-bell__body">
-              {error && <p className="notif-bell__state notif-bell__state--error" role="alert">{error}</p>}
+              {error && (
+                <ErrorState
+                  title="Notifications are unavailable"
+                  message={`We couldn't update your notifications. ${error} Try again. If the problem continues, contact your platform administrator.`}
+                  action={<Button type="button" variant="secondary" onClick={() => void refresh()}>Retry</Button>}
+                />
+              )}
               {loading && items.length === 0 && (
                 <div className="notif-bell__list" role="status" aria-busy="true" aria-label="Loading notifications">
                   <span className="sr-only">Loading notifications</span>
@@ -135,7 +141,13 @@ export function PlatformNotificationBell() {
                   ))}
                 </div>
               )}
-              {!loading && !error && items.length === 0 && <p className="notif-bell__state">You have no notifications.</p>}
+              {!loading && !error && items.length === 0 && (
+                <EmptyState
+                  title="No notifications yet"
+                  description="There are no new platform notifications. Refresh to check again. If you expected an important update, contact your platform administrator."
+                  action={<Button type="button" variant="secondary" onClick={() => void refresh()}>Refresh notifications</Button>}
+                />
+              )}
               {visible.length > 0 && <ul className="notif-bell__list">
                 {visible.map((item) => {
                   const unread = item.readAt == null;
