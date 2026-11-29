@@ -49,9 +49,10 @@ class UserBulkImportRowServiceTest {
                 .thenReturn(Optional.of(existing));
         when(accounts.findByIdTenantIdAndMobileAndUserType(tenant, "+919876543211", UserType.GUARDIAN))
                 .thenReturn(Optional.empty());
+        Institution institutionRecord = mock(Institution.class);
+        when(institutionRecord.getInstitutionType()).thenReturn("COLLEGE");
         when(institutions.findByIdTenantIdAndIdInstitutionId(tenant, institution))
-                .thenReturn(Optional.of(Institution.builder().id(new InstitutionId(tenant, institution))
-                        .institutionType("COLLEGE").institutionName("College").institutionCode("COL").build()));
+                .thenReturn(Optional.of(institutionRecord));
         when(students.create(eq(actor), any(StudentCreateRequest.class))).thenReturn(student());
         when(guardianLinks.linkGuardianForBulkImport(eq(tenant), eq(studentId), eq(actor), any(LinkGuardianRequest.class)))
                 .thenReturn(null);
