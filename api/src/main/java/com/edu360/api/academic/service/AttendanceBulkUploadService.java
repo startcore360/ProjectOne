@@ -146,7 +146,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         if(adminApproval && invalid==0) {
             approvalId=UUID.randomUUID();
             String role= "SCHOOL".equalsIgnoreCase(jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",String.class,tenantId,institutionId))
-                    ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
+                    ? "Principal" : "Principal";
             String activeRole=TenantContext.currentActiveRoleCode();
             if(activeRole==null||activeRole.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before submitting the attendance upload.");
             Instant now=Instant.now();
