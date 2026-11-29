@@ -98,4 +98,6 @@ COMMENT ON VIEW app.v_fee_collection_detail IS
 COMMENT ON VIEW app.v_fee_dues_detail IS
     'C8 overdue-first dues projection over the canonical v_fee_invoice read model.';
 
+GRANT SELECT ON app.v_fee_collection_detail, app.v_fee_dues_detail TO edu_app, edu_report;
+
 COMMIT;
