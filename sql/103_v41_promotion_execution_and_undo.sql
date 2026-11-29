@@ -14,7 +14,9 @@ ALTER TABLE app.promotion_run
     ADD COLUMN IF NOT EXISTS execution_summary jsonb NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE app.promotion_run
     ADD CONSTRAINT ck_promotion_run_execution_summary
-    CHECK (jsonb_typeof(execution_summary) = 'object');
+    CHECK (jsonb_typeof(execution_summary) = 'object'),
+    ADD CONSTRAINT ck_promotion_run_approver_separation
+    CHECK (approved_by IS NULL OR approved_by <> created_by);
 
 ALTER TABLE app.promotion_run_item
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_decision;
