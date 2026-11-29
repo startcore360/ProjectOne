@@ -46,6 +46,7 @@ public class StaffBulkImportRowService {
             throw new BusinessRuleViolationException("HOD_COLLEGE_ONLY", "HOD can only be assigned in a college. Change the role or choose a college.");
         if ("HEAD_OF_DEPARTMENT".equals(row.roleCode()) && (row.department()==null || row.department().isBlank()))
             throw new BusinessRuleViolationException("HOD_DEPARTMENT_REQUIRED", "Choose the department for this HOD in the CSV row.");
+        assertActorMayAssign(actor, institutionId, row.roleCode());
         if (("SCHOOL_PRINCIPAL".equals(row.roleCode()) || "PRINCIPAL_COLLEGE".equals(row.roleCode()))
                 && Boolean.TRUE.equals(jdbc.queryForObject("""
                     select exists(select 1 from app.user_role_assignment ura
@@ -113,6 +114,35 @@ public class StaffBulkImportRowService {
         checklist.checklist(actor, institutionId, staffId);
         return new Created(staffId, row.fullName(), created.login().email(), row.roleCode(),
                 created.login().temporaryPassword());
+    }
+
+
+    private void assertActorMayAssign(RbacPrincipal actor, UUID institutionId, String targetRole) {
+        List<String> actorRoles=jdbc.query("""
+                select rd.role_code from app.user_role_assignment ura
+                join app.role_definition rd on rd.tenant_id=ura.tenant_id and rd.role_definition_id=ura.role_definition_id
+                where ura.tenant_id=? and ura.user_account_id=? and ura.status='ACTIVE'
+                  and (ura.institution_id=? or ura.scope_type='TENANT')
+                order by case ura.scope_type when 'DEPARTMENT' then 0 when 'INSTITUTION' then 1 else 2 end,
+                         ura.effective_from desc
+                """,(rs,n)->rs.getString(1),actor.tenantId(),actor.userAccountId(),institutionId);
+        if(actorRoles.isEmpty()) throw new BusinessRuleViolationException("ROLE_HIERARCHY_UNAVAILABLE",
+                "Your active role could not be verified for this institution. Sign in again or contact your Admin.");
+        int actorRank=hierarchyRank(actorRoles.get(0)), targetRank=hierarchyRank(targetRole);
+        if(actorRank<0||targetRank<0) throw new BusinessRuleViolationException("ROLE_HIERARCHY_UNAVAILABLE",
+                "The role hierarchy could not be verified for this role. Contact your Admin before importing it.");
+        if(targetRank<actorRank) throw new BusinessRuleViolationException("ROLE_ABOVE_ACTOR",
+                "You cannot assign a role above your own role. Choose a role at your level or below, or ask an institution Admin to import this row.");
+    }
+    private static int hierarchyRank(String role) {
+        return switch(role) {
+            case "UNIVERSITY_ADMIN","COLLEGE_ADMIN","SCHOOL_ADMIN" -> 0;
+            case "PRINCIPAL_COLLEGE","SCHOOL_PRINCIPAL" -> 1;
+            case "HEAD_OF_DEPARTMENT" -> 2;
+            case "CLASS_TEACHER","SUBJECT_TEACHER","ASSISTANT_PROFESSOR","COLLEGE_ACCOUNTANT",
+                 "SCHOOL_ACCOUNTANT","LIBRARIAN","SCHOOL_LIBRARIAN","OFFICE_STAFF","SCHOOL_OFFICE_STAFF" -> 3;
+            default -> -1;
+        };
     }
 
     private List<UUID> resolveSections(UUID tenantId, UUID institutionId, String classes) {
