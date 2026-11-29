@@ -140,7 +140,7 @@ export type CreateSchoolClassPayload = { className: string; displayOrder: number
 export type CreateSectionPayload = { academicSessionId: string; classId?: string | null; semesterId?: string | null; sectionName: string; capacity?: number };
 
 export type PeriodStructureSlot = { slotOrder: number; periodNo: number | null; startTime: string; endTime: string; isBreak: boolean; breakLabel: string | null };
-export type PeriodStructureItem = { periodStructureId: string; name: string; institutionType: InstitutionType; academicSessionId: string; groupName: string | null; programName: string | null; programId: string | null; programYearId: string | null; semesterId: string | null; workingDays: number[]; slots: PeriodStructureSlot[] };
+export type PeriodStructureItem = { periodStructureId: string; name: string; institutionType: InstitutionType; academicSessionId: string; classGroupId: string | null; groupName: string | null; classIds: string[]; programName: string | null; programId: string | null; programYearId: string | null; semesterId: string | null; workingDays: number[]; slots: PeriodStructureSlot[] };
 export type PeriodStructurePayload = { academicSessionId: string; name: string; workingDays: number[]; classGroupId?: string | null; classGroupName?: string | null; classIds?: string[]; programId?: string | null; programYearId?: string | null; semesterId?: string | null; slots: PeriodStructureSlot[] };
 export type PeriodStructureCopyPlan = { copied: string[]; skipped: string[] };
 export type RoomItem = { room_id: string; name: string; kind: "CLASSROOM" | "LAB" | "GROUND" | "HALL" | "OTHER"; capacity: number | null; status: "ACTIVE" | "INACTIVE" };

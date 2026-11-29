@@ -18,6 +18,8 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   const [yearId,setYearId]=useState("");
   const [semesterId,setSemesterId]=useState("");
   const [groupName,setGroupName]=useState("");
+  const [classGroupId,setClassGroupId]=useState<string|null>(null);
+  const [editingId,setEditingId]=useState<string|null>(null);
   const [classIds,setClassIds]=useState<string[]>([]);
   const [name,setName]=useState("Daily periods");
   const [template,setTemplate]=useState(school?"SCHOOL_STANDARD":"COLLEGE_STANDARD");
@@ -82,13 +84,15 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
       if(!workingDays.length)throw new Error("Choose at least one working day.");
       if(school&&(!groupName.trim()||!classIds.length))throw new Error("Name the class group and select at least one class.");
       if(!school&&!programId)throw new Error("Choose a program before saving.");
-      await institutionService.createPeriodStructure(tenantId,institution.institutionId,{
-        academicSessionId:sessionId,name,workingDays,
-        ...(school?{classGroupName:groupName.trim(),classIds}:{programId,programYearId:yearId||null,semesterId:semesterId||null}),
-        slots
-      });
-      setMessage("The period structure was saved for the selected academic year. It now appears in the schedule list. Review the timings before publishing a timetable; contact your institution Admin or EDU 360 support if anything looks incorrect.");
-      setGroupName("");setClassIds([]);await load();
+      const payload = { academicSessionId:sessionId,name,workingDays,
+        ...(school?(editingId?{classGroupId}:{classGroupName:groupName.trim(),classIds}):{programId,programYearId:yearId||null,semesterId:semesterId||null}),
+        slots };
+      if(editingId) await institutionService.updatePeriodStructure(tenantId,institution.institutionId,editingId,payload);
+      else await institutionService.createPeriodStructure(tenantId,institution.institutionId,payload);
+      setMessage(editingId
+        ? "The period structure was updated. The server confirmed there are no published timetable slots that would be orphaned. Review the new timings before publishing; contact your institution Admin or EDU 360 support if anything looks incorrect."
+        : "The period structure was saved for the selected academic year. It now appears in the schedule list. Review the timings before publishing a timetable; contact your institution Admin or EDU 360 support if anything looks incorrect.");
+      setGroupName("");setClassIds([]);setClassGroupId(null);setEditingId(null);await load();
     }catch(e){setError(e instanceof Error?e.message:getApiErrorMessage(e));}
     finally{setBusy(false);}
   };
@@ -112,6 +116,25 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     setBusy(true);setError("");setMessage("");
     try{await institutionService.setRoomStatus(tenantId,institution.institutionId,room.room_id,room.status==="ACTIVE"?"INACTIVE":"ACTIVE");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));setMessage(`${room.name} is now ${room.status==="ACTIVE"?"inactive":"active"}. Existing timetable labels are unchanged. Contact your institution Admin or EDU 360 support if this was unexpected.`);}
     catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+  };
+  const addBreak=()=>{
+    setSlots(current=>{
+      if(!current.length)return current;
+      const index=current.findIndex(x=>!x.isBreak&&x.periodNo===2);
+      const at=index>0?index:current.length;
+      const prior=current[at-1];
+      if(!prior)return current;
+      const add=(time:string)=>{const [h,m]=time.slice(0,5).split(":").map(Number);const total=h*60+m+10;return String(Math.floor(total/60)%24).padStart(2,"0")+":"+String(total%60).padStart(2,"0");};
+      const start=prior.endTime.slice(0,5),end=add(start);
+      const shifted=current.slice(at).map(x=>({...x,startTime:add(x.startTime),endTime:add(x.endTime)}));
+      return [...current.slice(0,at),{slotOrder:at+1,periodNo:null,startTime:start,endTime:end,isBreak:true,breakLabel:"Additional break"},...shifted].map((x,i)=>({...x,slotOrder:i+1}));
+    });
+  };
+  const editStructure=async(item:PeriodStructureItem)=>{
+    setEditingId(item.periodStructureId);setName(item.name);setWorkingDays(item.workingDays);setSlots(item.slots);setClassGroupId(item.classGroupId);
+    if(school){setGroupName(item.groupName||"");setClassIds(item.classIds||[]);}
+    else if(item.programId){setProgramId(item.programId);const loadedYears=await institutionService.listProgramYears(tenantId,institution.institutionId,item.programId);setYears(loadedYears);setYearId(item.programYearId||"");if(item.programYearId){const loadedSemesters=await institutionService.listSemesters(tenantId,institution.institutionId,item.programYearId);setSemesters(loadedSemesters);setSemesterId(item.semesterId||"");}}
+    setMessage("You are editing the selected structure. Saving will be refused if published timetable slots depend on it; affected class or program names will be shown.");
   };
   const currentStructures=useMemo(()=>structures.filter(x=>x.academicSessionId===sessionId),[structures,sessionId]);
 
@@ -140,10 +163,10 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
       <SelectField label="Program year override (optional)" value={yearId} onChange={e=>setYearId(e.target.value)}><option value="">Use program-wide schedule</option>{years.map(y=><option key={y.programYearId} value={y.programYearId}>{y.label}</option>)}</SelectField>
       <SelectField label="Semester override (optional)" value={semesterId} onChange={e=>setSemesterId(e.target.value)}><option value="">No semester override</option>{semesters.map(s=><option key={s.semesterId} value={s.semesterId}>{s.label}</option>)}</SelectField>
     </>}
-    <div className="app-schedule-slot-list"><strong>Periods and breaks</strong>{slots.length===0?<p>Apply a template to start. You can then review the generated period times.</p>:slots.map(s=><div key={s.slotOrder} className="app-schedule-slot"><span>{s.isBreak?(s.breakLabel||"Break"):`Period ${s.periodNo}`}</span><span>{s.startTime}–{s.endTime}</span></div>)}</div>
-    <div className="app-inline-actions"><Button type="button" disabled={readOnly||busy||!sessionId} onClick={()=>void save()}>{busy?"Saving…":"Save period structure"}</Button><Button type="button" variant="secondary" disabled={readOnly||busy||!sessionId} onClick={()=>void previewCopy()}>Preview previous-year copy</Button></div>
+    <div className="app-schedule-slot-list"><strong>Periods and breaks</strong><Button type="button" variant="secondary" disabled={readOnly||busy||!slots.length} onClick={addBreak}>Add 10-minute break</Button>{slots.length===0?<p>Apply a template to start. You can then review the generated period times.</p>:slots.map(s=><div key={s.slotOrder} className="app-schedule-slot"><span>{s.isBreak?(s.breakLabel||"Break"):`Period ${s.periodNo}`}</span><span>{s.startTime}–{s.endTime}</span></div>)}</div>
+    <div className="app-inline-actions"><Button type="button" disabled={readOnly||busy||!sessionId} onClick={()=>void save()}>{busy?"Saving…":editingId?"Update period structure":"Save period structure"}</Button>{editingId&&<Button type="button" variant="secondary" disabled={busy} onClick={()=>{setEditingId(null);setClassGroupId(null);setMessage("");}}>Cancel edit</Button>}<Button type="button" variant="secondary" disabled={readOnly||busy||!sessionId} onClick={()=>void previewCopy()}>Preview previous-year copy</Button></div>
     {copyPlan&&copyPreviewed&&<div className="app-copy-preview"><h4>Copy preview</h4><p>Will copy ({copyPlan.copied.length})</p>{copyPlan.copied.length?copyPlan.copied.map(x=><div key={x}>{x}</div>):<p>Nothing new to copy.</p>}<p>Will skip ({copyPlan.skipped.length})</p>{copyPlan.skipped.map(x=><div key={x}>{x}</div>)}<Button type="button" disabled={readOnly||busy||!copyPlan.copied.length} onClick={()=>void confirmCopy()}>Confirm copy</Button></div>}
-    <div className="app-schedule-list"><h3>Saved structures for this academic year</h3>{currentStructures.length===0?<EmptyState title="No period structures yet" description="Apply a template and save a structure, or preview a copy from the previous academic year."/>:currentStructures.map(x=><div key={x.periodStructureId} className="app-schedule-card"><strong>{x.name}</strong><span>{x.groupName||x.programName}</span><span>{x.slots.filter(s=>!s.isBreak).length} periods · {x.workingDays.length} working days</span></div>)}</div>
+    <div className="app-schedule-list"><h3>Saved structures for this academic year</h3>{currentStructures.length===0?<EmptyState title="No period structures yet" description="Apply a template and save a structure, or preview a copy from the previous academic year."/>:currentStructures.map(x=><div key={x.periodStructureId} className="app-schedule-card"><strong>{x.name}</strong><span>{x.groupName||x.programName}</span><span>{x.slots.filter(s=>!s.isBreak).length} periods · {x.workingDays.length} working days</span><Button type="button" variant="secondary" disabled={readOnly||busy} onClick={()=>void editStructure(x)}>Edit schedule</Button></div>)}</div>
     <div className="app-room-section"><h3>Rooms and learning spaces</h3><div className="app-form-grid"><TextField label="Room name" value={roomName} onChange={e=>setRoomName(e.target.value)} disabled={readOnly}/><SelectField label="Kind" value={roomKind} onChange={e=>setRoomKind(e.target.value as RoomItem["kind"])}><option value="CLASSROOM">Classroom</option><option value="LAB">Lab</option><option value="GROUND">Ground</option><option value="HALL">Hall</option><option value="OTHER">Other</option></SelectField><TextField label="Capacity (optional)" value={roomCapacity} onChange={e=>setRoomCapacity(e.target.value)} disabled={readOnly}/><Button type="button" disabled={readOnly||busy||!roomName.trim()} onClick={()=>void createRoom()}>Add room</Button></div>
       {rooms.length===0?<EmptyState title="No rooms registered" description="Add classrooms, labs, grounds or halls to make them available for timetable planning."/>:rooms.map(r=><div className="app-schedule-card" key={r.room_id}><strong>{r.name}</strong><span>{r.kind.toLowerCase()} · {r.capacity??"Capacity not set"} · {r.status.toLowerCase()}</span><Button type="button" variant="secondary" disabled={readOnly||busy} onClick={()=>void toggleRoom(r)}>{r.status==="ACTIVE"?"Deactivate":"Activate"}</Button></div>)}
     </div>

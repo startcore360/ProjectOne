@@ -81,14 +81,14 @@ public class PeriodStructureService {
  @Transactional(readOnly=true) public CopyPlan copyPreview(RbacPrincipal actor,UUID institution,UUID target){
   authorize(actor,institution);int year=academicYear(actor.tenantId(),institution,target);UUID source=previousSession(actor.tenantId(),institution,year-1);
   if(source==null)return new CopyPlan(List.of(),List.of("No previous academic year is available."));
-  List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND academic_session_id=? ORDER BY structure_name",actor.tenantId(),institution,source);
+  List<Map<String,Object>> rows=jdbc.queryForList("SELECT ps.*,ps.working_days::text AS working_days_text FROM app.period_structure ps WHERE ps.tenant_id=? AND ps.institution_id=? AND ps.academic_session_id=? ORDER BY ps.structure_name",actor.tenantId(),institution,source);
   List<String> copy=new ArrayList<>(),skip=new ArrayList<>();for(var row:rows){String label=scopeLabel(actor.tenantId(),row);if(existsTarget(actor.tenantId(),institution,target,row))skip.add(label+" — already configured");else copy.add(label);}
   return new CopyPlan(copy,skip);
  }
  @Transactional public CopyPlan copyPreviousYear(RbacPrincipal actor,UUID institution,UUID target){
   CopyPlan preview=copyPreview(actor,institution,target);int year=academicYear(actor.tenantId(),institution,target);UUID source=previousSession(actor.tenantId(),institution,year-1);
   if(source==null)return preview;List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND academic_session_id=? ORDER BY structure_name",actor.tenantId(),institution,source);
-  List<String> copied=new ArrayList<>(),skipped=new ArrayList<>(preview.skipped());
+  List<String> copied=new ArrayList<>(),skipped=new ArrayList<>();
   for(var row:rows){String label=scopeLabel(actor.tenantId(),row);if(existsTarget(actor.tenantId(),institution,target,row)){skipped.add(label+" — already exists");continue;}
    UUID group=null;if(row.get("class_group_id")!=null){Map<String,Object> g=jdbc.queryForMap("SELECT group_name FROM app.class_group WHERE tenant_id=? AND class_group_id=?",actor.tenantId(),row.get("class_group_id"));group=UUID.randomUUID();
     List<UUID> classes=jdbc.queryForList("SELECT class_id FROM app.class_group_member WHERE tenant_id=? AND class_group_id=?",UUID.class,actor.tenantId(),row.get("class_group_id"));
@@ -98,7 +98,7 @@ public class PeriodStructureService {
     for(UUID c:classes)jdbc.update("INSERT INTO app.class_group_member(tenant_id,class_group_member_id,institution_id,academic_session_id,class_group_id,class_id,created_by) VALUES(?,?,?,?,?,?,?)",actor.tenantId(),UUID.randomUUID(),institution,target,group,c,actor.userAccountId());
    }
    UUID newId=UUID.randomUUID();jdbc.update("INSERT INTO app.period_structure(tenant_id,period_structure_id,institution_id,academic_session_id,structure_name,institution_type,class_group_id,program_id,program_year_id,semester_id,working_days,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?::smallint[],?,?)",
-    actor.tenantId(),newId,institution,target,row.get("structure_name"),row.get("institution_type"),group,row.get("program_id"),row.get("program_year_id"),row.get("semester_id"),row.get("working_days").toString(),actor.userAccountId(),actor.userAccountId());
+    actor.tenantId(),newId,institution,target,row.get("structure_name"),row.get("institution_type"),group,row.get("program_id"),row.get("program_year_id"),row.get("semester_id"),row.get("working_days_text").toString(),actor.userAccountId(),actor.userAccountId());
    jdbc.update("INSERT INTO app.period_slot(tenant_id,period_slot_id,institution_id,period_structure_id,slot_order,period_no,start_time,end_time,is_break,break_label,created_by,updated_by) SELECT tenant_id,gen_random_uuid(),institution_id,?,slot_order,period_no,start_time,end_time,is_break,break_label,?,? FROM app.period_slot WHERE tenant_id=? AND period_structure_id=? ORDER BY slot_order",newId,actor.userAccountId(),actor.userAccountId(),actor.tenantId(),row.get("period_structure_id"));
    copied.add(label);
   }return new CopyPlan(copied,skipped);
@@ -139,7 +139,9 @@ public class PeriodStructureService {
  private PeriodStructureResponse mapStructure(UUID tenant,Map<String,Object> row){
   UUID id=(UUID)row.get("period_structure_id");List<PeriodStructureResponse.Slot> slots=jdbc.query("SELECT * FROM app.period_slot WHERE tenant_id=? AND period_structure_id=? ORDER BY slot_order",(rs,n)->new PeriodStructureResponse.Slot(rs.getInt("slot_order"),(Integer)rs.getObject("period_no"),rs.getTime("start_time").toLocalTime().toString(),rs.getTime("end_time").toLocalTime().toString(),rs.getBoolean("is_break"),rs.getString("break_label")),tenant,id);
   Object[] arr=(Object[])((java.sql.Array)row.get("working_days")).getArray();List<Integer> days=Arrays.stream(arr).map(x->((Number)x).intValue()).toList();
-  return new PeriodStructureResponse(id,(String)row.get("structure_name"),(String)row.get("institution_type"),(UUID)row.get("academic_session_id"),(String)row.get("group_name"),(String)row.get("program_name"),(UUID)row.get("program_id"),(UUID)row.get("program_year_id"),(UUID)row.get("semester_id"),days,slots);
+  UUID groupId=(UUID)row.get("class_group_id");
+  List<UUID> classIds=groupId==null?List.of():jdbc.queryForList("SELECT class_id FROM app.class_group_member WHERE tenant_id=? AND class_group_id=? ORDER BY class_id",UUID.class,tenant,groupId);
+  return new PeriodStructureResponse(id,(String)row.get("structure_name"),(String)row.get("institution_type"),(UUID)row.get("academic_session_id"),groupId,(String)row.get("group_name"),classIds,(String)row.get("program_name"),(UUID)row.get("program_id"),(UUID)row.get("program_year_id"),(UUID)row.get("semester_id"),days,slots);
  }
  private Institution authorize(RbacPrincipal a,UUID i){permissions.authorize(a,"STRUCTURE_MANAGE",Objects.requireNonNullElse(permissions.targetScope(a,i,null),RbacScope.institution(i)),RbacTarget.NONE);return institutions.findById(new InstitutionId(a.tenantId(),i)).orElseThrow(()->new ResourceNotFoundException("The institution was not found. Reload the institution list and contact EDU 360 support if it continues."));}
  private BusinessRuleViolationException rule(String code,String msg){return new BusinessRuleViolationException(code,msg+" If the issue continues, contact EDU 360 support from the Support page.");}
