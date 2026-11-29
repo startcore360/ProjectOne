@@ -5,6 +5,7 @@ export type StudentDocumentItem = {
   rejectionReason: string | null; scanStatus: string; seenInPerson: boolean; seenByName: string | null; seenAt: string | null; verifiedAt: string | null;
 };
 export type StudentDocumentTypeItem = { id: string; code: string; name: string; required: boolean; active: boolean; displayOrder: number };
+export type StudentReference = { id: string; institutionId: string | null; admissionNumber: string; name: string; status: string };
 export type StudentSensitiveDetails = {
   id: string; gender: string | null; bloodGroup: string | null; allergies: string | null; medicalNote: string | null;
   category: string | null; quota: string | null; previousInstitution: string | null; addressLine1: string | null;
@@ -14,6 +15,8 @@ export type StudentSensitiveDetails = {
 };
 
 export const studentOnboardingService = {
+  studentReference: (tenantId: string, userAccountId: string) =>
+    api.get<StudentReference>(`/tenants/${tenantId}/students/by-user/${userAccountId}`),
   checklist: (tenantId: string, institutionId: string) =>
     api.get<StudentDocumentTypeItem[]>(`/tenants/${tenantId}/institutions/${institutionId}/student-document-checklist`),
   listDocuments: (tenantId: string, studentId: string) =>
