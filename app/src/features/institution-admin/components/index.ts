@@ -17,3 +17,5 @@ export * from "./academic/AllocateSubjectModal";
 export * from "./academic/PromotionRunModal";
 
 export * from "./academic/PromotionWorkflowPanel";
+
+export * from "./academic/AcademicYearRolloverWizard";
