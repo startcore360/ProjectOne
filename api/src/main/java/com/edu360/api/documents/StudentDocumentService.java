@@ -114,7 +114,7 @@ public class StudentDocumentService {
                 .institutionId(student.getInstitutionId()).purpose("STUDENT_DOCUMENT").storageKey(key)
                 .originalFilename(safeFilename(file.getOriginalFilename()))
                 .contentType(file.getContentType()).sizeBytes(bytes.length).sha256(sha256(bytes))
-                .scanStatus(scanStatus).status("ACTIVE").uploadedBy(actor.userAccountId())
+                .scanStatus(scanStatus).status("INFECTED".equals(scanStatus) ? "QUARANTINED" : "ACTIVE").uploadedBy(actor.userAccountId())
                 .createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build();
         files.save(fileObject);
 
