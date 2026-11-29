@@ -48,6 +48,7 @@ public class StudentDocumentService {
     public List<StudentDocumentResponse> list(UUID tenantId, TenantPrincipal actor, UUID studentId) {
         StudentProfile student = requireStudent(tenantId, studentId);
         authorize(actor, tenantId, student.getInstitutionId(), "STUDENT_SEARCH");
+        ensureStudentRows(tenantId, actor.userAccountId(), student);
         return documents.findByTenantIdAndInstitutionIdAndStudentProfileIdOrderByCreatedAtAsc(
                 tenantId, student.getInstitutionId(), studentId).stream()
                 .map(StudentDocumentResponse::from).toList();
@@ -61,6 +62,24 @@ public class StudentDocumentService {
         }
         return types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(tenantId, institutionId)
                 .stream().map(StudentDocumentTypeResponse::from).toList();
+    }
+
+    @Transactional
+    public StudentDocumentTypeResponse updateChecklistType(UUID tenantId, TenantPrincipal actor,
+            UUID institutionId, UUID typeId, String name, boolean required, boolean active) {
+        authorize(actor, tenantId, institutionId, "STUDENT_STATUS_CHANGE");
+        StudentDocumentType type = types.findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(
+                tenantId, institutionId, typeId)
+                .orElseThrow(() -> new ResourceNotFoundException("This checklist item is no longer available. Refresh the checklist and contact your Institution Admin if it remains missing."));
+        if (name == null || name.isBlank() || name.trim().length() > 120) {
+            throw new BusinessRuleViolationException("DOCUMENT_TYPE_NAME_INVALID",
+                    "Enter a checklist name between 1 and 120 characters, then try again. Contact your Institution Admin if you need help.");
+        }
+        type.setDocumentName(name.trim());
+        type.setRequired(required);
+        type.setActive(active);
+        type.setUpdatedBy(actor.userAccountId());
+        return StudentDocumentTypeResponse.from(types.save(type));
     }
 
     @Transactional
@@ -167,6 +186,35 @@ public class StudentDocumentService {
     public long pendingCount(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
         authorize(actor, tenantId, institutionId, "STUDENT_SEARCH");
         return documents.countPending(tenantId, institutionId);
+    }
+
+    private void ensureStudentRows(UUID tenantId, UUID actorId, StudentProfile student) {
+        List<StudentDocument> existing = documents.findByTenantIdAndInstitutionIdAndStudentProfileIdOrderByCreatedAtAsc(
+                tenantId, student.getInstitutionId(), student.getStudentProfileId());
+        java.util.Set<UUID> existingTypes = existing.stream().map(StudentDocument::getStudentDocumentTypeId)
+                .collect(java.util.stream.Collectors.toSet());
+        List<StudentDocumentType> activeTypes = types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(
+                tenantId, student.getInstitutionId());
+        if (activeTypes.isEmpty()) {
+            seedDefaults(tenantId, student.getInstitutionId(), actorId);
+            activeTypes = types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(
+                    tenantId, student.getInstitutionId());
+        }
+        for (StudentDocumentType type : activeTypes) {
+            if (existingTypes.contains(type.getStudentDocumentTypeId())) continue;
+            StudentDocument pending = new StudentDocument();
+            pending.setTenantId(tenantId);
+            pending.setStudentDocumentId(UUID.randomUUID());
+            pending.setInstitutionId(student.getInstitutionId());
+            pending.setStudentProfileId(student.getStudentProfileId());
+            pending.setStudentDocumentTypeId(type.getStudentDocumentTypeId());
+            pending.setStatus("PENDING");
+            pending.setScanStatus("PENDING");
+            pending.setSeenInPerson(false);
+            pending.setCreatedBy(actorId);
+            pending.setUpdatedBy(actorId);
+            documents.save(pending);
+        }
     }
 
     private void seedDefaults(UUID tenantId, UUID institutionId, UUID actorId) {
