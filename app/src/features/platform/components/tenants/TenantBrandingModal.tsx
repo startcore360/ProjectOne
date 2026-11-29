@@ -95,7 +95,7 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
       await api.put(`/platform/tenants/${tenantId}/branding`, form);
       onSaved(`Branding of "${tenantName}" saved. Its users see it the next time they open the app.`);
     } catch (err) {
-      setSaveError(readErrorMessage(err, "Could not save the branding."));
+      setSaveError(`${readErrorMessage(err, "We could not save the branding.")} Review your logo and colour settings, then try again. If the problem continues, contact your platform administrator.`);
     } finally {
       setSaving(false);
     }
