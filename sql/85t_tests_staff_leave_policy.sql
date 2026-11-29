@@ -59,3 +59,31 @@ BEGIN
         RAISE EXCEPTION 'staff leave balance uniqueness key is missing';
     END IF;
 END $$;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM app.institution i
+         CROSS JOIN (VALUES ('CASUAL'),('SICK'),('EARNED'),('MATERNITY'),('PATERNITY'),('COMP_OFF'),('LOSS_OF_PAY')) AS standard(leave_code)
+         WHERE NOT EXISTS (
+             SELECT 1 FROM app.leave_type lt
+              WHERE lt.tenant_id=i.tenant_id AND lt.institution_id=i.institution_id
+                AND lt.audience='STAFF' AND lt.leave_code=standard.leave_code AND lt.status='ACTIVE'
+         )
+    ) THEN
+        RAISE EXCEPTION 'one or more standard staff leave types were not seeded';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM app.leave_type lt
+         CROSS JOIN (VALUES ('TEACHING'),('NON_TEACHING'),('CONTRACT')) AS category(staff_category)
+         WHERE lt.audience='STAFF' AND lt.status='ACTIVE'
+           AND lt.leave_code IN ('CASUAL','SICK','EARNED','MATERNITY','PATERNITY','COMP_OFF','LOSS_OF_PAY')
+           AND NOT EXISTS (
+               SELECT 1 FROM app.staff_leave_policy p
+                WHERE p.tenant_id=lt.tenant_id AND p.institution_id=lt.institution_id
+                  AND p.leave_type_id=lt.leave_type_id AND p.staff_category=category.staff_category
+           )
+    ) THEN
+        RAISE EXCEPTION 'standard staff leave policy rows were not seeded for all staff categories';
+    END IF;
+END $$;
