@@ -3,8 +3,8 @@ import { Button, DateField, Notice, Panel, TextField, EmptyState } from "../../.
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { academicYearRolloverService, type AcademicYearRolloverResult, type OpenAcademicYearRequest } from "../../api/academicYearRolloverService";
 
-type Props = { tenantId: string; institutionId: string; fromSessionId: string; institutionType: "SCHOOL" | "COLLEGE" };
-export default function AcademicYearRolloverWizard({ tenantId, institutionId, fromSessionId, institutionType }: Props) {
+type Props = { tenantId: string; institutionId: string; fromSessionId: string; institutionType: "SCHOOL" | "COLLEGE"; onOpened?: (sessionId: string) => void };
+export default function AcademicYearRolloverWizard({ tenantId, institutionId, fromSessionId, institutionType, onOpened }: Props) {
   const [sessionLabel,setSessionLabel]=useState("");
   const [startDate,setStartDate]=useState("");
   const [endDate,setEndDate]=useState("");
@@ -26,7 +26,7 @@ export default function AcademicYearRolloverWizard({ tenantId, institutionId, fr
   const open=async()=>{
     if(!preview){setError("Preview the next academic year before opening it.");return;}
     setBusy(true);setError("");setMessage("");
-    try{const opened=await academicYearRolloverService.openNextYear(tenantId,request());setResult(opened);setMessage(opened.message);}
+    try{const opened=await academicYearRolloverService.openNextYear(tenantId,request());setResult(opened);setMessage(opened.message);if(opened.academicSessionId)onOpened?.(opened.academicSessionId);}
     catch(e){setError(getApiErrorMessage(e));}
     finally{setBusy(false);}
   };
