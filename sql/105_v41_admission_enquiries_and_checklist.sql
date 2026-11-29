@@ -1,0 +1,40 @@
+-- C15 migration 105: admission enquiries and configurable application document checklist.
+BEGIN;
+CREATE TABLE app.admission_enquiry (
+ tenant_id uuid NOT NULL, enquiry_id uuid NOT NULL, institution_id uuid NOT NULL,
+ cycle_id uuid, contact_name text NOT NULL, email text, phone text NOT NULL,
+ interested_program text, enquiry_notes text, status text NOT NULL DEFAULT 'NEW',
+ created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
+ CONSTRAINT pk_admission_enquiry PRIMARY KEY (tenant_id,enquiry_id),
+ CONSTRAINT fk_admission_enquiry_institution FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id),
+ CONSTRAINT fk_admission_enquiry_cycle FOREIGN KEY (tenant_id,cycle_id) REFERENCES app.admission_cycle(tenant_id,id),
+ CONSTRAINT ck_admission_enquiry_name CHECK (char_length(btrim(contact_name)) BETWEEN 1 AND 150),
+ CONSTRAINT ck_admission_enquiry_phone CHECK (char_length(btrim(phone)) BETWEEN 5 AND 30),
+ CONSTRAINT ck_admission_enquiry_email CHECK (email IS NULL OR char_length(email)<=254),
+ CONSTRAINT ck_admission_enquiry_status CHECK (status IN ('NEW','CONTACTED','APPLICATION_STARTED','CLOSED')),
+ CONSTRAINT ck_admission_enquiry_notes CHECK (enquiry_notes IS NULL OR char_length(enquiry_notes)<=1000)
+);
+ALTER TABLE app.admission_cycle
+ ADD COLUMN IF NOT EXISTS required_documents_json jsonb NOT NULL
+ DEFAULT '["PHOTO","IDENTITY","QUALIFICATION"]'::jsonb;
+ALTER TABLE app.admission_cycle
+ ADD CONSTRAINT ck_admission_cycle_required_documents
+ CHECK (jsonb_typeof(required_documents_json)='array');
+ALTER TABLE app.admission_application
+ ADD COLUMN IF NOT EXISTS enquiry_id uuid;
+ALTER TABLE app.admission_application
+ ADD CONSTRAINT fk_admission_application_enquiry
+ FOREIGN KEY (tenant_id,enquiry_id) REFERENCES app.admission_enquiry(tenant_id,enquiry_id);
+CREATE INDEX ix_admission_enquiry_queue ON app.admission_enquiry(tenant_id,institution_id,status,created_at DESC);
+ALTER TABLE app.admission_enquiry ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.admission_enquiry FORCE ROW LEVEL SECURITY;
+CREATE POLICY p_tenant ON app.admission_enquiry
+ USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
+ WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+CREATE POLICY p_institution ON app.admission_enquiry AS RESTRICTIVE
+ USING (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]))
+ WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
+GRANT SELECT,INSERT,UPDATE,DELETE ON app.admission_enquiry TO edu_app;
+GRANT SELECT ON app.admission_enquiry TO edu_report;
+COMMIT;
