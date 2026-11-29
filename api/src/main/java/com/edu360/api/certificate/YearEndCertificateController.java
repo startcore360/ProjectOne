@@ -21,7 +21,7 @@ public class YearEndCertificateController {
     private final YearEndCertificatePort certificates;
 
     public record RequestTransferCertificate(@NotBlank @Size(max=2000) String details,String noDuesOverrideReason) {}
-    public record CompleteWithdrawal(@NotBlank @Size(max=500) String reason) {}
+    public record CompleteWithdrawal(@NotBlank @Size(max=500) String reason,String noDuesOverrideReason) {}
 
     @PostMapping({"/v1/tenants/{tenantId}/students/{studentId}/year-end-transfer-certificate","/api/tenants/{tenantId}/students/{studentId}/year-end-transfer-certificate"})
     public ResponseEntity<Map<String,Object>> request(@PathVariable UUID tenantId,@PathVariable UUID studentId,
@@ -34,7 +34,7 @@ public class YearEndCertificateController {
     public ResponseEntity<Map<String,Object>> withdraw(@PathVariable UUID tenantId,@PathVariable UUID requestId,
             @Valid @RequestBody CompleteWithdrawal request,Authentication authentication){
         TenantPrincipal actor=principal(authentication,tenantId);
-        return ResponseEntity.ok(certificates.completeYearEndWithdrawal(actor,requestId,request.reason()));
+        return ResponseEntity.ok(certificates.completeYearEndWithdrawal(actor,requestId,request.reason(),request.noDuesOverrideReason()));
     }
 
     private TenantPrincipal principal(Authentication authentication,UUID tenantId){
