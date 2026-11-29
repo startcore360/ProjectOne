@@ -86,7 +86,8 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 .purpose("ATTENDANCE_UPLOAD").storageKey(key).originalFilename("attendance_upload.csv")
                 .contentType("text/csv").sizeBytes((long)bytes.length).sha256(sha).scanStatus("CLEAN").status("ACTIVE")
                 .uploadedBy(actor.userAccountId()).createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build());
-        int total=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();\n        if(total==0) throw new BusinessRuleViolationException("ATTENDANCE_CSV_EMPTY","The file does not contain any student rows.");
+        int total=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();
+        if(total==0) throw new BusinessRuleViolationException("ATTENDANCE_CSV_EMPTY","The file does not contain any student rows.");
         ImportJob job=ImportJob.builder().id(new ImportJobId(tenantId,jobId)).institutionId(institutionId)
                 .importKind("ATTENDANCE").uploadedBy(actor.userAccountId()).sourceFileId(fileId).status("VALIDATING")
                 .totalRows(total).validRows(0).errorRows(0).createdAt(Instant.now()).createdBy(actor.userAccountId())
