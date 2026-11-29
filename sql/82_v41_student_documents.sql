@@ -1,7 +1,7 @@
 -- EDU 360 V4.1 / C3 institution checklist and per-student document tracking.
--- The repository has no sql/66 or sql/71 migration files; this copies the exact RLS,
--- institution-scope GUC, and audit-column conventions from sql/03_bindings.sql and
--- app.student_profile / app.file_object in sql/01_schema.sql.
+-- The repository has no sql/66 or sql/71 migration files; this copies the exact ENABLE/FORCE RLS,
+-- tenant/institution GUC policies, and audit-column conventions from the nearest available recent
+-- migration sql/76_v41_staff_attendance_checkin.sql, consistent with sql/03_bindings.sql.
 BEGIN;
 
 ALTER TABLE app.file_object DROP CONSTRAINT IF EXISTS ck_file_object_purpose;
