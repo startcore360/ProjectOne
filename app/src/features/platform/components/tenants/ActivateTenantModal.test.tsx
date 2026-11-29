@@ -26,6 +26,9 @@ function renderModal(overrides: Partial<ComponentProps<typeof ActivateTenantModa
       onClose={vi.fn()}
       onSubmit={(event) => event.preventDefault()}
       tenant={tenant}
+      activationReadiness={{ tenantId: "tenant-1", ready: true, blockers: [] }}
+      activationReadinessLoading={false}
+      activationReadinessError=""
       paymentOptions={paymentOptions}
       paymentOptionsLoading={false}
       paymentOptionsError=""
