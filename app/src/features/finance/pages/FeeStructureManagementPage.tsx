@@ -122,7 +122,7 @@ export default function FeeStructureManagementPage() {
       await api.post("/tenants/" + tenantId + "/fee-heads", { institutionId, name: headName.trim(), category: "ACADEMIC" });
       await loadOptions(institutionId, false, policyId); setHeadName("");
       setNotice("Fee head created. It is now available in the fee-head list; select it for this draft or contact your institution administrator if it is not visible.");
-    } catch (e) { setError(errorMessage(e, "Fee head was not created. Check its name and access, then contact support if this continues.")); }
+    } catch (e) { setError(errorMessage(e, "Fee head was not created. Check its name and access, then contact your institution administrator if this continues.")); }
     finally { setSaving(false); }
   }
 
@@ -136,7 +136,7 @@ export default function FeeStructureManagementPage() {
       setNotice(result.data.created
         ? "Standard fee policy created with Tuition, Development, Library and Examination fee heads. You can edit its name and note below."
         : "An existing standard fee policy is available. You can select and edit it below.");
-    } catch (e) { setError(errorMessage(e, "The standard policy was not created. Nothing was changed; check your access or contact support.")); }
+    } catch (e) { setError(errorMessage(e, "The standard policy was not created. Nothing was changed; check your access or contact your institution administrator.")); }
     finally { setSaving(false); }
   }
 
@@ -149,7 +149,7 @@ export default function FeeStructureManagementPage() {
       });
       await loadOptions(institutionId, false, result.data.id); setPolicyId(result.data.id); setShowNewPolicy(false); setPolicyName("");
       setNotice("Fee policy created. Select it from the policy list for your next draft; contact your finance administrator if its default ranges need changing.");
-    } catch (e) { setError(errorMessage(e, "Policy was not created. Check the name and your permissions.")); }
+    } catch (e) { setError(errorMessage(e, "Policy was not created. Check the name and your permissions; contact your finance administrator if it continues.")); }
     finally { setSaving(false); }
   }
 
@@ -157,7 +157,7 @@ export default function FeeStructureManagementPage() {
     if (!tenantId || !institutionId || !policyId || !editPolicyName.trim()) return;
     if (policyRules.some((rule) => !Number.isFinite(Number(rule.minAmount)) || !Number.isFinite(Number(rule.maxAmount))
       || Number(rule.minAmount) < 0 || Number(rule.maxAmount) < Number(rule.minAmount))) {
-      setError("Each fee head needs a valid minimum and a maximum not lower than the minimum. Nothing was saved.");
+      setError("Each fee head needs a valid minimum and a maximum not lower than the minimum. Nothing was saved; correct the amounts and contact your finance administrator if the issue continues.");
       return;
     }
     setSaving(true); setError(""); setNotice("");
@@ -236,7 +236,7 @@ export default function FeeStructureManagementPage() {
     try {
       const result = await api.get("/tenants/" + tenantId + "/fee-structures/" + id + "/assignment-preview");
       setAssignmentPreviews((old) => ({ ...old, [id]: result.data }));
-    } catch (e) { setError(errorMessage(e, "Student count could not be loaded. No assignments were created; check access and retry.")); }
+    } catch (e) { setError(errorMessage(e, "Student count could not be loaded. No assignments were created; check access and retry, then contact your Accountant if it continues.")); }
     finally { setBusyAssignment(""); }
   }
 
@@ -437,7 +437,7 @@ export default function FeeStructureManagementPage() {
             <Button type="button" variant="secondary" onClick={() => void exportCsv()}>Export CSV</Button></div>
         </div>
         <h3>Daily collections</h3>
-        {!report.length ? <p>No collection report loaded for this date range.</p> : <div className="app-table-wrap"><table className="app-table">
+        {!report.length ? <p>No collections were recorded in this date range. Change the dates and refresh; contact your finance administrator if expected payments are missing.</p> : <div className="app-table-wrap"><table className="app-table">
           <thead><tr><th>Day</th><th>Method</th><th>Class / programme</th><th>Collected</th></tr></thead>
           <tbody>{report.map((r, i) => <tr key={i}><td>{String(r.day)}</td><td>{String(r.method)}</td><td>{String(r.classOrProgram || "—")}</td><td>{money(Number(r.amount))}</td></tr>)}</tbody>
         </table></div>}
