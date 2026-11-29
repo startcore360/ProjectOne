@@ -291,6 +291,7 @@ export default function AdmissionCyclesPage() {
           </DataTable>
         )}
       </Panel>
+      {institutionId && tenantId && <AdmissionEnquiryPanel tenantId={tenantId} institutionId={institutionId} />}
     </div>
   );
 }
