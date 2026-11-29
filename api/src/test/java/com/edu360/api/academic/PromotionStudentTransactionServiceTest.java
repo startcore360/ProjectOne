@@ -101,6 +101,8 @@ class PromotionStudentTransactionServiceTest {
 
     @Test void finalYearPassOutBecomesAlumni(){
         common("GRADUATE");
+        PromotionRunItem graduate=item("GRADUATE");graduate.setTargetSectionId(null);
+        when(items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenant,runId,itemId)).thenReturn(Optional.of(graduate));
         service.applyOne(tenant,runId,itemId,actor);
         verify(students).save(argThat(p->"ALUMNI".equals(p.getStatus())));
         verify(enrollments).save(argThat(e->"GRADUATED".equals(e.getOutcome())));
