@@ -67,6 +67,7 @@ class StudentDocumentServiceTest {
         ArgumentCaptor<FileObject> fileCaptor = ArgumentCaptor.forClass(FileObject.class);
         verify(files).save(fileCaptor.capture());
         assertThat(fileCaptor.getValue().getScanStatus()).isEqualTo("PENDING");
+        verify(permissions).authorize(any(), eq("USER_CREATE"), any(), any());
     }
 
     @Test void scannerCallbackMovesPendingDocumentToCleanBeforeVerification() {
