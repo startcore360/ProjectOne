@@ -12,4 +12,5 @@ public interface PromotionRunItemRepository extends JpaRepository<PromotionRunIt
     Optional<PromotionRunItem> findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(
             UUID tenantId, UUID promotionRunId, UUID promotionRunItemId);
     boolean existsByIdTenantIdAndPromotionRunId(UUID tenantId, UUID promotionRunId);
+    long deleteByIdTenantIdAndPromotionRunId(UUID tenantId, UUID promotionRunId);
 }
