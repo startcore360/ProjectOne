@@ -17,6 +17,8 @@ import {
 } from "../api/staffService";
 import { institutionService, type InstitutionItem, type DepartmentItem } from "../api/institutionService";
 import { RoleSelect } from "../components/RoleSelect";
+import { StaffImportModal } from "../components/staff/StaffImportModal";
+import { StaffOnboardingChecklistPanel } from "../components/staff/StaffOnboardingChecklistPanel";
 import { getLocalDateString } from "../../../utils/dateUtils";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
@@ -127,6 +129,9 @@ export default function StaffRecordsPage() {
   });
   const [savingService, setSavingService] = useState(false);
   const [newStaffCreds, setNewStaffCreds] = useState<ProvisionedUserCredentials | null>(null);
+  const [staffImportOpen, setStaffImportOpen] = useState(false);
+  const [importInstitutionId, setImportInstitutionId] = useState("");
+  const checklistInstitutionId = assignments.find((item) => item.status === "ACTIVE" && item.institutionId)?.institutionId ?? "";
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const latestStaffIdRef = useRef<string | null>(staffId ?? null);
@@ -364,7 +369,7 @@ export default function StaffRecordsPage() {
   return (
     <div className="app-page">
       <PageHeader title={staffId ? "Staff profile" : "Staff records"} description={staffId ? "See and update this staff member’s profile, qualifications, assignments and service history." : "View and manage staff profiles, where each person is assigned, their service history and their verified documents."}
-        actions={canManage ? <Button onClick={() => setCreateOpen(true)}>Add staff member</Button> : null} />
+        actions={canManage ? <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}><Button variant="secondary" disabled={institutions.length === 0} onClick={() => { setImportInstitutionId(importInstitutionId || institutions[0]?.institutionId || ""); setStaffImportOpen(true); }}>Import staff CSV</Button><Button onClick={() => setCreateOpen(true)}>Add staff member</Button></div> : null} />
       {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
       <div className="app-two-col staff-records-layout">
         {!staffId && <Panel title="Staff directory" description="Results are limited to the active role scope.">
@@ -426,6 +431,7 @@ export default function StaffRecordsPage() {
           {detailError && <ErrorState title="Could not load staff details" message={detailError} action={selected ? <Button variant="secondary" onClick={() => void loadProfile(selected.id)}>Retry</Button> : undefined} />}
           {selected && !detailLoading && !detailError && (
             <>
+              {checklistInstitutionId ? <StaffOnboardingChecklistPanel tenantId={tenantId!} institutionId={checklistInstitutionId} staffId={selected.id} /> : <Notice tone="info" inline>This staff member has no active institution assignment, so an institution checklist cannot be shown. Add an institution assignment first or contact your Admin.</Notice>}
               <Panel title={selected.fullName} description={`${selected.staffCode} · ${humanize(selected.employmentStatus)}`}>
                 {profileDraft && <form onSubmit={saveProfile} className="app-form">
                   <div className="app-form-grid">
@@ -572,6 +578,7 @@ export default function StaffRecordsPage() {
         </div>
       </div>
 
+      {tenantId && importInstitutionId && <StaffImportModal tenantId={tenantId} institutionId={importInstitutionId} isOpen={staffImportOpen} onClose={() => setStaffImportOpen(false)} onComplete={() => { setStaffImportOpen(false); void loadDirectory(); }} />}
       <CreatedCredentialsModal
         isOpen={!!newStaffCreds}
         user={newStaffCreds ?? { displayName: "" }}
