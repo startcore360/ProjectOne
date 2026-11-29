@@ -462,6 +462,35 @@ class PlatformTenantControllerTest {
     }
 
     @Test
+    void activateTenantRejectsPaidInvoiceBelongingToAnotherTenant() {
+        UUID tenantId = UUID.randomUUID();
+        Tenant tenant = Tenant.builder().tenantId(tenantId).planId(PLAN_ID).state(TenantState.TRIAL).build();
+        UUID invoiceId = UUID.randomUUID();
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(paidInvoice(invoiceId, UUID.randomUUID())));
+
+        assertThatThrownBy(() -> controller.activateTenant(
+                tenantId, new TenantActivationRequest(invoiceId, "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("belonging to this tenant");
+    }
+
+    @Test
+    void activateTenantRejectsUnpaidInvoice() {
+        UUID tenantId = UUID.randomUUID();
+        Tenant tenant = Tenant.builder().tenantId(tenantId).planId(PLAN_ID).state(TenantState.TRIAL).build();
+        UUID invoiceId = UUID.randomUUID();
+        Invoice unpaid = Invoice.builder().invoiceId(invoiceId).tenantId(tenantId).status("SENT").build();
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(unpaid));
+
+        assertThatThrownBy(() -> controller.activateTenant(
+                tenantId, new TenantActivationRequest(invoiceId, "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("verified paid invoice");
+    }
+
+    @Test
     void activateTenant_allowsProductOwnerWhenNoBlockers() {
         UUID tenantId = UUID.randomUUID();
         Tenant tenant = Tenant.builder()
