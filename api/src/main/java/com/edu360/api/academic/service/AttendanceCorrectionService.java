@@ -145,11 +145,10 @@ public class AttendanceCorrectionService {
         jdbc.update("""
                 INSERT INTO app.attendance_correction_request
                 (tenant_id, attendance_correction_request_id, institution_id, attendance_session_id,
-                 requested_by_user_id, reason, approval_request_id, status, created_by, updated_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'REQUESTED', ?, ?)
+                 requested_by_user_id, reason, status, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)
                 """, tenantId, correctionRequestId, institutionId, attendanceSessionId,
-                actor.userAccountId(), reason.trim(), approvalRequestId,
-                actor.userAccountId(), actor.userAccountId());
+                actor.userAccountId(), reason.trim(), actor.userAccountId(), actor.userAccountId());
         jdbc.update("""
                 INSERT INTO app.attendance_correction
                 (tenant_id, attendance_correction_id, institution_id, attendance_correction_request_id,
@@ -157,6 +156,12 @@ public class AttendanceCorrectionService {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, tenantId, correctionId, institutionId, correctionRequestId, attendanceEntryId,
                 academicYear, oldStatus, newStatus, actor.userAccountId(), actor.userAccountId());
+        // The database freezes correction lines as soon as the header leaves DRAFT.
+        jdbc.update("""
+                UPDATE app.attendance_correction_request
+                   SET status='REQUESTED', approval_request_id=?, updated_by=?
+                 WHERE tenant_id=? AND attendance_correction_request_id=? AND status='DRAFT'
+                """, approvalRequestId, actor.userAccountId(), tenantId, correctionRequestId);
 
         return jdbc.queryForMap("""
                 SELECT r.attendance_correction_request_id, r.attendance_session_id, r.reason, r.status,
