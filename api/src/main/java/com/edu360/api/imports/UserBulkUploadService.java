@@ -757,6 +757,11 @@ public class UserBulkUploadService {
         if (countryCode != null && !countryCode.matches("(?i)^[A-Z]{2}$")) {
             errors.add(new RowValidationError("countryCode", "INVALID_VALUE", "Country code must be a two-letter ISO code, for example IN. Correct the value or contact your Institution Admin."));
         }
+        String emergencyName = getCell(cells, headerMap, "emergencycontactname");
+        if ((emergencyName == null) != (emergencyMobile == null)) {
+            errors.add(new RowValidationError("emergencyContactName", "EMERGENCY_CONTACT_INCOMPLETE",
+                    "Emergency contact name and mobile must be provided together. Complete both fields or leave both blank; contact your Institution Admin if you need help."));
+        }
         String emergencyMobile = getCell(cells, headerMap, "emergencycontactmobile");
         if (emergencyMobile != null && normalizeMobile(emergencyMobile) == null) {
             errors.add(new RowValidationError("emergencyContactMobile", "INVALID_PHONE_FORMAT", "Emergency contact mobile must be a valid 10-digit or international number. Correct it or contact your Institution Admin."));
