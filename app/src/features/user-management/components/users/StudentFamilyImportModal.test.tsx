@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { institutionService } from "../../../institution-admin/api/institutionService";
 import { userManagementService } from "../../api/userManagementService";
 import { StudentFamilyImportModal } from "./StudentFamilyImportModal";
@@ -18,6 +18,10 @@ vi.mock("../../api/userManagementService", () => ({
 
 describe("StudentFamilyImportModal", () => {
   afterEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:student-template") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  });
 
   it("selects the institution-specific template endpoint for a college", async () => {
     vi.mocked(institutionService.listInstitutions).mockResolvedValueOnce({
