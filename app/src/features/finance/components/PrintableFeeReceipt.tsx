@@ -24,7 +24,7 @@ export default function PrintableFeeReceipt({ receipt }: Props) {
       <div className="relative">
         <header className="flex flex-col justify-between gap-4 border-b border-[#e2e8f0] pb-5 sm:flex-row">
           <div><p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#4f46e5]">Official fee receipt</p><h1 className="mt-2 text-2xl font-bold text-[#0f172a]">{receipt.institutionName}</h1><p className="mt-1 text-sm text-[#64748b]">Student finance and accounts</p></div>
-          <div className="sm:text-right"><p className="text-xs uppercase text-[#64748b]">Receipt number</p><p className="mt-1 text-lg font-semibold text-[#0f172a]">{receipt.receiptLabel}</p><p className="mt-1 text-xs text-[#64748b]">Payment ID: {receipt.paymentId}</p></div>
+          <div className="sm:text-right"><p className="text-xs uppercase text-[#64748b]">Receipt number</p><p className="mt-1 text-lg font-semibold text-[#0f172a]">{receipt.receiptLabel}</p></div>
         </header>
         <dl className="grid gap-4 py-5 text-sm sm:grid-cols-2">
           <div><dt className="text-[#64748b]">Received from</dt><dd className="mt-1 font-semibold text-[#0f172a]">{receipt.studentName}</dd></div>
