@@ -14,6 +14,7 @@ export default function YearEndOperationsPage(){
  const [sessions,setSessions]=useState<AcademicSessionItem[]>([]);const [fromSessionId,setFromSessionId]=useState("");const [toSessionId,setToSessionId]=useState("");
  const [run,setRun]=useState<PromotionRunItem|null>(null);const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
  const institution=institutions.find(x=>x.institutionId===institutionId);
+ const denied=/denied|forbidden|permission/i.test(error);
  useEffect(()=>{if(!tenantId)return;let active=true;institutionService.listInstitutions(tenantId).then(r=>{if(active)setInstitutions(r.items??[]);}).catch(e=>{if(active)setError(getApiErrorMessage(e));});return()=>{active=false;};},[tenantId]);
  useEffect(()=>{if(!tenantId||!institutionId){setSessions([]);setFromSessionId("");setToSessionId("");return;}let active=true;setLoading(true);institutionService.listAcademicSessions(tenantId,institutionId).then(items=>{if(active)setSessions(items.filter(x=>x.status!=="ARCHIVED"));}).catch(e=>{if(active)setError(getApiErrorMessage(e));}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[tenantId,institutionId]);
  const createRun=async()=>{if(!tenantId||!institutionId||!fromSessionId||!toSessionId){setError("Choose the institution and both academic years before creating a promotion run.");return;}setBusy(true);setError("");setMessage("");try{const created=await academicService.createPromotionRun(tenantId,{institutionId,fromSessionId,toSessionId});setRun(created);setMessage("Promotion run created. Review the student-by-student preview before submitting it for approval.");}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
@@ -22,7 +23,7 @@ export default function YearEndOperationsPage(){
  return <div className="app-page">
   <PageHeader title="Year-end promotion and academic year" description="Open the next academic year, preview each student's outcome, obtain independent approval, apply placements, and undo within seven days when no new-year records exist."/>
   {loading&&<Notice tone="info">Loading institutions and academic years…</Notice>}
-  {error&&<Notice tone="danger">{error} If access is denied, contact the institution administrator.</Notice>}
+  {error&&(denied?<Notice tone="warning" title="Access denied">Your current role cannot perform this year-end action. Contact the institution administrator to review promotion and calendar permissions.</Notice>:<Notice tone="danger">{error} Correct the institution or academic-year selection and contact the institution administrator if the issue continues.</Notice>)}
   {message&&<Notice tone="success">{message}</Notice>}
   <Panel title="Select institution and academic year">
    <SelectField id="year-end-institution" label="Institution" value={institutionId} onChange={e=>{setInstitutionId(e.target.value);setRun(null);}}><option value="">Choose an institution</option>{institutions.map(i=><option key={i.institutionId} value={i.institutionId}>{i.institutionName} ({i.institutionType==="SCHOOL"?"School":"College"})</option>)}</SelectField>
