@@ -36,6 +36,7 @@ import com.edu360.api.institution.LeaveApproverSettingRepository;
 import com.edu360.api.platform.Plan;
 import com.edu360.api.platform.PlanRepository;
 import com.edu360.api.platform.PlatformRole;
+import com.edu360.api.platformops.billing.Invoice;
 import com.edu360.api.platformops.billing.InvoiceRepository;
 import com.edu360.api.platformops.dto.CreatePlanRequest;
 import com.edu360.api.platformops.dto.PlanResponse;
@@ -87,7 +88,6 @@ class PlatformTenantControllerTest {
         leaveApproverSettingRepository = mock(LeaveApproverSettingRepository.class);
         institutionRepository = mock(InstitutionRepository.class);
         invoiceRepository = mock(InvoiceRepository.class);
-        org.mockito.Mockito.lenient().when(invoiceRepository.existsByTenantIdAndStatus(any(), eq("PAID"))).thenReturn(true);
         platformAuditWriter = mock(PlatformAuditWriter.class);
         platformPermissionService = com.edu360.api.platformops.PlatformTestSupport.permissions(com.edu360.api.platformops.PlatformAccessLookup.standardRolesOnly());
 
@@ -124,6 +124,19 @@ class PlatformTenantControllerTest {
                 .firstAdminNationalIdLast4("4582")
                 .timeZone("Asia/Kolkata")
                 .dataRegion("IN")
+                .build();
+    }
+
+    private Invoice paidInvoice(UUID invoiceId, UUID tenantId) {
+        return Invoice.builder()
+                .invoiceId(invoiceId)
+                .tenantId(tenantId)
+                .invoiceNumber("INV-2026-0001")
+                .paymentReference("PAY-2026-X8841")
+                .totalAmount(new BigDecimal("499.00"))
+                .currencyCode("INR")
+                .status("PAID")
+                .paidAt(Instant.parse("2026-11-20T10:00:00Z"))
                 .build();
     }
 
@@ -397,7 +410,9 @@ class PlatformTenantControllerTest {
         when(institutionRepository.findByIdTenantIdAndStatusIn(eq(tenantId), any())).thenReturn(List.of());
         when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        TenantActivationRequest request = new TenantActivationRequest("PAY-2026-X8841", "Payment confirmed");
+        UUID invoiceId = UUID.randomUUID();
+        when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(paidInvoice(invoiceId, tenantId)));
+        TenantActivationRequest request = new TenantActivationRequest(invoiceId, "Payment confirmed");
         ResponseEntity<TenantResponse> response = controller.activateTenant(
                 tenantId, request, authFor(PlatformRole.PRODUCT_OWNER));
 
@@ -413,7 +428,7 @@ class PlatformTenantControllerTest {
         UUID tenantId = UUID.randomUUID();
 
         assertThatThrownBy(() -> controller.activateTenant(
-                tenantId, new TenantActivationRequest("PAY-1", "Test"), authFor(PlatformRole.SUPPORT_MANAGER)))
+                tenantId, new TenantActivationRequest(UUID.randomUUID(), "Test"), authFor(PlatformRole.SUPPORT_MANAGER)))
                 .isInstanceOf(UnauthorizedException.class);
     }
 
@@ -437,8 +452,10 @@ class PlatformTenantControllerTest {
         when(leaveApproverSettingRepository.existsByIdTenantIdAndSubjectRoleAndStatus(tenantId, "VICE_CHANCELLOR", "ACTIVE"))
                 .thenReturn(false);
 
+        UUID invoiceId = UUID.randomUUID();
+        when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(paidInvoice(invoiceId, tenantId)));
         assertThatThrownBy(() -> controller.activateTenant(
-                tenantId, new TenantActivationRequest("PAY-1", "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
+                tenantId, new TenantActivationRequest(invoiceId, "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("VC_LEAVE_APPROVER_MISSING");
     }
@@ -472,8 +489,10 @@ class PlatformTenantControllerTest {
         when(leaveApproverSettingRepository.existsByIdTenantIdAndSubjectRoleAndInstitutionIdAndStatus(tenantId, "PRINCIPAL", instId, "ACTIVE"))
                 .thenReturn(false);
 
+        UUID invoiceId = UUID.randomUUID();
+        when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(paidInvoice(invoiceId, tenantId)));
         assertThatThrownBy(() -> controller.activateTenant(
-                tenantId, new TenantActivationRequest("PAY-1", "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
+                tenantId, new TenantActivationRequest(invoiceId, "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("PRINCIPAL_LEAVE_APPROVER_MISSING");
     }
