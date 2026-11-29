@@ -240,7 +240,7 @@ public class FeeStructureService {
         String principalRole = "SCHOOL".equalsIgnoreCase(institutionType)
                 ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
         return jdbc.query("""
-            SELECT rd.role_code
+            SELECT COALESCE(rd.base_standard_role, rd.role_code)
               FROM app.user_role_assignment ura
               JOIN app.role_definition rd
                 ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
@@ -255,8 +255,11 @@ public class FeeStructureService {
                AND COALESCE(rd.base_standard_role, rd.role_code) IN ('MANAGEMENT', :principalRole)
                AND ura.effective_from<=now()
                AND (ura.effective_to IS NULL OR ura.effective_to>now())
-               AND (ura.scope_type='TENANT' OR
-                    (ura.scope_type='INSTITUTION' AND ura.institution_id=:institutionId))
+               AND (
+                    (COALESCE(rd.base_standard_role, rd.role_code)='MANAGEMENT' AND ura.scope_type='TENANT')
+                    OR (COALESCE(rd.base_standard_role, rd.role_code)=:principalRole
+                        AND ura.scope_type='INSTITUTION' AND ura.institution_id=:institutionId)
+               )
                AND (ra.action_code='FEE_STRUCTURE_APPROVE'
                     OR COALESCE(rd.base_standard_role, rd.role_code)='MANAGEMENT')
                AND (
@@ -276,7 +279,7 @@ public class FeeStructureService {
                            AND active.user_role_assignment_id=ura.user_role_assignment_id
                     )
                )
-             ORDER BY CASE rd.role_code WHEN 'MANAGEMENT' THEN 1 ELSE 2 END
+             ORDER BY CASE COALESCE(rd.base_standard_role, rd.role_code) WHEN 'MANAGEMENT' THEN 1 ELSE 2 END
              LIMIT 1
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("preparerId", preparerId).addValue("principalRole", principalRole)

@@ -52,7 +52,8 @@ public class FeeReadService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listFeeStructures(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
-        authorize(actor, tenantId, institutionId);
+        permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
+                "FEE_STRUCTURE_CREATE", RbacScope.institution(institutionId), RbacTarget.NONE);
         String sql = """
             SELECT fs.fee_structure_id AS "feeStructureId", fs.institution_id AS "institutionId",
                    fs.academic_session_id AS "academicSessionId", ac.session_label AS "academicYearName",
