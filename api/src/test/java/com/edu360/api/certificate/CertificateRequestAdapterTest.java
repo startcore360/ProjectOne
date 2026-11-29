@@ -38,6 +38,25 @@ class CertificateRequestAdapterTest {
         verify(permissions).authorize(any(),eq("CERTIFICATE_REQUEST"),any(),any());
     }
 
+    @Test void transferCertificateRequestAllowsTheExistingPrincipalOverride(){
+        UUID tenant=UUID.randomUUID(),actorId=UUID.randomUUID(),institution=UUID.randomUUID(),student=UUID.randomUUID(),requestId=UUID.randomUUID();
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        NoDuesVerificationService noDues=mock(NoDuesVerificationService.class);
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        doReturn(Map.of("institution_id",institution)).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+        when(noDues.verifyClearance(student)).thenReturn(new NoDuesVerificationService.ClearanceResult(student,institution,false,"NO_DUES_PENDING",
+                List.of(new NoDuesVerificationService.DuesItem("FEES","OUTSTANDING","Outstanding fee installments",1,new BigDecimal("40.00"),true))));
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of("certificate_request_id",requestId,"status","REQUESTED"));
+        CertificateRequestAdapter adapter=new CertificateRequestAdapter(jdbc,noDues,permissions);
+        TenantPrincipal actor=new TenantPrincipal(tenant,actorId,UserType.STAFF,"Administrator",false);
+
+        Map<String,Object> result=adapter.requestTransferCertificate(actor,student,"Year-end transfer","Principal-approved no-dues override");
+
+        assertEquals("REQUESTED",result.get("status"));
+        verify(permissions).authorize(any(),eq("NO_DUES_OVERRIDE"),any(),any());
+        verify(jdbc).update(contains("INSERT INTO app.certificate_request"),any(Object[].class));
+    }
+
     @Test void withdrawalRechecksDuesAndRefusesAStaleClearance(){
         UUID tenant=UUID.randomUUID(),actorId=UUID.randomUUID(),institution=UUID.randomUUID();
         UUID student=UUID.randomUUID(),requestId=UUID.randomUUID();
