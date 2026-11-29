@@ -1267,7 +1267,8 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
 
         Map<String, Map<String, Object>> activationAuditDetails = Map.of(
                 "activationInvoiceId", Map.of("old", "", "new", selectedInvoice.getInvoiceId().toString()),
-                "invoiceNumber", Map.of("old", "", "new", selectedInvoice.getInvoiceNumber()),
+                "invoiceNumber", Map.of("old", "", "new",
+                        selectedInvoice.getInvoiceNumber() == null ? "" : selectedInvoice.getInvoiceNumber()),
                 "paymentReference", Map.of("old", "", "new",
                         selectedInvoice.getPaymentReference() == null ? "" : selectedInvoice.getPaymentReference()));
         platformAuditWriter.record(principal, tenantId, "TENANT_ACTIVATED", "UPDATE",
