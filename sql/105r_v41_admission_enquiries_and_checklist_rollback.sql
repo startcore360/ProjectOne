@@ -1,5 +1,11 @@
 -- Rollback C15 migration 105. Admission enquiry and checklist configuration will be removed.
 BEGIN;
+DO $
+BEGIN
+ IF EXISTS (SELECT 1 FROM app.certificate_request WHERE requester_kind='INSTITUTION_ADMIN') THEN
+  RAISE EXCEPTION 'C15 rollback refused: archive institution-admin year-end certificate requests before restoring the requester-kind constraint.';
+ END IF;
+END $;
 ALTER TABLE app.certificate_request DROP CONSTRAINT IF EXISTS ck_certificate_request_withdrawal_applied;
 ALTER TABLE app.certificate_request DROP COLUMN IF EXISTS withdrawal_applied_at;
 ALTER TABLE app.certificate_request DROP COLUMN IF EXISTS withdrawal_applied_by_user_id;
