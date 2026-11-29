@@ -100,10 +100,48 @@ public class AcademicYearRolloverService {
     }
     private void copyC2BellSchedule(UUID t,UUID i,UUID from,UUID to,UUID actor,Map<String,Integer> c,Map<String,Integer>s){
         int src=count("SELECT count(*) FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",t,i,from);
-        int groups=jdbc.update("INSERT INTO app.class_group(tenant_id,class_group_id,institution_id,academic_session_id,group_name,display_order,created_by,updated_by) SELECT g.tenant_id,gen_random_uuid(),g.institution_id,?,g.group_name,g.display_order,?,? FROM app.class_group g WHERE g.tenant_id=? AND g.institution_id=? AND g.academic_session_id=? AND NOT EXISTS(SELECT 1 FROM app.class_group z WHERE z.tenant_id=g.tenant_id AND z.institution_id=g.institution_id AND z.academic_session_id=? AND z.group_name=g.group_name)",to,actor,actor,t,i,from,to);
-        jdbc.update("INSERT INTO app.class_group_member(tenant_id,class_group_member_id,institution_id,academic_session_id,class_group_id,class_id,created_by) SELECT m.tenant_id,gen_random_uuid(),m.institution_id,?,ng.class_group_id,m.class_id,? FROM app.class_group_member m JOIN app.class_group og ON og.tenant_id=m.tenant_id AND og.class_group_id=m.class_group_id JOIN app.class_group ng ON ng.tenant_id=og.tenant_id AND ng.institution_id=og.institution_id AND ng.academic_session_id=? AND ng.group_name=og.group_name WHERE m.tenant_id=? AND m.institution_id=? AND m.academic_session_id=? ON CONFLICT DO NOTHING",to,actor,to,t,i,from);
-        int p=jdbc.update("INSERT INTO app.period_structure(tenant_id,period_structure_id,institution_id,academic_session_id,structure_name,institution_type,class_group_id,program_id,program_year_id,semester_id,working_days,created_by,updated_by) SELECT x.tenant_id,gen_random_uuid(),x.institution_id,?,x.structure_name,x.institution_type,ng.class_group_id,x.program_id,x.program_year_id,x.semester_id,x.working_days,?,? FROM app.period_structure x LEFT JOIN app.class_group og ON og.tenant_id=x.tenant_id AND og.class_group_id=x.class_group_id LEFT JOIN app.class_group ng ON ng.tenant_id=og.tenant_id AND ng.institution_id=og.institution_id AND ng.academic_session_id=? AND ng.group_name=og.group_name WHERE x.tenant_id=? AND x.institution_id=? AND x.academic_session_id=? AND (x.class_group_id IS NULL OR ng.class_group_id IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM app.period_structure z WHERE z.tenant_id=x.tenant_id AND z.institution_id=x.institution_id AND z.academic_session_id=? AND z.structure_name=x.structure_name)",to,actor,actor,to,t,i,from,to);
-        int slotSource=count("SELECT count(*) FROM app.period_slot ps JOIN app.period_structure p ON p.tenant_id=ps.tenant_id AND p.period_structure_id=ps.period_structure_id WHERE p.tenant_id=? AND p.institution_id=? AND p.academic_session_id=?",t,i,from);\n        int slotCopied=jdbc.update("INSERT INTO app.period_slot(tenant_id,period_slot_id,institution_id,period_structure_id,slot_order,period_no,start_time,end_time,is_break,break_label,created_by,updated_by) SELECT s.tenant_id,gen_random_uuid(),s.institution_id,np.period_structure_id,s.slot_order,s.period_no,s.start_time,s.end_time,s.is_break,s.break_label,?,? FROM app.period_slot s JOIN app.period_structure op ON op.tenant_id=s.tenant_id AND op.period_structure_id=s.period_structure_id JOIN app.period_structure np ON np.tenant_id=op.tenant_id AND np.institution_id=op.institution_id AND np.academic_session_id=? AND np.structure_name=op.structure_name WHERE s.tenant_id=? AND op.institution_id=? AND op.academic_session_id=? ON CONFLICT DO NOTHING",actor,actor,to,t,i,from);
+        int groupSource=count("SELECT count(*) FROM app.class_group WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",t,i,from);
+        int groups=jdbc.update("""
+          INSERT INTO app.class_group(tenant_id,class_group_id,institution_id,academic_session_id,group_name,display_order,created_by,updated_by)
+          SELECT g.tenant_id,gen_random_uuid(),g.institution_id,?,g.group_name,g.display_order,?,?
+            FROM app.class_group g WHERE g.tenant_id=? AND g.institution_id=? AND g.academic_session_id=?
+             AND NOT EXISTS(SELECT 1 FROM app.class_group z WHERE z.tenant_id=g.tenant_id AND z.institution_id=g.institution_id AND z.academic_session_id=? AND z.group_name=g.group_name)
+          """,to,actor,actor,t,i,from,to);
+        c.put("classGroups",groups);s.put("classGroups",Math.max(0,groupSource-groups));
+        int groupMembers=jdbc.update("""
+          INSERT INTO app.class_group_member(tenant_id,class_group_member_id,institution_id,academic_session_id,class_group_id,class_id,created_by)
+          SELECT m.tenant_id,gen_random_uuid(),m.institution_id,?,ng.class_group_id,m.class_id,?
+            FROM app.class_group_member m
+            JOIN app.class_group og ON og.tenant_id=m.tenant_id AND og.class_group_id=m.class_group_id
+            JOIN app.class_group ng ON ng.tenant_id=og.tenant_id AND ng.institution_id=og.institution_id
+                 AND ng.academic_session_id=? AND ng.group_name=og.group_name
+           WHERE m.tenant_id=? AND m.institution_id=? AND m.academic_session_id=?
+          ON CONFLICT DO NOTHING
+          """,to,actor,to,t,i,from);
+        c.put("classGroupMembers",groupMembers);
+        int p=jdbc.update("""
+          INSERT INTO app.period_structure(tenant_id,period_structure_id,institution_id,academic_session_id,structure_name,institution_type,class_group_id,program_id,program_year_id,semester_id,working_days,created_by,updated_by)
+          SELECT x.tenant_id,gen_random_uuid(),x.institution_id,?,x.structure_name,x.institution_type,ng.class_group_id,x.program_id,x.program_year_id,x.semester_id,x.working_days,?,?
+            FROM app.period_structure x
+            LEFT JOIN app.class_group og ON og.tenant_id=x.tenant_id AND og.class_group_id=x.class_group_id
+            LEFT JOIN app.class_group ng ON ng.tenant_id=og.tenant_id AND ng.institution_id=og.institution_id
+                 AND ng.academic_session_id=? AND ng.group_name=og.group_name
+           WHERE x.tenant_id=? AND x.institution_id=? AND x.academic_session_id=?
+             AND (x.class_group_id IS NULL OR ng.class_group_id IS NOT NULL)
+             AND NOT EXISTS(SELECT 1 FROM app.period_structure z WHERE z.tenant_id=x.tenant_id AND z.institution_id=x.institution_id AND z.academic_session_id=? AND z.structure_name=x.structure_name)
+          """,to,actor,actor,to,t,i,from,to);
+        int slotSource=count("SELECT count(*) FROM app.period_slot ps JOIN app.period_structure p ON p.tenant_id=ps.tenant_id AND p.period_structure_id=ps.period_structure_id WHERE p.tenant_id=? AND p.institution_id=? AND p.academic_session_id=?",t,i,from);
+        int slotCopied=jdbc.update("""
+          INSERT INTO app.period_slot(tenant_id,period_slot_id,institution_id,period_structure_id,slot_order,period_no,start_time,end_time,is_break,break_label,created_by,updated_by)
+          SELECT s.tenant_id,gen_random_uuid(),s.institution_id,np.period_structure_id,s.slot_order,s.period_no,s.start_time,s.end_time,s.is_break,s.break_label,?,?
+            FROM app.period_slot s
+            JOIN app.period_structure op ON op.tenant_id=s.tenant_id AND op.period_structure_id=s.period_structure_id
+            JOIN app.period_structure np ON np.tenant_id=op.tenant_id AND np.institution_id=op.institution_id
+                 AND np.academic_session_id=? AND np.structure_name=op.structure_name
+           WHERE s.tenant_id=? AND op.institution_id=? AND op.academic_session_id=?
+          ON CONFLICT DO NOTHING
+          """,actor,actor,to,t,i,from);
+        c.put("bellScheduleSlots",slotCopied);s.put("bellScheduleSlots",Math.max(0,slotSource-slotCopied));
         c.put("bellSchedules",p);s.put("bellSchedules",Math.max(0,src-p));
     }
     private void copyFeeDrafts(UUID t,UUID i,UUID from,UUID to,UUID actor,Map<String,Integer> c,Map<String,Integer>s){
