@@ -85,7 +85,7 @@ public class AcademicYearRolloverService {
         Map<String,Integer> m=new LinkedHashMap<>();
         m.put("sections",count("SELECT count(*) FROM app.section WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",t,i,s));
         m.put("courseOfferings",count("SELECT count(*) FROM app.course_offering WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",t,i,s));
-        m.put("subjectAllocations",count("SELECT count(*) FROM app.subject_allocation a JOIN app.course_offering o ON o.tenant_id=a.tenant_id AND o.course_offering_id=a.course_offering_id WHERE a.tenant_id=? AND a.institution_id=? AND o.academic_session_id=?",t,i,s));
+        m.put("subjectAllocations",count("SELECT count(*) FROM app.subject_allocation a JOIN app.course_offering o ON o.tenant_id=a.tenant_id AND o.course_offering_id=a.course_offering_id WHERE a.tenant_id=? AND a.institution_id=? AND o.academic_session_id=? AND a.status='ACTIVE'",t,i,s));
         m.put("classGroups",count("SELECT count(*) FROM app.class_group WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",t,i,s));
         m.put("bellSchedules",count("SELECT count(*) FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",t,i,s));
         m.put("bellScheduleSlots",count("SELECT count(*) FROM app.period_slot ps JOIN app.period_structure p ON p.tenant_id=ps.tenant_id AND p.period_structure_id=ps.period_structure_id WHERE p.tenant_id=? AND p.institution_id=? AND p.academic_session_id=?",t,i,s));
