@@ -16,7 +16,9 @@ ALTER TABLE app.promotion_run
     ADD CONSTRAINT ck_promotion_run_execution_summary
     CHECK (jsonb_typeof(execution_summary) = 'object'),
     ADD CONSTRAINT ck_promotion_run_approver_separation
-    CHECK (approved_by IS NULL OR approved_by <> created_by);
+    CHECK (approved_by IS NULL OR approved_by <> created_by),
+    ADD CONSTRAINT ck_promotion_run_approved_actor_required
+    CHECK (status NOT IN ('APPROVED','EXECUTED','PARTIAL_EXECUTED','REVERTED') OR approved_by IS NOT NULL);
 
 ALTER TABLE app.promotion_run_item
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_decision;
@@ -43,6 +45,9 @@ ALTER TABLE app.promotion_run_item
     CHECK (execution_status IN ('PENDING','SUCCEEDED','FAILED','UNDONE')),
     ADD CONSTRAINT ck_promotion_run_item_execution_message
     CHECK (execution_message IS NULL OR char_length(execution_message) <= 500),
+    ADD CONSTRAINT ck_promotion_run_item_target_section
+    CHECK ((decision IN ('PROMOTE','DETAIN') AND target_section_id IS NOT NULL)
+        OR (decision IN ('GRADUATE','LEFT_OUT') AND target_section_id IS NULL)),
     ADD CONSTRAINT ck_promotion_run_item_decision_reason
     CHECK (decision_reason IS NULL OR char_length(decision_reason) BETWEEN 1 AND 500),
     ADD CONSTRAINT ck_promotion_run_item_result_percentage
