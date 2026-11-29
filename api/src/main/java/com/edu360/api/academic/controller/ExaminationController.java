@@ -44,6 +44,11 @@ public class ExaminationController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/cycles")
+    public List<Map<String,Object>> cycles(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.cycles(tenantId,principal(auth,tenantId),institutionId);
+    }
+
     @GetMapping("/hall-ticket-checks")
     public Map<String,Object> hallTicketPolicy(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
         return service.hallTicketPolicy(tenantId,principal(auth,tenantId),institutionId);
