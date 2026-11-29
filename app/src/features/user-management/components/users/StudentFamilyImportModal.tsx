@@ -140,7 +140,7 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
                 <Button onClick={() => void startImport()} busy={starting} disabled={job.validRows === 0 || starting}>Import {job.validRows} valid rows</Button>
               </div>
             )}
-            <Notice tone="info" inline>Temporary student credentials are handed to the in-memory C1 sign-in-sheet hook; passwords are not shown here or stored in this screen.</Notice>
+            <Notice tone="info" inline>Temporary student credentials are available through the one-time in-memory C1 sign-in-sheet handoff. The C1 sheet must consume that handoff; passwords are not shown here or stored in this screen.</Notice>
           </section>
         )}
       </div>
