@@ -58,14 +58,18 @@ export default function StaffLeaveCalendarPage() {
   useEffect(() => { void load(); }, [load]);
 
   const isSchool = institutionType.toUpperCase().includes("SCHOOL");
-  const title = isSchool ? "Teachers and staff away" : "Faculty and staff away";
+  const isCollege = institutionType.toUpperCase().includes("COLLEGE");
+  const title = isSchool ? "Teachers and staff away"
+    : isCollege ? "Faculty and staff away" : "Staff away calendar";
 
   return (
     <div className="app-page">
       <PageHeader title={title}
         description={isSchool
           ? "See approved teacher and staff absences for the selected dates. Use this view to plan class and section cover."
-          : "See approved faculty and staff absences for the selected dates. Use this view to plan program and semester cover."} />
+          : isCollege
+            ? "See approved faculty and staff absences for the selected dates. Use this view to plan program and semester cover."
+            : "See approved staff absences for the selected dates. Ask your Admin to confirm the institution type if this wording is unexpected."} />
       <div className="app-inline-form">
         <DateField id="away-from" label="From" value={from} onChange={(event) => setFrom(event.target.value)} />
         <DateField id="away-through" label="Through" value={through} onChange={(event) => setThrough(event.target.value)} />
