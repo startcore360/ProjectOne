@@ -98,7 +98,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
  @Transactional(readOnly=true) public List<Map<String,Object>> register(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,LocalDate date){
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section));
   return jdbc.queryForList("""
-   SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,e.enrollment_id,p.student_profile_id,
+   SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,a.attendance_entry_id,e.enrollment_id,p.student_profile_id,
     p.student_code,p.full_name,a.status AS attendance_status
    FROM app.attendance_session s
    LEFT JOIN app.attendance_entry a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id AND a.attendance_session_id=s.attendance_session_id AND a.academic_year=s.academic_year
