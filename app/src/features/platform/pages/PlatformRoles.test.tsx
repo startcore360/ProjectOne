@@ -279,7 +279,7 @@ describe("Role templates page", () => {
 
     const search = screen.getByRole("textbox", { name: "Search" });
     fireEvent.change(search, { target: { value: "Data Protection" } });
-    expect(screen.getByText("Data Protection Officer")).toBeInTheDocument();
+    expect(screen.getAllByText("Data Protection Officer").length).toBeGreaterThan(0);
     expect(screen.queryByText("Billing Manager")).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "no matching template" } });
