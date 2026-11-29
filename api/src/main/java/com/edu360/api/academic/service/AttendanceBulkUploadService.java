@@ -127,7 +127,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             if(date==null) issues.add("Date must use YYYY-MM-DD.");
             if(admission==null||admission.isBlank()) issues.add("Student admission number is required.");
             if(status==null||!List.of("PRESENT","ABSENT","ON_APPROVED_LEAVE","NOT_HELD").contains(status.toUpperCase(java.util.Locale.ROOT))) issues.add("Status must be PRESENT, ABSENT, ON_APPROVED_LEAVE or NOT_HELD.");
-            String unique=(className+"|"+sectionName+"|"+date+"|"+admission).toLowerCase();
+            String unique=(String.valueOf(className).trim()+"|"+String.valueOf(sectionName).trim()+"|"+date+"|"+String.valueOf(admission).trim()).toLowerCase(java.util.Locale.ROOT);
             if(!seen.add(unique)) issues.add("This student appears more than once for the same class, section and date.");
             Row row=null;
             if(issues.isEmpty()) {
