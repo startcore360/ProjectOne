@@ -128,7 +128,7 @@ public class AcademicYearRolloverService {
                  AND ng.academic_session_id=? AND ng.group_name=og.group_name
            WHERE x.tenant_id=? AND x.institution_id=? AND x.academic_session_id=?
              AND (x.class_group_id IS NULL OR ng.class_group_id IS NOT NULL)
-             AND NOT EXISTS(SELECT 1 FROM app.period_structure z WHERE z.tenant_id=x.tenant_id AND z.institution_id=x.institution_id AND z.academic_session_id=? AND z.structure_name=x.structure_name)
+             AND NOT EXISTS(SELECT 1 FROM app.period_structure z WHERE z.tenant_id=x.tenant_id AND z.institution_id=x.institution_id AND z.academic_session_id=? AND ((x.class_group_id IS NOT NULL AND z.class_group_id=ng.class_group_id) OR (x.program_id IS NOT NULL AND z.program_id=x.program_id AND z.program_year_id IS NOT DISTINCT FROM x.program_year_id AND z.semester_id IS NOT DISTINCT FROM x.semester_id)))
           """,to,actor,actor,to,t,i,from,to);
         int slotSource=count("SELECT count(*) FROM app.period_slot ps JOIN app.period_structure p ON p.tenant_id=ps.tenant_id AND p.period_structure_id=ps.period_structure_id WHERE p.tenant_id=? AND p.institution_id=? AND p.academic_session_id=?",t,i,from);
         int slotCopied=jdbc.update("""
@@ -136,11 +136,14 @@ public class AcademicYearRolloverService {
           SELECT s.tenant_id,gen_random_uuid(),s.institution_id,np.period_structure_id,s.slot_order,s.period_no,s.start_time,s.end_time,s.is_break,s.break_label,?,?
             FROM app.period_slot s
             JOIN app.period_structure op ON op.tenant_id=s.tenant_id AND op.period_structure_id=s.period_structure_id
-            JOIN app.period_structure np ON np.tenant_id=op.tenant_id AND np.institution_id=op.institution_id
-                 AND np.academic_session_id=? AND np.structure_name=op.structure_name
+            LEFT JOIN app.class_group og ON og.tenant_id=op.tenant_id AND og.class_group_id=op.class_group_id
+            LEFT JOIN app.class_group ng ON ng.tenant_id=og.tenant_id AND ng.institution_id=og.institution_id AND ng.academic_session_id=? AND ng.group_name=og.group_name
+            JOIN app.period_structure np ON np.tenant_id=op.tenant_id AND np.institution_id=op.institution_id AND np.academic_session_id=?
+                 AND ((op.class_group_id IS NOT NULL AND np.class_group_id=ng.class_group_id)
+                   OR (op.program_id IS NOT NULL AND np.program_id=op.program_id AND np.program_year_id IS NOT DISTINCT FROM op.program_year_id AND np.semester_id IS NOT DISTINCT FROM op.semester_id))
            WHERE s.tenant_id=? AND op.institution_id=? AND op.academic_session_id=?
           ON CONFLICT DO NOTHING
-          """,actor,actor,to,t,i,from);
+          """,actor,actor,to,to,t,i,from);
         c.put("bellScheduleSlots",slotCopied);s.put("bellScheduleSlots",Math.max(0,slotSource-slotCopied));
         c.put("bellSchedules",p);s.put("bellSchedules",Math.max(0,src-p));
     }
