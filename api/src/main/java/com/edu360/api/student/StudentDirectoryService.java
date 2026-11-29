@@ -260,17 +260,22 @@ public class StudentDirectoryService {
 
     @Transactional(readOnly = true)
     public List<Map<String,Object>> notes(UUID tenantId,TenantPrincipal actor,UUID studentId) {
-        Map<String,Object> student=get(tenantId,actor,studentId);
+        Map<String,Object> student;
+        try { student=jdbc.getJdbcTemplate().queryForMap("SELECT institution_id FROM app.student_profile WHERE tenant_id=? AND student_profile_id=?",tenantId,studentId); }
+        catch(org.springframework.dao.EmptyResultDataAccessException ex) { throw new ResourceNotFoundException("Student record not found."); }
         RbacScope scope = scope((UUID) student.get("institution_id"));
-        boolean discipline = permissions.can(new RbacPrincipal(tenantId,actor.userAccountId()),"NOTE_VIEW_DISCIPLINE",scope,RbacTarget.NONE).allowed();
-        boolean health = permissions.can(new RbacPrincipal(tenantId,actor.userAccountId()),"NOTE_VIEW_HEALTH",scope,RbacTarget.NONE).allowed();
-        if (!discipline && !health) throw new com.edu360.api.exception.UnauthorizedException("Student note view permission required.");
+        RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
+        boolean discipline = permissions.can(principal,"NOTE_VIEW_DISCIPLINE",scope,RbacTarget.NONE).allowed();
+        boolean health = permissions.can(principal,"NOTE_VIEW_HEALTH",scope,RbacTarget.NONE).allowed();
+        boolean correction = permissions.can(principal,"NOTE_CORRECT",scope,RbacTarget.NONE).allowed();
+        if (!discipline && !health && !correction) throw new com.edu360.api.exception.UnauthorizedException("Student note view permission required.");
         List<Map<String,Object>> all = jdbc.queryForList("SELECT * FROM app.student_note WHERE tenant_id=:tenantId AND student_profile_id=:studentId ORDER BY created_at DESC, student_note_id DESC",
           Map.of("tenantId",tenantId,"studentId",studentId));
         return all.stream().filter(n -> {
           String t=String.valueOf(n.get("note_type"));
-          boolean sensitive=List.of("HEALTH","MEDICAL","COUNSELING").contains(t);
-          return sensitive ? health : discipline;
+          boolean sensitive="HEALTH".equals(t);
+          boolean ownCorrection=correction && actor.userAccountId().equals(n.get("added_by_user_id"));
+          return sensitive ? health || ownCorrection : discipline || ownCorrection;
         }).toList();
     }
 
