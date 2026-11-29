@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { t10Api, type RouteStop, type TransportAllocation, type TransportRoute } from "../api/t10Api";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 
 type StopDraft = { name: string; pickupTime: string; dropTime: string; feeAmount: string; order: number };
 const emptyStop = (order: number): StopDraft => ({ name: "", pickupTime: "", dropTime: "", feeAmount: "0", order });
 
 export default function TransportRoutePage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const institution = useAppSelector((s) => s.tenantPermissions.current?.institutionId ?? "");
+  const institution = useActiveInstitutionId();
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? []);
   const canManage = actions.includes("TRANSPORT_MANAGE");
 

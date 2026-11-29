@@ -12,6 +12,7 @@ import { staffService, type TeacherLookupItem } from "../api/staffService";
 import { useFormErrors } from "../../../hooks";
 import { PageHeader } from "../../../components/layout/PageHeader";
 import { Badge } from "../../../components/ui";
+import { Icon } from "../../../components/ui/Icon";
 import {
   Button,
   TextField,
@@ -56,10 +57,12 @@ import {
   type CurriculumVersionItem,
 } from "../api/institutionService";
 import { termLockService, type TermLockItem } from "../api/termLockService";
+import { useActiveInstitutionId } from "../hooks/useActiveInstitutionId";
+import { InstitutionPicker } from "../components/InstitutionPicker";
 import {
   approvalDelegationService,
   type DelegationItem,
-  type ApprovalStepItem,
+  type ApprovalInboxItem,
   type EligibleDelegate,
 } from "../api/approvalDelegationService";
 import {
@@ -405,8 +408,7 @@ export function InstitutionHierarchyPage() {
 
 export function HodAssignmentPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const { permissions } = useTenantAccess();
-  const institutionId = permissions?.institutionId ?? "";
+  const institutionId = useActiveInstitutionId();
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [departmentId, setDepartmentId] = useState("");
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
@@ -469,7 +471,7 @@ export function HodAssignmentPage() {
 export function MentorAssignmentPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { permissions } = useTenantAccess();
-  const institutionId = permissions?.institutionId ?? "";
+  const institutionId = useActiveInstitutionId();
   const departmentId = permissions?.departmentId ?? "";
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
@@ -531,8 +533,7 @@ export function MentorAssignmentPage() {
 }
 export function ClassTeacherAssignmentPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const { permissions } = useTenantAccess();
-  const institutionId = permissions?.institutionId ?? "";
+  const institutionId = useActiveInstitutionId();
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
   const [sectionId, setSectionId] = useState("");
@@ -668,14 +669,8 @@ export function StudentLoginSwitchPage() {
       {!tenantId ? <NoTenantNotice /> : (
         <Panel title="Class student-login" description="Choose the school and class. EDU 360 loads the current setting automatically.">
           <form onSubmit={submit} noValidate>
-            <SelectField id="student-login-institution" label="Institution *" required value={institutionId}
-              disabled={institutions.length === 0}
-              onChange={(event) => { setInstitutionId(event.target.value); setClassId(""); }}>
-              <option value="">Choose a school</option>
-              {institutions.filter((item) => item.institutionType === "SCHOOL").map((item) => (
-                <option key={item.institutionId} value={item.institutionId}>{item.institutionName} · {item.institutionCode}</option>
-              ))}
-            </SelectField>
+            <InstitutionPicker id="student-login-institution" label="School" institutions={institutions} kinds={["SCHOOL"]}
+              value={institutionId} onChange={(val) => { setInstitutionId(val); setClassId(""); }} />
             <SelectField id="student-login-class" label="Class or grade *" required value={classId}
               disabled={!institutionId || loading || classes.length === 0}
               onChange={(event) => setClassId(event.target.value)}>
@@ -822,6 +817,13 @@ export function CalendarEventsPage() {
     }
   };
 
+  // Show the events as soon as an institution is chosen (a single institution is chosen for you), so the page
+  // is never an empty box that waits for a "Load" click.
+  useEffect(() => {
+    if (institutionId && isValidUuid(institutionId)) void loadEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutionId]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const invalid =
@@ -965,11 +967,8 @@ export function CalendarEventsPage() {
           <Panel title="Choose institution" description="Select the institution whose local calendar you want to view or update.">
             {institutionOptionsError && <Notice tone="danger">{institutionOptionsError}</Notice>}
             <div className="app-form-grid" style={{ alignItems: "end" }}>
-              <SelectField id="cal-institution-select" label="Institution *" required value={institutionId}
-                onChange={(e) => { setInstitutionId(e.target.value); setAcademicSessionId(""); setEvents(null); setListStatus("idle"); setListMessage(""); }}>
-                <option value="">Choose an institution</option>
-                {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName} · {item.institutionCode}</option>)}
-              </SelectField>
+              <InstitutionPicker id="cal-institution-select" institutions={institutions} value={institutionId}
+                onChange={(val) => { setInstitutionId(val); setAcademicSessionId(""); setEvents(null); setListStatus("idle"); setListMessage(""); }} />
               <Button type="button" variant="secondary" onClick={() => void loadEvents()} busy={listStatus === "busy"} disabled={!institutionId}>
                 {listStatus === "busy" ? "Loading…" : "Load events"}
               </Button>
@@ -981,7 +980,7 @@ export function CalendarEventsPage() {
             {events === null ? (
               <EmptyState
                 title="No events loaded yet"
-                description="Choose an institution above and choose Load events."
+                description="Pick an institution above to see its holidays, events and exam days."
                 icon="calendar"
               />
             ) : events.length === 0 ? (
@@ -1236,6 +1235,12 @@ export function WeeklyOffRulesPage() {
     }
   };
 
+  // Same for weekly-off rules: load them as soon as the institution is known.
+  useEffect(() => {
+    if (institutionId && isValidUuid(institutionId)) void loadRules();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutionId]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const nextErrors: typeof fieldErrors = {};
@@ -1274,23 +1279,19 @@ export function WeeklyOffRulesPage() {
           <Panel title="Choose institution" description="Select the registered institution whose weekly-off rules you want to manage.">
             {institutionOptionsError && <Notice tone="danger">{institutionOptionsError}</Notice>}
             <div className="app-form-grid" style={{ alignItems: "end" }}>
-              <SelectField
+              <InstitutionPicker
                 id="wo-institution-select"
-                label="Institution *"
-                required
+                institutions={institutions}
                 value={institutionId}
                 error={fieldErrors.institutionId}
-                onChange={(e) => {
-                  setInstitutionId(e.target.value);
+                onChange={(val) => {
+                  setInstitutionId(val);
                   setRules(null);
                   setListStatus("idle");
                   setListMessage("");
                   setFieldErrors((current) => ({ ...current, institutionId: undefined }));
                 }}
-              >
-                <option value="">Choose an institution</option>
-                {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName} · {item.institutionCode}</option>)}
-              </SelectField>
+              />
               <Button type="button" variant="secondary" onClick={() => void loadRules()} busy={listStatus === "busy"} disabled={!institutionId}>
                 {listStatus === "busy" ? "Loading…" : "Load rules"}
               </Button>
@@ -1989,51 +1990,61 @@ export function AcademicStructurePage() {
         </div>
       )}
 
-      <Panel title="Institution context" description="Choose the registered institution whose academic structure you want to manage." className="app-structure-context">
-        <div className="app-structure-context__body">
-          <div className="app-structure-context__selector">
-              <SelectField
-                id="quick-inst-select"
-                label="Choose from registered institutions"
-                value={institutionId}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setInstitutionId(val);
-                  setDepartments([]);
-                  setPrograms([]);
-                  setSchoolClasses([]);
-                  setSchoolSections([]);
-                  setSchoolSessions([]);
-                  if (val && isValidUuid(val)) {
-                    void loadStructureFor(val);
-                  }
-                }}
-              >
-                <option value="">-- Select an institution --</option>
-                {institutions.map((inst, idx) => (
-                  <option key={inst.institutionId || inst.institutionCode || idx} value={inst.institutionId}>
-                    {inst.institutionName} ({inst.institutionType === "COLLEGE" ? "College" : "School"}) [{inst.institutionCode}]
-                  </option>
-                ))}
-              </SelectField>
+      {institutions.length === 1 ? (
+        <>
+          <div className="app-context-note" role="note">
+            <Icon name="building" size={16} />
+            <span>Institution: <strong>{institutions[0].institutionName}</strong></span>
+          </div>
+          {error && <Toast variant="error" description={error} />}
+        </>
+      ) : (
+        <Panel title="Institution context" description="Choose the registered institution whose academic structure you want to manage." className="app-structure-context">
+          <div className="app-structure-context__body">
+            <div className="app-structure-context__selector">
+                <SelectField
+                  id="quick-inst-select"
+                  label="Choose from registered institutions"
+                  value={institutionId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setInstitutionId(val);
+                    setDepartments([]);
+                    setPrograms([]);
+                    setSchoolClasses([]);
+                    setSchoolSections([]);
+                    setSchoolSessions([]);
+                    if (val && isValidUuid(val)) {
+                      void loadStructureFor(val);
+                    }
+                  }}
+                >
+                  <option value="">-- Select an institution --</option>
+                  {institutions.map((inst, idx) => (
+                    <option key={inst.institutionId || inst.institutionCode || idx} value={inst.institutionId}>
+                      {inst.institutionName} ({inst.institutionType === "COLLEGE" ? "College" : "School"}) [{inst.institutionCode}]
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+            <div className="app-structure-context__controls">
+              <div className="app-inline-actions">
+                <Button type="button" onClick={() => void loadStructure()} busy={loading} disabled={!institutionId}>
+                  {loading ? "Loading…" : "Load structure"}
+                </Button>
+              </div>
+              {institutions.length === 0 && !error && (
+                <Notice tone="warning">No institutions are available in this tenant yet. Create an institution before managing its academic structure.</Notice>
+              )}
             </div>
-          <div className="app-structure-context__controls">
-            <div className="app-inline-actions">
-              <Button type="button" onClick={() => void loadStructure()} busy={loading} disabled={!institutionId}>
-                {loading ? "Loading…" : "Load structure"}
-              </Button>
-            </div>
-            {institutions.length === 0 && !error && (
-              <Notice tone="warning">No institutions are available in this tenant yet. Create an institution before managing its academic structure.</Notice>
+            {error && (
+              <div style={{ marginTop: "var(--space-4)" }}>
+                <Toast variant="error" description={error} />
+              </div>
             )}
           </div>
-          {error && (
-            <div style={{ marginTop: "var(--space-4)" }}>
-              <Toast variant="error" description={error} />
-            </div>
-          )}
-        </div>
-      </Panel>
+        </Panel>
+      )}
 
       {isSchool && institutionId && (
         <>
@@ -2614,6 +2625,7 @@ export function TermLockPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
   const { can } = useTenantAccess();
   const [institutionId, setInstitutionId] = useState("");
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [academicSessions, setAcademicSessions] = useState<AcademicSessionItem[]>([]);
   const [sessionsLoadError, setSessionsLoadError] = useState("");
   const [sessionId, setSessionId] = useState("");
@@ -2642,6 +2654,7 @@ export function TermLockPage() {
     institutionService
       .listInstitutions(tenantId)
       .then((res) => {
+        setInstitutions(res?.items ?? []);
         if (res?.items?.length) {
           if (!institutionId && res.items[0]?.institutionId) {
             setInstitutionId(res.items[0].institutionId);
@@ -2740,15 +2753,12 @@ export function TermLockPage() {
       <Panel title="Lock academic term" description="Authorized principals can lock a term after final marks and attendance have been submitted.">
         <form onSubmit={handleLockSubmit} className="app-form" noValidate>
           <div style={{ maxWidth: "480px", marginBottom: "var(--space-3)" }}>
-            <TextField
+            <InstitutionPicker
               id="quick-lock-inst-select"
-              label="Choose registered institution *"
-              required
+              institutions={institutions}
               value={institutionId}
               error={fieldErrors.institutionId}
-              placeholder="Enter institution UUID"
-              onChange={(e) => {
-                const val = e.target.value;
+              onChange={(val) => {
                 setInstitutionId(val);
                 setSessionId("");
                 clearLockFieldError("institutionId");
@@ -2758,15 +2768,21 @@ export function TermLockPage() {
             />
           </div>
           <div className="app-form-grid" style={{ marginBottom: "var(--space-3)" }}>
-            <TextField
+            <SelectField
               id="term-lock-session-select"
-              label="Academic Session *"
+              label="Academic session"
               required
               value={sessionId}
               error={fieldErrors.academicSessionId}
-              placeholder="Enter academic session UUID"
+              disabled={!institutionId || academicSessions.length === 0}
+              hint={institutionId && academicSessions.length === 0 ? "No academic sessions yet. Create one under Academic structure first." : undefined}
               onChange={(event) => { setSessionId(event.target.value); clearLockFieldError("academicSessionId"); }}
-            />
+            >
+              <option value="">{academicSessions.length === 0 ? "No sessions available" : "Choose a session"}</option>
+              {academicSessions.map((item) => (
+                <option key={item.academicSessionId} value={item.academicSessionId}>{item.sessionLabel}</option>
+              ))}
+            </SelectField>
             <TextField
               id="term-lock-notes"
               label="Lock Notes / Justification"
@@ -2914,7 +2930,7 @@ export function DelegationsApprovalsPage() {
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
 
   // Approval Inbox state
-  const [inboxItems, setInboxItems] = useState<ApprovalStepItem[]>([]);
+  const [inboxItems, setInboxItems] = useState<ApprovalInboxItem[]>([]);
   const [inboxLoading, setInboxLoading] = useState(true);
   const [delegationsError, setDelegationsError] = useState("");
   const [inboxError, setInboxError] = useState("");
@@ -2964,7 +2980,7 @@ export function DelegationsApprovalsPage() {
     fetchInbox();
   }, [fetchDelegations, fetchInbox, tenantId]);
 
-  const handleDecideStep = async (step: ApprovalStepItem, decision: "APPROVED" | "REJECTED") => {
+  const handleDecideStep = async (step: ApprovalInboxItem, decision: "APPROVED" | "REJECTED") => {
     const requestId = step.approvalRequestId || "";
     if (!requestId) return;
     let remark: string | undefined;

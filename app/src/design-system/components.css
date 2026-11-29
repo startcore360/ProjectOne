@@ -2266,8 +2266,6 @@ progress.progress--thin { height: 6px; }
 .role-preview-page { width: 100%; max-width: none; }
 .role-preview-metrics { width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--space-4); }
 .staff-records-layout .app-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
-.staff-records-layout .app-form { gap: var(--space-5); }
-.staff-records-layout .app-form-grid { row-gap: var(--space-5); }
 /* Pagination — single canonical definition used everywhere */
 .app-pagination {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -2609,7 +2607,7 @@ textarea.app-input { min-height: 88px; padding: 10px 14px; resize: vertical; }
 }
 
 /* ─── Modal form grid: compact row gap in dialogs ──────────────────────────── */
-.app-modal .app-form-grid { gap: var(--space-3); }
+.app-modal .app-form-grid { gap: var(--space-4); }
 
 /* ─── Global modal form-control normalization ────────────────────────────────
    Any <select> or text/number/date <input> inside the modal body that carries
@@ -2750,6 +2748,11 @@ input[type="number"] {
 /* Collapse/expand handle — hidden until sidebar is hovered, then brightens */
 .app-sidebar__handle {
   position: absolute;
+  /* Without this, clicks land on .app-nav-wrap instead: that sibling is also positioned
+     (position: relative, for its own overflow-fade mask) and physically overlaps this same
+     screen region, and a later DOM sibling with equal (auto) z-index stacks on top - found by
+     actually clicking the visible chevron and seeing nothing happen, not by reading the CSS. */
+  z-index: 1;
   right: 6px;
   top: 50%;
   transform: translateY(-50%);
@@ -3821,3 +3824,123 @@ html:has(.app-shell--tenant) .app-modal__body > form > footer {
   color: var(--color-text-muted);
   font-size: var(--fs-caption);
 }
+
+/* ---------------------------------------------------------------------------------------------
+   Sidebar groups (D10 .side-card__group). One heading per group; on the desktop sidebar the heading is
+   a button that folds the group, so a long role menu stays short. Same look for the platform console
+   and every tenant role. Tokens only; keyboard focus uses the global :focus-visible ring.
+   --------------------------------------------------------------------------------------------- */
+.app-nav__group { display: grid; gap: var(--space-1); }
+.app-nav__group-items { display: grid; gap: var(--space-1); }
+.app-nav__group-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-muted);
+  font: var(--fw-extrabold) 12px/1.3 var(--font-body);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--motion-fast) var(--ease-standard);
+}
+.app-nav__group-toggle:hover { color: var(--color-text); }
+.app-nav__group-toggle > svg { flex-shrink: 0; transition: transform var(--motion-fast) var(--ease-standard); }
+.app-nav__group-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.app-more-drawer .app-nav__group .app-sidebar__label { padding-top: var(--space-3); }
+@media (prefers-reduced-motion: reduce) {
+  .app-nav__group-toggle, .app-nav__group-toggle > svg { transition: none; }
+}
+
+/* A quiet one-line fact about the page context, e.g. "Institution: My school", used instead of a pointless dropdown when there is only one choice. */
+.app-context-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--fs-body);
+}
+.app-context-note strong { color: var(--color-text); font-weight: var(--fw-semibold); }
+.app-context-note > svg { flex-shrink: 0; }
+
+/* Timetable: an empty slot shows a quiet "+" on hover or keyboard focus (always visible on touch screens), so the grid stays calm but clicking to add is obvious. */
+.timetable-add-cell{display:flex;align-items:center;justify-content:center;width:100%;min-height:var(--target-min);border:1px dashed transparent;border-radius:var(--radius-md);background:none;color:var(--color-text-muted);font-size:var(--fs-body);cursor:pointer;opacity:0;transition:opacity var(--motion-fast) var(--ease-standard),background var(--motion-fast) var(--ease-standard)}
+.timetable-workspace-grid td:hover .timetable-add-cell,.timetable-add-cell:focus-visible{opacity:1;border-color:var(--color-border-control);background:var(--color-bg-subtle)}
+@media (hover:none){.timetable-add-cell{opacity:1}}
+
+/* =============================================================================================
+   ONE FORM RHYTHM FOR THE WHOLE PRODUCT (tenant, platform, dialogs, panels).
+   Before this, every screen set its own gaps (12, 16 or 20px), some forms stacked fields with a margin and
+   others with a grid, components added their own inline margins, and every field reserved a blank line for a
+   possible error. That is why some forms had huge gaps and others had none.
+   Now the FORM owns the spacing: 16px between rows and columns, fields add none, and an error line takes space
+   only when there is an error. Same result in light and dark theme because only spacing tokens are used.
+   ============================================================================================= */
+.app-form,
+.app-panel > form,
+.app-panel__body > form,
+html:has(.app-shell) .app-modal__body > form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.app-form-grid,
+html:has(.app-shell) .app-modal__body > form .app-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+.app-form .eds-field,
+.app-form-grid .eds-field,
+.app-panel > form .eds-field,
+.app-panel__body > form .eds-field,
+html:has(.app-shell) .app-modal__body > form .eds-field {
+  margin-top: 0;
+}
+.app-form > .app-note,
+.app-form-grid > .app-note,
+.app-panel > form > .app-note,
+html:has(.app-shell) .app-modal__body > form .app-note {
+  margin-top: 0;
+}
+/* Wrappers that components used to put around a field (an inline margin) must not add to the form's own gap. */
+html:has(.app-shell) .app-modal__body > form > div[style*="margin"],
+.app-form > div[style*="margin"],
+.app-panel > form > div[style*="margin"] {
+  margin: 0 !important;
+  min-width: 0;
+}
+.eds-field__error-placeholder { display: none; }
+@media (max-width: 760px) {
+  .app-form-grid,
+  html:has(.app-shell) .app-modal__body > form .app-form-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Role checklist ("Who should see this notice?"): a clean group of ticks by name instead of a raw browser fieldset. */
+.app-checklist { display: grid; gap: var(--space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.app-checklist > legend { margin-bottom: var(--space-2); padding: 0; color: var(--color-text); font-size: var(--fs-label); font-weight: var(--fw-semibold); }
+.app-checklist__items { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-2) var(--space-4); }
+.app-checklist > .app-field-hint { margin: 0; }
+
+/* ID style field: the choice, its custom pattern (when chosen) and the live example sit together with one gap. */
+.app-id-format { display: grid; gap: var(--space-2); min-width: 0; }
+.app-id-format > .app-note { margin: 0; }
+
+/* Empty state inside a panel: it was width:100% PLUS a 20px side margin, so it ran 40px past the panel's right
+   edge (right border and padding cut off) on every page that shows one. Auto width lets the margins fit, and a panel
+   body that already pads its content must not indent the empty state a second time. */
+.app-panel .eds-empty-state { width: auto; box-sizing: border-box; max-width: 100%; }
+.app-panel__body > .eds-empty-state,
+.app-structure-panel-body > .eds-empty-state,
+.app-panel > .app-panel__body .eds-empty-state { margin-left: 0; margin-right: 0; }

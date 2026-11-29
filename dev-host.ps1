@@ -105,14 +105,34 @@ function Start-TunnelFrontend {
     exit 1
 }
 
+# cloudflared's own control-plane host (api.trycloudflare.com) matches the same URL shape as a
+# real quick-tunnel link, and shows up in the log inside its OWN failure line when it cannot reach
+# that host - e.g. "failed to request quick Tunnel: Post https://api.trycloudflare.com/tunnel:
+# dial tcp: lookup api.trycloudflare.com: no such host" - found by actually hitting that DNS
+# failure (a router refusing to resolve trycloudflare.com) and seeing this script print that
+# literal API endpoint as if it were a working shared link. Excluding the "api" label specifically
+# is enough: every real quick-tunnel subdomain is a multi-word random phrase, never that one word.
+function Get-ValidTunnelUrl($logPath) {
+    if (-not (Test-Path $logPath)) { return $null }
+    foreach ($line in (Select-String -Path $logPath -Pattern 'https://([a-z0-9-]+)\.trycloudflare\.com' -AllMatches)) {
+        foreach ($m in $line.Matches) {
+            if ($m.Groups[1].Value -ne 'api') { return $m.Value }
+        }
+    }
+    return $null
+}
+function Test-TunnelFailed($logPath) {
+    if (-not (Test-Path $logPath)) { return $false }
+    return [bool](Select-String -Path $logPath -Pattern 'failed to request quick Tunnel' -Quiet)
+}
+
 # 3. Keep the current link when its tunnel is still running - e.g. after .\dev-restart.ps1, which
 #    stops the frontends but leaves the tunnel alone - and only restart the tunnel frontend.
 #    -New always starts a fresh link.
 $existingUrl = $null
 $existingTunnel = Get-Process -Name cloudflared -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($existingTunnel -and -not $New -and (Test-Path $tunnelLog)) {
-    $match = Select-String -Path $tunnelLog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1
-    if ($match) { $existingUrl = $match.Matches[0].Value }
+    $existingUrl = Get-ValidTunnelUrl $tunnelLog
 }
 
 if ($existingUrl) {
@@ -126,23 +146,36 @@ if ($existingUrl) {
     $frontend = Start-TunnelFrontend
 }
 
-# 5. The Cloudflare quick tunnel; it prints the public link on stderr.
+# 5. The Cloudflare quick tunnel; it prints the public link on stderr. Retried automatically: a
+#    DNS hiccup resolving trycloudflare.com (either Windows' own negative cache, or - found by
+#    actually hitting this - a flaky router DNS forwarder) makes cloudflared give up outright
+#    rather than keep retrying on its own, so this script must be the one to try again.
 if (-not $existingUrl) {
-    Remove-Item $tunnelLog -Force -ErrorAction SilentlyContinue
-    $tunnel = Start-Process -FilePath $cloudflared -ArgumentList 'tunnel', '--no-autoupdate', '--url', "http://localhost:$port" `
-        -RedirectStandardError $tunnelLog -RedirectStandardOutput (Join-Path $logsDir 'dev-host-tunnel.out.log') -PassThru -WindowStyle Hidden
-    Set-Content -Path $pidFile -Value @($frontend.Id, $tunnel.Id)
-
     $url = $null
-    for ($i = 0; $i -lt 40; $i++) {
-        Start-Sleep -Seconds 2
-        if (Test-Path $tunnelLog) {
-            $match = Select-String -Path $tunnelLog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1
-            if ($match) { $url = $match.Matches[0].Value; break }
+    $maxAttempts = 4
+    for ($attempt = 1; $attempt -le $maxAttempts -and -not $url; $attempt++) {
+        if ($attempt -gt 1) {
+            Write-Host "  Retrying tunnel creation (attempt $attempt of $maxAttempts)..." -ForegroundColor Yellow
+            Get-Process -Name cloudflared -ErrorAction SilentlyContinue | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch { } }
+            Start-Sleep -Seconds 3
+        }
+        Remove-Item $tunnelLog -Force -ErrorAction SilentlyContinue
+        $tunnel = Start-Process -FilePath $cloudflared -ArgumentList 'tunnel', '--no-autoupdate', '--url', "http://localhost:$port" `
+            -RedirectStandardError $tunnelLog -RedirectStandardOutput (Join-Path $logsDir 'dev-host-tunnel.out.log') -PassThru -WindowStyle Hidden
+        Set-Content -Path $pidFile -Value @($frontend.Id, $tunnel.Id)
+
+        for ($i = 0; $i -lt 20; $i++) {
+            Start-Sleep -Seconds 2
+            $url = Get-ValidTunnelUrl $tunnelLog
+            if ($url) { break }
+            if (Test-TunnelFailed $tunnelLog) { break }
         }
     }
     if (-not $url) {
-        Write-Error "Cloudflare did not return a link. See $tunnelLog"
+        Write-Error ("Cloudflare did not return a working link after $maxAttempts attempts. See $tunnelLog`n" +
+            "If it mentions 'no such host' or 'dial tcp', this machine's DNS (often the router, not Windows) is refusing " +
+            "to resolve trycloudflare.com right now - try again in a few minutes, or point this machine at a public DNS " +
+            "server (e.g. Set-DnsClientServerAddress -InterfaceAlias <your adapter> -ServerAddresses 1.1.1.1,8.8.8.8), as Administrator.")
         exit 1
     }
 

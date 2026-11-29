@@ -2,7 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactElement } from "react";
 import api from "../../../services/axios";
 import { institutionService } from "../api/institutionService";
@@ -82,6 +82,9 @@ function renderWithTenant(
 }
 
 describe("Institution setup action screens", () => {
+  // vi.spyOn(...).mockResolvedValue survives clearAllMocks, so restore spies or one test's data leaks into the next.
+  afterEach(() => { vi.restoreAllMocks(); });
+
   beforeEach(() => {
     vi.clearAllMocks();
     (api.get as ReturnType<typeof vi.fn>).mockReset();
@@ -198,8 +201,11 @@ describe("Institution setup action screens", () => {
       data: { classId: DEPT_ID, studentLoginEnabled: true, rowVersion: 5 },
     });
     renderWithTenant(<StudentLoginSwitchPage />);
-    fireEvent.change(await screen.findByLabelText(/Institution/i), { target: { value: INST_ID } });
-    fireEvent.change(await screen.findByLabelText(/Class or grade/i), { target: { value: DEPT_ID } });
+    // One school: no "which institution?" question, just the school's name, already selected.
+    expect(await screen.findByText("Manoj School")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /School|Institution/i })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(/Class or grade/i)).toBeEnabled());
+    fireEvent.change(screen.getByLabelText(/Class or grade/i), { target: { value: DEPT_ID } });
     expect(await screen.findByText(/Current setting loaded for the selected class/i)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Enable view-only student login/i));
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
@@ -242,7 +248,9 @@ describe("Institution setup action screens", () => {
       return Promise.resolve({ data: [] });
     });
     renderWithTenant(<WeeklyOffRulesPage />);
-    fireEvent.change(await screen.findByLabelText(/Institution/i), { target: { value: INST_ID } });
+    // One institution: shown by name and selected automatically.
+    expect(await screen.findByText("Manoj College")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /load rules/i })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /load rules/i }));
 
     await waitFor(() =>
@@ -601,15 +609,18 @@ describe("Institution setup action screens", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
 
-    await waitFor(() => expect(screen.getByText(/No departments found for this institution/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/No departments yet/i)).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: /Add Department/i }));
 
     const dialog = screen.getByRole("dialog", { name: /Add Department/i });
     expect(dialog).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/Department Code/i), { target: { value: "ECE" } });
-    fireEvent.change(screen.getByLabelText(/Department Name/i), { target: { value: "Electronics and Communication" } });
+    // Typing the name suggests the short code (ECE would come from "Electronics and Communication Engineering");
+    // here the person sets their own code afterwards.
+    fireEvent.change(screen.getByLabelText(/Department name/i), { target: { value: "Electronics and Communication" } });
+    expect((screen.getByLabelText(/Short code/i) as HTMLInputElement).value).toBe("EC");
+    fireEvent.change(screen.getByLabelText(/Short code/i), { target: { value: "ECE" } });
 
     fireEvent.click(screen.getByRole("button", { name: /Create Department/i }));
 
@@ -687,7 +698,16 @@ describe("Institution setup action screens", () => {
     const instId = "11111111-2222-3333-4444-555555555555";
     const sessionId = "22222222-3333-4444-5555-666666666666";
 
-    (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ data: [] });
+    vi.spyOn(institutionService, "listInstitutions").mockResolvedValue({
+      items: [{ institutionId: instId, institutionName: "Manoj School", institutionCode: "MNS", institutionType: "SCHOOL" }],
+      total: 1,
+    } as unknown as Awaited<ReturnType<typeof institutionService.listInstitutions>>);
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url.endsWith("/academic-sessions")) {
+        return Promise.resolve({ data: [{ academicSessionId: sessionId, sessionLabel: "2026-27", status: "ACTIVE" }] });
+      }
+      return Promise.resolve({ data: [] });
+    });
     (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
       data: {
         termLockId: "lock-1",
@@ -701,10 +721,12 @@ describe("Institution setup action screens", () => {
 
     renderWithTenant(<TermLockPage />);
 
-    const instInput = screen.getByLabelText(/Institution|registered institutions/i);
-    const sessionInput = screen.getByLabelText(/Academic session/i);
-
-    fireEvent.change(instInput, { target: { value: instId } });
+    // No UUID boxes: the school is shown by name and the session is a dropdown of labels.
+    expect(await screen.findByText("Manoj School")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/UUID/i)).not.toBeInTheDocument();
+    const sessionInput = await screen.findByLabelText(/Academic session/i);
+    await waitFor(() => expect(sessionInput).toBeEnabled());
+    expect(screen.getByRole("option", { name: "2026-27" })).toBeInTheDocument();
     fireEvent.change(sessionInput, { target: { value: sessionId } });
 
     const lockBtn = screen.getByRole("button", { name: /Lock term/i });
@@ -1045,7 +1067,7 @@ describe("Institution setup action screens", () => {
     // Test subject allocation tab
     fireEvent.click(screen.getByRole("tab", { name: /Subject allocations/i }));
     fireEvent.click(screen.getByRole("button", { name: "+ Allocate Subject" }));
-    fireEvent.change(await screen.findByLabelText(/Institution \\*/i), { target: { value: "inst-1" } });
+    expect((await screen.findAllByText("Manoj College")).length).toBeGreaterThan(0); // chosen by name, no ID typed
     fireEvent.change(await screen.findByLabelText(/Course offering \\*/i), { target: { value: "off-1" } });
     fireEvent.change(await screen.findByLabelText(/Teacher \\*/i), { target: { value: "staff-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Allocate Subject" }));
@@ -1057,7 +1079,7 @@ describe("Institution setup action screens", () => {
     // Test year-end promotions tab
     fireEvent.click(screen.getByRole("tab", { name: /Year-end promotions/i }));
     fireEvent.click(screen.getByRole("button", { name: /\+ New Promotion Run/i }));
-    fireEvent.change(await screen.findByLabelText(/Institution \\*/i), { target: { value: "inst-1" } });
+    expect((await screen.findAllByText("Manoj College")).length).toBeGreaterThan(0); // chosen by name, no ID typed
     fireEvent.change(await screen.findByLabelText(/Promote students from \\*/i), { target: { value: "sess-1" } });
     fireEvent.change(await screen.findByLabelText(/Promote students to \\*/i), { target: { value: "sess-2" } });
     fireEvent.click(screen.getByRole("button", { name: /Create Run/i }));

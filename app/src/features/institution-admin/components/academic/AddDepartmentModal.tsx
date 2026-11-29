@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { suggestShortCode } from "../../lib/idFormat";
 
 export interface AddDepartmentModalProps {
   isOpen: boolean;
@@ -18,12 +19,14 @@ export function AddDepartmentModal({
 }: AddDepartmentModalProps) {
   const [deptCode, setDeptCode] = useState("");
   const [deptName, setDeptName] = useState("");
+  const [codeEdited, setCodeEdited] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     await onSubmit(deptCode, deptName);
     setDeptCode("");
     setDeptName("");
+    setCodeEdited(false);
   };
 
   return (
@@ -42,22 +45,26 @@ export function AddDepartmentModal({
       <form onSubmit={handleSubmit} className="app-form">
         {error && <Notice tone="danger">{error}</Notice>}
         <TextField
-          id="dept-code-input"
-          label="Department Code"
-          required
-          value={deptCode}
-          onChange={(e) => setDeptCode(e.target.value)}
-          placeholder="e.g. CSE"
-        />
-        <TextField
           id="dept-name-input"
-          label="Department Name"
+          label="Department name"
           required
           value={deptName}
-          onChange={(e) => setDeptName(e.target.value)}
+          onChange={(e) => {
+            setDeptName(e.target.value);
+            if (!codeEdited) setDeptCode(suggestShortCode(e.target.value));
+          }}
           placeholder="e.g. Computer Science and Engineering"
         />
-        <footer className="app-modal__footer">
+        <TextField
+          id="dept-code-input"
+          label="Short code"
+          required
+          value={deptCode}
+          onChange={(e) => { setDeptCode(e.target.value.toUpperCase()); setCodeEdited(true); }}
+          placeholder="e.g. CSE"
+          hint="A short name used in lists and reports. We suggest one from the name; change it if you like."
+        />
+        <footer>
           <Button
             type="button"
             variant="secondary"

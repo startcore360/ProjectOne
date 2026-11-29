@@ -2,7 +2,10 @@ import { useCallback,useEffect,useMemo,useState } from "react";
 import type { FormEvent,DragEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
-import ClashWarningToast from "../components/ClashWarningToast";
+import { Badge, Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, SkeletonCard, StatusBadge, Tabs, TextField } from "../../../design-system/components";
+import { PageHeader } from "../../../components/layout/PageHeader";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+import { staffService } from "../../institution-admin/api/staffService";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { institutionService, type InstitutionItem, type AcademicSessionItem, type SectionItem } from "../../institution-admin/api/institutionService";
 import { academicService, type SubjectAllocationItem } from "../../institution-admin/api/academicService";
@@ -11,7 +14,6 @@ type Slot={timetable_slot_id:string;section_id:string|null;subject_group_id:stri
  course_offering_id:string;teacher_id:string|null;teacher_name?:string;room_id:string|null;room_number?:string;
  day_of_week:number;period_no:number;start_time:string;end_time:string;is_online:boolean;status:string;valid_from:string;valid_to:string|null};
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
-const TIMES=Array.from({length:20},(_,i)=>String(8+Math.floor(i/2)).padStart(2,"0")+(i%2?":30":":00"));
 
 export default function TimetableGridView(){
  const tenantId=useAppSelector(s=>s.auth.user?.tenantId);
@@ -31,6 +33,7 @@ export default function TimetableGridView(){
  const [viewMode,setViewMode]=useState<"SECTION"|"TEACHER"|"ROOM">("SECTION");
  const [teacherFilter,setTeacherFilter]=useState("");const [roomFilter,setRoomFilter]=useState("");const [dateFilter,setDateFilter]=useState("");const [dayFilter,setDayFilter]=useState("");
  const [subjectAllocationId,setSubjectAllocationId]=useState("");const [periodNo,setPeriodNo]=useState("1");const [slots,setSlots]=useState<Slot[]>([]);
+ const [conflictSlots,setConflictSlots]=useState<Slot[]>([]);
  const [roomId,setRoomId]=useState("");const [day,setDay]=useState("1");const [start,setStart]=useState("09:00");const [end,setEnd]=useState("10:00");
  const [validFrom,setValidFrom]=useState(new Date().toISOString().slice(0,10));const [validTo,setValidTo]=useState("");
  const [roomNumber,setRoomNumber]=useState("");const [roomCapacity,setRoomCapacity]=useState("40");const [roomType,setRoomType]=useState("LECTURE_HALL");
@@ -125,6 +128,7 @@ export default function TimetableGridView(){
     });
     setFeedback("Draft timetable slot created. One-time student meeting token: "+meeting.data.accessToken);
    }else setFeedback("Draft timetable slot created.");
+   setPeriodOpen(false);
    await load();
   }catch(e){
    const failure=e as {response?:{data?:{code?:string;message?:string}}};const code=failure.response?.data?.code??"";
@@ -178,65 +182,250 @@ export default function TimetableGridView(){
  }
  const byCell=useMemo(()=>{const map=new Map<string,Slot[]>();slots.forEach(slot=>{const key=slot.day_of_week+"-"+slot.start_time.slice(0,5);map.set(key,[...(map.get(key)??[]),slot]);});return map;},[slots]);
 
- return <main className="page-container">
-  <header className="eds-page-header"><div><h1>Timetable Management</h1><p>Build and review weekly schedules by class, faculty or room. Timetables are created manually in Phase 1.</p></div><span className="eds-badge eds-badge--info">{canBuild?"Builder access":"Read-only oversight"}</span></header>
-  {!canBuild&&<div className="notice notice-info" role="status">You can view published timetables for your authorised scope. Creating, moving or publishing periods is restricted to College Admin, School Admin, HOD and Department Coordinator roles.</div>}
-  <div className="form-grid">
-   <label>Institution<select value={institutionId} onChange={e=>{setInstitutionId(e.target.value);setSessionId("");setSectionId("");setSubjectAllocationId("");}}><option value="">Select institution</option>{institutions.map(item=><option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}</select></label>
-   <label>Academic session<select value={sessionId} onChange={e=>setSessionId(e.target.value)}><option value="">All sessions</option>{sessions.map(item=><option key={item.academicSessionId} value={item.academicSessionId}>{item.sessionLabel}</option>)}</select></label>
-   <label>View<select value={viewMode} onChange={e=>setViewMode(e.target.value as "SECTION"|"TEACHER"|"ROOM")}><option value="SECTION">Section view</option><option value="TEACHER">Teacher view</option><option value="ROOM">Room view</option></select></label>
-  {viewMode==="SECTION"&&canManageStructure&&<label>Class / Section<select value={sectionId} onChange={e=>setSectionId(e.target.value)}><option value="">All sections</option>{sections.map(item=><option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}</select></label>}
-  {viewMode==="TEACHER"&&<label>Faculty<select value={teacherFilter} onChange={e=>setTeacherFilter(e.target.value)}><option value="">All faculty</option>{Array.from(new Map(slots.filter(slot=>slot.teacher_id).map(slot=>[slot.teacher_id!,slot.teacher_name??slot.teacher_id!.slice(0,8)])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}
-  {viewMode==="ROOM"&&<label>Room<select value={roomFilter} onChange={e=>setRoomFilter(e.target.value)}><option value="">All rooms</option>{rooms.map(item=><option key={item.room_id} value={item.room_id}>{item.room_number}</option>)}</select></label>}
-  <label>Effective date<input type="date" value={dateFilter} onChange={e=>setDateFilter(e.target.value)}/></label>
-  <label>Day filter<select value={dayFilter} onChange={e=>setDayFilter(e.target.value)}><option value="">All days</option>{DAYS.map((d,i)=><option key={d} value={i+1}>{d}</option>)}</select></label>
-   <button type="button" onClick={()=>void load()}>Refresh timetable</button>
+ // ---- labels: show names, never ID fragments (best effort: a role without the lookup rights just sees plain words)
+ const [subjectByOffering,setSubjectByOffering]=useState<Map<string,string>>(new Map());
+ const [teacherByAssignment,setTeacherByAssignment]=useState<Map<string,string>>(new Map());
+ useEffect(()=>{
+  if(!tenantId||!institutionId){setSubjectByOffering(new Map());setTeacherByAssignment(new Map());return;}
+  let active=true;
+  void Promise.allSettled([
+   institutionService.listSubjects(tenantId,institutionId),
+   institutionService.listCourseOfferings(tenantId,institutionId),
+   staffService.teacherLookup(tenantId,institutionId,"SUBJECT_ALLOCATE"),
+  ]).then(([subjectsResult,offeringsResult,teachersResult])=>{
+   if(!active)return;
+   const subjectNames=new Map<string,string>();
+   if(subjectsResult.status==="fulfilled")subjectsResult.value.forEach(item=>subjectNames.set(item.subjectId,item.subjectName));
+   const byOffering=new Map<string,string>();
+   if(offeringsResult.status==="fulfilled")offeringsResult.value.forEach(item=>{const name=subjectNames.get(item.subjectId);if(name)byOffering.set(item.courseOfferingId,name);});
+   setSubjectByOffering(byOffering);
+   const teachers=new Map<string,string>();
+   if(teachersResult.status==="fulfilled")teachersResult.value.forEach(item=>teachers.set(item.staffAssignmentId,item.fullName));
+   setTeacherByAssignment(teachers);
+  });
+  return ()=>{active=false;};
+ },[tenantId,institutionId]);
+ const sectionName=(id:string|null)=>id?(sections.find(item=>item.sectionId===id)?.sectionName??"Class"):"Elective group";
+ const subjectName=(offeringId:string)=>subjectByOffering.get(offeringId)??"Subject";
+ const allocationLabel=(allocation:SubjectAllocationItem)=>
+  subjectName(allocation.courseOfferingId)+" · "+sectionName(allocation.sectionId)+" · "+(teacherByAssignment.get(allocation.staffAssignmentId)??"Teacher");
+
+ // ---- layout state
+ type TimetableTab="week"|"rooms"|"online";
+ const [tab,setTab]=useState<TimetableTab>("week");
+ const [periodOpen,setPeriodOpen]=useState(false);
+ const [moreFilters,setMoreFilters]=useState(false);
+ const [periodMore,setPeriodMore]=useState(false);
+ const DEFAULT_TIMES=useMemo(()=>Array.from({length:9},(_,i)=>String(8+i).padStart(2,"0")+":00"),[]);
+ const timeRows=useMemo(()=>Array.from(new Set([...DEFAULT_TIMES,...slots.map(slot=>slot.start_time.slice(0,5))])).sort(),[DEFAULT_TIMES,slots]);
+ const dayCount=slots.some(slot=>slot.day_of_week===7)?7:6;
+ const plusHour=(time:string)=>{const total=Number(time.slice(0,2))*60+Number(time.slice(3,5))+60;return String(Math.min(23,Math.floor(total/60))).padStart(2,"0")+":"+String(total%60).padStart(2,"0");};
+ function openAddPeriod(dayNumber?:number,time?:string){
+  if(dayNumber)setDay(String(dayNumber));
+  if(time){setStart(time);setEnd(plusHour(time));setPeriodNo(String(Math.max(1,timeRows.indexOf(time)+1)));}
+  setPeriodOpen(true);
+ }
+
+ return <div className="app-page">
+  <PageHeader
+   title="Timetable"
+   description={canBuild?"Plan each class's week. Click an empty slot in the grid to add a period.":"See the published weekly timetable for your classes."}
+   actions={canBuild?<Button onClick={()=>openAddPeriod()} disabled={!institutionId}>+ Add period</Button>:<Badge tone="info">View only</Badge>}
+  />
+  {!canBuild&&<Notice tone="info">You can view the published timetable for your own classes. Adding, moving and publishing periods is for the College Admin, School Admin, Head of Department and Department Coordinator.</Notice>}
+
+  <Panel title="Show" description="Pick the class, teacher or room you want to see.">
+   <div className="app-form-grid">
+    <InstitutionPicker id="timetable-institution" institutions={institutions} value={institutionId}
+     onChange={(id)=>{setInstitutionId(id);setSessionId("");setSectionId("");setSubjectAllocationId("");}}/>
+    <SelectField id="timetable-session" label="Academic session" value={sessionId} onChange={e=>setSessionId(e.target.value)}>
+     <option value="">All sessions</option>
+     {sessions.map(item=><option key={item.academicSessionId} value={item.academicSessionId}>{item.sessionLabel}</option>)}
+    </SelectField>
+    <SelectField id="timetable-view" label="Show by" value={viewMode} onChange={e=>setViewMode(e.target.value as "SECTION"|"TEACHER"|"ROOM")}>
+     <option value="SECTION">Class</option>
+     <option value="TEACHER">Teacher</option>
+     <option value="ROOM">Room</option>
+    </SelectField>
+    {viewMode==="SECTION"&&canManageStructure&&(
+     <SelectField id="timetable-section" label="Class / section" value={sectionId} onChange={e=>setSectionId(e.target.value)}>
+      <option value="">All classes</option>
+      {sections.map(item=><option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}
+     </SelectField>
+    )}
+    {viewMode==="TEACHER"&&(
+     <SelectField id="timetable-teacher" label="Teacher" value={teacherFilter} onChange={e=>setTeacherFilter(e.target.value)}>
+      <option value="">All teachers</option>
+      {Array.from(new Map(slots.filter(slot=>slot.teacher_id).map(slot=>[slot.teacher_id!,slot.teacher_name??"Teacher"])).entries()).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+     </SelectField>
+    )}
+    {viewMode==="ROOM"&&(
+     <SelectField id="timetable-room" label="Room" value={roomFilter} onChange={e=>setRoomFilter(e.target.value)}>
+      <option value="">All rooms</option>
+      {rooms.map(item=><option key={item.room_id} value={item.room_id}>{item.room_number}</option>)}
+     </SelectField>
+    )}
+   </div>
+   <div className="app-inline-actions">
+    <Button variant="tertiary" size="sm" onClick={()=>setMoreFilters(value=>!value)} aria-expanded={moreFilters}>{moreFilters?"Fewer filters":"More filters"}</Button>
+    <Button variant="secondary" size="sm" onClick={()=>void load()} disabled={!institutionId||busy}>Refresh</Button>
+   </div>
+   {moreFilters&&(
+    <div className="app-form-grid">
+     <SelectField id="timetable-day" label="Day" value={dayFilter} onChange={e=>setDayFilter(e.target.value)}>
+      <option value="">Every day</option>
+      {DAYS.map((name,index)=><option key={name} value={index+1}>{name}</option>)}
+     </SelectField>
+     <TextField id="timetable-date" label="Effective on" type="date" value={dateFilter} onChange={e=>setDateFilter(e.target.value)} hint="Leave empty to see everything that applies today."/>
+    </div>
+   )}
+  </Panel>
+
+  {optionsLoading&&<div role="status" aria-busy="true"><span className="sr-only">Loading timetable setup…</span><SkeletonCard/></div>}
+  {optionsError&&<Notice tone="danger">{optionsError}</Notice>}
+  {feedback&&<Notice tone="info" onDismiss={()=>setFeedback("")}>{feedback}</Notice>}
+  {toast&&<Notice tone="danger" onDismiss={()=>setToast("")}>{toast}</Notice>}
+
+  <Tabs
+   ariaLabel="Timetable sections"
+   items={[{id:"week",label:"Weekly timetable"},...(canBuild?[{id:"rooms",label:"Rooms"},{id:"online",label:"Online access"}]:[])]}
+   activeId={tab}
+   onChange={(id)=>setTab(id as TimetableTab)}
+  />
+
+  <div id="panel-week" role="tabpanel" aria-labelledby="tab-week" hidden={tab!=="week"} className="app-stack">
+   <Panel title="Weekly timetable" description={(selectedInstitution?.institutionName??"Choose an institution")+(sessionId?" · "+(sessions.find(item=>item.academicSessionId===sessionId)?.sessionLabel??""):"")}>
+    <div style={{overflowX:"auto"}}>
+     <table className="timetable-workspace-grid">
+      <thead><tr><th scope="col">Time</th>{DAYS.slice(0,dayCount).map(name=><th scope="col" key={name}>{name}</th>)}</tr></thead>
+      <tbody>
+       {slotsLoading?<tr><td colSpan={dayCount+1}>Loading timetable…</td></tr>:timeRows.map(time=>(
+        <tr key={time}>
+         <th scope="row">{time}</th>
+         {DAYS.slice(0,dayCount).map((name,index)=>{
+          const cell=byCell.get((index+1)+"-"+time)??[];
+          return <td key={name} onDragOver={e=>e.preventDefault()} onDrop={e=>dropOn(index+1,time,e)} style={{minWidth:130,verticalAlign:"top"}}>
+           {cell.map(slot=>(
+            <div className="timetable-slot-card" key={slot.timetable_slot_id} draggable={slot.status==="DRAFT"} onDragStart={()=>setDragged(slot)}
+             style={{cursor:slot.status==="DRAFT"?"grab":"default"}}>
+             <strong>{subjectName(slot.course_offering_id)}</strong>
+             <span>{slot.start_time.slice(0,5)}–{slot.end_time.slice(0,5)} · {sectionName(slot.section_id)}</span>
+             <span>{slot.teacher_name??"Teacher not set"} · {slot.room_number??(slot.is_online?"Online":"No room")}</span>
+             <span><StatusBadge value={slot.status==="DRAFT"?"Draft":slot.status==="PUBLISHED"?"Published":slot.status}/>{slot.is_online?" Online":""}</span>
+             {canBuild&&slot.status==="DRAFT"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void publishSlot(slot)}>Publish</Button>}
+            </div>
+           ))}
+           {canBuild&&cell.length===0&&institutionId&&(
+            <button type="button" className="timetable-add-cell" aria-label={"Add a period on "+name+" at "+time} onClick={()=>openAddPeriod(index+1,time)}>+</button>
+           )}
+          </td>;
+         })}
+        </tr>
+       ))}
+      </tbody>
+     </table>
+    </div>
+    {!slotsLoading&&institutionId&&slots.length===0&&(
+     <EmptyState title="No periods yet" icon="calendar"
+      description={canBuild?"Click a + in the grid, or use Add period, to build the first period.":"Nothing has been published for this selection yet."}
+      action={canBuild?<Button onClick={()=>openAddPeriod()}>+ Add period</Button>:undefined}/>
+    )}
+    {!institutionId&&<EmptyState title="Choose an institution" icon="building" description="Pick the institution above to see its timetable."/>}
+   </Panel>
   </div>
-  {optionsLoading&&<p role="status">Loading institution and timetable setup data…</p>}
-  {optionsError&&<div className="eds-error-state" role="alert"><strong>Setup data unavailable</strong><p>{optionsError}</p></div>}
-  {feedback&&<p role="status">{feedback}</p>}
-  <ClashWarningToast message={toast} onDismiss={()=>setToast("")}/>
-  {canBuild&&<>
-  <section><h2>Create timetable slot</h2><form onSubmit={createSlot} className="form-grid">
-   <label>Subject allocation {canListAllocations?<select required value={subjectAllocationId} onChange={e=>{setSubjectAllocationId(e.target.value);const allocation=allocations.find(item=>item.subjectAllocationId===e.target.value);if(allocation?.sectionId)setSectionId(allocation.sectionId);}}><option value="">Select subject / faculty allocation</option>{allocations.filter(item=>item.status==="ACTIVE"&&(!sectionId||!item.sectionId||item.sectionId===sectionId)).map(item=>{const conflict=allocationConflict(item);return <option key={item.subjectAllocationId} value={item.subjectAllocationId} disabled={Boolean(conflict)} title={conflict?.reason}>{item.courseOfferingId.slice(0,8)} · {item.sectionId?"Section allocation":"Elective group"} · {item.staffAssignmentId.slice(0,8)}{conflict?" — "+conflict.reason:""}</option>;})}</select>:<input required value={subjectAllocationId} onChange={e=>setSubjectAllocationId(e.target.value)} placeholder="Subject allocation reference"/>}{canListAllocations&&<small>Unavailable allocations are disabled and labelled with the existing class period.</small>}{!canListAllocations&&<small>Allocation lookup is permission-restricted. Enter an existing allocation reference supplied by your institution.</small>}</label>
-   <label>Period number<input type="number" min="1" max="20" required value={periodNo} onChange={e=>setPeriodNo(e.target.value)}/></label>
-   <label>Room<select value={roomId} onChange={e=>setRoomId(e.target.value)}><option value="">No room / online</option>{rooms.map(item=>{const conflict=roomConflict(item.room_id);return <option key={item.room_id} value={item.room_id} disabled={Boolean(conflict)} title={conflict?.reason}>{item.room_number}{item.building?" · "+item.building:""}{conflict?" — "+conflict.reason:""}</option>;})}</select><small>Rooms already booked for the selected day, time and effective dates are disabled.</small></label>
-   <label>Day<select value={day} onChange={e=>setDay(e.target.value)}>{DAYS.map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select></label>
-   <label>Start<input type="time" value={start} onChange={e=>setStart(e.target.value)}/></label>
-   <label>End<input type="time" value={end} onChange={e=>setEnd(e.target.value)}/></label>
-   <label>Valid from<input type="date" required value={validFrom} onChange={e=>setValidFrom(e.target.value)}/></label>
-   <label>Valid to (optional)<input type="date" min={validFrom} value={validTo} onChange={e=>setValidTo(e.target.value)}/></label>
-   <label><input type="checkbox" checked={isOnline} onChange={e=>setIsOnline(e.target.checked)}/> Online period</label>
-   {isOnline&&<>
-    <label>Meeting URL<input type="url" required placeholder="https://" value={meetingUrl} onChange={e=>setMeetingUrl(e.target.value)}/></label>
-    <label>Provider<select value={meetingProvider} onChange={e=>setMeetingProvider(e.target.value)}><option value="ZOOM">Zoom</option><option value="GOOGLE_MEET">Google Meet</option><option value="MS_TEAMS">Microsoft Teams</option></select></label>
-    <label>Occurrence date<input type="date" required value={occurrenceDate} onChange={e=>setOccurrenceDate(e.target.value)}/></label>
-    <label>Access token expiry<input type="datetime-local" value={tokenExpiry} onChange={e=>setTokenExpiry(e.target.value)}/></label>
-   </>}
-   <button disabled={busy||!institutionId||!subjectAllocationId||(isOnline&&!meetingUrl)}>Add draft slot</button>
-  </form></section>
-  <section><h2>Register room</h2><form onSubmit={createRoom} className="form-grid">
-   <label>Room number<input required value={roomNumber} onChange={e=>setRoomNumber(e.target.value)}/></label>
-   <label>Capacity<input type="number" min="1" max="10000" value={roomCapacity} onChange={e=>setRoomCapacity(e.target.value)}/></label>
-   <label>Room type<select value={roomType} onChange={e=>setRoomType(e.target.value)}><option value="LECTURE_HALL">Lecture hall</option><option value="LAB">Lab</option><option value="AUDITORIUM">Auditorium</option></select></label>
-   <button disabled={busy||!institutionId}>Create room</button>
-  </form></section>
-  </>}
-  <div className="timetable-grid-heading"><div><h2>Weekly timetable</h2><p>{selectedInstitution?.institutionName??"Select an institution"}{sessionId?" · "+(sessions.find(item=>item.academicSessionId===sessionId)?.sessionLabel??""):""}</p></div><button type="button" onClick={()=>void load()} disabled={!institutionId||busy}>Refresh</button></div><div style={{overflowX:"auto"}}><table className="timetable-workspace-grid"><thead><tr><th>Time</th>{DAYS.map(d=><th key={d}>{d}</th>)}</tr></thead><tbody>
-   {slotsLoading?<tr><td colSpan={8}>Loading timetable…</td></tr>:TIMES.map(time=><tr key={time}><th>{time}</th>{DAYS.map((d,index)=>{const cell=byCell.get((index+1)+"-"+time)??[];return <td key={d} onDragOver={e=>e.preventDefault()} onDrop={e=>dropOn(index+1,time,e)} style={{minWidth:130,verticalAlign:"top"}}>
-    {cell.map(slot=><div key={slot.timetable_slot_id} draggable={slot.status==="DRAFT"} onDragStart={()=>setDragged(slot)}
-     style={{border:"1px solid var(--color-border-divider)",borderRadius:6,padding:6,marginBottom:4,cursor:slot.status==="DRAFT"?"grab":"default"}}>
-     <strong>{slot.start_time.slice(0,5)}–{slot.end_time.slice(0,5)}</strong><br/>
-     <small>Section {slot.section_id?.slice(0,8)??"Elective"} · {slot.course_offering_id.slice(0,8)} · {slot.teacher_name??slot.teacher_id?.slice(0,8)??"Teacher pending"} · {slot.room_number??slot.room_id?.slice(0,8)??"Online"}</small><br/>
-     <small>{slot.status}{slot.is_online?" · Online":""}</small>
-     {canBuild&&slot.status==="DRAFT"&&<button type="button" disabled={busy} onClick={()=>void publishSlot(slot)}>Publish slot</button>}
-    </div>)}
-   </td>;})}</tr>)}
-  </tbody></table></div>
-  {!slotsLoading&&institutionId&&slots.length===0&&<div className="eds-empty-state"><strong className="eds-empty-state__title">No timetable periods found</strong><p className="eds-empty-state__description">Try another session or filter, or add the first draft period if your role has build access.</p></div>}
-  {canBuild&&<section><h2>Online period access</h2><form onSubmit={accessMeeting} className="form-grid">
-   <label>Student access token<input required value={studentAccessToken} onChange={e=>setStudentAccessToken(e.target.value)}/></label>
-   <button disabled={busy||!studentAccessToken}>Verify meeting access</button>
-  </form>{accessUrl&&<p><a href={accessUrl} target="_blank" rel="noopener noreferrer">Open verified meeting link</a></p>}</section>}
- </main>;
+
+  {canBuild&&(
+   <div id="panel-rooms" role="tabpanel" aria-labelledby="tab-rooms" hidden={tab!=="rooms"} className="app-stack">
+    <Panel title="Rooms" description="Rooms and labs that periods can be placed in.">
+     <DataTable headers={["Room","Type","Capacity","Building"]} empty={rooms.length===0} emptyMessage="No rooms yet. Add the first room below.">
+      {rooms.map(room=>(
+       <tr key={room.room_id}><td><strong>{room.room_number}</strong></td><td>{(room.room_type??"").replaceAll("_"," ").toLowerCase()||"—"}</td><td>{room.capacity??"—"}</td><td>{room.building??"—"}</td></tr>
+      ))}
+     </DataTable>
+    </Panel>
+    <Panel title="Add a room">
+     <form onSubmit={createRoom} className="app-form">
+      <div className="app-form-grid">
+       <TextField id="room-number" label="Room name or number" required value={roomNumber} onChange={e=>setRoomNumber(e.target.value)} placeholder="e.g. 12 or Physics Lab"/>
+       <TextField id="room-capacity" label="Seats" type="number" min="1" max="10000" value={roomCapacity} onChange={e=>setRoomCapacity(e.target.value)}/>
+       <SelectField id="room-type" label="Type" value={roomType} onChange={e=>setRoomType(e.target.value)}>
+        <option value="LECTURE_HALL">Classroom / lecture hall</option>
+        <option value="LAB">Lab</option>
+        <option value="AUDITORIUM">Auditorium</option>
+       </SelectField>
+      </div>
+      <div style={{display:"flex",justifyContent:"flex-end"}}><Button type="submit" busy={busy} disabled={busy||!institutionId}>Add room</Button></div>
+     </form>
+    </Panel>
+   </div>
+  )}
+
+  {canBuild&&(
+   <div id="panel-online" role="tabpanel" aria-labelledby="tab-online" hidden={tab!=="online"} className="app-stack">
+    <Panel title="Check an online class link" description="Students get a one-time access code for online periods. Enter it here to check that it opens the right meeting.">
+     <form onSubmit={accessMeeting} className="app-form">
+      <TextField id="student-access-token" label="Student access code" required value={studentAccessToken} onChange={e=>setStudentAccessToken(e.target.value)}/>
+      <div style={{display:"flex",justifyContent:"flex-end"}}><Button type="submit" busy={busy} disabled={busy||!studentAccessToken}>Check access</Button></div>
+     </form>
+     {accessUrl&&<p><a href={accessUrl} target="_blank" rel="noopener noreferrer">Open the meeting link</a></p>}
+    </Panel>
+   </div>
+  )}
+
+  {canBuild&&(
+   <Modal isOpen={periodOpen} onClose={()=>setPeriodOpen(false)} kicker="TIMETABLE" title="Add a period" titleId="add-period-title" size="md"
+    description="Choose what is taught, when, and where. It is saved as a draft until you publish it."
+    footer={<>
+     <Button variant="secondary" onClick={()=>setPeriodOpen(false)} disabled={busy}>Cancel</Button>
+     <Button type="submit" form="add-period-form" busy={busy} disabled={busy||!institutionId||!subjectAllocationId||(isOnline&&!meetingUrl)}>Add period</Button>
+    </>}>
+    <form id="add-period-form" onSubmit={createSlot} className="app-form">
+     {canListAllocations?(
+      <SelectField id="period-allocation" label="Subject and teacher" required value={subjectAllocationId}
+       onChange={e=>{setSubjectAllocationId(e.target.value);const allocation=allocations.find(item=>item.subjectAllocationId===e.target.value);if(allocation?.sectionId)setSectionId(allocation.sectionId);}}
+       hint="Greyed-out choices are already teaching at that time.">
+       <option value="">Choose subject and teacher</option>
+       {allocations.filter(item=>item.status==="ACTIVE"&&(!sectionId||!item.sectionId||item.sectionId===sectionId)).map(item=>{
+        const conflict=allocationConflict(item);
+        return <option key={item.subjectAllocationId} value={item.subjectAllocationId} disabled={Boolean(conflict)} title={conflict?.reason}>{allocationLabel(item)}{conflict?" — "+conflict.reason:""}</option>;
+       })}
+      </SelectField>
+     ):(
+      <TextField id="period-allocation" label="Subject allocation reference" required value={subjectAllocationId} onChange={e=>setSubjectAllocationId(e.target.value)}
+       hint="You can't browse allocations with your role. Enter the reference your institution gave you."/>
+     )}
+     <div className="app-form-grid">
+      <SelectField id="period-day" label="Day" value={day} onChange={e=>setDay(e.target.value)}>
+       {DAYS.map((name,index)=><option key={name} value={index+1}>{name}</option>)}
+      </SelectField>
+      <TextField id="period-start" label="Starts" type="time" value={start} onChange={e=>setStart(e.target.value)}/>
+      <TextField id="period-end" label="Ends" type="time" value={end} onChange={e=>setEnd(e.target.value)}/>
+     </div>
+     <SelectField id="period-room" label="Room" value={roomId} onChange={e=>setRoomId(e.target.value)} hint="Rooms already booked at this time are greyed out.">
+      <option value="">No room / online</option>
+      {rooms.map(item=>{const conflict=roomConflict(item.room_id);return <option key={item.room_id} value={item.room_id} disabled={Boolean(conflict)} title={conflict?.reason}>{item.room_number}{item.building?" · "+item.building:""}{conflict?" — "+conflict.reason:""}</option>;})}
+     </SelectField>
+     <CheckboxField id="period-online" label="This is an online period" checked={isOnline} onChange={e=>setIsOnline(e.target.checked)}/>
+     {isOnline&&(
+      <div className="app-form-grid">
+       <TextField id="period-meeting-url" label="Meeting link" type="url" required placeholder="https://" value={meetingUrl} onChange={e=>setMeetingUrl(e.target.value)}/>
+       <SelectField id="period-provider" label="Meeting app" value={meetingProvider} onChange={e=>setMeetingProvider(e.target.value)}>
+        <option value="ZOOM">Zoom</option><option value="GOOGLE_MEET">Google Meet</option><option value="MS_TEAMS">Microsoft Teams</option>
+       </SelectField>
+       <TextField id="period-occurrence" label="Class date" type="date" required value={occurrenceDate} onChange={e=>setOccurrenceDate(e.target.value)}/>
+       <TextField id="period-token-expiry" label="Student code expires" type="datetime-local" value={tokenExpiry} onChange={e=>setTokenExpiry(e.target.value)}/>
+      </div>
+     )}
+     <Button variant="tertiary" size="sm" onClick={()=>setPeriodMore(value=>!value)} aria-expanded={periodMore}>{periodMore?"Hide more options":"More options"}</Button>
+     {periodMore&&(
+      <div className="app-form-grid">
+       <TextField id="period-number" label="Period number" type="number" min="1" max="20" required value={periodNo} onChange={e=>setPeriodNo(e.target.value)}/>
+       <TextField id="period-valid-from" label="Starts from" type="date" required value={validFrom} onChange={e=>setValidFrom(e.target.value)}/>
+       <TextField id="period-valid-to" label="Until (optional)" type="date" min={validFrom} value={validTo} onChange={e=>setValidTo(e.target.value)}/>
+      </div>
+     )}
+    </form>
+   </Modal>
+  )}
+ </div>;
 }

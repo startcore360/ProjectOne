@@ -1,5 +1,6 @@
 ﻿import { useState, type FormEvent } from "react";
 import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
+import { suggestShortCode } from "../../lib/idFormat";
 
 export interface DepartmentOption {
   departmentId: string;
@@ -33,6 +34,7 @@ export function AddProgramModal({
   const [deptId, setDeptId] = useState(departments[0]?.departmentId ?? "");
   const [progCode, setProgCode] = useState("");
   const [progName, setProgName] = useState("");
+  const [codeEdited, setCodeEdited] = useState(false);
   const [durationYears, setDurationYears] = useState(4);
   const [semestersPerYear, setSemestersPerYear] = useState(2);
 
@@ -47,6 +49,7 @@ export function AddProgramModal({
     });
     setProgCode("");
     setProgName("");
+    setCodeEdited(false);
   };
 
   return (
@@ -76,49 +79,45 @@ export function AddProgramModal({
             </option>
           ))}
         </SelectField>
-        <div style={{ marginBottom: "1rem" }}>
+        <TextField
+          id="prog-name-input"
+          label="Programme name"
+          required
+          value={progName}
+          onChange={(e) => {
+            setProgName(e.target.value);
+            if (!codeEdited) setProgCode(suggestShortCode(e.target.value));
+          }}
+          placeholder="e.g. Bachelor of Technology in Computer Science"
+        />
+        <TextField
+          id="prog-code-input"
+          label="Short code"
+          required
+          value={progCode}
+          onChange={(e) => { setProgCode(e.target.value.toUpperCase()); setCodeEdited(true); }}
+          placeholder="e.g. BTCS"
+          hint="A short name used in lists and reports. We suggest one from the name; change it if you like."
+        />
+        <div className="app-form-grid">
           <TextField
-            id="prog-code-input"
-            label="Program Code"
+            id="prog-duration-input"
+            label="Years"
+            type="number"
             required
-            value={progCode}
-            onChange={(e) => setProgCode(e.target.value)}
-            placeholder="e.g. BTECH_CSE"
+            value={String(durationYears)}
+            onChange={(e) => setDurationYears(Number(e.target.value))}
+          />
+          <TextField
+            id="prog-sems-input"
+            label="Semesters per year"
+            type="number"
+            required
+            value={String(semestersPerYear)}
+            onChange={(e) => setSemestersPerYear(Number(e.target.value))}
           />
         </div>
-        <div style={{ marginBottom: "1rem" }}>
-          <TextField
-            id="prog-name-input"
-            label="Program Name"
-            required
-            value={progName}
-            onChange={(e) => setProgName(e.target.value)}
-            placeholder="e.g. Bachelor of Technology in Computer Science"
-          />
-        </div>
-        <div className="app-form-grid" style={{ marginBottom: "1rem" }}>
-          <div>
-            <TextField
-              id="prog-duration-input"
-              label="Duration (Years)"
-              type="number"
-              required
-              value={String(durationYears)}
-              onChange={(e) => setDurationYears(Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <TextField
-              id="prog-sems-input"
-              label="Semesters / Year"
-              type="number"
-              required
-              value={String(semestersPerYear)}
-              onChange={(e) => setSemestersPerYear(Number(e.target.value))}
-            />
-          </div>
-        </div>
-        <footer style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+        <footer>
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>

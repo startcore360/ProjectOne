@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
 import notificationsReducer from "../../../store/slices/notificationsSlice";
+import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { dashboardService } from "../api/dashboardService";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { RoleWorkspace } from "./RoleWorkspace";
@@ -19,8 +20,12 @@ vi.mock("../api/dashboardService", () => ({
   },
 }));
 
-function renderWorkspace(roleCode: string) {
-  const store = configureStore({ reducer: { auth: authReducer, notifications: notificationsReducer } });
+// Every existing role here is the sole, tenant-scoped admin of their own tenant - "TENANT" is the
+// default so those tests need not care about this. The scope-mismatch test below overrides it.
+function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" | "DEPARTMENT" | null = "TENANT") {
+  const store = configureStore({
+    reducer: { auth: authReducer, notifications: notificationsReducer, tenantPermissions: tenantPermissionsReducer },
+  });
   store.dispatch(
     setUser({
       id: "u1",
@@ -32,6 +37,18 @@ function renderWorkspace(roleCode: string) {
       roleName: roleCode,
       photoUrl: null,
       mustChangePassword: false,
+    })
+  );
+  store.dispatch(
+    setTenantPermissions({
+      tenantId: "tenant-1",
+      userAccountId: "u1",
+      activeRoleCode: roleCode,
+      activeRoleName: roleCode,
+      scopeType,
+      institutionId: scopeType === "TENANT" ? null : "inst-1",
+      departmentId: null,
+      allowedActions: [],
     })
   );
   render(
@@ -67,8 +84,12 @@ describe("RoleWorkspace", () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { activeUsers: 27, activeSections: 9 } } as never);
     renderWorkspace("COLLEGE_ADMIN");
     await waitFor(() => { expect(screen.getByText("27")).toBeInTheDocument(); expect(screen.getByText("9")).toBeInTheDocument(); });
-    expect(screen.getByText("Academic setup")).toBeInTheDocument();
-    expect(screen.getByText("Users & roles")).toBeInTheDocument();
+    // "Academic setup" is both a work-area panel heading and a quick-navigation tile for this
+    // role by design (roleDashboardCatalog.ts) - scope each query to its own role so the
+    // assertion stays unambiguous instead of failing on "multiple elements found".
+    expect(screen.getByRole("heading", { name: "Academic setup" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Academic setup/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Users & roles/ })).toBeInTheDocument();
   });
 
   it("loads the live summary and role panels for a College Principal", async () => {
@@ -79,6 +100,20 @@ describe("RoleWorkspace", () => {
     expect(screen.getByText("Academic pulse")).toBeInTheDocument();
     expect(screen.getByText("College oversight")).toBeInTheDocument();
     expect(screen.getByText("Approvals assigned")).toBeInTheDocument();
+  });
+
+  it("does not show tenant-wide counts for a College Admin scoped to one institution inside a university group", async () => {
+    // The dashboard summary endpoint is tenant-wide, which is only correct when this role
+    // assignment is itself tenant-scoped (a standalone College tenant's own admin). The same
+    // COLLEGE_ADMIN role code also exists scoped to one institution inside a multi-institution
+    // university group - that case must never call the tenant-wide endpoint or show its numbers,
+    // since they would describe every institution in the university, not just this one.
+    renderWorkspace("COLLEGE_ADMIN", "INSTITUTION");
+
+    await waitFor(() => {
+      expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    });
+    expect(dashboardService.getSummary).not.toHaveBeenCalled();
   });
 
   it("loads the institution portfolio for University Admin", async () => {

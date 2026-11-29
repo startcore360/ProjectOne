@@ -3,6 +3,7 @@ import { PageHeader, Button, SelectField, TextAreaField, CheckboxField, Notice, 
 import { useAppSelector } from "../../../store/hooks";
 import { t10Api } from "../api/t10Api";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 
 const availableChannels = ["IN_APP", "PUSH", "SMS", "EMAIL"] as const;
 type Channel = typeof availableChannels[number];
@@ -11,7 +12,7 @@ const NO_ACTIONS: string[] = [];
 
 export default function MessageComposerPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const institution = useAppSelector((s) => s.tenantPermissions.current?.institutionId ?? "");
+  const institution = useActiveInstitutionId();
   const [recipient, setRecipient] = useState("");
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);

@@ -1,5 +1,4 @@
 ﻿import {
-  PLATFORM_PAGE_ACTIONS,
   canOpenPlatformConsole,
   filterPlatformNavigation,
   loadPlatformPermissions,
@@ -27,72 +26,17 @@ import { useSupportSession } from "../features/support/useSupportSession";
 import { SupportSessionBanner } from "../features/support/SupportSessionBanner";
 import { useTenantBranding } from "../features/branding/useTenantBranding";
 import { TrialExpiredBanner } from "../features/branding/TrialExpiredBanner";
+import {
+  groupNavigation,
+  personalNavigation,
+  platformNavigation,
+  studentNavigation,
+  supportSessionNavigation,
+  tenantNavigation,
+  type NavItem,
+  type NavLevel,
+} from "./navigationConfig";
 
-const universityNavigation = [
-  { label: "Dashboard", to: "/dashboard", icon: "home" as const, important: true },
-  { label: "Users & roles", to: "/university/users", icon: "users" as const, important: true },
-  { label: "Roles & permissions", to: "/university/roles", icon: "shield" as const, important: true },
-  { label: "Institutions", to: "/university/institutions", icon: "building" as const, important: false },
-  { label: "Academic structure", to: "/university/setup/structure", icon: "grid" as const, important: false },
-  { label: "Academic governance", to: "/university/setup/academic-governance", icon: "book" as const, important: false },
-  { label: "Delegations & approvals", to: "/university/setup/delegations", icon: "check-circle" as const, important: false },
-  { label: "Missing roles", to: "/university/missing-roles", icon: "alert" as const, important: false },
-  { label: "Term lock", to: "/university/setup/term-lock", icon: "lock" as const, important: false },
-];
-
-const collegeNavigation = [
-  { label: "Dashboard", to: "/dashboard", icon: "home" as const, important: true },
-  { label: "Users & roles", to: "/university/users", icon: "users" as const, important: true },
-  { label: "Academic structure", to: "/university/setup/structure", icon: "grid" as const, important: true },
-  { label: "Delegations & approvals", to: "/university/setup/delegations", icon: "check-circle" as const, important: false },
-  { label: "Term lock", to: "/university/setup/term-lock", icon: "lock" as const, important: false },
-];
-
-const schoolNavigation = [
-  { label: "Dashboard", to: "/dashboard", icon: "home" as const, important: true },
-  { label: "Users & roles", to: "/university/users", icon: "users" as const, important: true },
-  { label: "Classes & structure", to: "/university/setup/structure", icon: "grid" as const, important: true },
-  { label: "Class teachers", to: "/university/setup/class-teacher", icon: "edit" as const, important: false },
-  { label: "Calendar & weekly off", to: "/university/setup/weekly-off", icon: "calendar" as const, important: false },
-  { label: "Delegations & approvals", to: "/university/setup/delegations", icon: "check-circle" as const, important: false },
-  { label: "Term lock", to: "/university/setup/term-lock", icon: "lock" as const, important: false },
-];
-
-const platformNavigation = [
-  { label: "Overview", to: "/platform", icon: "home" as const, important: true, anyOf: null },
-  { label: "Tenants", to: "/platform/tenants", icon: "building" as const, important: true, anyOf: PLATFORM_PAGE_ACTIONS.tenants },
-  { label: "Plans & billing", to: "/platform/plans", icon: "wallet" as const, important: true, anyOf: PLATFORM_PAGE_ACTIONS.plans },
-  { label: "Invoices", to: "/platform/invoices", icon: "file-text" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.invoices },
-  { label: "Audit log", to: "/platform/audit", icon: "clock" as const, important: true, anyOf: PLATFORM_PAGE_ACTIONS.audit },
-  { label: "Platform users", to: "/platform/users", icon: "users" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.staff },
-  { label: "Platform roles", to: "/platform/roles", icon: "shield" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.staff },
-  { label: "Role templates", to: "/platform/role-templates", icon: "layers" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.staff },
-  { label: "Platform reports", to: "/platform/reports", icon: "chart" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.reports },
-  { label: "Usage & metrics", to: "/platform/usage-counts", icon: "activity" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.usage },
-  { label: "Support tickets", to: "/platform/tickets", icon: "help" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.tickets },
-  { label: "Support access", to: "/platform/support", icon: "eye" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.support },
-  { label: "Backup status", to: "/platform/backup-status", icon: "download" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.backup },
-  { label: "Security policy", to: "/platform/security-policy", icon: "key" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.security },
-  { label: "Integrations", to: "/platform/integration-types", icon: "cpu" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.integrations },
-  { label: "Releases", to: "/platform/releases", icon: "package" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.releases },
-  { label: "Data protection", to: "/platform/data-protection", icon: "key" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.dataProtection },
-  { label: "Landing & leads", to: "/platform/landing", icon: "layers" as const, important: false, anyOf: PLATFORM_PAGE_ACTIONS.landing },
-];
-
-const workspaceNavigation = [
-  { label: "Overview", to: "/dashboard", icon: "home" as const, important: true },
-  { label: "Users & roles", to: "/university/users", icon: "users" as const, important: true },
-];
-
-const studentNavigation = [
-  { label: "Overview", to: "/dashboard", icon: "home" as const, important: true },
-  { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text" as const, important: true },
-];
-
-const personalNavigation = [
-  { label: "Self-service", to: "/self-service", icon: "user" as const, important: false },
-  { label: "My sessions", to: "/sessions", icon: "clock" as const, important: false },
-];
 
 export default function AppLayout() {
   const user = useAppSelector((s) => s.auth.user);
@@ -154,6 +98,27 @@ export default function AppLayout() {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  // Sidebar groups can be folded so a long menu stays short (D10: 4-7 links per group). Groups that
+  // are rarely used start folded; whatever the person chooses is remembered. The group holding the
+  // page they are on is always open, so the current page is never hidden.
+  const DEFAULT_CLOSED_GROUPS = ["Setup", "Governance", "Help & compliance", "Operations", "Insight & governance"];
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(() => {
+    try {
+      const stored = localStorage.getItem("edu360-nav-closed-groups");
+      return new Set<string>(stored === null ? DEFAULT_CLOSED_GROUPS : (JSON.parse(stored) as string[]));
+    } catch {
+      return new Set<string>(DEFAULT_CLOSED_GROUPS);
+    }
+  });
+  const toggleGroup = (group: string) => {
+    setClosedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(group)) next.delete(group); else next.add(group);
+      try { localStorage.setItem("edu360-nav-closed-groups", JSON.stringify([...next])); } catch { /* noop */ }
+      return next;
+    });
+  };
 
   // User card ⋮ menu
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -336,49 +301,31 @@ export default function AppLayout() {
               ? "University admin"
               : "Workspace";
 
-  const baseNavigation = isSupportSession
-    ? [
-        { label: "Overview", to: "/dashboard", icon: "home" as const, important: true },
-        { label: "Academic Structure", to: "/university/setup/structure", icon: "grid" as const, important: true },
-        { label: "Calendar & Sessions", to: "/university/setup/calendar-events", icon: "calendar" as const, important: true },
-        { label: "Role Previews", to: "/role-previews", icon: "eye" as const, important: false },
-        { label: "Support Status", to: "/support", icon: "help" as const, important: true },
-      ]
-    : isPlatformConsole
-    ? filterPlatformNavigation(platformNavigation, platformPermissionsLoaded ? serverActions : [])
-    : isStudent || user?.userType === "GUARDIAN"
-      ? studentNavigation
-      : isUniversityLevel
-        ? universityNavigation
-        : isCollegeLevel
-          ? collegeNavigation
-          : isSchoolLevel
-            ? schoolNavigation
-            : location.pathname.startsWith("/university")
-              ? universityNavigation
-              : workspaceNavigation;
+  // One menu definition for every role (navigationConfig.ts). Tenant items show only when the active role
+  // holds one of the item's action codes, the same codes that gate the page itself.
+  const navLevel: NavLevel = isUniversityLevel
+    ? "university"
+    : isCollegeLevel
+      ? "college"
+      : isSchoolLevel
+        ? "school"
+        : location.pathname.startsWith("/university")
+          ? "university"
+          : "workspace";
+  const canSee = (item: NavItem) =>
+    !item.anyOf || (!tenantPermissionsLoading && canTenantAny(item.anyOf));
 
-  // Academic destinations appear only when the active role has the matching server grant.
-  // Only real feature destinations are included; unfinished placeholders are intentionally omitted.
-  const academicNavigation = tenantPermissionsLoading ? [] : [
-    { label: "Applicant portal", to: "/admissions/apply", icon: "file-text" as const, important: true, anyOf: ["APPLICATION_SUBMIT"] },
-    { label: "Admission cycles", to: "/admissions/cycles", icon: "calendar" as const, important: false, anyOf: ["ADMISSION_FORM_CREATE"] },
-    { label: "Application scrutiny", to: "/admissions/scrutiny", icon: "check-circle" as const, important: false, anyOf: ["APPLICATION_VERIFY"] },
-    { label: "Merit lists & seats", to: "/admissions/merit", icon: "grid" as const, important: false, anyOf: ["MERIT_LIST_GENERATE", "MERIT_LIST_APPROVE", "SEAT_ALLOCATE"] },
-    { label: "Timetable", to: "/academic/timetable", icon: "calendar" as const, important: true, anyOf: ["TIMETABLE_VIEW", "TIMETABLE_BUILD"] },
-    { label: "Attendance", to: "/academic/attendance", icon: "check-circle" as const, important: true, anyOf: ["ATTENDANCE_VIEW", "ATTENDANCE_MARK"] },
-    { label: "Support", to: "/support", icon: "help" as const, important: false, anyOf: ["SUPPORT_TICKET_RAISE", "SUPPORT_ACCESS_GRANT"] },
-    { label: "Staff records", to: "/university/staff", icon: "users" as const, important: false, anyOf: ["STAFF_RECORD_VIEW"] },
-    { label: "Data protection", to: "/tenant/data-protection", icon: "key" as const, important: false, anyOf: ["TENANT_EXPORT_REQUEST", "TENANT_DELETION_REQUEST"] },
-    { label: "Notice board", to: "/notices", icon: "bell" as const, important: false, anyOf: ["NOTICE_PUBLISH_INSTITUTION", "NOTICE_PUBLISH_CLASS_DEPT", "NOTICE_PUBLISH_UNIVERSITY", "NOTICE_EMERGENCY", "SELF_SERVICE_VIEW"] },
-    { label: "Communications", to: "/communications", icon: "file-text" as const, important: false, anyOf: ["MESSAGE_SEND", "CLASS_BROADCAST"] },
-    { label: "Library", to: "/library", icon: "book" as const, important: false, anyOf: ["BOOK_SEARCH_RESERVE", "CATALOG_MANAGE", "BOOK_ISSUE_RETURN", "RESERVATION_MANAGE", "FINE_COLLECT", "LIBRARY_SETTINGS_SET"] },
-    { label: "Transport", to: "/transport", icon: "grid" as const, important: false, anyOf: ["TRANSPORT_MANAGE", "DRIVER_ROUTE_VIEW"] },
-    { label: "Executive dashboard", to: "/executive-dashboard", icon: "chart" as const, important: false, anyOf: ["REPORTS_VIEW"] },
-  ].filter((item) => canTenantAny(item.anyOf));
-  const baseFeatureNavigation = isPlatformConsole ? baseNavigation : [...baseNavigation, ...academicNavigation];
+  const baseNavigation: NavItem[] = isSupportSession
+    ? supportSessionNavigation
+    : isPlatformConsole
+      ? filterPlatformNavigation(platformNavigation, platformPermissionsLoaded ? serverActions : [])
+      : isStudent || user?.userType === "GUARDIAN"
+        ? studentNavigation
+        : tenantNavigation(navLevel).filter(canSee);
+
+  const baseFeatureNavigation = baseNavigation;
   const hasPersonalNav = !isPlatformConsole && !isSupportSession;
-  const navigation = hasPersonalNav ? [...baseFeatureNavigation, ...personalNavigation] : baseFeatureNavigation;
+  const navigation: NavItem[] = hasPersonalNav ? [...baseFeatureNavigation, ...personalNavigation] : baseFeatureNavigation;
 
   // Sidebar overflow hint: overlay scrollbars (macOS, touch laptops) hide until hovered, so a
   // long menu gives no sign that more items sit below. Track whether the list can scroll
@@ -447,8 +394,11 @@ export default function AppLayout() {
     if (el) el.scrollTop -= Math.max(el.clientHeight * 0.75, 88);
   };
 
-  const importantNav = navigation.filter((item) => item.important);
-  const moreNav = navigation.filter((item) => !item.important);
+  const importantNav = navigation.filter((item) => item.important).slice(0, 4);
+  const moreNav = navigation.filter((item) => !importantNav.includes(item));
+
+  const isPathActive = (to: string) =>
+    to === location.pathname || (to !== "/" && to !== "/dashboard" && to !== "/platform" && location.pathname.startsWith(to + "/"));
 
   const isImportantRouteActive = importantNav.some(
     (item) => item.to === location.pathname || (item.to !== "/" && item.to !== "/dashboard" && item.to !== "/platform" && location.pathname.startsWith(item.to + "/"))
@@ -498,13 +448,31 @@ export default function AppLayout() {
           className={"app-nav" + (navOverflow.above ? " app-nav--more-above" : "") + (navOverflow.below ? " app-nav--more-below" : "")}
           aria-label="Main navigation"
         >
-          {baseFeatureNavigation.map((item) => navLink(item))}
-          {hasPersonalNav && (
-            <>
-              <hr className="app-nav__divider" aria-hidden="true" />
-              {personalNavigation.map((item) => navLink(item))}
-            </>
-          )}
+          {groupNavigation(navigation).map((run, runIndex) => {
+            if (!run.group) return run.items.map((item) => navLink(item));
+            const holdsCurrentPage = run.items.some((item) => isPathActive(item.to));
+            const open = sidebarCollapsed || holdsCurrentPage || !closedGroups.has(run.group);
+            const panelId = `nav-group-${runIndex}`;
+            return (
+              <div className="app-nav__group" key={run.group}>
+                {sidebarCollapsed ? (
+                  <hr className="app-nav__divider" aria-hidden="true" />
+                ) : (
+                  <button
+                    type="button"
+                    className="app-nav__group-toggle"
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={() => toggleGroup(run.group)}
+                  >
+                    <span>{run.group}</span>
+                    <Icon name="chevron-down" size={14} />
+                  </button>
+                )}
+                {open && <div className="app-nav__group-items" id={panelId}>{run.items.map((item) => navLink(item))}</div>}
+              </div>
+            );
+          })}
           {!navigation.some((i) => i.to === "/role-previews") && import.meta.env.DEV && (
             <NavLink to="/role-previews" end title="Role dashboard previews" className={({ isActive }) => "app-nav__link" + (isActive ? " is-active" : "")}>
               <Icon name="eye" size={20}/><span>Role previews</span>
@@ -583,13 +551,12 @@ export default function AppLayout() {
         <div className="app-more-drawer__role"><RoleSwitcher layout="stacked" /></div>
         <p className="app-sidebar__label">{scopeLabel}</p>
         <div className="app-nav">
-          {moreNav.filter((i) => !personalNavigation.some((p) => p.to === i.to)).map((item) => navLink(item))}
-          {hasPersonalNav && moreNav.some((i) => personalNavigation.some((p) => p.to === i.to)) && (
-            <>
-              <hr className="app-nav__divider" aria-hidden="true" />
-              {moreNav.filter((i) => personalNavigation.some((p) => p.to === i.to)).map((item) => navLink(item))}
-            </>
-          )}
+          {groupNavigation(moreNav).map((run) => (
+            <div className="app-nav__group" key={run.group || "top"}>
+              {run.group && <p className="app-sidebar__label">{run.group}</p>}
+              <div className="app-nav__group-items">{run.items.map((item) => navLink(item))}</div>
+            </div>
+          ))}
         </div>
         <hr/>
         <Button variant="secondary" className="app-more-drawer__signout" onClick={signOut}>Sign out</Button>
