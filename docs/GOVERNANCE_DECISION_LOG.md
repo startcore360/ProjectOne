@@ -307,9 +307,10 @@ instructions being carried out. No code was written or modified as part of this 
 
 ## Decisions in this round — 2026-11-29
 
-### OD-20 — Rooms are first-class institution entities
+### TPA-08 — OD-20: Rooms are first-class institution entities
 
 - **Decision (Product Owner, 2026-11-29):** implement `app.room` as a real institution-scoped entity with a name, kind (`CLASSROOM`, `LAB`, `GROUND`, `HALL`, `OTHER`), optional capacity, and `ACTIVE` / `INACTIVE` status.
 - **Timetable compatibility:** add nullable `app.timetable_slot.room_id` with a tenant-and-institution-scoped foreign key. Keep `room_label` unchanged and do not rewrite legacy timetable rows.
 - **Subject classification approved with C2:** add `app.subject.category` with `COMPULSORY`, `OPTIONAL`, and `LANGUAGE`. Backfill existing elective subjects as `OPTIONAL` and all other existing subjects as `COMPULSORY`; preserve `is_elective` and enforce consistency.
-- **Status:** **Decided, implemented in C2** (database migration 80; application integration is part of C2 delivery).
+- **Decision number:** TPA-08 (next free Tenant/Product Admin decision number); closes OD-20.
+- **Status:** **Decided, implemented in C2** (database migration 80 and application integration).
