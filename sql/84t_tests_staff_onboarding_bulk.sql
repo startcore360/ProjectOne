@@ -31,7 +31,7 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_profile'::regclass
                    AND conname='ck_staff_profile_experience_years'
-                   AND pg_get_constraintdef(oid) LIKE '%experience_years% >= 0%') THEN
+                   AND pg_get_constraintdef(oid) ~ 'experience_years.*>=.*0') THEN
         RAISE EXCEPTION 'staff experience years non-negative check is missing';
     END IF;
 END $;
