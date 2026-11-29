@@ -97,7 +97,7 @@ public class AssignmentService {
                     put("createdAt", rs.getTimestamp("created_at").toInstant());
                 }} : null, tenantId, assignmentId);
         if (row == null) throw new ResourceNotFoundException("Assignment not found.");
-        authorizeAny(tenantId, actor, (UUID) row.get("institutionId"), "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
+        authorizeAny(tenantId, actor, (UUID) row.get("institutionId"), "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
         return row;
     }
 
