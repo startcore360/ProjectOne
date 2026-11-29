@@ -393,7 +393,7 @@ public class PromotionService {
         run.setUpdatedAt(Instant.now());
         run.setUpdatedBy(principal.userAccountId());
         run = repository.save(run);
-        String summary = succeeded + " student placement(s) completed; " + failed
+        String summary = succeeded + " student decision(s) applied; " + failed
                 + " could not be completed. " + (unrecordedFailures > 0 ? unrecordedFailures + " failure status record(s) could not be saved; do not retry until an administrator reconciles the run. " : "") + (failed == 0
                 ? "You can undo this run for seven days if no attendance, marks or invoices are recorded in the new year."
                 : "Review the failed student placements and correct the listed issues. Contact the institution administrator for help.");
@@ -434,7 +434,7 @@ public class PromotionService {
         run.setExecutionSummary(Map.of("reverted",reverted,"blocked",blocked));
         run.setUpdatedAt(Instant.now()); run.setUpdatedBy(principal.userAccountId());
         run=repository.save(run);
-        String message=reverted+" student placement(s) restored; "+blocked+" could not be undone. "
+        String message=reverted+" student decision(s) reversed; "+blocked+" could not be undone. "
                 +(blocked==0?"The previous academic-year placements are restored.":"Undo is blocked by: "+blockerDetails+". Review those records through the owning module and contact the institution administrator.");
         auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED,null,principal.userAccountId().toString(),
                 tenantId.toString(),"Promotion run "+runId+" undo attempted; reverted="+reverted+", blocked="+blocked);
