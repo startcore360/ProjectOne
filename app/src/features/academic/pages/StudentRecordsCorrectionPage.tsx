@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
-import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
+import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextAreaField, TextField } from "../../../design-system/components";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 
 type Student = { studentProfileId: string; fullName: string; admissionId: string; studentCode: string };
@@ -113,7 +113,7 @@ export default function StudentRecordsCorrectionPage() {
           {notes.map((note) => <option key={note.student_note_id} value={note.student_note_id}>{note.note_type} · {new Date(note.created_at).toLocaleDateString()} · {note.body.slice(0,70)}</option>)}
         </SelectField>
         {noteId && <p>{notes.find((note) => note.student_note_id === noteId)?.body}</p>}
-        <TextField id="note-correction-body" label="Correction note" required value={correctionBody} onChange={(event) => setCorrectionBody(event.target.value)} />
+        <TextAreaField id="note-correction-body" label="Correction note" required value={correctionBody} onChange={(event) => setCorrectionBody(event.target.value)} rows={4} />
         <Button type="button" disabled={!noteId || !correctionBody.trim() || busy} busy={busy} onClick={() => void correctNote()}>Add linked correction</Button>
       </>}
     </Panel>
