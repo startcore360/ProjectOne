@@ -96,6 +96,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    """,tenant,institution,group);
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> subjectGroups(UUID tenant,TenantPrincipal actor,UUID institution){
+  permissions.activeAssignment(new RbacPrincipal(tenant,actor.userAccountId())).orElseThrow(()->new UnauthorizedException("An active role is required to view subject groups."));
   List<Map<String,Object>> groups=jdbc.queryForList("""
    SELECT g.subject_group_id,g.group_name,pr.program_name,sm.label AS semester_label
    FROM app.subject_group g
