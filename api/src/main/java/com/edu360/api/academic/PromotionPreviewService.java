@@ -40,7 +40,7 @@ public class PromotionPreviewService {
                 .orElseThrow(() -> new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND", "The promotion run was not found. Reload the academic year and contact your institution administrator if it continues."));
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "PROMOTION_RUN",
                 RbacScope.institution(run.getInstitutionId()), RbacTarget.NONE);
-        if ("APPROVED".equals(run.getStatus()) || "PENDING_APPROVAL".equals(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
+        if (List.of("APPROVED","PENDING_APPROVAL","EXECUTED","PARTIAL_EXECUTED","REVERTED").contains(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
         if (!"DRAFT".equals(run.getStatus())) {
             throw new BusinessRuleViolationException("PROMOTION_PREVIEW_LOCKED", "This promotion run can no longer be previewed. Create a new draft or contact the institution administrator.");
         }
@@ -136,7 +136,7 @@ public class PromotionPreviewService {
         item.setOverridden(true); item.setUpdatedAt(Instant.now()); item.setUpdatedBy(actor.userAccountId());
         items.save(item);
         return new PromotionPreviewResponse.StudentDecision(itemId,item.getEnrollmentId(),null,null,null,decision,
-                item.getResultPercentage(),item.getDecisionReason(),item.getTargetSectionId(),true);
+                item.getResultPercentage(),item.getDecisionReason(),item.getTargetSectionId(),true,item.getExecutionStatus(),item.getExecutionMessage());
     }
 
 
@@ -144,7 +144,7 @@ public class PromotionPreviewService {
         List<Map<String,Object>> saved=jdbc.query("""
             SELECT i.promotion_run_item_id,i.enrollment_id,e.student_profile_id,e.section_id,s.section_name,
                    p.full_name,p.student_code,i.decision,i.result_percentage,i.decision_reason,
-                   i.target_section_id,i.overridden
+                   i.target_section_id,i.overridden,i.execution_status,i.execution_message
               FROM app.promotion_run_item i
               JOIN app.student_enrollment e ON e.tenant_id=i.tenant_id AND e.enrollment_id=i.enrollment_id
               JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
@@ -161,7 +161,7 @@ public class PromotionPreviewService {
                 row.put("name",rs.getString("full_name"));row.put("code",rs.getString("student_code"));
                 row.put("decision",rs.getString("decision"));row.put("percentage",rs.getBigDecimal("result_percentage"));
                 row.put("reason",rs.getString("decision_reason"));row.put("target",rs.getObject("target_section_id",UUID.class));
-                row.put("overridden",rs.getBoolean("overridden"));return row;
+                row.put("overridden",rs.getBoolean("overridden"));row.put("executionStatus",rs.getString("execution_status"));row.put("executionMessage",rs.getString("execution_message"));return row;
             },tenantId,institutionId,runId);
         Map<UUID,List<PromotionPreviewResponse.StudentDecision>> grouped=new LinkedHashMap<>();
         Map<UUID,String> names=new LinkedHashMap<>();
@@ -173,7 +173,7 @@ public class PromotionPreviewService {
             grouped.computeIfAbsent(section,k->new ArrayList<>()).add(new PromotionPreviewResponse.StudentDecision(
                     (UUID)row.get("itemId"),(UUID)row.get("enrollmentId"),(UUID)row.get("studentId"),
                     (String)row.get("name"),(String)row.get("code"),decision,(BigDecimal)row.get("percentage"),
-                    (String)row.get("reason"),(UUID)row.get("target"),(Boolean)row.get("overridden")));
+                    (String)row.get("reason"),(UUID)row.get("target"),(Boolean)row.get("overridden"),(String)row.get("executionStatus"),(String)row.get("executionMessage")));
         }
         List<PromotionPreviewResponse.SectionPreview> sections=new ArrayList<>();
         grouped.forEach((id,students)->sections.add(new PromotionPreviewResponse.SectionPreview(id,names.get(id),students)));
