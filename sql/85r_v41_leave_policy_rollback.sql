@@ -11,4 +11,6 @@ ALTER TABLE app.leave_balance
 DROP INDEX IF EXISTS app.uq_leave_balance_staff_type_year;
 DROP TABLE IF EXISTS app.staff_leave_policy;
 
+-- Default leave types are retained as reference data; they may have been used by requests/balances.
+
 COMMIT;
