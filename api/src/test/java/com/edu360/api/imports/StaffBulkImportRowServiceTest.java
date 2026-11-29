@@ -19,6 +19,15 @@ import com.edu360.api.rbac.RbacPrincipal;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 class StaffBulkImportRowServiceTest {
+    @Test void hodRoleAssignmentIsDepartmentScoped() {
+        UUID institutionId=UUID.randomUUID(),departmentId=UUID.randomUUID();
+        var request=StaffBulkImportRowService.departmentHodAssignment(institutionId,departmentId);
+        assertThat(request.roleCode()).isEqualTo("HEAD_OF_DEPARTMENT");
+        assertThat(request.scopeType()).isEqualTo(com.edu360.api.rbac.ScopeType.DEPARTMENT);
+        assertThat(request.institutionId()).isEqualTo(institutionId);
+        assertThat(request.departmentId()).isEqualTo(departmentId);
+    }
+
     @Test void rowCreationUsesItsOwnTransaction() throws Exception {
         var method=StaffBulkImportRowService.class.getMethod("create",RbacPrincipal.class,UUID.class,StaffBulkImportRowService.Row.class);
         var tx=method.getAnnotation(Transactional.class);
