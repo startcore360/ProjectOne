@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
-import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
+import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextAreaField, TextField } from "../../../design-system/components";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 
 type Assignment = { assignment_id: string; title: string; max_marks: number; due_at: string; status: string };
@@ -117,7 +117,7 @@ export default function AssignmentSubmissionReviewPage() {
             <h3>Rubric scoring (maximum {maxMarks})</h3>
             {rubric.map((item) => <TextField key={item.criterion} id={`rubric-${item.criterion}`} label={`${item.criterion} (weight ${item.weight}%)`} type="number" value={scores[item.criterion] ?? "0"} onChange={(event) => setScores((current) => ({ ...current, [item.criterion]: event.target.value }))} />)}
             <p>Total awarded: {totalScore.toFixed(2)} / {maxMarks}</p>
-            <TextField id="submission-feedback" label="Feedback for student" value={feedback} onChange={(event) => setFeedback(event.target.value)} />
+            <TextAreaField id="submission-feedback" label="Feedback for student" value={feedback} onChange={(event) => setFeedback(event.target.value)} rows={4} />
             <Button type="button" disabled={busy || totalScore > maxMarks} busy={busy} onClick={() => void grade()}>Save grade and feedback</Button>
           </>}
         </div>}
