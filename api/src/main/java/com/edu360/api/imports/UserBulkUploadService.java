@@ -100,19 +100,29 @@ public class UserBulkUploadService {
             headers = List.of("studentName", "className", "sectionName", "academicYear", "dateOfBirth",
                     "admissionDate", "rollNumber", "admissionNumber",
                     "guardian1Name", "guardian1Relation", "guardian1Mobile", "guardian1Email",
-                    "guardian2Name", "guardian2Relation", "guardian2Mobile", "guardian2Email");
+                    "guardian2Name", "guardian2Relation", "guardian2Mobile", "guardian2Email",
+                    "gender", "bloodGroup", "allergies", "medicalNote", "category", "quota",
+                    "previousInstitution", "addressLine1", "addressLine2", "city", "stateRegion",
+                    "postalCode", "countryCode", "emergencyContactName", "emergencyContactMobile",
+                    "emergencyContactRelationship");
             sampleRows = List.of(List.of("Asha Rao", "8", "A", "", "2014-05-12", "2026-06-01", "12", "",
                     "Ramesh Rao", "Father", "9876543210", "ramesh.rao@example.com",
-                    "Meera Rao", "Mother", "9876543211", "meera.rao@example.com"));
+                    "Meera Rao", "Mother", "9876543211", "meera.rao@example.com",
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""));
         } else if ("STUDENT_FAMILIES_COLLEGE".equals(effectiveKind)) {
             headers = List.of("studentName", "programName", "programYear", "semester", "sectionName",
                     "academicYear", "dateOfBirth", "admissionDate", "rollNumber", "admissionNumber",
                     "guardian1Name", "guardian1Relation", "guardian1Mobile", "guardian1Email",
-                    "guardian2Name", "guardian2Relation", "guardian2Mobile", "guardian2Email");
+                    "guardian2Name", "guardian2Relation", "guardian2Mobile", "guardian2Email",
+                    "gender", "bloodGroup", "allergies", "medicalNote", "category", "quota",
+                    "previousInstitution", "addressLine1", "addressLine2", "city", "stateRegion",
+                    "postalCode", "countryCode", "emergencyContactName", "emergencyContactMobile",
+                    "emergencyContactRelationship");
             sampleRows = List.of(List.of("Asha Rao", "B.Tech Computer Science", "1", "1", "A", "",
                     "2007-05-12", "2026-06-01", "12", "", "Ramesh Rao", "Father",
                     "9876543210", "ramesh.rao@example.com", "Meera Rao", "Mother",
-                    "9876543211", "meera.rao@example.com"));
+                    "9876543211", "meera.rao@example.com",
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""));
         } else if ("STUDENTS".equals(effectiveKind)) {
             headers = List.of("fullName", "userType", "institutionId", "sectionId", "academicSessionId",
                     "admissionDate", "dateOfBirth", "rollNumber", "createLogin");
@@ -725,6 +735,31 @@ public class UserBulkUploadService {
             errors.add(new RowValidationError("admissionNumber", "STUDENT_ID_FORMAT_NOT_SET",
                     "This row has no admission number and this institution has no admission number format. Enter the number or ask your Admin to set the Student ID format in Institution settings."));
         }
+        validateOptionalLength(cells, headerMap, "bloodgroup", "bloodGroup", 40, errors);
+        validateOptionalLength(cells, headerMap, "allergies", "allergies", 2000, errors);
+        validateOptionalLength(cells, headerMap, "medicalnote", "medicalNote", 4000, errors);
+        validateOptionalLength(cells, headerMap, "category", "category", 80, errors);
+        validateOptionalLength(cells, headerMap, "quota", "quota", 80, errors);
+        validateOptionalLength(cells, headerMap, "previousinstitution", "previousInstitution", 200, errors);
+        validateOptionalLength(cells, headerMap, "addressline1", "addressLine1", 250, errors);
+        validateOptionalLength(cells, headerMap, "addressline2", "addressLine2", 250, errors);
+        validateOptionalLength(cells, headerMap, "city", "city", 100, errors);
+        validateOptionalLength(cells, headerMap, "stateregion", "stateRegion", 100, errors);
+        validateOptionalLength(cells, headerMap, "postalcode", "postalCode", 20, errors);
+        validateOptionalLength(cells, headerMap, "emergencycontactname", "emergencyContactName", 150, errors);
+        validateOptionalLength(cells, headerMap, "emergencycontactrelationship", "emergencyContactRelationship", 60, errors);
+        String gender = getCell(cells, headerMap, "gender");
+        if (gender != null && !List.of("FEMALE", "MALE", "NON_BINARY", "UNDISCLOSED").contains(gender.toUpperCase())) {
+            errors.add(new RowValidationError("gender", "INVALID_VALUE", "Use FEMALE, MALE, NON_BINARY or UNDISCLOSED, or leave gender blank."));
+        }
+        String countryCode = getCell(cells, headerMap, "countrycode");
+        if (countryCode != null && !countryCode.matches("(?i)^[A-Z]{2}$")) {
+            errors.add(new RowValidationError("countryCode", "INVALID_VALUE", "Country code must be a two-letter ISO code, for example IN."));
+        }
+        String emergencyMobile = getCell(cells, headerMap, "emergencycontactmobile");
+        if (emergencyMobile != null && normalizeMobile(emergencyMobile) == null) {
+            errors.add(new RowValidationError("emergencyContactMobile", "INVALID_PHONE_FORMAT", "Emergency contact mobile must be a valid 10-digit or international number."));
+        }
         validateGuardianSlot(tenantId, cells, headerMap, "guardian1", guardiansInFile, errors);
         validateGuardianSlot(tenantId, cells, headerMap, "guardian2", guardiansInFile, errors);
         // Legacy single-guardian files remain accepted during migration.
@@ -732,6 +767,15 @@ public class UserBulkUploadService {
                 && getCell(cells, headerMap, "guardian2mobile") == null
                 && getCell(cells, headerMap, "guardianmobile") != null) {
             validateGuardianSlot(tenantId, cells, headerMap, "guardian", guardiansInFile, errors);
+        }
+    }
+
+    private void validateOptionalLength(String[] cells, Map<String, Integer> headerMap,
+            String key, String field, int max, List<RowValidationError> errors) {
+        String value = getCell(cells, headerMap, key);
+        if (value != null && value.length() > max) {
+            errors.add(new RowValidationError(field, "INVALID_FIELD_LENGTH",
+                    field + " must not exceed " + max + " characters. Shorten the value or leave it blank."));
         }
     }
 
@@ -808,7 +852,16 @@ public class UserBulkUploadService {
                 parseOptionalDate(getCell(cells, headerMap, "dateofbirth")),
                 parseOptionalDate(getCell(cells, headerMap, "admissiondate")),
                 placement.sectionId(), placement.academicSessionId(), null,
-                getCell(cells, headerMap, "rollnumber"), getCell(cells, headerMap, "admissionnumber"));
+                getCell(cells, headerMap, "rollnumber"), getCell(cells, headerMap, "admissionnumber"),
+                getCell(cells, headerMap, "gender"), getCell(cells, headerMap, "bloodgroup"),
+                getCell(cells, headerMap, "allergies"), getCell(cells, headerMap, "medicalnote"),
+                getCell(cells, headerMap, "category"), getCell(cells, headerMap, "quota"),
+                getCell(cells, headerMap, "previousinstitution"), getCell(cells, headerMap, "addressline1"),
+                getCell(cells, headerMap, "addressline2"), getCell(cells, headerMap, "city"),
+                getCell(cells, headerMap, "stateregion"), getCell(cells, headerMap, "postalcode"),
+                getCell(cells, headerMap, "countrycode"), getCell(cells, headerMap, "emergencycontactname"),
+                normalizeMobile(getCell(cells, headerMap, "emergencycontactmobile")),
+                getCell(cells, headerMap, "emergencycontactrelationship"));
         List<UserBulkImportRowService.GuardianRow> guardians = new ArrayList<>();
         addGuardianRow(guardians, cells, headerMap, "guardian1");
         addGuardianRow(guardians, cells, headerMap, "guardian2");
