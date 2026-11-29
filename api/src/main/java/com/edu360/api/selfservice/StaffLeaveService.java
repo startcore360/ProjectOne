@@ -226,9 +226,6 @@ public class StaffLeaveService {
         if (request.endDate().isBefore(request.startDate())) {
             throw new BusinessRuleViolationException("INVALID_LEAVE_DATES", "End date cannot be before start date.");
         }
-        if (request.startDate().getYear() != request.endDate().getYear()) {
-            throw new BusinessRuleViolationException("CROSS_YEAR_LEAVE_UNSUPPORTED", "A leave request must fall within one calendar leave year.");
-        }
         String unit = request.unit() == null ? "FULL_DAY" : request.unit().toUpperCase();
         if (!List.of("FULL_DAY", "HALF_DAY").contains(unit)) {
             throw new BusinessRuleViolationException("INVALID_LEAVE_UNIT", "Staff leave supports FULL_DAY or HALF_DAY units.");
@@ -271,6 +268,15 @@ public class StaffLeaveService {
         } catch (EmptyResultDataAccessException ex) {
             throw new BusinessRuleViolationException("LEAVE_POLICY_MISSING",
                     "This leave type has no active policy for your staff category. Ask your Admin to configure it, or contact EDU 360 support.");
+        }
+        int leaveYearStartMonth = ((Number) policy.get("leave_year_start_month")).intValue();
+        int startLeaveYear = request.startDate().getMonthValue() >= leaveYearStartMonth
+                ? request.startDate().getYear() : request.startDate().getYear() - 1;
+        int endLeaveYear = request.endDate().getMonthValue() >= leaveYearStartMonth
+                ? request.endDate().getYear() : request.endDate().getYear() - 1;
+        if (startLeaveYear != endLeaveYear) {
+            throw new BusinessRuleViolationException("CROSS_LEAVE_YEAR_UNSUPPORTED",
+                    "A leave request cannot cross the configured leave-year boundary. Adjust the dates or ask your Admin for guidance.");
         }
         StaffLeavePolicyService.validateHalfDayPolicy(
                 Boolean.TRUE.equals(policy.get("half_day_allowed")), "HALF_DAY".equals(unit));
