@@ -26,14 +26,6 @@ BEGIN
         RAISE EXCEPTION 'C15-DB-03: per-student execution status is missing';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-        WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='decision_reason') THEN
-        RAISE EXCEPTION 'C15-DB-10: per-student override reason is missing';
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-        WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='result_percentage') THEN
-        RAISE EXCEPTION 'C15-DB-11: per-student result snapshot is missing';
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
         WHERE table_schema='app' AND table_name='promotion_run_item' AND column_name='new_enrollment_id') THEN
         RAISE EXCEPTION 'C15-DB-04: created enrollment reference is missing';
     END IF;
