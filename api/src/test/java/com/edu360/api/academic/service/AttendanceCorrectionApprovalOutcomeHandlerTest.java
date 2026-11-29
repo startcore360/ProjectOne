@@ -5,10 +5,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.edu360.api.approval.ApprovalRequest;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +24,30 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class AttendanceCorrectionApprovalOutcomeHandlerTest {
     @Mock JdbcTemplate jdbc;
     @InjectMocks AttendanceCorrectionApprovalOutcomeHandler handler;
+
+    @Test
+    void approvedCorrectionNotifiesTheParentMessagePort() {
+        UUID tenantId=UUID.randomUUID();
+        UUID requestId=UUID.randomUUID();
+        UUID approver=UUID.randomUUID();
+        UUID institution=UUID.randomUUID();
+        UUID session=UUID.randomUUID();
+        UUID enrollment=UUID.randomUUID();
+        ApprovalRequest request=ApprovalRequest.builder()
+                .subjectType("ATTENDANCE_CORRECTION_REQUEST")
+                .subjectId(requestId)
+                .build();
+        AttendanceMessagePort port=mock(AttendanceMessagePort.class);
+        handler.setMessagePort(port);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
+        when(jdbc.update(contains("UPDATE app.attendance_correction_request"),any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of(
+                "institution_id",institution,"attendance_session_id",session,"enrollment_id",enrollment)));
+
+        handler.apply(tenantId,request,true,approver);
+
+        verify(port).attendanceRecorded(tenantId,institution,session,List.of(enrollment));
+    }
 
     @Test
     void approvalActivatesOverlayWithoutUpdatingOriginalAttendanceEntry() {
