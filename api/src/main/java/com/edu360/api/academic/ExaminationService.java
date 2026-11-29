@@ -74,6 +74,17 @@ public class ExaminationService {
     }
 
     @Transactional(readOnly = true)
+    public List<Map<String,Object>> cycles(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
+        authorize(tenantId,actor,"HALL_TICKET_GENERATE",institutionId);
+        return jdbc.queryForList("""
+                SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status
+                  FROM app.exam_cycle
+                 WHERE tenant_id=? AND institution_id=?
+                 ORDER BY start_date DESC,cycle_name
+                """,tenantId,institutionId);
+    }
+
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> schedules(UUID tenantId, TenantPrincipal actor, UUID cycleId) {
         UUID institutionId = jdbc.query("""
                 SELECT institution_id FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?
