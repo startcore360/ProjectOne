@@ -17,7 +17,7 @@ export function StudentOnboardingSection({ tenantId, userAccountId }: { tenantId
     setLoading(true); setError("");
     studentOnboardingService.studentReference(tenantId, userAccountId)
       .then((result) => { if (active) setStudent(result.data); })
-      .catch((cause: unknown) => { if (active) setError(getApiErrorMessage(cause)); })
+      .catch((cause: unknown) => { if (active) setError(`${getApiErrorMessage(cause)} Contact your Institution Admin or EDU 360 support if the problem continues.`); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [tenantId, userAccountId]);
