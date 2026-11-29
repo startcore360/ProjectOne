@@ -300,12 +300,10 @@ export default function AppRoutes() {
             <Route path="/admissions/scrutiny" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicationScrutiny}><ApplicationScrutinyPage /></ActionGate>} />
             <Route path="/admissions/merit" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.meritLists}><MeritListGenerationPage /></ActionGate>} />
             <Route path="/support" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.support}><TenantSupportPage /></ActionGate>} />
-            {import.meta.env.DEV && (
-              <Route element={<PlatformOwnerRoute />}>
-                <Route path="/role-previews" element={<RoleDashboardPage />} />
-                <Route path="/role-preview/:roleCode" element={<RoleDashboardPage />} />
-              </Route>
-            )}
+            <Route element={<PlatformOwnerRoute />}>
+              <Route path="/role-previews" element={<RoleDashboardPage />} />
+              <Route path="/role-preview/:roleCode" element={<RoleDashboardPage />} />
+            </Route>
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/self-service" element={<TenantUserRoute><SelfServicePage /></TenantUserRoute>} />
             <Route path="/notices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.notices}><NoticeBulletinPage /></ActionGate>} />
