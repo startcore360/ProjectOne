@@ -53,7 +53,7 @@ export function StudentDetailPage() {
     studentApi.notes(tenantId,studentId).then(n=>setNotes(n.data)).catch(()=>setNotes([]));
     studentApi.holds(tenantId,studentId).then(h=>setHolds(h.data)).catch(()=>setHolds([]));
   },[tenantId,studentId]);
-  if(!profile)return <div className="app-page"><PageHeader title="Student record" actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>{error&&<Notice tone="danger">{error}</Notice>}<p>Loading student record…</p></div>;
+  if(!profile)return <div className="app-page"><PageHeader title="Student record" description="Loading the selected student profile and related records." actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>{error&&<Notice tone="danger">{error}</Notice>}<p>Loading student record…</p></div>;
   const name=String(profile.full_name??profile.fullName??"Student");
   return <div className="app-page"><PageHeader title={name} description={`Student code ${String(profile.student_code??"")}`} actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>
     {holds.some(h=>h.active)&&<Notice tone="info">Legal hold active — retention deletion is blocked. Hold placement and release are managed outside this screen pending OD-34.</Notice>}
