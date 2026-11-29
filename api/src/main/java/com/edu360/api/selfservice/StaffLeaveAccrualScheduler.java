@@ -5,6 +5,7 @@ import com.edu360.api.tenant.TenantContext;
 import com.edu360.api.tenant.TenantRepository;
 import com.edu360.api.tenant.TenantState;
 import java.time.LocalDate;
+import java.time.DateTimeException;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -38,7 +39,13 @@ public class StaffLeaveAccrualScheduler {
                 .filter(tenant -> tenant.getState() == TenantState.ACTIVE || tenant.getState() == TenantState.TRIAL)
                 .toList();
         for (Tenant tenant : activeTenants) {
-            ZoneId tenantZone = ZoneId.of(tenant.getTimeZone());
+            ZoneId tenantZone;
+            try {
+                tenantZone = ZoneId.of(tenant.getTimeZone());
+            } catch (DateTimeException ex) {
+                log.error("A tenant has an invalid time zone. Correct the institution time-zone setting and contact EDU 360 support.");
+                continue;
+            }
             LocalDate today = LocalDate.now(tenantZone);
             LocalTime localTime = LocalTime.now(tenantZone);
             if (today.getDayOfMonth() != 1 || localTime.getHour() != 1 || localTime.getMinute() != 15) continue;
