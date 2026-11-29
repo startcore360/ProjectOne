@@ -57,6 +57,30 @@ class CertificateRequestAdapterTest {
         verify(jdbc).update(contains("INSERT INTO app.certificate_request"),any(Object[].class));
     }
 
+    @Test void withdrawalCanUseTheExistingOverrideAfterRecheckingCurrentDues(){
+        UUID tenant=UUID.randomUUID(),actorId=UUID.randomUUID(),institution=UUID.randomUUID(),student=UUID.randomUUID(),requestId=UUID.randomUUID(),enrollmentId=UUID.randomUUID();
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        NoDuesVerificationService noDues=mock(NoDuesVerificationService.class);
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        Map<String,Object> request=new java.util.HashMap<>();
+        request.put("institution_id",institution);request.put("student_profile_id",student);
+        request.put("request_type","TRANSFER_CERTIFICATE");request.put("status","PREPARED");
+        request.put("file_id",UUID.randomUUID());request.put("withdrawal_applied_at",null);
+        doReturn(request).when(jdbc).query(contains("FOR UPDATE"),any(ResultSetExtractor.class),any(Object[].class));
+        doReturn(Map.of("enrollment_id",enrollmentId,"end_date",java.sql.Date.valueOf("2027-03-31")))
+                .when(jdbc).query(contains("SELECT e.enrollment_id"),any(ResultSetExtractor.class),any(Object[].class));
+        when(noDues.verifyClearance(student)).thenReturn(new NoDuesVerificationService.ClearanceResult(student,institution,false,"NO_DUES_PENDING",
+                List.of(new NoDuesVerificationService.DuesItem("FEES","OUTSTANDING","Outstanding fee installments",1,new BigDecimal("40.00"),true))));
+        CertificateRequestAdapter adapter=new CertificateRequestAdapter(jdbc,noDues,permissions);
+        TenantPrincipal actor=new TenantPrincipal(tenant,actorId,UserType.STAFF,"Administrator",false);
+
+        Map<String,Object> result=adapter.completeYearEndWithdrawal(actor,requestId,"Year-end withdrawal","Principal-approved no-dues override");
+
+        assertEquals("WITHDRAWN",result.get("status"));
+        verify(permissions).authorize(any(),eq("NO_DUES_OVERRIDE"),any(),any());
+        verify(jdbc).update(contains("UPDATE app.student_profile SET status='WITHDRAWN'"),any(Object[].class));
+    }
+
     @Test void withdrawalRechecksDuesAndRefusesAStaleClearance(){
         UUID tenant=UUID.randomUUID(),actorId=UUID.randomUUID(),institution=UUID.randomUUID();
         UUID student=UUID.randomUUID(),requestId=UUID.randomUUID();
