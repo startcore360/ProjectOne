@@ -114,7 +114,7 @@ public class AssignmentService {
             throw new BusinessRuleViolationException("ASSIGNMENT_OWNER_REQUIRED","Only the assigned teacher can review submissions for this assignment.");
         return jdbc.queryForList("""
                 SELECT s.submission_id,s.submitted_at,s.is_late,s.late_penalty_marks,s.status,
-                       s.marks_awarded,s.final_marks,s.feedback,p.full_name,p.student_code,p.admission_id,
+                       s.marks_awarded,s.final_marks,s.feedback,s.file_id,p.full_name,p.student_code,p.admission_id,
                        f.original_filename
                   FROM app.assignment_submission s
                   JOIN app.student_profile p ON p.tenant_id=s.tenant_id AND p.student_profile_id=s.student_profile_id
