@@ -246,12 +246,10 @@ public class ApprovalInboxService {
                     "Approval request is not in PENDING state (status=" + request.getStatus() + ")");
         }
 
-        // Rule 11: self-approval is prohibited except an APPROVED DEC-10 HOD correction for the session the HOD marked.
+        // C14: attendance correction requests are never self-approved, including HOD-marked periods.
         String activeRole = TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null;
         String decision = requestDto.decision().trim().toUpperCase();
-        if (request.getRequestedByUserId().equals(userId)
-                && !("APPROVED".equals(decision)
-                    && isHodSelfApprovalForOwnMarkedSession(tenantId, request, activeRole, userId))) {
+        if (request.getRequestedByUserId().equals(userId)) {
             log.warn("Security violation: user {} attempted to decide their own approval request {}", userId, approvalRequestId);
             throw new SelfApprovalForbiddenException("A principal may not approve or decide their own request (Addendum rule 11).");
         }
@@ -378,36 +376,6 @@ public class ApprovalInboxService {
     }
 
     /** DEC-10: only a HOD requester correcting the attendance session they personally marked may self-approve. */
-    private boolean isHodSelfApprovalForOwnMarkedSession(UUID tenantId, ApprovalRequest request, String activeRole, UUID userId) {
-        if (!"HEAD_OF_DEPARTMENT".equalsIgnoreCase(activeRole) || jdbcTemplate == null || request.getInstitutionId() == null) return false;
-        String process = request.getProcessCode();
-        String subject = request.getSubjectType();
-        boolean attendanceCorrection =
-                "ATTENDANCE_CORRECTION_COLLEGE".equalsIgnoreCase(process)
-                || "ATTENDANCE_CORRECTION_SCHOOL".equalsIgnoreCase(process)
-                || "ATTENDANCE_CORRECTION".equalsIgnoreCase(process)
-                || "ATTENDANCE_CORRECTION_REQUEST".equalsIgnoreCase(subject)
-                || "ATTENDANCE_CORRECTION".equalsIgnoreCase(subject);
-        if (!attendanceCorrection) return false;
-        try {
-            UUID markedBy = jdbcTemplate.queryForObject("""
-                    SELECT s.marked_by_user_id
-                    FROM app.attendance_correction_request cr
-                    JOIN app.attendance_session s
-                      ON s.tenant_id = cr.tenant_id
-                     AND s.institution_id = cr.institution_id
-                     AND s.attendance_session_id = cr.attendance_session_id
-                     AND s.session_kind = 'PERIOD'
-                    WHERE cr.tenant_id = ?
-                      AND cr.institution_id = ?
-                      AND cr.attendance_correction_request_id = ?
-                    """, UUID.class, tenantId, request.getInstitutionId(), request.getSubjectId());
-            return userId.equals(markedBy);
-        } catch (EmptyResultDataAccessException ex) {
-            return false;
-        }
-    }
-
     /** Which action an approval process needs; null when the process is unknown (deny). */
     public static String resolveApprovalAction(ApprovalRequest request) {
         String subjectType = request.getSubjectType();
