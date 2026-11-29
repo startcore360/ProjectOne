@@ -45,6 +45,7 @@ export default function StaffLeaveCalendarPage() {
   }, [tenantId, institutionId, from, through]);
 
   useEffect(() => {
+    if (!tenantId || !institutionId) return;
     let active = true;
     institutionService.listInstitutions(tenantId).then((result) => {
       if (!active) return;
@@ -78,7 +79,7 @@ export default function StaffLeaveCalendarPage() {
             description="There are no approved staff absences for the selected dates. If an absence is missing, ask the approver to check its status or contact your Admin." />
         ) : (
           <>
-            {loaded && <Notice tone="success" inline>The approved staff absence list is up to date for the selected date range.</Notice>}
+            {loaded && <Notice tone="success" inline>The approved staff absence list loaded for these dates. If an expected absence is missing, ask the approver to check its status or contact your Admin.</Notice>}
             <DataTable headers={["Staff member", "Role / designation", "Away dates"]} empty={false}>
               {items.map((item, index) => (
                 <tr key={item.staffName + item.startDate + index}>
