@@ -23,6 +23,7 @@ import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.idempotency.PlatformIdempotentExecutor;
 import com.edu360.api.platformops.dto.CreatePlanRequest;
 import com.edu360.api.platformops.dto.PlanResponse;
+import com.edu360.api.platformops.billing.dto.TenantActivationPaymentOptionResponse;
 import com.edu360.api.platformops.dto.TenantActivationRequest;
 import com.edu360.api.platformops.dto.TenantCreateRequest;
 import com.edu360.api.platformops.dto.TenantLifecycleActionRequest;
@@ -280,11 +281,21 @@ public class PlatformTenantController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping("/tenants/{tenantId}/activation-payments")
+    @Operation(summary = "List verified paid invoices eligible for tenant activation (TENANT_ACTIVATE)")
+    public ResponseEntity<List<TenantActivationPaymentOptionResponse>> listActivationPayments(
+            @PathVariable UUID tenantId,
+            Authentication authentication) {
+        PlatformPrincipal principal = requirePlatformPrincipal(authentication);
+        platformPermissionService.authorize(principal, "TENANT_ACTIVATE");
+        return ResponseEntity.ok(tenantManagementService.listActivationPayments(tenantId));
+    }
+
     @PostMapping("/tenants/{tenantId}/activation")
     @Operation(summary = "Activate a tenant after payment verification (TENANT_ACTIVATE; Idempotency-Key + If-Match)")
     public ResponseEntity<TenantResponse> activateTenant(
             @PathVariable UUID tenantId,
-            @RequestBody(required = false) TenantActivationRequest request,
+            @Valid @RequestBody TenantActivationRequest request,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader(value = "If-Match", required = false) String ifMatch,
             Authentication authentication) {
