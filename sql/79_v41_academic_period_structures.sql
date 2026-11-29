@@ -12,8 +12,19 @@ CREATE TABLE app.class_group (
  CONSTRAINT ck_class_group_order CHECK (display_order >= 0),
  CONSTRAINT ck_class_group_version CHECK (row_version >= 1),
  CONSTRAINT fk_class_group_institution FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
- CONSTRAINT fk_class_group_session FOREIGN KEY (tenant_id,institution_id,academic_session_id) REFERENCES app.academic_session(tenant_id,institution_id,academic_session_id) ON DELETE RESTRICT
+ CONSTRAINT fk_class_group_session FOREIGN KEY (tenant_id,academic_session_id) REFERENCES app.academic_session(tenant_id,academic_session_id) ON DELETE RESTRICT
 );
+CREATE OR REPLACE FUNCTION app.fn_c2_session_institution_guard() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE v_institution uuid;
+BEGIN
+ SELECT institution_id INTO v_institution FROM app.academic_session WHERE tenant_id=NEW.tenant_id AND academic_session_id=NEW.academic_session_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'ACADEMIC_SESSION_NOT_FOUND: select an academic year in this tenant'; END IF;
+ IF v_institution IS NOT NULL AND v_institution<>NEW.institution_id THEN RAISE EXCEPTION 'ACADEMIC_SESSION_INSTITUTION_MISMATCH: select an academic year belonging to this institution'; END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_class_group_session_guard BEFORE INSERT OR UPDATE OF institution_id,academic_session_id ON app.class_group
+ FOR EACH ROW EXECUTE FUNCTION app.fn_c2_session_institution_guard();
+
 CREATE TABLE app.class_group_member (
  tenant_id uuid NOT NULL, class_group_member_id uuid NOT NULL, institution_id uuid NOT NULL,
  academic_session_id uuid NOT NULL, class_group_id uuid NOT NULL, class_id uuid NOT NULL,
@@ -41,12 +52,15 @@ CREATE TABLE app.period_structure (
  CONSTRAINT ck_period_structure_days CHECK (cardinality(working_days) BETWEEN 1 AND 7 AND array_position(working_days,NULL) IS NULL),
  CONSTRAINT ck_period_structure_version CHECK (row_version>=1),
  CONSTRAINT fk_period_structure_institution FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
- CONSTRAINT fk_period_structure_session FOREIGN KEY (tenant_id,institution_id,academic_session_id) REFERENCES app.academic_session(tenant_id,institution_id,academic_session_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_period_structure_session FOREIGN KEY (tenant_id,academic_session_id) REFERENCES app.academic_session(tenant_id,academic_session_id) ON DELETE RESTRICT,
  CONSTRAINT fk_period_structure_group FOREIGN KEY (tenant_id,institution_id,class_group_id) REFERENCES app.class_group(tenant_id,institution_id,class_group_id) ON DELETE RESTRICT,
  CONSTRAINT fk_period_structure_program FOREIGN KEY (tenant_id,institution_id,program_id) REFERENCES app.program(tenant_id,institution_id,program_id) ON DELETE RESTRICT,
  CONSTRAINT fk_period_structure_year FOREIGN KEY (tenant_id,institution_id,program_year_id) REFERENCES app.program_year(tenant_id,institution_id,program_year_id) ON DELETE RESTRICT,
  CONSTRAINT fk_period_structure_semester FOREIGN KEY (tenant_id,institution_id,semester_id) REFERENCES app.semester(tenant_id,institution_id,semester_id) ON DELETE RESTRICT
 );
+CREATE TRIGGER trg_period_structure_session_guard BEFORE INSERT OR UPDATE OF institution_id,academic_session_id ON app.period_structure
+ FOR EACH ROW EXECUTE FUNCTION app.fn_c2_session_institution_guard();
+
 CREATE UNIQUE INDEX uq_period_structure_school_group_session ON app.period_structure(tenant_id,institution_id,academic_session_id,class_group_id) WHERE class_group_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_period_structure_program_base ON app.period_structure(tenant_id,institution_id,academic_session_id,program_id) WHERE program_id IS NOT NULL AND program_year_id IS NULL AND semester_id IS NULL;
 CREATE UNIQUE INDEX uq_period_structure_program_year ON app.period_structure(tenant_id,institution_id,academic_session_id,program_id,program_year_id) WHERE program_year_id IS NOT NULL;
