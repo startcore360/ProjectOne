@@ -86,7 +86,7 @@ class PromotionStudentTransactionServiceTest {
         common("DETAIN");
         Section oldSection=Section.builder().sectionId(oldSectionId).institutionId(institution).classId(UUID.fromString("00000000-0000-0000-0000-000000000011")).sectionName("A").build();
         Section target=Section.builder().sectionId(targetSectionId).institutionId(institution).academicSessionId(toSessionId).classId(oldSection.getClassId()).sectionName("A").build();
-        when(sections.findByTenantIdAndSectionId(tenant,oldSectionId)).thenReturn(Optional.of(oldSection));
+        when(sections.findByTenantIdAndSectionId(tenant,oldSectionId)).thenReturn(Optional.of(oldSection),Optional.of(oldSection));
         when(sections.findByTenantIdAndSectionId(tenant,targetSectionId)).thenReturn(Optional.of(target));
         service.applyOne(tenant,runId,itemId,actor);
         ArgumentCaptor<StudentEnrollment> captor=ArgumentCaptor.forClass(StudentEnrollment.class);
