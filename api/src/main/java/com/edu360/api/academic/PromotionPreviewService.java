@@ -75,10 +75,15 @@ public class PromotionPreviewService {
             UUID enrollmentId=(UUID)row.get("enrollmentId");
             UUID sectionId=(UUID)row.get("sectionId");
             BigDecimal percentage=resultPercentage(tenantId,run.getInstitutionId(),run.getFromSessionId(),(UUID)row.get("studentProfileId"));
-            UUID programId=programForSection(tenantId,(UUID)row.get("semesterId"));
-            BigDecimal studentPassMark=resolvePassMark(tenantId,run.getInstitutionId(),programId);
-            boolean passed=percentage.compareTo(studentPassMark)>=0;
-            TargetPlacement placement=resolveTargetPlacement(tenantId,run,(UUID)row.get("classId"),(UUID)row.get("semesterId"),(String)row.get("sectionName"),passed);
+            TargetPlacement placement;
+            if(percentage==null) {
+                placement=new TargetPlacement("LEFT_OUT",null,"No approved final result is recorded for this student. Complete result entry and approval, then preview again.");
+            } else {
+                UUID programId=programForSection(tenantId,(UUID)row.get("semesterId"));
+                BigDecimal studentPassMark=resolvePassMark(tenantId,run.getInstitutionId(),programId);
+                boolean passed=percentage.compareTo(studentPassMark)>=0;
+                placement=resolveTargetPlacement(tenantId,run,(UUID)row.get("classId"),(UUID)row.get("semesterId"),(String)row.get("sectionName"),passed);
+            }
             UUID targetSection=placement.targetSectionId();
             String decision=placement.decision();
             String reason=placement.reason();
