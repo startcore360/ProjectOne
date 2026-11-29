@@ -214,43 +214,6 @@ public class StaffLeavePolicyService {
     }
 
     @Transactional
-    public void runScheduledCredits() {
-        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
-        LocalDate monthStart = today.withDayOfMonth(1).minusMonths(1);
-        LocalDate monthEnd = monthStart.plusMonths(1).minusDays(1);
-        List<Map<String, Object>> policies = jdbc.queryForList("""
-                SELECT DISTINCT tenant_id,institution_id,leave_type_id,created_by
-                  FROM app.staff_leave_policy WHERE is_active
-                """);
-        for (Map<String, Object> policy : policies) {
-            UUID tenantId = (UUID) policy.get("tenant_id");
-            UUID institutionId = (UUID) policy.get("institution_id");
-            UUID leaveTypeId = (UUID) policy.get("leave_type_id");
-            UUID actorId = (UUID) policy.get("created_by");
-            Boolean monthly = jdbc.queryForObject("""
-                    SELECT EXISTS (SELECT 1 FROM app.staff_leave_policy
-                     WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND is_active
-                       AND days_per_month IS NOT NULL)
-                    """, Boolean.class, tenantId, institutionId, leaveTypeId);
-            if (Boolean.TRUE.equals(monthly)) {
-                runAccrualPeriod(tenantId, institutionId, leaveTypeId, "MONTHLY_ACCRUAL",
-                        monthStart, monthEnd, actorId);
-            }
-            Boolean annual = jdbc.queryForObject("""
-                    SELECT EXISTS (SELECT 1 FROM app.staff_leave_policy
-                     WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND is_active
-                       AND days_per_year IS NOT NULL AND leave_year_start_month=?)
-                    """, Boolean.class, tenantId, institutionId, leaveTypeId, today.getMonthValue());
-            if (Boolean.TRUE.equals(annual)) {
-                LocalDate start = today.withDayOfMonth(1);
-                LocalDate end = start.plusYears(1).minusDays(1);
-                runAccrualPeriod(tenantId, institutionId, leaveTypeId, "YEARLY_ENTITLEMENT",
-                        start, end, actorId);
-            }
-        }
-    }
-
-    @Transactional
     public void runAccrualPeriod(UUID tenantId, UUID institutionId, UUID leaveTypeId,
             String runKind, LocalDate periodStart, LocalDate periodEnd, UUID actorId) {
         if (!List.of("MONTHLY_ACCRUAL", "YEARLY_ENTITLEMENT").contains(runKind)
