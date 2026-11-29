@@ -77,7 +77,10 @@ public class PromotionPreviewService {
             BigDecimal percentage=resultPercentage(tenantId,run.getInstitutionId(),run.getFromSessionId(),(UUID)row.get("studentProfileId"));
             TargetPlacement placement;
             if(percentage==null) {
-                placement=new TargetPlacement("LEFT_OUT",null,"No approved final result is recorded for this student. Complete result entry and approval, then preview again.");
+                TargetPlacement hold=resolveTargetPlacement(tenantId,run,(UUID)row.get("classId"),(UUID)row.get("semesterId"),(String)row.get("sectionName"),false);
+                placement="DETAIN".equals(hold.decision())
+                        ?new TargetPlacement("DETAIN",hold.targetSectionId(),"No approved final result is recorded. Hold the student in the same class or semester until results are approved.")
+                        :hold;
             } else {
                 UUID programId=programForSection(tenantId,(UUID)row.get("semesterId"));
                 BigDecimal studentPassMark=resolvePassMark(tenantId,run.getInstitutionId(),programId);
