@@ -27,6 +27,12 @@ public class StudentDetailsController {
         return ResponseEntity.ok(service.directory(tenantId, institutionId, principal(authentication, tenantId)));
     }
 
+    @GetMapping("/students/by-user/{userAccountId}")
+    public ResponseEntity<StudentDirectoryResponse> byUserAccount(@PathVariable UUID tenantId,
+            @PathVariable UUID userAccountId, Authentication authentication) {
+        return ResponseEntity.ok(service.byUserAccount(tenantId, userAccountId, principal(authentication, tenantId)));
+    }
+
     @GetMapping("/students/{studentId}/sensitive-details")
     public ResponseEntity<StudentSensitiveDetailsResponse> sensitiveDetails(@PathVariable UUID tenantId,
             @PathVariable UUID studentId, Authentication authentication) {
