@@ -192,7 +192,7 @@ public class StaffLeavePolicyService {
                               WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                               ELSE 'NON_TEACHING' END
                      WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=?
-                       AND lb.leave_type_id=?
+                       AND lb.leave_type_id=? AND sp.employment_status='ACTIVE'
                     """, Date.valueOf(yearEnd), Date.valueOf(yearEnd), startMonth,
                     tenantId, institutionId, leaveYear, leaveTypeId);
 
@@ -255,7 +255,7 @@ public class StaffLeavePolicyService {
         String entitlementColumn = "MONTHLY_ACCRUAL".equals(runKind) ? "days_per_month" : "days_per_year";
         String query = """
                 SELECT sp.staff_profile_id,sp.joined_on,p.staff_category,p.days_per_year,p.days_per_month,
-                       p.leave_year_start_month,sa.designation
+                       p.leave_year_start_month,sa.designation,sa.effective_from AS assignment_start
                   FROM app.staff_leave_policy p
                   JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
                   JOIN LATERAL (
@@ -281,6 +281,8 @@ public class StaffLeavePolicyService {
         for (Map<String, Object> row : staff) {
             BigDecimal base = (BigDecimal) row.get(entitlementColumn);
             LocalDate joined = row.get("joined_on") == null ? null : ((Date) row.get("joined_on")).toLocalDate();
+            LocalDate assignmentStart = ((Date) row.get("assignment_start")).toLocalDate();
+            if (joined == null || assignmentStart.isAfter(joined)) joined = assignmentStart;
             BigDecimal credit = prorate(base, joined, periodStart, periodEnd);
             if (credit.signum() <= 0) continue;
             int leaveYearStartMonth = ((Number) row.get("leave_year_start_month")).intValue();
@@ -388,6 +390,7 @@ public class StaffLeavePolicyService {
                           WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                           ELSE 'NON_TEACHING' END
                  WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=? AND p.is_active
+                   AND sp.employment_status='ACTIVE'
                 """, tenantId, institutionId, leaveYear);
         Map<String, Object> row = rows.get(0);
         int count = ((Number) row.get("staff_count")).intValue();
