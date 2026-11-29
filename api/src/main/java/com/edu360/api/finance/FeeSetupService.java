@@ -424,7 +424,7 @@ public class FeeSetupService {
                 (rs, n) -> rs.getObject(1, UUID.class));
     }
 
-    private String eligibleSql(String projection) {
+    static String eligibleSql(String projection) {
         return """
             SELECT %s
               FROM app.student_enrollment e
@@ -437,6 +437,13 @@ public class FeeSetupService {
                AND ((:classId IS NOT NULL AND s.class_id=:classId)
                  OR (:programYearId IS NOT NULL AND sem.program_year_id=:programYearId)
                  OR (:semesterId IS NOT NULL AND sem.semester_id=:semesterId))
+               AND NOT EXISTS (
+                    SELECT 1 FROM app.fee_assignment existing
+                     WHERE existing.tenant_id=e.tenant_id
+                       AND existing.enrollment_id=e.enrollment_id
+                       AND existing.fee_structure_id=:structureId
+                       AND existing.status='ACTIVE'
+               )
              %s
             """.formatted(projection, "COUNT(*)".equals(projection) ? "" : "ORDER BY e.enrollment_id");
     }
