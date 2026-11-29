@@ -28,6 +28,8 @@ public class PromotionRunItem {
     @Column(name = "result_percentage") private BigDecimal resultPercentage;
     @Column(name = "decision_reason") private String decisionReason;
     @Column(name = "overridden", nullable = false) private boolean overridden;
+    @Column(name = "previous_student_status") private String previousStudentStatus;
+    @Column(name = "previous_student_status_reason") private String previousStudentStatusReason;
     @Column(name = "execution_status", nullable = false) private String executionStatus = "PENDING";
     @Column(name = "execution_message") private String executionMessage;
     @Column(name = "executed_at") private Instant executedAt;
