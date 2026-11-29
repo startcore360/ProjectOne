@@ -204,15 +204,25 @@ public class PromotionPreviewService {
         return new PromotionPreviewResponse(runId,sections,promote,detain,held,graduate);
     }
 
-    private BigDecimal resultPercentage(UUID tenantId,UUID institutionId,UUID sessionId,UUID studentId) {
-        return jdbc.queryForObject("""
-            SELECT CASE WHEN COUNT(em.exam_mark_id)=0 OR COALESCE(SUM(es.max_marks),0)=0 THEN NULL
-                        ELSE ROUND(100.0*SUM(COALESCE(em.moderated_marks,em.marks_obtained))/SUM(es.max_marks),2) END
-              FROM app.exam_mark em
-              JOIN app.exam_schedule es ON es.tenant_id=em.tenant_id AND es.exam_schedule_id=em.exam_schedule_id
-              JOIN app.exam_cycle ec ON ec.tenant_id=es.tenant_id AND ec.exam_cycle_id=es.exam_cycle_id
-             WHERE em.tenant_id=? AND em.student_profile_id=? AND ec.institution_id=?
-               AND ec.academic_session_id=? AND ec.status='COMPLETED' AND em.status='APPROVED'
-            """,BigDecimal.class,tenantId,studentId,institutionId,sessionId);
+    private ResultOutcome resultOutcome(UUID tenantId,UUID institutionId,UUID sessionId,UUID enrollmentId) {
+        List<ResultOutcome> rows=jdbc.query("""
+            SELECT r.percentage,r.overall_outcome
+              FROM app.result r
+              JOIN app.exam e ON e.tenant_id=r.tenant_id AND e.institution_id=r.institution_id AND e.exam_id=r.exam_id
+              JOIN app.student_enrollment en ON en.tenant_id=r.tenant_id AND en.institution_id=r.institution_id AND en.enrollment_id=r.enrollment_id
+              JOIN app.section s ON s.tenant_id=en.tenant_id AND s.institution_id=en.institution_id AND s.section_id=en.section_id
+              JOIN app.result_publication rp ON rp.tenant_id=r.tenant_id AND rp.institution_id=r.institution_id
+                   AND rp.exam_id=r.exam_id AND rp.status='PUBLISHED'
+                   AND (rp.section_id IS NULL OR rp.section_id=en.section_id)
+             WHERE r.tenant_id=? AND r.institution_id=? AND r.enrollment_id=?
+               AND e.academic_session_id=? AND e.status='COMPLETED'
+               AND e.class_id IS NOT DISTINCT FROM s.class_id
+               AND e.semester_id IS NOT DISTINCT FROM s.semester_id
+               AND r.status IN ('APPROVED','PUBLISHED')
+             ORDER BY e.end_date DESC,r.version_no DESC,r.calculated_at DESC
+             LIMIT 1
+            """,(rs,n)->new ResultOutcome(rs.getBigDecimal("percentage"),rs.getString("overall_outcome")),
+                tenantId,institutionId,enrollmentId,sessionId);
+        return rows.isEmpty()?null:rows.get(0);
     }
 }
