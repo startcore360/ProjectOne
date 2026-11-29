@@ -19,6 +19,7 @@ import { institutionService, type InstitutionItem, type DepartmentItem } from ".
 import { RoleSelect } from "../components/RoleSelect";
 import { StaffImportModal } from "../components/staff/StaffImportModal";
 import { StaffOnboardingChecklistPanel } from "../components/staff/StaffOnboardingChecklistPanel";
+import { StaffEmploymentDetails } from "../components/staff/StaffEmploymentDetails";
 import { getLocalDateString } from "../../../utils/dateUtils";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
@@ -433,11 +434,7 @@ export default function StaffRecordsPage() {
             <>
               {checklistInstitutionId ? <StaffOnboardingChecklistPanel tenantId={tenantId!} institutionId={checklistInstitutionId} staffId={selected.id} /> : <Notice tone="info" inline>This staff member has no active institution assignment, so an institution checklist cannot be shown. Add an institution assignment first or contact your Admin.</Notice>}
               <Panel title={selected.fullName} description={`${selected.staffCode} · ${humanize(selected.employmentStatus)}`}>
-                <div className="app-form-grid" aria-label="Employment details">
-                  <div><strong>Employment type</strong><p>{selected.employmentType ? humanize(selected.employmentType) : "Not provided"}</p></div>
-                  <div><strong>Qualification</strong><p>{selected.qualification || "Not provided"}</p></div>
-                  <div><strong>Experience (years)</strong><p>{selected.experienceYears ?? "Not provided"}</p></div>
-                </div>
+                <StaffEmploymentDetails staff={selected} />
                 {profileDraft && <form onSubmit={saveProfile} className="app-form">
                   <div className="app-form-grid">
                     <TextField id="staff-edit-code" label="Staff code" value={profileDraft.staffCode ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, staffCode: e.target.value })} disabled={!canManage} />
