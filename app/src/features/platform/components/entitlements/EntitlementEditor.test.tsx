@@ -56,6 +56,17 @@ describe("EntitlementEditor (E2-S2)", () => {
     expect(((await screen.findByLabelText("Library")) as HTMLInputElement).disabled).toBe(false);
   });
 
+  it("lets Product Owner save tenant feature overrides and persists them", async () => {
+    mocked.put.mockResolvedValue({ data: {} });
+    open("tenant", true);
+    fireEvent.click(await screen.findByLabelText("Library"));
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mocked.put).toHaveBeenCalledWith("/platform/tenants/id-1/entitlements", { features: { LIBRARY: true } }),
+    );
+  });
+
   it("saves only the changed switches", async () => {
     mocked.put.mockResolvedValue({ data: {} });
     open("plan", true);
