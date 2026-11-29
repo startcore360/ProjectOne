@@ -100,9 +100,16 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before withdrawing results.");
         Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
-        boolean requiresApproval="COLLEGE_ADMIN".equalsIgnoreCase(role)
-                && "COLLEGE".equalsIgnoreCase(String.valueOf(mode.get("institution_type")))
-                && (!Boolean.TRUE.equals(mode.get("under_university")) || Boolean.TRUE.equals(mode.get("external_university_mode")));
+        boolean college="COLLEGE".equalsIgnoreCase(String.valueOf(mode.get("institution_type")));
+        boolean underUniversity=Boolean.TRUE.equals(mode.get("under_university"));
+        boolean external=Boolean.TRUE.equals(mode.get("external_university_mode"));
+        if(college && underUniversity && !external && !"CONTROLLER_OF_EXAMINATIONS".equalsIgnoreCase(role))
+            throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","For a university-affiliated college, the Controller of Examinations must withdraw results.");
+        if(college && (!underUniversity || external) && !"COLLEGE_ADMIN".equalsIgnoreCase(role))
+            throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","For a standalone or external-university college, the College Admin must request withdrawal.");
+        if(!college && !"SCHOOL_PRINCIPAL".equalsIgnoreCase(role))
+            throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","Only the School Principal can withdraw school results.");
+        boolean requiresApproval=college && "COLLEGE_ADMIN".equalsIgnoreCase(role) && (!underUniversity || external);
         UUID requestId=UUID.randomUUID(),approvalId=null;
         if(requiresApproval) {
             approvalId=UUID.randomUUID();
