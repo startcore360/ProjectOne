@@ -56,7 +56,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     if(!programId||school)return;
     let active=true;
     institutionService.listProgramYears(tenantId,institution.institutionId,programId).then(items=>{
-      if(!active)return;setYears(items);setYearId(current=>items.some(x=>x.programYearId===current)?current:"");setSemesters([]);setSemesterId("");
+      if(!active)return;setYears(items);setYearId(current=>items.some(x=>x.programYearId===current)?current:"");
     }).catch(e=>{if(active)setError(getApiErrorMessage(e));});
     return()=>{active=false;};
   },[tenantId,institution.institutionId,programId,school]);
@@ -76,7 +76,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
       setSlots(result.map(x=>({...x,startTime:x.startTime.slice(0,5),endTime:x.endTime.slice(0,5)})));
       setName(template==="SCHOOL_PRIMARY"?"Primary day":template==="COLLEGE_STANDARD"?"College day":"School day");
       setMessage("The template is ready to review. Check the start times and working days, then save it to create the period structure. Contact your institution Admin or EDU 360 support if you need help.");
-    }catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+    }catch(e){setError((e instanceof Error?e.message:getApiErrorMessage(e))+" Next, review the selected values and try again. Contact your institution Admin or EDU 360 support from the Support page if it continues.");}finally{setBusy(false);}
   };
   const save=async()=>{
     setBusy(true);setError("");setMessage("");
@@ -172,8 +172,8 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     {school?<><TextField label="Class group name (for example Nursery–UKG, 1–5, 6–8 or 9–12)" value={groupName} onChange={e=>setGroupName(e.target.value)} disabled={readOnly}/>
       <fieldset disabled={readOnly||busy}><legend>Classes in this group</legend>{schoolClasses.length===0?<EmptyState title="No school classes yet" description="Add school classes first, then return here to group them and configure their timings."/>:schoolClasses.map(c=><label key={c.classId}><input type="checkbox" checked={classIds.includes(c.classId)} onChange={e=>setClassIds(v=>e.target.checked?[...v,c.classId]:v.filter(x=>x!==c.classId))}/>{c.className}</label>)}</fieldset>
     </>:<>
-      <SelectField label="Program" value={programId} onChange={e=>setProgramId(e.target.value)}><option value="">Choose program</option>{programs.map(p=><option key={p.programId} value={p.programId}>{p.programName}</option>)}</SelectField>
-      <SelectField label="Program year override (optional)" value={yearId} onChange={e=>setYearId(e.target.value)}><option value="">Use program-wide schedule</option>{years.map(y=><option key={y.programYearId} value={y.programYearId}>{y.label}</option>)}</SelectField>
+      <SelectField label="Program" value={programId} onChange={e=>{setProgramId(e.target.value);setYearId("");setSemesterId("");setYears([]);setSemesters([]);}}><option value="">Choose program</option>{programs.map(p=><option key={p.programId} value={p.programId}>{p.programName}</option>)}</SelectField>
+      <SelectField label="Program year override (optional)" value={yearId} onChange={e=>{setYearId(e.target.value);setSemesterId("");setSemesters([]);}}><option value="">Use program-wide schedule</option>{years.map(y=><option key={y.programYearId} value={y.programYearId}>{y.label}</option>)}</SelectField>
       <SelectField label="Semester override (optional)" value={semesterId} onChange={e=>setSemesterId(e.target.value)}><option value="">No semester override</option>{semesters.map(s=><option key={s.semesterId} value={s.semesterId}>{s.label}</option>)}</SelectField>
     </>}
     <div className="app-schedule-slot-list"><strong>Periods and breaks</strong><Button type="button" variant="secondary" disabled={readOnly||busy||!slots.length} onClick={addBreak}>Add 10-minute break</Button>{slots.length===0?<p>Apply a template to start. You can then review the generated period times.</p>:slots.map(s=><div key={s.slotOrder} className="app-schedule-slot"><span>{s.isBreak?(s.breakLabel||"Break"):`Period ${s.periodNo}`}</span><span>{s.startTime}–{s.endTime}</span></div>)}</div>
