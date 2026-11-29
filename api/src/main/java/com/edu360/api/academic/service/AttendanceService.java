@@ -60,7 +60,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   try{session=jdbc.queryForMap("SELECT section_id,subject_group_id,submitted_at FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",tenant,institution,sessionId);}
   catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Attendance session not found.");}
   if(session.get("submitted_at")!=null)return jdbc.queryForMap("SELECT attendance_session_id,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,sessionId);
-  UUID section=(UUID)session.get("section_id),group=(UUID)session.get("subject_group_id");
+  UUID section=(UUID)session.get("section_id"),group=(UUID)session.get("subject_group_id");
   UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
   authorize(tenant,actor,"ATTENDANCE_MARK",institution,dept);
   Boolean owner=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND marked_by_user_id=?)",Boolean.class,tenant,institution,sessionId,actor.userAccountId());
