@@ -74,7 +74,7 @@ export function ActivateTenantModal({
                   <li key={`${blocker.code}-${index}`} style={{ marginBottom: "var(--space-2)" }}>
                     <strong>{blocker.title}</strong>
                     <div>{blocker.description}</div>
-                    <small>Responsible role: {blocker.requiredRole}</small>
+                    <small>Severity: {blocker.severity} · Responsible role: {blocker.requiredRole}</small>
                     <div>
                       <a href={blocker.resolutionPath} target="_blank" rel="noreferrer">
                         {blocker.resolutionLabel}
