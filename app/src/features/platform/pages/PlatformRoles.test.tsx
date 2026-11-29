@@ -292,7 +292,7 @@ describe("Role templates page", () => {
   });
   it("allows a Product Owner to select and save tenant deletion requests in a custom template", async () => {
     serve();
-    mockedApi.post.mockResolvedValue({ data: {} });
+    mockedApi.put.mockResolvedValue({ data: {} });
     renderPage(<PlatformRoleTemplatesPage />);
     await screen.findByRole("button", { name: "Edit" });
 
