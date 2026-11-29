@@ -1,0 +1,28 @@
+import { useEffect,useState } from "react";
+import { Link } from "react-router-dom";
+import { Badge,Notice,Panel,SkeletonTable } from "../../../../design-system/components";
+import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { staffReadinessService,type StaffReadiness } from "../../api/staffReadinessService";
+
+export function StaffPeopleReadinessPage({tenantId,institutionId,institutionType}:{tenantId:string;institutionId:string;institutionType:"SCHOOL"|"COLLEGE"}) {
+  const [data,setData]=useState<StaffReadiness|null>(null);const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");const [denied,setDenied]=useState(false);
+  useEffect(()=>{let live=true;setLoading(true);staffReadinessService.get(tenantId,institutionId).then(r=>{if(live)setData(r.data);})
+    .catch(e=>{if(live){setDenied((e as {response?:{status?:number}})?.response?.status===403);setError(getApiErrorMessage(e));}})
+    .finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[tenantId,institutionId]);
+  return <Panel title="People readiness" description={institutionType==="COLLEGE"?"Staff, onboarding and department leadership gaps.":"Staff, onboarding and class and subject coverage."}>
+    {loading?<SkeletonTable rows={4}/>:denied?<Notice tone="danger" inline>Access denied. Your role cannot view People readiness. Contact your Admin if you need access.</Notice>:error?<Notice tone="danger" inline>{error}</Notice>:!data?<Notice tone="info" inline>People readiness is not available yet. Refresh this page or contact your Admin.</Notice>:
+      <>
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:"var(--space-3)",marginBottom:"var(--space-4)"}}>
+          <div><div style={{fontSize:".8rem",color:"var(--color-text-muted)"}}>Staff</div><strong>{data.staffCount}</strong></div>
+          <div><div style={{fontSize:".8rem",color:"var(--color-text-muted)"}}>Onboarding pending</div><strong>{data.onboardingPending}</strong></div>
+          <div><div style={{fontSize:".8rem",color:"var(--color-text-muted)"}}>Gaps to fix</div><strong>{data.gapCount}</strong></div>
+        </div>
+        {data.gaps.length===0?<Notice tone="success" inline>No People readiness gaps were found. Keep staff records and academic assignments up to date.</Notice>:
+          <div style={{display:"grid",gap:"var(--space-3)"}}>{data.gaps.map((gap,index)=><div key={gap.code+"-"+index} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"var(--space-3)",padding:"var(--space-2) 0",borderBottom:"1px solid var(--color-border-divider)"}}>
+            <div><Badge tone="warning">{gap.code.replaceAll("_"," ")}</Badge><p>{gap.message}</p></div>
+            <Link to={gap.route}>Fix this gap</Link>
+          </div>)}</div>}
+      </>}
+  </Panel>;
+}
