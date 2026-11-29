@@ -82,7 +82,7 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                          WHERE p.tenant_id=? AND p.institution_id=? AND p.leave_type_id=? AND p.is_active
                            AND p.staff_category=
                              CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                                  WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                                  WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                                   ELSE 'NON_TEACHING' END
                         """, leave.get("for_staff_profile_id"), tenantId, leave.get("institution_id"),
                         leave.get("leave_type_id"));
