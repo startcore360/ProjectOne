@@ -15,11 +15,18 @@ CREATE TABLE app.class_group (
  CONSTRAINT fk_class_group_session FOREIGN KEY (tenant_id,academic_session_id) REFERENCES app.academic_session(tenant_id,academic_session_id) ON DELETE RESTRICT
 );
 CREATE OR REPLACE FUNCTION app.fn_c2_session_institution_guard() RETURNS trigger LANGUAGE plpgsql AS $c2$
-DECLARE v_institution uuid;
+DECLARE v_institution uuid; v_group_session uuid;
 BEGIN
  SELECT institution_id INTO v_institution FROM app.academic_session WHERE tenant_id=NEW.tenant_id AND academic_session_id=NEW.academic_session_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'ACADEMIC_SESSION_NOT_FOUND: select an academic year in this tenant'; END IF;
  IF v_institution IS NOT NULL AND v_institution<>NEW.institution_id THEN RAISE EXCEPTION 'ACADEMIC_SESSION_INSTITUTION_MISMATCH: select an academic year belonging to this institution'; END IF;
+ IF TG_TABLE_NAME='period_structure' AND NEW.class_group_id IS NOT NULL THEN
+  SELECT academic_session_id INTO v_group_session FROM app.class_group
+   WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id AND class_group_id=NEW.class_group_id;
+  IF v_group_session IS NULL OR v_group_session<>NEW.academic_session_id THEN
+   RAISE EXCEPTION 'PERIOD_STRUCTURE_GROUP_SESSION_MISMATCH: choose a class group from the same academic year';
+  END IF;
+ END IF;
  RETURN NEW;
 END $c2$;
 CREATE TRIGGER trg_class_group_session_guard BEFORE INSERT OR UPDATE OF institution_id,academic_session_id ON app.class_group
