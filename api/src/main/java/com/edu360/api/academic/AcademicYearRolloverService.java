@@ -171,7 +171,7 @@ public class AcademicYearRolloverService {
             JOIN app.subject_allocation na ON na.tenant_id=oa.tenant_id AND na.course_offering_id=no.course_offering_id
                  AND na.section_id=ns.section_id AND na.staff_assignment_id=oa.staff_assignment_id
            WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status IN ('DRAFT','PUBLISHED')
-             AND ts.section_id IS NOT NULL
+             AND ts.section_id IS NOT NULL AND oa.status='ACTIVE' AND na.status='ACTIVE'
              AND NOT EXISTS(SELECT 1 FROM app.timetable_slot z WHERE z.tenant_id=ts.tenant_id AND z.academic_session_id=?
                   AND z.section_id=ns.section_id AND z.subject_allocation_id=na.subject_allocation_id
                   AND z.day_of_week=ts.day_of_week AND z.period_no=ts.period_no)
