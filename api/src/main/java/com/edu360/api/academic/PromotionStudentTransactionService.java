@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,10 +26,11 @@ public class PromotionStudentTransactionService {
     private final StudentProfileRepository students;
     private final AcademicSessionRepository sessions;
     private final SectionRepository sections;
+    private final JdbcTemplate jdbc;
 
     public PromotionStudentTransactionService(PromotionRunRepository runs, PromotionRunItemRepository items,
             StudentEnrollmentRepository enrollments, StudentProfileRepository students,
-            AcademicSessionRepository sessions, SectionRepository sections) {
+            AcademicSessionRepository sessions, SectionRepository sections, JdbcTemplate jdbc) {
         this.runs=runs; this.items=items; this.enrollments=enrollments;
         this.students=students; this.sessions=sessions; this.sections=sections;
     }
@@ -53,6 +55,8 @@ public class PromotionStudentTransactionService {
         StudentProfile student=students.findById(old.getStudentProfileId())
                 .filter(s->tenantId.equals(s.getTenantId()) && run.getInstitutionId().equals(s.getInstitutionId()))
                 .orElseThrow(()->new BusinessRuleViolationException("STUDENT_NOT_FOUND","The student record could not be found."));
+        item.setPreviousStudentStatus(student.getStatus());
+        item.setPreviousStudentStatusReason(student.getStatusReason());
         item.setPreviousSectionId(old.getSectionId());
         item.setPreviousOutcome(old.getOutcome());
         item.setPreviousEndedOn(old.getEndedOn());
@@ -102,6 +106,59 @@ public class PromotionStudentTransactionService {
         item.setUpdatedAt(Instant.now());
         item.setUpdatedBy(actorId);
         items.save(item);
+        return item.getExecutionMessage();
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public String undoOne(UUID tenantId, UUID runId, UUID itemId, UUID actorId) {
+        PromotionRun run=runs.findByIdTenantIdAndIdPromotionRunId(tenantId,runId)
+                .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","Promotion run not found."));
+        PromotionRunItem item=items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenantId,runId,itemId)
+                .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_ITEM_NOT_FOUND","Promotion student was not found."));
+        if(item.getUndoneAt()!=null || !"SUCCEEDED".equals(item.getExecutionStatus()))
+            throw new BusinessRuleViolationException("PROMOTION_ITEM_NOT_UNDOABLE","This student's placement was not successfully applied or has already been reversed.");
+        if(run.getUndoUntil()==null || Instant.now().isAfter(run.getUndoUntil()))
+            throw new BusinessRuleViolationException("PROMOTION_UNDO_EXPIRED","The seven-day undo period has ended. Contact the institution administrator for a supported correction.");
+        StudentEnrollment old=enrollments.findById(new StudentEnrollmentId(tenantId,item.getEnrollmentId()))
+                .orElseThrow(()->new BusinessRuleViolationException("OLD_ENROLLMENT_NOT_FOUND","The previous enrollment is unavailable; contact the institution administrator."));
+        StudentProfile student=students.findById(old.getStudentProfileId())
+                .filter(s->tenantId.equals(s.getTenantId()) && run.getInstitutionId().equals(s.getInstitutionId()))
+                .orElseThrow(()->new BusinessRuleViolationException("STUDENT_NOT_FOUND","The student record is unavailable; contact the institution administrator."));
+        if(item.getNewEnrollmentId()!=null) {
+            int attendance=jdbc.queryForObject("SELECT count(*) FROM app.attendance_entry WHERE tenant_id=? AND enrollment_id=?",Integer.class,tenantId,item.getNewEnrollmentId());
+            int marks=jdbc.queryForObject("""
+                SELECT count(*) FROM app.exam_mark em
+                  JOIN app.exam_schedule es ON es.tenant_id=em.tenant_id AND es.exam_schedule_id=em.exam_schedule_id
+                  JOIN app.exam_cycle ec ON ec.tenant_id=es.tenant_id AND ec.exam_cycle_id=es.exam_cycle_id
+                 WHERE em.tenant_id=? AND em.student_profile_id=? AND ec.academic_session_id=?
+                """,Integer.class,tenantId,old.getStudentProfileId(),run.getToSessionId());
+            int invoices=jdbc.queryForObject("""
+                SELECT count(*) FROM app.student_installment si
+                  JOIN app.fee_assignment fa ON fa.tenant_id=si.tenant_id AND fa.fee_assignment_id=si.fee_assignment_id
+                 WHERE si.tenant_id=? AND fa.enrollment_id=?
+                """,Integer.class,tenantId,item.getNewEnrollmentId());
+            if(attendance>0 || marks>0 || invoices>0) {
+                StringBuilder blocked=new StringBuilder("Undo refused because new-year records already exist: ");
+                if(attendance>0) blocked.append(attendance).append(" attendance record(s); ");
+                if(marks>0) blocked.append(marks).append(" mark record(s); ");
+                if(invoices>0) blocked.append(invoices).append(" invoice installment(s); ");
+                blocked.append("reverse or correct those records through their owning modules, then contact the institution administrator.");
+                throw new BusinessRuleViolationException("PROMOTION_UNDO_BLOCKED",blocked.toString());
+            }
+            StudentEnrollment next=enrollments.findById(new StudentEnrollmentId(tenantId,item.getNewEnrollmentId()))
+                    .orElseThrow(()->new BusinessRuleViolationException("NEW_ENROLLMENT_NOT_FOUND","The next-year enrollment is unavailable; contact the institution administrator."));
+            next.setOutcome("DROPPED"); next.setEndedOn(next.getStartedOn()); next.setUpdatedBy(actorId); enrollments.save(next);
+        }
+        old.setOutcome(item.getPreviousOutcome()); old.setEndedOn(item.getPreviousEndedOn()); old.setUpdatedBy(actorId);
+        enrollments.save(old);
+        if("GRADUATE".equals(item.getDecision())) {
+            student.setStatus(item.getPreviousStudentStatus()==null?"ACTIVE":item.getPreviousStudentStatus());
+            student.setStatusReason(item.getPreviousStudentStatusReason());
+            student.setStatusChangedAt(Instant.now()); student.setUpdatedBy(actorId); students.save(student);
+        }
+        item.setExecutionStatus("UNDONE"); item.setUndoneAt(Instant.now());
+        item.setExecutionMessage("The student's previous academic-year placement was restored.");
+        item.setUpdatedAt(Instant.now()); item.setUpdatedBy(actorId); items.save(item);
         return item.getExecutionMessage();
     }
 
