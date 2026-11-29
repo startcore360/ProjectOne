@@ -95,6 +95,8 @@ public class PromotionPreviewService {
                 boolean passed="PASS".equals(result.outcome())&&percentage.compareTo(studentPassMark)>=0;
                 placement=resolveTargetPlacement(tenantId,run,(UUID)row.get("classId"),(UUID)row.get("semesterId"),(String)row.get("sectionName"),passed);
             }
+            if(result!=null) placement=new TargetPlacement(placement.decision(),placement.targetSectionId(),
+                    "Latest published result: "+result.outcome()+" ("+(percentage==null?"percentage unavailable":percentage+"%")+"). "+placement.reason());
             UUID targetSection=placement.targetSectionId();
             String decision=placement.decision();
             String reason=placement.reason();
