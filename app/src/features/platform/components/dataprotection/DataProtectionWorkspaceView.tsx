@@ -137,7 +137,7 @@ export function DataProtectionWorkspacePage() {
     <div className="app-page data-protection-workspace">
       <PageHeader
         title="Data protection workspace"
-        description="Review tenant export requests, deletion requests, and retention changes. Each decision is recorded against its request."
+        description="Review requests from institutions to export or delete their data, and requests to change how long data is kept. Each decision is recorded against the request."
         actions={<Button variant="secondary" onClick={() => void refresh()} disabled={loading}>Refresh queues</Button>}
       />
 

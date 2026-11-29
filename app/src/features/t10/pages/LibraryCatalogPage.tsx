@@ -113,7 +113,7 @@ export default function LibraryCatalogPage() {
 
   const policyValue = policy;
   return <main className="app-page">
-    <PageHeader title="Library Operations" description="Catalog, circulation, reservations and institution-configured overdue fines." />
+    <PageHeader title="Library Operations" description="Manage the library catalogue, issue and return books, handle reservations and track overdue fines set by your institution." />
     {loading && <p role="status">Loading library data…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}

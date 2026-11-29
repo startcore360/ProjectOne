@@ -87,7 +87,7 @@ export function SupportAccessView() {
     <div className="app-page">
       <PageHeader
         title="Support access"
-        description="Support access is ticket-bound, read-only, revocable and limited to 24 hours."
+        description="Support access is linked to a ticket and is view only. It can be withdrawn at any time and ends automatically after 24 hours."
       />
 
       {message && <Notice tone="success">{message}</Notice>}

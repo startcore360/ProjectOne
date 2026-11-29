@@ -135,7 +135,7 @@ export default function StaffAppraisalPage() {
 
   return (
     <div className="page-container appraisal-page">
-      <PageHeader title="Staff Performance & Appraisals" description="Annual appraisal cycles, self-evaluations, peer feedback and review workflow." />
+      <PageHeader title="Staff Performance & Appraisals" description="Follow the yearly appraisal process. Complete your self-evaluation, give peer feedback and track each review through to completion." />
       {error && <Notice tone="danger">{error}</Notice>}
       {feedback && <Notice tone="success">{feedback}</Notice>}
 

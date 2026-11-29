@@ -359,11 +359,11 @@ export default function StaffRecordsPage() {
     finally { setSavingService(false); }
   };
 
-  if (!tenantId) return <div className="app-page"><PageHeader title="Staff records" description="Staff profiles and institution assignments." /><ErrorState title="Tenant context unavailable" message="Sign in with an institution account to access staff records." /></div>;
+  if (!tenantId) return <div className="app-page"><PageHeader title="Staff records" description="View staff profiles and the institutions they are assigned to." /><ErrorState title="Tenant context unavailable" message="Sign in with an institution account to access staff records." /></div>;
 
   return (
     <div className="app-page">
-      <PageHeader title={staffId ? "Staff profile" : "Staff records"} description={staffId ? "Review and manage this staff member’s profile, qualifications, assignments and service history." : "Manage staff profiles, institution assignments, service history and verified documents."}
+      <PageHeader title={staffId ? "Staff profile" : "Staff records"} description={staffId ? "See and update this staff member’s profile, qualifications, assignments and service history." : "View and manage staff profiles, where each person is assigned, their service history and their verified documents."}
         actions={canManage ? <Button onClick={() => setCreateOpen(true)}>Add staff member</Button> : null} />
       {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
       <div className="app-two-col staff-records-layout">

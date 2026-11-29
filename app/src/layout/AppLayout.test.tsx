@@ -119,7 +119,7 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     // Desktop width: at 1024px or less the app collapses the sidebar to an icon rail (no group headings).
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
     localStorage.setItem("edu360-sidebar-collapsed", "false");
-    localStorage.removeItem("edu360-nav-closed-groups");
+    localStorage.removeItem("edu360-nav-closed-groups-v2");
     mockSupportSession.isSupportSession = false;
     mockSupportSession.session = null;
     mockCanTenantAny.mockReturnValue(false);
@@ -188,15 +188,15 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     const nav = sidebar();
 
     fireEvent.click(within(nav).getByRole("button", { name: "Setup" }));
-    expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups") ?? "[]")).not.toContain("Setup");
+    expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups-v2") ?? "[]")).not.toContain("Setup");
     fireEvent.click(within(nav).getByRole("button", { name: "People" }));
-    expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups") ?? "[]")).toContain("People");
+    expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups-v2") ?? "[]")).toContain("People");
     expect(within(nav).queryByRole("link", { name: /Roles & permissions/i })).not.toBeInTheDocument();
   });
 
   it("never folds away the group that holds the page the person is on", () => {
     mockCanTenantAny.mockReturnValue(true);
-    localStorage.setItem("edu360-nav-closed-groups", JSON.stringify(["Setup"]));
+    localStorage.setItem("edu360-nav-closed-groups-v2", JSON.stringify(["Setup"]));
     renderLayout(UNIVERSITY_ADMIN, "/university/setup/term-lock");
     expect(within(sidebar()).getByRole("link", { name: /Term lock/i })).toBeInTheDocument();
   });
@@ -257,8 +257,8 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     const nav = sidebar();
 
     expect(within(nav).getByRole("button", { name: "People & access" })).toBeInTheDocument();
-    expect(within(nav).getByRole("button", { name: "Insight & governance" })).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(within(nav).getByRole("button", { name: "Insight & governance" }));
+    // Nothing in the platform menu is folded away: Data protection and Security policy are visible straight away.
+    expect(within(nav).getByRole("button", { name: "Insight & governance" })).toHaveAttribute("aria-expanded", "true");
 
     const dataProtectionLink = within(nav).getByRole("link", { name: /Data protection/i });
     expect(dataProtectionLink.querySelector('svg[data-icon="key"]')).toBeInTheDocument();

@@ -7,6 +7,8 @@ import { useAppSelector } from "../../../store/hooks";
 import PrintableIdCard from "../components/PrintableIdCard";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+import { StudentPicker } from "../../students/components/StudentPicker";
+import { StaffPicker } from "../../institution-admin/components/StaffPicker";
 
 import {
   documentsApi,
@@ -193,7 +195,7 @@ export default function IdCardManagementPage() {
   if (!tenantId) return <main className="page-container"><p>Loading account…</p></main>;
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <PageHeader title="Identity card management" description="Manage institution templates, issue and replace cards, revoke invalid cards, and print verified batches." />
+      <PageHeader title="Identity card management" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches." />
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
@@ -221,7 +223,9 @@ export default function IdCardManagementPage() {
       {canIssue && <Panel title="Issue a card" description="Issue an identity card to a student or staff member in this institution.">
         <form className="grid gap-3 md:grid-cols-2" onSubmit={issueCard}>
           <label><span className={labelClass}>Subject type</span><select className={inputClass} value={subjectType} onChange={e => setSubjectType(e.target.value as "STUDENT" | "STAFF")}><option value="STUDENT">Student</option><option value="STAFF">Staff</option></select></label>
-          <label><span className={labelClass}>Student / staff profile ID</span><input className={inputClass} required value={profileId} onChange={e => setProfileId(e.target.value)} /></label>
+          {subjectType === "STUDENT"
+            ? <StudentPicker id="id-card-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={profileId} onChange={(id) => setProfileId(id)} />
+            : <StaffPicker id="id-card-staff" tenantId={tenantId ?? ""} required value={profileId} onChange={(id) => setProfileId(id)} />}
           <label><span className={labelClass}>Template</span><select className={inputClass} required value={templateId} onChange={e => setTemplateId(e.target.value)}><option value="">Select a template</option>{templates.map(t => <option key={t.templateId} value={t.templateId}>{t.name}</option>)}</select></label>
           <label><span className={labelClass}>Expiry date (optional)</span><input className={inputClass} type="date" value={expiryDate} onChange={e => setExpiryDate(e.target.value)} /></label>
           <div><Button type="submit" busy={busy} disabled={!institutionId || !templateId || !profileId}>Issue card</Button></div>

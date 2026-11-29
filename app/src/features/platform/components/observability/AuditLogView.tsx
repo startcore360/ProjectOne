@@ -181,7 +181,7 @@ export function AuditLogView() {
     <div className="app-page">
       <PageHeader
         title="Audit log"
-        description="Review platform actions, filtered by tenant, actor, action, outcome and time range."
+        description="Review the actions taken on the platform. Narrow the list by institution, user, action, result or time period."
       />
       <Panel title="Platform audit events" description="Only platform.audit_outbox is queried; tenant audit logs remain isolated.">
         {status === "error" && (

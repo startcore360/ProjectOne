@@ -120,9 +120,21 @@ public class StudentCreationService {
         }
 
         boolean createLogin = resolveCreateLogin(institution, section, request.createLogin(), tenantId);
-        String studentCode = idFormats.nextStudentCode(tenantId, institutionId, session.getStartDate().getYear());
-        if (students.existsByTenantIdAndStudentCode(tenantId, studentCode)) {
-            throw new DuplicateResourceException("Generated student code is already used in this tenant.");
+        String studentCode;
+        String supplied = request.admissionNumber() == null ? "" : request.admissionNumber().trim();
+        if (!supplied.isEmpty()) {
+            // The school already has an admission number (old records, bulk file): keep it, but it
+            // must stay unique per tenant (OD-12) because it is also the student's sign-in name.
+            studentCode = supplied;
+            if (students.existsByTenantIdAndStudentCode(tenantId, studentCode)) {
+                throw new DuplicateResourceException(
+                        "Admission number '" + studentCode + "' is already used in this tenant.", "admissionNumber");
+            }
+        } else {
+            studentCode = idFormats.nextStudentCode(tenantId, institutionId, session.getStartDate().getYear());
+            if (students.existsByTenantIdAndStudentCode(tenantId, studentCode)) {
+                throw new DuplicateResourceException("Generated student code is already used in this tenant.");
+            }
         }
 
         UUID userAccountId = null;

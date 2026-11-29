@@ -42,7 +42,7 @@ export default function ApplicantPortalPage(){
  const refresh=async()=>{if(!application)return;setBusy(true);try{const r=await api.get(`/tenants/${tenantId}/admissions/applications/${application.id}`);setApplication(r.data);await loadSeats(application.id);}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
  const decideSeat=async(id:string,decision:string)=>{setBusy(true);setError("");try{await api.post(`/tenants/${tenantId}/admissions/seat-allotments/${id}/decision`,{decision});await refresh();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
  const resubmit=async()=>{if(!application)return;setBusy(true);try{const r=await api.post(`/tenants/${tenantId}/admissions/applications/${application.id}/corrections/resubmit`);setApplication(r.data);setMessage("Corrected application resubmitted.");}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
- return <div className="app-page"><PageHeader title="Applicant portal" description="Register an application, upload supporting documents and track scrutiny and fee status."/>
+ return <div className="app-page"><PageHeader title="Applicant portal" description="Apply for admission online. Fill in your application, upload the required documents, and check the progress of your verification and fee payment here."/>
  {error&&<Notice tone="danger">{error}</Notice>}{message&&<Notice tone="success">{message}</Notice>}
  {!application?<Panel title="Application registration"><form onSubmit={submit} className="app-form-grid">
  <SelectField id="applicant-institution" label="Institution" required value={institutionId} onChange={e=>{setInstitutionId(e.target.value);setCycleId("");}}>

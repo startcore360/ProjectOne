@@ -123,7 +123,7 @@ export default function TenantSupportPage() {
   if (isSupportSession) {
     return (
       <div className="app-page">
-        <PageHeader title="Support session" description="This tenant tab is operating under a ticket-bound, read-only support grant." />
+        <PageHeader title="Support session" description="You are in a temporary support session. It is linked to a support ticket and is view only, so nothing can be changed." />
         <Panel title="Read-only access is active">
           <p>Data-changing controls, ticket creation, grant management and withdrawal are unavailable in a support session.</p>
           <p>Use the tenant navigation to open only the read operations explicitly marked support-readable in the API contract.</p>
@@ -133,7 +133,7 @@ export default function TenantSupportPage() {
   }
   return (
     <div className="app-page">
-      <PageHeader title="Tenant support" description="Raise support tickets and control temporary, read-only access to your institution's data." />
+      <PageHeader title="Tenant support" description="Raise a support ticket when you need help. You can also give the support team temporary, view-only access to your institution’s data, and withdraw it at any time." />
       {!tenantId ? <ErrorState title="Sign-in required" message="A tenant sign-in is required to use support." /> : (
         <>
           <Panel title="Raise a support ticket" description="Describe the issue. Do not include passwords, one-time codes or other secrets.">

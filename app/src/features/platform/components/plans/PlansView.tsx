@@ -1,6 +1,7 @@
 ﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Button,
+  CheckboxField,
   Kicker,
   MetricCard,
   Notice,
@@ -232,6 +233,16 @@ export function PlansView() {
     billingCycleMonths: 12,
     includeSetupFee: true,
   });
+
+  // Modules are ticked by name (from the commercial catalogue) instead of typing comma-separated codes.
+  const moduleChoices = catalog.filter((item) => item.category === "MODULE" && item.moduleCode) as Array<(typeof catalog)[number] & { moduleCode: string }>;
+  const selectedModuleCodes = quoteNeeds.requiredModules.split(",").map((m) => m.trim().toUpperCase()).filter(Boolean);
+  const toggleQuoteModule = (code: string, checked: boolean) =>
+    setQuoteNeeds((current) => {
+      const next = new Set(current.requiredModules.split(",").map((m) => m.trim().toUpperCase()).filter(Boolean));
+      if (checked) next.add(code.toUpperCase()); else next.delete(code.toUpperCase());
+      return { ...current, requiredModules: [...next].join(",") };
+    });
   const [quoteResult, setQuoteResult] = useState<CustomerQuoteResponse | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState("");
@@ -649,7 +660,7 @@ export function PlansView() {
     <div className="app-page">
       <PageHeader
         title="Plans & billing"
-        description="Review subscription plans, pricing types, capacity limits and commercial package items."
+        description="Review the subscription plans, how each is priced, its usage limits and the items included in each package."
         actions={
           <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
             {canBuildQuotes && (
@@ -1054,16 +1065,33 @@ export function PlansView() {
                   setQuoteNeeds((current) => ({ ...current, staff: Number(event.target.value) || 0 }))
                 }
               />
-              <TextField
-                id="quote-modules"
-                label="Required modules (comma-separated codes)"
-                value={quoteNeeds.requiredModules}
-                onChange={(event) =>
-                  setQuoteNeeds((current) => ({ ...current, requiredModules: event.target.value }))
-                }
-                placeholder="e.g. SIS, LMS, FINANCE"
-                hint="Required to estimate per-module plans accurately."
-              />
+              {moduleChoices.length > 0 ? (
+                <fieldset className="app-checklist">
+                  <legend>Modules the customer needs</legend>
+                  <div className="app-checklist__items">
+                    {moduleChoices.map((item) => (
+                      <CheckboxField
+                        key={item.moduleCode}
+                        id={`quote-module-${item.moduleCode}`}
+                        label={item.itemName}
+                        checked={selectedModuleCodes.includes(item.moduleCode.toUpperCase())}
+                        onChange={(event) => toggleQuoteModule(item.moduleCode, event.target.checked)}
+                      />
+                    ))}
+                  </div>
+                  <p className="app-field-hint">Needed to estimate per-module plans accurately.</p>
+                </fieldset>
+              ) : (
+                <TextField
+                  id="quote-modules"
+                  label="Modules the customer needs"
+                  value={quoteNeeds.requiredModules}
+                  onChange={(event) =>
+                    setQuoteNeeds((current) => ({ ...current, requiredModules: event.target.value }))
+                  }
+                  hint="The module list could not be loaded. Type module codes separated by commas."
+                />
+              )}
             </div>
             <label className="app-customer-quote__setup">
               <input

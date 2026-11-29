@@ -21,7 +21,10 @@ class UserBulkUploadServiceTemplateTest {
                 mock(PermissionEvaluatorService.class),
                 mock(UserAccountRepository.class),
                 mock(UserBulkImportRowService.class),
-                mock(AuditLogService.class));
+                mock(AuditLogService.class),
+                mock(StudentImportResolver.class),
+                mock(com.edu360.api.identity.StudentProfileRepository.class),
+                mock(com.edu360.api.institution.InstitutionIdFormatService.class));
     }
 
     @Test

@@ -5,6 +5,7 @@ import { PageHeader, Kpi, Panel } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { selectPendingApprovalCount } from "../../notifications/hooks/useNotifications";
 import { dashboardService, type DashboardSummary } from "../api/dashboardService";
+import { SetupGuideCard } from "./SetupGuideCard";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import {
   roleDashboardByCode,
@@ -35,6 +36,8 @@ const SINGLE_INSTITUTION_SUMMARY_ROLES = new Set([
 
 const ADMIN_ROLES = new Set(["UNIVERSITY_ADMIN", "COLLEGE_ADMIN", "SCHOOL_ADMIN"]);
 const PRINCIPAL_ROLES = new Set(["PRINCIPAL_COLLEGE", "SCHOOL_PRINCIPAL"]);
+
+const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 
 export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const pendingApprovalCount = useAppSelector(selectPendingApprovalCount);
@@ -89,7 +92,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         }
       } catch {
         if (active) {
-          setLoadError("Live dashboard data could not be loaded. Retry to check the API again.");
+          setLoadError("We could not load your live numbers just now. Nothing is lost. Press Refresh data. If it still fails, ask your School Admin or contact EDU 360 support from the Support page.");
           setSummary(null);
           setInstitutionSummary(null);
         }
@@ -137,11 +140,26 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
   const liveMetrics: Array<{ label: string; value: string; context: string; icon: IconName }> = (() => {
     if (summary && SINGLE_INSTITUTION_SUMMARY_ROLES.has(role.code)) {
-      return [
+      const tiles: Array<{ label: string; value: string; context: string; icon: IconName }> = [];
+      if (summary.totalStudents != null) {
+        tiles.push({ label: "Students", value: String(summary.totalStudents), context: "Active students on roll", icon: "users" });
+      }
+      if (summary.totalStaff != null) {
+        tiles.push({ label: "Teachers and staff", value: String(summary.totalStaff), context: "Active staff records", icon: "users" });
+      }
+      if (summary.money) {
+        tiles.push(
+          { label: "Fees collected this month", value: rupees(summary.money.collectedThisMonth), context: `${rupees(summary.money.collectedTotal)} collected so far`, icon: "chart" },
+          { label: "Fees waiting", value: rupees(summary.money.pending), context: "Issued, not yet due", icon: "clock" },
+          { label: "Fees overdue", value: rupees(summary.money.overdue), context: summary.money.overdue > 0 ? "Past the due date. Send reminders from Fees." : "Nothing is overdue", icon: "clock" },
+        );
+      }
+      tiles.push(
         { label: "Active users", value: String(summary.activeUsers), context: "Active accounts in this institution", icon: "users" },
         { label: "Active sections", value: String(summary.activeSections), context: "Configured active sections", icon: "layers" },
         { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text" },
-      ];
+      );
+      return tiles;
     }
     if (institutionSummary && role.code === "UNIVERSITY_ADMIN") {
       return [
@@ -183,8 +201,10 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
           </div>
         </section>
       ) : (
-        <PageHeader title={renderGreeting(name)} description={role.name} />
+        <PageHeader title={renderGreeting(name)} description={`${role.name} · ${content.focus}`} />
       )}
+
+      {summary?.setup && <SetupGuideCard steps={summary.setup} />}
 
       <Panel
         title={content.title}

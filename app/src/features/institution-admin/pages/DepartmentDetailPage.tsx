@@ -17,7 +17,7 @@ export default function DepartmentDetailPage() {
 
   return (
     <DetailFrame
-      title="Department details"
+      title="Department details" description="See the main details of this academic department."
       backTo="/university/setup/structure"
       backLabel="Academic structure"
       load={load}

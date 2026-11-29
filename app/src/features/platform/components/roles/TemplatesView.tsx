@@ -201,7 +201,7 @@ export function TemplatesView() {
     <div className="app-page">
       <PageHeader
         title="Role templates"
-        description="Starting suggestions for new roles. Change them freely: existing roles never change."
+        description="Templates are ready-made starting points for new roles. You can change them freely. Roles that already exist are never affected."
         actions={
           <Button onClick={() => { setNotice(""); setEditing("new"); }} disabled={loading || !!loadError}>
             Create template

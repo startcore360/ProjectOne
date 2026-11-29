@@ -58,7 +58,7 @@ export function AddProgramModal({
       onClose={onClose}
       title="Add Degree Program"
       titleId="add-prog-title"
-      description="Create a degree program under a department [STRUCTURE_MANAGE]."
+      description="Add a degree program under a department."
       size="md"
     >
       <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>

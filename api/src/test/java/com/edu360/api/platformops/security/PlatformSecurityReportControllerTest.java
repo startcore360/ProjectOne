@@ -58,7 +58,7 @@ class PlatformSecurityReportControllerTest {
     @Test
     void ACT_SECURITY_POLICY_SET_ALLOW_productOwner() {
         var req = new PlatformSecurityPolicyController.UpdateSecurityPolicyRequest(
-                14, true, true, 3, 30, 20, true, 180
+                14, true, true, 5, 30, 20, true, 180
         );
 
         ResponseEntity<PlatformSecurityPolicyController.SecurityPolicyResponse> res =
@@ -72,7 +72,7 @@ class PlatformSecurityReportControllerTest {
     @Test
     void ACT_SECURITY_POLICY_SET_DENY_platformAdmin() {
         var req = new PlatformSecurityPolicyController.UpdateSecurityPolicyRequest(
-                14, true, true, 3, 30, 20, true, 180
+                14, true, true, 5, 30, 20, true, 180
         );
 
         // Platform Admin is denied setting security policy (Product Owner only per prompt specification)
@@ -81,14 +81,14 @@ class PlatformSecurityReportControllerTest {
     }
 
     @Test
-    void H15_SECURITY_POLICY_SET_minPasswordLengthLessThan8_rejected() {
+    void H15_SECURITY_POLICY_SET_minPasswordLengthBelowPlatformFloor_rejected() {
         var req = new PlatformSecurityPolicyController.UpdateSecurityPolicyRequest(
-                0, true, true, 3, 30, 20, true, 180
+                0, true, true, 5, 30, 20, true, 180
         );
 
         assertThatThrownBy(() -> securityPolicyController.updatePolicy(req, authFor(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class)
-                .hasMessageContaining("Minimum password length must be at least 8");
+                .hasMessageContaining("Minimum password length must be at least 12");
     }
 
     @Test

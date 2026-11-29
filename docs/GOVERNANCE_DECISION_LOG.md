@@ -288,3 +288,18 @@ instructions being carried out. No code was written or modified as part of this 
   - Backend: `UserMfaResetController`, `PlatformUserMfaResetController`, `MfaRecoveryService`, `AuthService.loginWithRecoveryCode` / `issueRecoveryCodes`, `KeycloakAdminClient.removeOtpCredentials`.
   - Frontend: sign-in "Problem with your code?" and "Use a backup code"; backup codes shown once after set-up; "Reset two-step login" on the user detail and platform users screens; "Get new backup codes" on "My profile".
 - **Status:** Implemented.
+
+## Decisions in this round — 2026-11-29
+
+### TPA-07 — The owner handles salaries and payroll; can hand them over later
+
+- **Problem:** Decision D (TPA-01) kept individual salaries locked for everyone. A school or college cannot run without paying staff, and the owner is the only person there on day one.
+- **Decision (product owner, 2026-11-29):** the owner posts (School Admin, College Admin, University Admin, Management) may **see individual salaries and run payroll** from the start. Later the owner can hand payroll to a named person (for example a Payroll Officer or Accountant) using the same "hand over, step in, take back" rule as TPA-02.
+- **Replaces:** Decision D of TPA-01 for owner posts only. `SALARY_INDIVIDUAL_VIEW` and `PAYROLL_APPROVE_TOTALS` leave the locked list for owner posts.
+- **Limits that still apply (TPA-04):**
+  - Nobody approves a payroll run they prepared, and nobody approves their own salary or leave-pay change. A second person is needed (Principal or Management); the owner can step in only on steps that are not their own request.
+  - Every view of an individual salary is written to the audit log with who and when.
+  - Teachers and other staff see only their own payslip. Platform staff never see tenant salary data.
+  - A locked payroll month cannot change without an unlock request.
+- **Implementation:** planned in chunk C6 of `docs/OWNER_LIFECYCLE_PLAN.md`. Change `PermissionEvaluatorService.LOCKED_ACTIONS` and the gained-action list at the same time as the payroll tables, with tests.
+- **Status:** Decided. Not implemented yet.

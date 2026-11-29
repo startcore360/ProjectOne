@@ -264,7 +264,7 @@ export function InstitutionsPage() {
         />
       )}
 
-      <Panel title="Institution register" description="University scope · Plan limit enforced [WF-14]">
+      <Panel title="Institution register" description="All institutions in your university. The number you can add depends on your plan.">
         <div className="app-toolbar" style={{ display: "flex", gap: "var(--space-3)", marginBottom: "var(--space-3)" }}>
           <label className="app-search" style={{ flex: 1 }}>
             <span aria-hidden="true">
@@ -501,7 +501,7 @@ export function InstitutionUsersPage() {
     <div className="app-page">
       <PageHeader
         title="Users & roles"
-        description="Create institution profiles, assign roles and link guardians. Profile creation and role assignment are separate steps."
+        description="Create user profiles, assign roles and link guardians to students. Creating a profile and assigning a role are two separate steps."
       />
       <ErrorState
         title="Not yet available"
@@ -572,7 +572,7 @@ export function RolesPermissionsPage() {
     <div className="app-page">
       <PageHeader
         title="Roles & permissions"
-        description="Review standard roles and their permission scope. Standard roles are read-only; custom roles can be managed by authorized administrators."
+        description="See the standard roles and what each role is allowed to do. Standard roles cannot be changed. Authorised administrators can create and manage custom roles."
         actions={
           canManageCustomRole ? (
             <Button onClick={() => setCreateModalOpen(true)}>
@@ -780,7 +780,7 @@ export function MissingRolesPage() {
     <div className="app-page">
       <PageHeader
         title="Role coverage"
-        description="See which roles take responsibility when an institution role has no active holder."
+        description="See who takes over a role’s duties when nobody currently holds that role in an institution."
         actions={canSetOverride ? (
           <Button onClick={() => setModalOpen(true)}>Set role coverage override</Button>
         ) : null}
@@ -827,7 +827,7 @@ export function MissingRolesPage() {
           <EmptyState
             icon="shield"
             title="No default role coverage rules returned"
-            description="The service returned no rules for this tenant. Confirm that the V4.0 role roll-down reference data has been applied."
+            description="No role rules were found for this institution. Please contact the platform support team to set them up."
           />
         )}
         {!loading && !loadError && entries.length > 0 && (

@@ -29,8 +29,9 @@ export function RoleChecklist({ idPrefix, legend, tenantId, value, onChange, hin
     setLoading(true);
     setFailed(false);
     Promise.all([
-      roleAssignmentService.listRoles(tenantId),
-      institutionService.getHierarchy(tenantId).then((h) => h.tenantType as string).catch(() => null),
+      // Wrapped so a failing or missing lookup can only mean "no roles listed", never a broken form.
+      Promise.resolve().then(() => roleAssignmentService.listRoles(tenantId)),
+      Promise.resolve().then(() => institutionService.getHierarchy(tenantId)).then((h) => h.tenantType as string).catch(() => null),
     ])
       .then(([list, tenantType]) => { if (active) setRoles(selectableRoles(list ?? [], tenantType, { includeLearners: true })); })
       .catch(() => { if (active) { setRoles([]); setFailed(true); } })

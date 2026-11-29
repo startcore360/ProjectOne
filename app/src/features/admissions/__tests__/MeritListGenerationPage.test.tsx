@@ -16,7 +16,7 @@ describe("MeritListGenerationPage", () => {
   it("renders merit generation controls and an empty state", () => {
     render(<MeritListGenerationPage />);
     expect(screen.getByRole("heading", { name: "Merit lists and seat allocation" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Admission cycle ID/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Admission cycle/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate merit list" })).toBeDisabled();
   });
 
@@ -37,7 +37,7 @@ describe("MeritListGenerationPage", () => {
       return { data: [] } as never;
     });
     render(<MeritListGenerationPage />);
-    fireEvent.change(screen.getByLabelText(/Admission cycle ID/), { target: { value: "cycle-1" } });
+    fireEvent.change(screen.getByLabelText(/Admission cycle/), { target: { value: "cycle-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Load lists and seats" }));
     expect(await screen.findByText(/Round 1/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View ranking" }));
@@ -63,7 +63,7 @@ describe("MeritListGenerationPage", () => {
     vi.mocked(api.post).mockResolvedValue({ data: { studentCode: "STU-2026-001" } } as never);
 
     render(<MeritListGenerationPage />);
-    fireEvent.change(screen.getByLabelText(/Admission cycle ID/), { target: { value: "cycle-1" } });
+    fireEvent.change(screen.getByLabelText(/Admission cycle/), { target: { value: "cycle-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Load lists and seats" }));
 
     expect(await screen.findByText("ADM-001 · Asha Rao")).toBeInTheDocument();

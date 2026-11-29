@@ -91,7 +91,7 @@ export function DataProtectionOfficerDashboard() {
     <div className="app-page po-dash">
       <PageHeader
         title={renderGreeting(displayName)}
-        description={`Data protection workspace · ${today}`}
+        description={`Data protection workspace · Review requests to export or delete an institution’s data, or to change how long it is kept. · ${today}`}
         actions={
           <div className="po-dash__actions">
             <Button

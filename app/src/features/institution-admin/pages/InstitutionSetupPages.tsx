@@ -281,7 +281,7 @@ export function InstitutionHierarchyPage() {
     <div className="app-page">
       <PageHeader
         title="Institution hierarchy"
-        description="Tenant / university-group root, constituent colleges and schools, and each college's academic departments."
+        description="See how your organisation is arranged: the main university group, its colleges and schools, and the academic departments inside each college."
         actions={<Link className="app-link" to="/university/institutions">Institution register</Link>}
       />
       {!tenantId ? <NoTenantNotice /> : (
@@ -449,7 +449,7 @@ export function HodAssignmentPage() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Assign Head of Department" description="Choose a department and an active faculty member in the current institution." />
+      <PageHeader title="Assign Head of Department" description="Choose a department and assign an active faculty member as its Head of Department." />
       {!tenantId || !institutionId ? <NoTenantNotice /> : (
         <Panel title="Department HOD" description="The picker is scoped to the active institution and validates faculty assignments on the server.">
           <form onSubmit={submit} noValidate>
@@ -513,7 +513,7 @@ export function MentorAssignmentPage() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Assign mentor" description="Assign an active faculty member as mentor for a college section in the current department." />
+      <PageHeader title="Assign mentor" description="Choose a college section and assign an active faculty member as its mentor." />
       {!tenantId || !institutionId || !departmentId ? <NoTenantNotice /> : (
         <Panel title="Section mentor" description="Sections and faculty are limited to the active department.">
           <form onSubmit={submit} noValidate>
@@ -574,7 +574,7 @@ export function ClassTeacherAssignmentPage() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Assign Class Teacher" description="Assign a class teacher to a school section." />
+      <PageHeader title="Assign Class Teacher" description="Choose a school section and assign a teacher as its class teacher." />
       <div className="app-callout">
         <span aria-hidden="true">ⓘ</span>
         <div><strong>This assigns a section, not a class</strong><p>The backend currently builds CLASS_TEACHER_ASSIGN against sections, not classes — an open product decision (OD-24). This screen matches the stored unit.</p></div>
@@ -665,7 +665,7 @@ export function StudentLoginSwitchPage() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Student login switch" description="Enable or disable view-only student access for a school class." />
+      <PageHeader title="Student login switch" description="Turn student sign-in on or off for a school class. Students who can sign in may only view their information. They cannot change it." />
       {!tenantId ? <NoTenantNotice /> : (
         <Panel title="Class student-login" description="Choose the school and class. EDU 360 loads the current setting automatically.">
           <form onSubmit={submit} noValidate>
@@ -857,7 +857,7 @@ export function CalendarEventsPage() {
     <div className="app-page">
       <PageHeader
         title="Local calendar events"
-        description="Manage academic sessions, university holidays, and institution-specific calendar events."
+        description="Add and manage the academic sessions, university holidays and events that apply to your institution."
       />
       {!tenantId ? (
         <NoTenantNotice />
@@ -1270,7 +1270,7 @@ export function WeeklyOffRulesPage() {
     <div className="app-page">
       <PageHeader
         title="Weekly-off rules"
-        description="Set the institution’s weekly day off, including alternate-week patterns."
+        description="Set the weekly day off for your institution. You can also set a day off that applies only in alternate weeks."
       />
       {!tenantId ? (
         <NoTenantNotice />
@@ -1591,6 +1591,8 @@ export function AcademicStructurePage() {
   const [archiveTarget, setArchiveTarget] = useState<{ kind: EditableStructureRecord["kind"]; id: string; name: string; rowVersion?: number } | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
+  // The page used to show every panel at once (up to nine forms). Now one section is shown at a time.
+  const [structureTabChoice, setStructureTab] = useState("");
 
   useEffect(() => {
     if (!tenantId) return;
@@ -1974,12 +1976,13 @@ export function AcademicStructurePage() {
 
   const selectedInst = institutions.find((i) => i.institutionId === institutionId);
   const isSchool = selectedInst?.institutionType === "SCHOOL" || roleCode === "SCHOOL_ADMIN";
+  const structureTab = structureTabChoice || (isSchool ? "classes" : "departments");
 
   return (
     <div className="app-page">
       <PageHeader
         title="Academic structure"
-        description={isSchool ? "Manage school classes, sections and academic sessions." : "Create and manage academic departments and degree programmes."}
+        description={isSchool ? "Set up your school’s classes, sections and academic sessions." : "Set up your college’s academic departments and degree programmes."}
       />
 
       {isSupportSession && (
@@ -2046,8 +2049,20 @@ export function AcademicStructurePage() {
         </Panel>
       )}
 
+      {institutionId && (
+        <Tabs
+          ariaLabel="Academic structure sections"
+          items={isSchool
+            ? [{ id: "classes", label: "Classes" }, { id: "sections", label: "Sections" }]
+            : [{ id: "departments", label: "Departments" }, { id: "programmes", label: "Programmes" }, { id: "curriculum", label: "Curriculum" }, { id: "semesters", label: "Years & semesters" }]}
+          activeId={structureTab}
+          onChange={setStructureTab}
+        />
+      )}
+
       {isSchool && institutionId && (
         <>
+          <div role="tabpanel" id="structure-panel-classes" aria-labelledby="tab-classes" hidden={structureTab !== "classes"} className="app-stack">
           <Panel
             title="School classes"
             description="Create the year groups or grades used by this school. Display order controls how classes are presented."
@@ -2111,6 +2126,9 @@ export function AcademicStructurePage() {
             ) : null}
           </Panel>
 
+          </div>
+
+          <div role="tabpanel" id="structure-panel-sections" aria-labelledby="tab-sections" hidden={structureTab !== "sections"} className="app-stack">
           <Panel
             title="School sections"
             description="Create sections within a class and academic session. Section IDs can then be used by teacher assignment workflows."
@@ -2204,6 +2222,8 @@ export function AcademicStructurePage() {
             ) : null}
           </Panel>
 
+          </div>
+
           <Panel title="Related school setup" description="Continue with teacher assignments and academic calendar configuration." className="app-structure-shortcuts">
             <div className="app-structure-shortcuts__links">
               <a href="/university/setup/class-teacher">Assign class teachers</a>
@@ -2216,6 +2236,7 @@ export function AcademicStructurePage() {
 
       {institutionId && !isSchool && (
         <>
+          <div role="tabpanel" id="structure-panel-departments" aria-labelledby="tab-departments" hidden={structureTab !== "departments"} className="app-stack">
           {/* Departments Panel */}
           <Panel
             title="Academic Departments"
@@ -2292,6 +2313,9 @@ export function AcademicStructurePage() {
             </div>
           )}
 
+          </div>
+
+          <div role="tabpanel" id="structure-panel-programmes" aria-labelledby="tab-programmes" hidden={structureTab !== "programmes"} className="app-stack">
           {/* Programs Panel */}
           <Panel
             title="Degree Programs"
@@ -2338,6 +2362,9 @@ export function AcademicStructurePage() {
             </div>
           </Panel>
 
+          </div>
+
+          <div role="tabpanel" id="structure-panel-curriculum" aria-labelledby="tab-curriculum" hidden={structureTab !== "curriculum"} className="app-stack">
           <Panel
             title="Curriculum version history"
             description="Curriculum snapshots are append-only. Each change creates a new numbered version with an effective date range."
@@ -2395,9 +2422,12 @@ export function AcademicStructurePage() {
             </div>
           </Panel>
 
+          </div>
+
+          <div role="tabpanel" id="structure-panel-semesters" aria-labelledby="tab-semesters" hidden={structureTab !== "semesters"} className="app-stack">
           <Panel
             title="Program years and semester calendar"
-            description="Configure program years and dated semesters. Term dates are checked for institution-wide overlap by the API and database constraint."
+            description="Set up the years and semesters of the program, with their dates. Term dates cannot overlap with other terms in your institution."
             className="app-structure-advanced-panel"
           >
             {catalogError && <Toast variant="error" description={catalogError} />}
@@ -2531,6 +2561,7 @@ export function AcademicStructurePage() {
               )}
             </div>
           </Panel>
+          </div>
         </>
       )}
 
@@ -2735,7 +2766,7 @@ export function TermLockPage() {
     <div className="app-page">
       <PageHeader
         title="Term lock management"
-        description="Lock academic terms to protect marks and attendance records. Temporary unlocks require justification and expire automatically."
+        description="Lock an academic term to protect its marks and attendance records from changes. To unlock a term for a short time, you must give a reason. It locks again automatically."
       />
 
       {institutionLoadError && <Notice tone="danger">{institutionLoadError}</Notice>}
@@ -3106,7 +3137,7 @@ export function DelegationsApprovalsPage() {
     <div className="app-page">
       <PageHeader
         title="Approvals & delegations"
-        description="Delegate approval authority for a defined period or review several requests together."
+        description="Hand over your approval duties to someone else for a fixed period, or review several requests together in one place."
       />
 
       {feedback && (

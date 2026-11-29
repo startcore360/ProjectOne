@@ -94,6 +94,31 @@ public class PermissionEvaluatorService {
     );
 
     /**
+     * TPA-01 "Gains": actions an owner post does not hold in its starting grant list but may use,
+     * so an owner can run the whole institution from day one (docs/TOP_POST_AUTHORITY_RULES.md,
+     * Fees rows 87-112; Decision C). Personal and locked fee rows (FEE_PAY_ONLINE, FEE_VIEW_OWN,
+     * PAYMENT_MARK_PAID_MANUAL, RECEIPT_DOWNLOAD) are deliberately not here. Approval actions in
+     * this list still obey the no-self-approval rule (Addendum rule 11).
+     */
+    public static final Set<String> TOP_POST_GAINED_ACTIONS = Set.of(
+            "FEE_POLICY_DATA_ENTER", "FEE_STRUCTURE_CREATE", "FEE_STRUCTURE_APPROVE", "FEE_EXCEPTION_REQUEST",
+            "FEE_EXCEPTION_APPROVE_FIRST", "FEE_EXCEPTION_APPROVE_PRINCIPAL", "INSTALLMENT_SET",
+            "SCHOLARSHIP_MANAGE", "SCHOLARSHIP_LIST_APPROVE", "CONCESSION_REQUEST", "CONCESSION_APPROVE",
+            "LATE_FEE_RULES_SET", "LATE_FEE_WAIVER_REQUEST", "LATE_FEE_WAIVER_APPROVE", "PAYMENT_OFFLINE_RECORD",
+            "RECEIPT_CANCEL_REQUEST", "RECEIPT_CANCEL_APPROVE", "PERIOD_LOCK", "PERIOD_UNLOCK_REQUEST",
+            "PERIOD_UNLOCK_APPROVE", "FEE_REMINDER_SEND", "NO_DUES_OVERRIDE", "DUES_STATUS_VIEW",
+            "DAILY_COLLECTION_REPORT_VIEW", "TALLY_EXPORT", "FEE_POLICY_SET",
+            "ATTENDANCE_MARK", "MARKS_ENTER", "GRADUATION_CONFIRM"
+    );
+
+    /** Decisions B and E: an owner post may do these only by stepping in with a recorded reason. */
+    public static final Set<String> STEP_IN_ONLY_ACTIONS = Set.of("ATTENDANCE_MARK", "MARKS_ENTER", "GRADUATION_CONFIRM");
+
+    /** Owner posts: a tenant-wide top post that may run the institution and hand work to others. */
+    private static final Set<String> OWNER_POST_ROLE_CODES = Set.of(
+            "MANAGEMENT", "UNIVERSITY_ADMIN", "SCHOOL_ADMIN", "COLLEGE_ADMIN");
+
+    /**
      * The 22 actions in group "Platform" of D2 (TOP_POST_AUTHORITY_RULES.md Appendix B). D2/D3
      * never-allowed: platform users never get tenant roles and platform work never enters a
      * tenant (D3 CR-06, D2 action 267, GUARD_PLATFORM_ISOLATION), so no tenant custom role may
@@ -263,6 +288,24 @@ public class PermissionEvaluatorService {
             if (LOCKED_ACTIONS.contains(actionCode)) {
                 return PermissionDecision.deny("ACTION_LOCKED",
                         "Action " + actionCode + " is permanently locked (Decision D / TPA-04).");
+            }
+        }
+
+        // TPA-01..TPA-03: an owner post (tenant-wide School/College/University Admin or Management)
+        // may use the "gained" actions and acts directly until a job is handed over. Once a person
+        // holds it as "only this person", the owner must step in with a reason (30 minutes, recorded).
+        if (isOwnerPost(activeRole, active)
+                && !PERSONAL_ACTIONS.contains(actionCode) && !LOCKED_ACTIONS.contains(actionCode)) {
+            boolean gained = TOP_POST_GAINED_ACTIONS.contains(actionCode);
+            boolean mustStepIn = STEP_IN_ONLY_ACTIONS.contains(actionCode)
+                    || isHandedOverToSomeoneElse(principal, active, actionCode);
+            if (mustStepIn && !hasActiveStepIn(principal, actionCode)) {
+                return PermissionDecision.deny("STEP_IN_REQUIRED", STEP_IN_ONLY_ACTIONS.contains(actionCode)
+                        ? "This work belongs to a teacher or officer. To do it yourself, use Step in and write the reason. It is recorded."
+                        : "This job has been handed to another person. Ask them, or use Step in and write the reason. It is recorded and lasts 30 minutes.");
+            }
+            if (gained) {
+                return PermissionDecision.allow();
             }
         }
 
@@ -480,6 +523,56 @@ public class PermissionEvaluatorService {
         return a.getScopeType() == scope.scopeType()
                 && Objects.equals(a.getInstitutionId(), scope.institutionId())
                 && Objects.equals(a.getDepartmentId(), scope.departmentId());
+    }
+
+    /** True when the caller's ACTIVE role is an owner post (tenant-wide School/College/University Admin or Management). */
+    public boolean isOwnerPost(RbacPrincipal principal) {
+        return activeAssignment(principal)
+                .map(a -> isOwnerPost(roleDefinition(principal.tenantId(), a.getRoleDefinitionId()), a))
+                .orElse(false);
+    }
+
+    private static boolean isOwnerPost(RoleDefinition role, UserRoleAssignment assignment) {
+        return role != null && OWNER_POST_ROLE_CODES.contains(role.getRoleCode())
+                && assignment.getScopeType() == ScopeType.TENANT;
+    }
+
+    /**
+     * TPA-02: true when another ACTIVE role holds this action as "only this person" and at least one
+     * other person currently holds that role. An empty role never blocks the owner, so work keeps
+     * moving when the accountant has not joined yet or has left.
+     */
+    private boolean isHandedOverToSomeoneElse(RbacPrincipal principal, UserRoleAssignment own, String actionCode) {
+        List<RoleAction> rows = roleActionRepository.findByIdTenantIdAndActionCode(principal.tenantId(), actionCode);
+        if (rows == null) {
+            return false;
+        }
+        for (RoleAction row : rows) {
+            if (!"HANDED_OVER".equals(row.getAccessMode())
+                    || Objects.equals(row.getRoleDefinitionId(), own.getRoleDefinitionId())) {
+                continue;
+            }
+            RoleDefinition holderRole = roleDefinition(principal.tenantId(), row.getRoleDefinitionId());
+            if (holderRole == null || holderRole.getStatus() != RoleDefinitionStatus.ACTIVE) {
+                continue;
+            }
+            List<UserRoleAssignment> holders = userRoleAssignmentRepository
+                    .findByIdTenantIdAndRoleDefinitionIdAndStatus(principal.tenantId(), row.getRoleDefinitionId(), AssignmentStatus.ACTIVE);
+            if (holders != null && holders.stream().anyMatch(h ->
+                    !Objects.equals(h.getUserAccountId(), principal.userAccountId()) && isCurrentlyEffective(h))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasActiveStepIn(RbacPrincipal principal, String actionCode) {
+        if (tenantStepInRepository == null) {
+            return false;
+        }
+        List<TenantStepIn> open = tenantStepInRepository.findByIdTenantIdAndActorUserIdAndActionCodeAndExpiresAtAfter(
+                principal.tenantId(), principal.userAccountId(), actionCode, java.time.Instant.now());
+        return open != null && !open.isEmpty();
     }
 
     /** Top-post coverage (TOP_POST_AUTHORITY_RULES.md, "Higher posts cover lower levels"). */

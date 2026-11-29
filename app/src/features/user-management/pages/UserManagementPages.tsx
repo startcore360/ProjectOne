@@ -341,7 +341,7 @@ export function UserListPage() {
   if (!tenantId) {
     return (
       <div className="app-page">
-        <PageHeader title="Users & roles" description="Manage tenant user accounts within your permitted scope." />
+        <PageHeader title="Users & roles" description="Manage the user accounts of your institution. You can see only the users within your access." />
         <ErrorState
           title="Not available"
           message="This screen is for tenant accounts. No tenant is associated with your sign-in."
@@ -650,7 +650,7 @@ export function UserDetailPage() {
   if (!tenantId || !userId) {
     return (
       <div className="app-page">
-        <PageHeader title="User detail" description="Manage tenant user accounts and their profile details." />
+        <PageHeader title="User detail" description="View and update a user’s account and profile details." />
         <ErrorState
           title="Not available"
           message="This screen is for tenant accounts with a valid user ID."
@@ -773,7 +773,7 @@ export function UserDetailPage() {
     <div className="app-page">
       <PageHeader
         title="User detail"
-        description="View, edit and manage a single user account. Sensitive changes are checked against your active role and institution scope."
+        description="View, edit and manage one user’s account. Some changes depend on your role and the institution you manage."
         actions={
           <Button variant="secondary" onClick={() => navigate("/tenants/users")}>
             Back to register

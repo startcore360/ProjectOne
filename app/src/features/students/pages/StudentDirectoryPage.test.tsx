@@ -15,7 +15,7 @@ vi.mock("../api/studentApi", () => ({
   },
 }));
 
-const store = configureStore({ reducer: { auth: (state = { user: { tenantId: "tenant-1" } }) => state } });
+const store = configureStore({ reducer: { auth: (state = { user: { tenantId: "tenant-1" } }) => state, tenantPermissions: (state = { current: { allowedActions: ["USER_BULK_UPLOAD"] }, loading: false, error: null }) => state } });
 
 describe("StudentDirectoryPage", () => {
   beforeEach(() => {

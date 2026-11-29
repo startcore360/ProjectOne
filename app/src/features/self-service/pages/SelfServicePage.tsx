@@ -106,7 +106,7 @@ export default function SelfServicePage() {
     <div className="app-page">
       <PageHeader
         title="Self-Service Portal"
-        description="Access institutional notices, check remaining leave balances, and review your notifications."
+        description="Read institution notices, check your remaining leave balance and see your notifications."
       />
 
       {/* tabRole="tab" (default) gives correct tablist/tab/tabpanel semantics and aria-controls */}

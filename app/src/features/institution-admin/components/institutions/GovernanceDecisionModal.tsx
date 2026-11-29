@@ -54,7 +54,7 @@ export function GovernanceDecisionModal({
       }}
       title={`Review Block Decision: ${institution.institutionName}`}
       titleId="decide-modal-title"
-      description="Executive governance decision on blocking this institution [Story #28: INSTITUTION_BLOCK_APPROVE]."
+      description="Record your decision on whether this institution should be blocked."
       size="sm"
     >
       {error && (

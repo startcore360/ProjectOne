@@ -90,7 +90,7 @@ export default function ExecutiveDashboardPage() {
     <main className="app-page">
       <PageHeader
         title="Executive Dashboard"
-        description="Institutional indicators and key governance metrics from the read-only reporting connection."
+        description="See the key indicators and governance figures for your institution. This page is for viewing only."
         actions={
           <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
             <Button

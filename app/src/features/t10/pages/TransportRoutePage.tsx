@@ -73,7 +73,7 @@ export default function TransportRoutePage() {
   }
 
   return <main className="app-page">
-    <PageHeader title="Transport Tracking" description="Configure routes and stops, allocate passengers, and monitor seat capacity." />
+    <PageHeader title="Transport Tracking" description="Set up transport routes and stops, assign passengers to routes, and keep track of available seats." />
     {loading && <p role="status">Loading transport routes and allocations…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}

@@ -53,7 +53,7 @@ export default function MarksEntrySheetPage() {
   }
 
   return <main className="page-container">
-    <header><h1>Marks entry &amp; moderation</h1><p>Record marks and route them through independent course-teacher and external-examiner approval.</p></header>
+    <header><h1>Marks entry &amp; moderation</h1><p>Enter students’ marks for an exam. The marks are then checked and approved by the course teacher and an external examiner before they are final.</p></header>
     <form onSubmit={enter} className="form-grid">
       <label>Exam schedule ID<input required value={scheduleId} onChange={(e) => setScheduleId(e.target.value)} /></label>
       <label>Student profile ID<input required value={studentId} onChange={(e) => setStudentId(e.target.value)} /></label>

@@ -559,7 +559,7 @@ class PlatformTenantControllerTest {
         assertThatThrownBy(() -> controller.activateTenant(
                 tenantId, new TenantActivationRequest(invoiceId, "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("VC_LEAVE_APPROVER_MISSING");
+                .hasMessageContaining("Vice-Chancellor leave approver missing");
     }
 
     @Test
@@ -596,7 +596,7 @@ class PlatformTenantControllerTest {
         assertThatThrownBy(() -> controller.activateTenant(
                 tenantId, new TenantActivationRequest(invoiceId, "Test"), authFor(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("PRINCIPAL_LEAVE_APPROVER_MISSING");
+                .hasMessageContaining("Principal leave approver missing");
     }
 
     @Test

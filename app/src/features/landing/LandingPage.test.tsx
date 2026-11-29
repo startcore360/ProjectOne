@@ -29,22 +29,21 @@ vi.mock("./api/landingApi", async (importOriginal) => {
         heroDarkMediaId: null,
         showcaseLightMediaId: null,
         showcaseDarkMediaId: null,
-        testimonials: [
+        testimonials: ["a", "b", "c"].map((suffix, index) => (
           {
-            testimonialId: "v-test-1",
+            testimonialId: `v-test-${suffix}`,
             kind: "VIDEO",
             authorName: "Dr. Priya Nair",
             authorRole: "Principal",
             institutionName: "Demo College",
             quoteText: "EDU 360 transformed our workflows.",
             videoUrl: "https://example.com/video.mp4",
-            videoMediaId: null,
             posterMediaId: null,
-            displayOrder: 0,
+            displayOrder: index,
             published: true,
             rowVersion: 1,
-          },
-        ],
+          }
+        )),
         catalogModules: [
           { moduleCode: "ACADEMICS", itemName: "Academic management", description: null },
           { moduleCode: "FEES", itemName: "Fees & finance", description: null },
@@ -248,5 +247,18 @@ describe("LandingPage", () => {
 
     expect(onNavigate).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it("shows the security and FAQ sections and never shows the placeholder contact address", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <LandingPage onNavigate={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole("heading", { name: /your institution.s data stays yours/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /answers before you ask/i })).toBeInTheDocument();
+    expect(screen.getByText("How is pricing decided?")).toBeInTheDocument();
+    expect(screen.queryByText(/edu360\.example/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Get an estimate" }).length).toBeGreaterThan(0);
   });
 });

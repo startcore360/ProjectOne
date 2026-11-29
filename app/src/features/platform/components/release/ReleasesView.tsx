@@ -138,7 +138,7 @@ export function ReleasesView() {
     <div className="app-page">
       <PageHeader
         title="Releases & Deployments"
-        description="Version governance, database schema upgrades, staging validation, rollout deployment and hotfix tagging."
+        description="Manage new versions of the platform. Plan a release, upgrade the database, test it in staging, roll it out, and tag urgent fixes."
         actions={
           canManageRelease && (
             <Button onClick={() => setShowCreate(true)}>Create New Release</Button>

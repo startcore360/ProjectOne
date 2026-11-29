@@ -105,7 +105,7 @@ export default function ApprovalInboxPage() {
 
   return (
     <div className="app-page app-approval-page">
-      <PageHeader title="Approval inbox" description="Review requests currently assigned to your active role and institution scope." />
+      <PageHeader title="Approval inbox" description="See the requests that are waiting for your decision. Open a request to read its details and approval steps, then record your decision." />
       <div className="app-approval-summary">
         <div>
           <span className="app-eyebrow">PENDING WITH YOU</span>
@@ -120,7 +120,7 @@ export default function ApprovalInboxPage() {
       {feedback && <div className="app-approval-feedback" role="status">{feedback}</div>}
 
       <div className="app-approval-layout">
-        <Panel title="Assigned requests" description="Only actionable pending requests are returned by the approval API.">
+        <Panel title="Assigned requests" description="This list shows only the requests that are waiting for your decision.">
           <div className="app-approval-list-tools">
             <input aria-label="Search approval requests" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search type, role or reference" />
           </div>

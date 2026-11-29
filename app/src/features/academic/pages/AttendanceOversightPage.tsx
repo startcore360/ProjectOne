@@ -133,11 +133,11 @@ export default function AttendanceOversightPage() {
     <main className="app-page attendance-oversight">
       <PageHeader
         title="Department attendance review"
-        description="Review submitted attendance for a section within your authorized department scope. Student-level marking remains with assigned teachers."
+        description="Review the attendance that teachers have submitted for a class section in your department. Choose a section and a date to see each student’s status. You can view the records here, but only teachers mark attendance."
         actions={<a className="eds-button eds-button--secondary" href="/academic/attendance">Open teacher register</a>}
       />
 
-      <Panel title="Review scope" description="Choose an institution, section and date. The API enforces your department-level access.">
+      <Panel title="Review scope" description="Choose an institution, section and date. You will see only the departments you have access to.">
         <div className="app-panel__body">
           <div className="app-form-grid">
             <SelectField id="hod-att-institution" label="Institution" value={institutionId}
@@ -215,7 +215,7 @@ export default function AttendanceOversightPage() {
         </>
       )}
 
-      <Panel title="Correction approvals" description="College corrections are approved by the HOD. The current AttendanceController does not yet expose the V4.0 correction-request endpoints.">
+      <Panel title="Correction approvals" description="Attendance corrections for colleges are approved by the Head of Department. Requesting a correction from this page is not available yet.">
         <div className="app-panel__body">
           <Notice tone="warning">Approval actions are intentionally not shown until the correction-request API is implemented and verified. This prevents an apparent approval control from failing or bypassing the required original-value audit trail.</Notice>
         </div>

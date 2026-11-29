@@ -320,7 +320,7 @@ export function ProductOwnerDashboard() {
     <div className="app-page po-dash">
       <PageHeader
         title={renderGreeting(displayName, new Date(now))}
-        description={`${roleLabel} · ${today}`}
+        description={`${roleLabel} · Follow institutions, plans, platform usage and releases from one place. · ${today}`}
         actions={
           <div className="po-dash__actions">
             <span className="po-dash__updated" aria-live="polite">Updated {relativeTime(updatedAt, now)}</span>

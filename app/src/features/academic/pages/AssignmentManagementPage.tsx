@@ -47,7 +47,7 @@ export default function AssignmentManagementPage() {
   }
 
   return <main className="page-container">
-    <header><h1>Assignments &amp; Homework</h1><p>Create coursework, monitor deadlines and review submissions.</p></header>
+    <header><h1>Assignments &amp; Homework</h1><p>Create assignments and homework for your classes, keep track of due dates, and review what students have submitted.</p></header>
     <form onSubmit={create} className="form-grid">
       <label>Institution ID<input required value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} /></label>
       <label>Section ID<input required value={sectionId} onChange={(e) => setSectionId(e.target.value)} /></label>

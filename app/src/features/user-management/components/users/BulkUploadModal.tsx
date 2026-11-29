@@ -126,7 +126,7 @@ export function BulkUploadModal({
       kicker="ACCOUNT IMPORT"
       title="Bulk upload user accounts"
       titleId="bulk-upload-title"
-      description="Import supported user accounts from CSV with pre-validation and row-level error tracking. This workflow does not create student profiles or enrolments. Student CSV admission is not available yet; use Create student profile for individual admissions."
+      description="Import supported user accounts from CSV with pre-validation and row-level error tracking. This workflow does not create student profiles or enrolments. To add many students with their guardians at once, open Students and choose Add students from a file."
       size="lg"
     >
       <div style={{ padding: "0.5rem 0" }}>

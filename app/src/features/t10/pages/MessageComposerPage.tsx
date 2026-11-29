@@ -73,7 +73,7 @@ export default function MessageComposerPage() {
   };
 
   return <main className="app-page">
-    <PageHeader title="Communications & Dispatch" description="Send a private message through ordered, configurable delivery channels." />
+    <PageHeader title="Communications & Dispatch" description="Send a private message to a person. If one delivery channel does not work, the next one is tried in the order set by your institution." />
     <Panel title="Compose message" description="Send direct messages through multiple fall-through notification channels.">
       <form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <SelectField

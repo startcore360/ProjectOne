@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
+import { FeeHandoverPanel } from "../components/FeeHandoverPanel";
 
 type FeeStructure = {
   feeStructureId: string;
@@ -133,8 +134,10 @@ export default function FeeStructureManagementPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">Finance · Configuration</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">Fee structure management</h1>
-        <p className="mt-2 text-sm text-slate-600">Create versioned fee structures, define fee-head lines and installment dates, then submit drafts for Principal approval.</p>
+        <p className="mt-2 text-sm text-slate-600">Create a fee structure for an academic session. Add the fee items and instalment dates, then send the draft to the Principal for approval.</p>
       </header>
+
+      {tenantId && <FeeHandoverPanel tenantId={tenantId} />}
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}

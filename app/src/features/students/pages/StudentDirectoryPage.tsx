@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
-import { Button, DataTable, Notice, PageHeader, Panel, StatusBadge, TextField } from "../../../design-system/components";
+import { Button, DataTable, Notice, PageHeader, Panel, SelectField, StatusBadge, TextField } from "../../../design-system/components";
+import { institutionService, type DepartmentItem, type InstitutionItem, type ProgramItem, type SectionItem } from "../../institution-admin/api/institutionService";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { studentApi, type StudentNote, type StudentRow, type GuardianLink, type LegalHold } from "../api/studentApi";
 import { GuardianManagerModal } from "../components/GuardianManagerModal";
+import { StudentImportModal } from "../components/StudentImportModal";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 
 function exportExcel(rows: StudentRow[]) {
   const columns: (keyof StudentRow)[] = ["studentCode","admissionId","fullName","status","rollNumber","institutionId","departmentId","programId","batchId","sectionId"];
@@ -23,14 +27,48 @@ export function StudentDirectoryPage() {
   const tenantId=useAppSelector(s=>s.auth.user?.tenantId); const navigate=useNavigate();
   const [rows,setRows]=useState<StudentRow[]>([]); const [filters,setFilters]=useState({q:"",institutionId:"",departmentId:"",programId:"",batchId:"",sectionId:"",status:""});
   const [cursor,setCursor]=useState<string|undefined>(); const [next,setNext]=useState<string|undefined>(); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
+  const {can}=useTenantAccess(); const [showImport,setShowImport]=useState(false);
   const load=async(reset=true)=>{if(!tenantId)return;setBusy(true);setError("");try{const params: Record<string,string> = {}; for (const [key,value] of Object.entries({...filters,cursor:reset?"":cursor})) { if (typeof value === "string" && value.length > 0) params[key]=value; }const {data}=await studentApi.list(tenantId,params);setRows(old=>reset?data.items:[...old,...data.items]);setNext(data.nextCursor);setCursor(data.nextCursor);}catch(e){setError(e instanceof Error?e.message:"Unable to load student directory");}finally{setBusy(false);}};
   useEffect(()=>{void load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[tenantId]);
   const apply=()=>{setCursor(undefined);void load(true);};
-  return <div className="app-page"><PageHeader title="Student directory" description="Search, filter and open student master records." actions={<><Button variant="secondary" onClick={()=>exportCsv(rows)}>Export CSV</Button><Button variant="secondary" onClick={()=>exportExcel(rows)}>Export Excel</Button></>}/>
+  // Filters are chosen by NAME from lists (never typed as IDs): institution, then its departments, programmes and classes.
+  const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
+  const [departments,setDepartments]=useState<DepartmentItem[]>([]);
+  const [programs,setPrograms]=useState<ProgramItem[]>([]);
+  const [sections,setSections]=useState<SectionItem[]>([]);
+  useEffect(()=>{
+    if(!tenantId)return;
+    let active=true;
+    institutionService.listInstitutions(tenantId).then(res=>{if(active)setInstitutions(res?.items??[]);}).catch(()=>undefined);
+    return ()=>{active=false;};
+  },[tenantId]);
+  useEffect(()=>{
+    if(!tenantId||!filters.institutionId){setDepartments([]);setPrograms([]);setSections([]);return;}
+    let active=true;
+    void Promise.allSettled([
+      institutionService.listDepartments(tenantId,filters.institutionId),
+      institutionService.listPrograms(tenantId,filters.institutionId),
+      institutionService.listSections(tenantId,filters.institutionId),
+    ]).then(([departmentRows,programRows,sectionRows])=>{
+      if(!active)return;
+      setDepartments(departmentRows.status==="fulfilled"?departmentRows.value:[]);
+      setPrograms(programRows.status==="fulfilled"?programRows.value:[]);
+      setSections(sectionRows.status==="fulfilled"?sectionRows.value:[]);
+    });
+    return ()=>{active=false;};
+  },[tenantId,filters.institutionId]);
+  return <div className="app-page"><PageHeader title="Student directory" description="Search and filter students, then open a student to see their full record. You can also export the list." actions={<>{can("USER_BULK_UPLOAD")&&<Button onClick={()=>setShowImport(true)}>Add students from a file</Button>}<Button variant="secondary" onClick={()=>exportCsv(rows)}>Export CSV</Button><Button variant="secondary" onClick={()=>exportExcel(rows)}>Export Excel</Button></>}/>
     <Panel title="Directory filters"><div className="app-form-grid"><TextField id="student-search" label="Search name, student ID, admission ID or mobile" value={filters.q} onChange={e=>setFilters(v=>({...v,q:e.target.value}))}/>
-      {(["institutionId","departmentId","programId","batchId","sectionId"] as const).map(k=><TextField key={k} id={`student-${k}`} label={k.replace("Id"," ID")} value={filters[k]} onChange={e=>setFilters(v=>({...v,[k]:e.target.value}))}/>)}
+      <InstitutionPicker id="student-institution" label="Institution" required={false} emptyLabel="All institutions" institutions={institutions} value={filters.institutionId}
+        onChange={(id)=>setFilters(v=>v.institutionId===id?v:({...v,institutionId:id,departmentId:"",programId:"",sectionId:""}))}/>
+      {departments.length>0&&<SelectField id="student-department" label="Department" value={filters.departmentId} onChange={e=>setFilters(v=>({...v,departmentId:e.target.value,programId:""}))}>
+        <option value="">All departments</option>{departments.map(item=><option key={item.departmentId} value={item.departmentId}>{item.departmentName}</option>)}</SelectField>}
+      {programs.length>0&&<SelectField id="student-program" label="Programme" value={filters.programId} onChange={e=>setFilters(v=>({...v,programId:e.target.value}))}>
+        <option value="">All programmes</option>{programs.filter(item=>!filters.departmentId||item.departmentId===filters.departmentId).map(item=><option key={item.programId} value={item.programId}>{item.programName}</option>)}</SelectField>}
+      {sections.length>0&&<SelectField id="student-section" label="Class / section" value={filters.sectionId} onChange={e=>setFilters(v=>({...v,sectionId:e.target.value}))}>
+        <option value="">All classes</option>{sections.map(item=><option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}</SelectField>}
       <label className="eds-field"><span>Status</span><select value={filters.status} onChange={e=>setFilters(v=>({...v,status:e.target.value}))}><option value="">All</option>{["ACTIVE","SUSPENDED","WITHDRAWN","ALUMNI"].map(s=><option key={s}>{s}</option>)}</select></label>
       <div><Button onClick={apply} busy={busy}>Apply filters</Button></div></div></Panel>
     {error&&<Notice tone="danger">{error}</Notice>}
@@ -41,6 +79,7 @@ export function StudentDirectoryPage() {
       </DataTable>
       {next&&<div className="app-toolbar"><Button variant="secondary" onClick={()=>void load(false)} busy={busy}>Load next page</Button></div>}
     </Panel>
+    {tenantId&&<StudentImportModal tenantId={tenantId} isOpen={showImport} onClose={()=>setShowImport(false)} onImportComplete={()=>{void load(true);}}/>}
   </div>;
 }
 
@@ -53,14 +92,14 @@ export function StudentDetailPage() {
     studentApi.notes(tenantId,studentId).then(n=>setNotes(n.data)).catch(()=>setNotes([]));
     studentApi.holds(tenantId,studentId).then(h=>setHolds(h.data)).catch(()=>setHolds([]));
   },[tenantId,studentId]);
-  if(!profile)return <div className="app-page"><PageHeader title="Student record" description="Loading the selected student profile and related records." actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>{error&&<Notice tone="danger">{error}</Notice>}<p>Loading student record…</p></div>;
+  if(!profile)return <div className="app-page"><PageHeader title="Student record" description="Please wait while the student’s record loads." actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>{error&&<Notice tone="danger">{error}</Notice>}<p>Loading student record…</p></div>;
   const name=String(profile.full_name??profile.fullName??"Student");
   return <div className="app-page"><PageHeader title={name} description={`Student code ${String(profile.student_code??"")}`} actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>
     {holds.some(h=>h.active)&&<Notice tone="info">Legal hold active — retention deletion is blocked. Hold placement and release are managed outside this screen pending OD-34.</Notice>}
     <Panel title="Student master profile"><dl className="app-definition-grid">{Object.entries(profile).filter(([k])=>!k.includes("created_by")&&!k.includes("updated_by")).map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{v==null?"—":String(v)}</dd></div>)}</dl><Button variant="secondary" onClick={()=>setEditing(v=>!v)}>{editing?"Cancel profile edit":"Edit profile"}</Button>{editing&&<form className="app-form-grid" onSubmit={async e=>{e.preventDefault();if(!tenantId||!studentId)return;setSavingProfile(true);setStatusError("");try{await studentApi.update(tenantId,studentId,{...draft});const refreshed=await studentApi.get(tenantId,studentId);setProfile(refreshed.data);setEditing(false);}catch(x){setStatusError(x instanceof Error?x.message:"Profile update failed");}finally{setSavingProfile(false);}}}><h3>Editable student fields</h3>{["full_name","date_of_birth","admission_date","admission_id","gender","preferred_name","email","mobile","address_line1","address_line2","city","state_region","postal_code","country_code","department_id","program_id","batch_id"].map(k=><label className="eds-field" key={k}><span>{k.replaceAll("_"," ")}</span><input value={draft[k]??""} onChange={e=>setDraft(v=>({...v,[k]:e.target.value}))}/></label>)}{statusError&&<Notice tone="danger">{statusError}</Notice>}<div><Button type="submit" busy={savingProfile}>Save profile</Button></div></form>}<form className="app-form-grid" onSubmit={async e=>{e.preventDefault();if(!tenantId||!studentId)return;setStatusError("");try{await studentApi.changeStatus(tenantId,studentId,{status,reason:statusReason});const refreshed=await studentApi.get(tenantId,studentId);setProfile(refreshed.data);setStatusReason("");}catch(x){setStatusError(x instanceof Error?x.message:"Status change failed");}}}><label className="eds-field"><span>Student status</span><select value={status} onChange={e=>setStatus(e.target.value)}>{["ACTIVE","SUSPENDED","WITHDRAWN","ALUMNI"].map(x=><option key={x}>{x}</option>)}</select></label><label className="eds-field"><span>Mandatory reason</span><textarea required value={statusReason} onChange={e=>setStatusReason(e.target.value)}/></label>{statusError&&<Notice tone="danger">{statusError}</Notice>}<div><Button type="submit" disabled={!statusReason.trim()}>Change status</Button></div></form></Panel>
     <Panel title="Guardians" description="Select a guardian row to open its dedicated view."><Button onClick={()=>setShowGuardianModal(true)} disabled={guardians.length>=3}>Add guardian</Button><DataTable mobileCards={false} headers={["Guardian","Relationship","Mobile","Primary","Emergency","Status"]} empty={!guardians.length}>{guardians.map(g=><tr key={g.studentGuardianLinkId} onClick={()=>navigate(`/tenants/students/${studentId}/guardians/${g.studentGuardianLinkId}`)} tabIndex={0} role="link" style={{cursor:"pointer"}}><td>{g.guardianName}</td><td>{g.relationship}</td><td>{g.guardianMobile}</td><td>{g.isPrimary?"Yes":"No"}</td><td>{g.emergencyContact?"Yes":"No"}</td><td>{g.status}</td></tr>)}</DataTable>{showGuardianModal&&tenantId&&studentId&&<GuardianManagerModal tenantId={tenantId} studentId={studentId} guardians={guardians} onClose={()=>setShowGuardianModal(false)} onSaved={()=>studentApi.guardians(tenantId,studentId).then(async r=>{const p=await studentApi.guardianPreferencesList(tenantId,studentId);setGuardians(r.data.map(link=>({...link,...p.data.find(x=>x.studentGuardianLinkId===link.studentGuardianLinkId)})));})}/>}</Panel>
     <Panel title="Immutable notes" description="Notes cannot be edited or physically deleted by application users. Select a row to view the full note."><DataTable mobileCards={false} headers={["Category","Created","Author","Retention date"]} empty={!notes.length}>{notes.map(n=><tr key={n.student_note_id} onClick={()=>navigate(`/tenants/students/${studentId}/notes/${n.student_note_id}`)} tabIndex={0} role="link" style={{cursor:"pointer"}}><td>{n.note_type}</td><td>{new Date(n.created_at).toLocaleString()}</td><td>{n.added_by_user_id}</td><td>{n.delete_after??"Not scheduled"}</td></tr>)}</DataTable><AddNoteForm tenantId={tenantId!} studentId={studentId!} onSaved={()=>studentApi.notes(tenantId!,studentId!).then(r=>setNotes(r.data))}/></Panel>
-    <Panel title="Legal holds" description="Read-only visibility. Placement/release actions are intentionally unavailable pending OD-34."><DataTable mobileCards={false} headers={["Hold","Reason","Placed","Status"]} empty={!holds.length}>{holds.map(h=><tr key={h.legalHoldId} onClick={()=>navigate(`/tenants/students/${studentId}/legal-holds/${h.legalHoldId}`)} tabIndex={0} role="link" style={{cursor:"pointer"}}><td>{h.legalHoldId}</td><td>{h.reason}</td><td>{new Date(h.placedAt).toLocaleString()}</td><td>{h.active?"ACTIVE":"RELEASED"}</td></tr>)}</DataTable></Panel>
+    <Panel title="Legal holds" description="You can view legal holds here. Placing or releasing a hold is not available yet."><DataTable mobileCards={false} headers={["Hold","Reason","Placed","Status"]} empty={!holds.length}>{holds.map(h=><tr key={h.legalHoldId} onClick={()=>navigate(`/tenants/students/${studentId}/legal-holds/${h.legalHoldId}`)} tabIndex={0} role="link" style={{cursor:"pointer"}}><td>{h.legalHoldId}</td><td>{h.reason}</td><td>{new Date(h.placedAt).toLocaleString()}</td><td>{h.active?"ACTIVE":"RELEASED"}</td></tr>)}</DataTable></Panel>
   </div>;
 }
 

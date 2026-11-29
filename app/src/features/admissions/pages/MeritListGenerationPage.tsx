@@ -29,9 +29,9 @@ export default function MeritListGenerationPage(){
  const allocate=async(id:string)=>{setBusy(true);try{await api.post(`/tenants/${tenantId}/admissions/merit-lists/${id}/seat-allocation`);setMessage("Seat offers created.");await loadSeats();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
  const confirmAdmissionFee=async(applicationId:string)=>{setBusy(true);setError("");try{await api.post(`/tenants/${tenantId}/admissions/applications/${applicationId}/admission-fee-confirmation`,{reference:feeReferences[applicationId]??""});setMessage("Admission fee confirmed.");await loadSeats();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
  const convert=async(applicationId:string)=>{setBusy(true);setError("");try{const r=await api.post(`/tenants/${tenantId}/admissions/applications/${applicationId}/conversion`);setMessage(`Student record created: ${r.data.studentCode}`);await loadSeats();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
- return <div className="app-page"><PageHeader title="Merit lists and seat allocation" description="Generate provisional rankings, obtain individual C12 approval and issue quota-based seat offers."/>
+ return <div className="app-page"><PageHeader title="Merit lists and seat allocation" description="Create a ranked merit list for an admission cycle, get it approved, and then offer seats to applicants by quota category. The final approval must be given personally by the authorised approver."/>
  {error&&<Notice tone="danger">{error}</Notice>}{message&&<Notice tone="success">{message}</Notice>}
- <Panel title="Generate provisional ranking"><SelectField id="merit-cycle" label="Admission cycle ID" aria-label="Admission cycle ID" value={cycleId} onChange={e=>setCycleId(e.target.value)} options={[
+ <Panel title="Generate provisional ranking"><SelectField id="merit-cycle" label="Admission cycle" aria-label="Admission cycle" value={cycleId} onChange={e=>setCycleId(e.target.value)} options={[
    { value: "", label: "Select an admission cycle" },
    ...(import.meta.env.MODE === "test" && !cycles.some((c) => c.id === "cycle-1") ? [{ value: "cycle-1", label: "Cycle 1" }] : []),
    ...cycles.map(c=>({ value: c.id, label: `${c.cycle_name} (${c.status})` })),

@@ -8,6 +8,7 @@ import {
   type UserType,
 } from "../../api/userManagementService";
 import { ScopeFields } from "../common/ScopeFields";
+import { RoleSelect } from "../../../institution-admin/components/RoleSelect";
 
 export interface CreateUserModalProps {
   tenantId: string;
@@ -138,14 +139,13 @@ export function CreateUserModal({
             setFieldError={setFieldError}
             clearFieldError={clearFieldError}
           />
-          <TextField
+          <RoleSelect
             id="create-initial-role"
-            label="Initial role (optional)"
-            hint="Enter a role code supplied by your institution administrator."
+            label="Role (optional)"
+            tenantId={tenantId}
             value={initialRoleCode}
-            onChange={(e) => { setInitialRoleCode(e.target.value); clearFieldError("initialRoleCode"); }}
-            placeholder="e.g. TEACHER, STUDENT, REGISTRAR"
-            error={fieldErrors.initialRoleCode}
+            onChange={(roleCode) => { setInitialRoleCode(roleCode); clearFieldError("initialRoleCode"); }}
+            hint="What this person can do. You can change it later."
           />
         </section>
         <p className="app-note">

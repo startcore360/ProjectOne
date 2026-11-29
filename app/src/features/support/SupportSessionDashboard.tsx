@@ -110,7 +110,7 @@ export function SupportSessionDashboard({ session, onEndSession }: SupportSessio
     <div className="app-page">
       <PageHeader
         title="Support Investigation Overview"
-        description={`Active read-only support session bound to ticket ${ticketNumber}.`}
+        description={`You are in a view-only support session for ticket ${ticketNumber}. Use it to investigate the issue. Nothing can be changed.`}
         actions={
           <Button variant="secondary" onClick={onEndSession}>
             End support session
@@ -158,7 +158,7 @@ export function SupportSessionDashboard({ session, onEndSession }: SupportSessio
         {/* Panel 1: Tenant Configuration Health */}
         <Panel
           title="Institution Structure Status"
-          description="Live diagnostic counts verified via support-readable API queries."
+          description="Current counts for this institution, shown to help with the investigation. This is view only."
         >
           {loading ? (
             <p className="app-muted">Scanning tenant configuration…</p>
@@ -254,28 +254,6 @@ export function SupportSessionDashboard({ session, onEndSession }: SupportSessio
               </div>
               <Button size="sm" variant="secondary" onClick={() => navigate("/university/setup/calendar-events")}>
                 Inspect ↗
-              </Button>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "var(--space-3)",
-                background: "var(--color-bg-subtle)",
-                borderRadius: "var(--radius-md)",
-                border: "1px solid var(--color-border-divider)",
-              }}
-            >
-              <div>
-                <strong style={{ fontSize: "var(--fs-body)" }}>Role Previews</strong>
-                <p className="app-muted" style={{ margin: "var(--space-1) 0 0", fontSize: "var(--fs-caption)" }}>
-                  Preview UI layouts as seen by Principal, HOD, Teacher, Student, or Parent.
-                </p>
-              </div>
-              <Button size="sm" variant="secondary" onClick={() => navigate("/role-previews")}>
-                View Previews ↗
               </Button>
             </div>
 

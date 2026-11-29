@@ -125,6 +125,12 @@ public class InstitutionIdFormatService {
                 rs -> null, actor.tenantId(), institutionId, "STUDENT");
     }
 
+    /** True when this institution has a Student ID format, so a code can be generated for new students. */
+    @Transactional(readOnly = true)
+    public boolean hasStudentFormat(UUID tenantId, UUID institutionId) {
+        return findPattern("app.student_code_sequence", tenantId, institutionId) != null;
+    }
+
     /** Allocate a never-reused student code. Call within the transaction that inserts the profile. */
     @Transactional
     public String nextStudentCode(UUID tenantId, UUID institutionId, int academicSessionStartYear) {
