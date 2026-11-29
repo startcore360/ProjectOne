@@ -79,8 +79,7 @@ public class StudentDocumentService {
             throw new BusinessRuleViolationException("DOCUMENT_TYPE_NAME_INVALID",
                     "Enter a checklist name between 1 and 120 characters, then try again. Contact your Institution Admin if you need help.");
         }
-        if (types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(tenantId, institutionId)
-                .stream().anyMatch(t -> normalizedCode.equals(t.getDocumentCode()))) {
+        if (types.existsByTenantIdAndInstitutionIdAndDocumentCode(tenantId, institutionId, normalizedCode)) {
             throw new BusinessRuleViolationException("DOCUMENT_TYPE_DUPLICATE",
                     "This checklist code is already used by this institution. Choose another code or contact your Institution Admin.");
         }
