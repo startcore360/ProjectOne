@@ -95,6 +95,46 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    ORDER BY p.full_name,p.student_code
    """,tenant,institution,group);
  }
+ @Transactional(readOnly=true) public List<Map<String,Object>> subjectGroups(UUID tenant,TenantPrincipal actor,UUID institution){
+  List<Map<String,Object>> groups=jdbc.queryForList("""
+   SELECT g.subject_group_id,g.group_name,pr.program_name,sm.label AS semester_label
+   FROM app.subject_group g
+   JOIN app.course_offering co ON co.tenant_id=g.tenant_id AND co.institution_id=g.institution_id AND co.course_offering_id=g.course_offering_id
+   LEFT JOIN app.semester sm ON sm.tenant_id=co.tenant_id AND sm.semester_id=co.semester_id
+   LEFT JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.program_year_id=sm.program_year_id
+   LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+   WHERE g.tenant_id=? AND g.institution_id=? AND g.status='ACTIVE'
+   ORDER BY pr.program_name,sm.label,g.group_name
+   """,tenant,institution);
+  return groups.stream().filter(group->{
+   try { authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,(UUID)group.get("subject_group_id"))); return true; }
+   catch(UnauthorizedException denied) { return false; }
+  }).toList();
+ }
+ @Transactional(readOnly=true) public List<Map<String,Object>> registerForGroup(UUID tenant,TenantPrincipal actor,UUID institution,UUID group,LocalDate date){
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group));
+  return jdbc.queryForList("""
+   SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,
+    CASE WHEN ts.period_no IS NOT NULL THEN 'Period '||ts.period_no||' · '||to_char(ts.start_time,'HH24:MI') ELSE s.session_kind END AS session_label,
+    a.attendance_entry_id,e.enrollment_id,p.student_profile_id,p.student_code,p.admission_id,p.full_name,
+    COALESCE(correction.new_status,a.status) AS attendance_status
+   FROM app.attendance_session s
+   LEFT JOIN app.attendance_entry a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id
+    AND a.attendance_session_id=s.attendance_session_id AND a.academic_year=s.academic_year
+   LEFT JOIN app.student_enrollment e ON e.tenant_id=a.tenant_id AND e.institution_id=a.institution_id AND e.enrollment_id=a.enrollment_id
+   LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
+   LEFT JOIN app.timetable_slot ts ON ts.tenant_id=s.tenant_id AND ts.institution_id=s.institution_id AND ts.timetable_slot_id=s.timetable_slot_id
+   LEFT JOIN LATERAL (
+    SELECT c.new_status FROM app.attendance_correction c
+    JOIN app.attendance_correction_request r ON r.tenant_id=c.tenant_id AND r.attendance_correction_request_id=c.attendance_correction_request_id
+    WHERE c.tenant_id=a.tenant_id AND c.institution_id=a.institution_id AND c.attendance_entry_id=a.attendance_entry_id
+      AND c.academic_year=a.academic_year AND r.status='APPROVED' AND r.applied_at IS NOT NULL
+    ORDER BY r.applied_at DESC,c.created_at DESC LIMIT 1
+   ) correction ON true
+   WHERE s.tenant_id=? AND s.institution_id=? AND s.subject_group_id=? AND s.attendance_date=?
+   ORDER BY ts.period_no,p.full_name
+   """,tenant,institution,group,date);
+ }
  @Transactional(readOnly=true) public List<Map<String,Object>> register(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,LocalDate date){
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section));
   return jdbc.queryForList("""
