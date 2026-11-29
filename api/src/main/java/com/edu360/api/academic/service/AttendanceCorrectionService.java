@@ -62,8 +62,6 @@ public class AttendanceCorrectionService {
                       JOIN app.attendance_entry e
                         ON e.tenant_id=s.tenant_id AND e.institution_id=s.institution_id
                        AND e.attendance_session_id=s.attendance_session_id
-                     WHERE s.tenant_id=? AND s.institution_id=? AND s.attendance_session_id=?
-                       AND e.attendance_entry_id=? AND e.academic_year=s.academic_year
                       LEFT JOIN LATERAL (
                         SELECT c.new_status FROM app.attendance_correction c
                         JOIN app.attendance_correction_request r ON r.tenant_id=c.tenant_id
@@ -73,6 +71,8 @@ public class AttendanceCorrectionService {
                           AND r.status='APPROVED' AND r.applied_at IS NOT NULL
                         ORDER BY r.applied_at DESC,c.created_at DESC LIMIT 1
                       ) correction ON true
+                     WHERE s.tenant_id=? AND s.institution_id=? AND s.attendance_session_id=?
+                       AND e.attendance_entry_id=? AND e.academic_year=s.academic_year
                     """, tenantId, institutionId, attendanceSessionId, attendanceEntryId);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("The submitted attendance entry could not be found.");
