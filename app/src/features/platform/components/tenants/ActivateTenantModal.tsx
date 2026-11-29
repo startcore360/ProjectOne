@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
-import type { TenantActivationPaymentOption } from "../../api/platformTenantService";
+import type { TenantActivationPaymentOption, TenantActivationReadiness } from "../../api/platformTenantService";
 import type { Tenant } from "../common/types";
 
 export interface ActivateTenantModalProps {
@@ -8,6 +8,9 @@ export interface ActivateTenantModalProps {
   onClose: () => void;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
   tenant: Tenant | null;
+  activationReadiness: TenantActivationReadiness | null;
+  activationReadinessLoading: boolean;
+  activationReadinessError: string;
   paymentOptions: TenantActivationPaymentOption[];
   paymentOptionsLoading: boolean;
   paymentOptionsError: string;
@@ -24,6 +27,9 @@ export function ActivateTenantModal({
   onClose,
   onSubmit,
   tenant,
+  activationReadiness,
+  activationReadinessLoading,
+  activationReadinessError,
   paymentOptions,
   paymentOptionsLoading,
   paymentOptionsError,
@@ -50,6 +56,37 @@ export function ActivateTenantModal({
             <Notice tone="danger">{activateError}</Notice>
           </div>
         )}
+        <div style={{ marginBottom: "var(--space-4)" }}>
+          {activationReadinessLoading && (
+            <Notice tone="info">Checking payment and statutory go-live requirements…</Notice>
+          )}
+          {activationReadinessError && (
+            <Notice tone="danger">{activationReadinessError}</Notice>
+          )}
+          {!activationReadinessLoading && !activationReadinessError && activationReadiness?.ready && (
+            <Notice tone="success">Payment and statutory go-live prerequisites are satisfied.</Notice>
+          )}
+          {!activationReadinessLoading && !activationReadinessError && activationReadiness && !activationReadiness.ready && (
+            <Notice tone="warning">
+              <strong>Resolve these activation blockers first:</strong>
+              <ul style={{ margin: "var(--space-2) 0 0", paddingLeft: "var(--space-4)" }}>
+                {activationReadiness.blockers.map((blocker, index) => (
+                  <li key={`${blocker.code}-${index}`} style={{ marginBottom: "var(--space-2)" }}>
+                    <strong>{blocker.title}</strong>
+                    <div>{blocker.description}</div>
+                    <small>Responsible role: {blocker.requiredRole}</small>
+                    <div>
+                      <a href={blocker.resolutionPath} target="_blank" rel="noreferrer">
+                        {blocker.resolutionLabel}
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <small>After the required setup is complete, close and reopen this dialog to refresh readiness.</small>
+            </Notice>
+          )}
+        </div>
         <div style={{ marginBottom: "var(--space-4)" }}>
           <SelectField
             id="activation-payment-select"
@@ -96,7 +133,7 @@ export function ActivateTenantModal({
             Cancel
           </Button>
           <Button type="submit" variant="primary" busy={activating}
-            disabled={activating || paymentOptionsLoading || !selectedInvoiceId || paymentOptions.length === 0}>
+            disabled={activating || activationReadinessLoading || Boolean(activationReadinessError) || !activationReadiness?.ready || paymentOptionsLoading || !selectedInvoiceId || paymentOptions.length === 0}>
             Confirm Activation
           </Button>
         </footer>
