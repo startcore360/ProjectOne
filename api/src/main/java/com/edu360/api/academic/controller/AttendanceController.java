@@ -11,6 +11,7 @@ public class AttendanceController{
   Map<String,Object> result=service.createSession(tenantId,principal(auth,tenantId),body.institutionId(),body.sectionId(),body.subjectGroupId(),body.timetableSlotId(),body.subjectAllocationId(),body.attendanceDate(),body.sessionKind(),body.notHeld(),body.toAttendanceItems());
   return ResponseEntity.status(HttpStatus.CREATED).body(result);
  }
+ @PostMapping("/sessions/{sessionId}/submit") public Map<String,Object> submitSession(@PathVariable UUID tenantId,@PathVariable UUID sessionId,@RequestParam UUID institutionId,Authentication auth){return service.submitSession(tenantId,principal(auth,tenantId),institutionId,sessionId);}
  @PostMapping("/entries") public Map<String,Object> recordEntries(@PathVariable UUID tenantId,@Valid @RequestBody EntriesRequest body,Authentication auth){
   int saved=service.recordEntries(tenantId,principal(auth,tenantId),body.institutionId(),body.attendanceSessionId(),body.entries().stream().map(e->new AttendanceItem(e.enrollmentId(),e.status())).toList());
   return Map.of("attendanceSessionId",body.attendanceSessionId(),"savedEntries",saved);
