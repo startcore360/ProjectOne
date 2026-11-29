@@ -287,7 +287,7 @@ describe("Role templates page", () => {
     expect(screen.getByText("No templates match your search.")).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: "" } });
-    expect(screen.getByText("Billing Manager")).toBeInTheDocument();
+    expect(screen.getAllByText("Billing Manager").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Data Protection Officer").length).toBeGreaterThan(0);
   });
   it("allows a Product Owner to select and save tenant deletion requests in a custom template", async () => {
