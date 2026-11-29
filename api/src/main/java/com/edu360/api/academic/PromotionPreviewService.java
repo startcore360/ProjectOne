@@ -91,7 +91,7 @@ public class PromotionPreviewService {
                 placement="DETAIN".equals(hold.decision())?new TargetPlacement("DETAIN",hold.targetSectionId(),reason):hold;
             } else {
                 UUID programId=programForSection(tenantId,run.getInstitutionId(),(UUID)row.get("semesterId"));
-                BigDecimal studentPassMark=resolvePassMark(tenantId,run.getInstitutionId(),programId);
+                BigDecimal studentPassMark=resolvePassMark(tenantId,run.getInstitutionId(),programId,run.getFromSessionId());
                 boolean passed="PASS".equals(result.outcome())&&percentage.compareTo(studentPassMark)>=0;
                 placement=resolveTargetPlacement(tenantId,run,(UUID)row.get("classId"),(UUID)row.get("semesterId"),(String)row.get("sectionName"),passed);
             }
@@ -237,17 +237,17 @@ public class PromotionPreviewService {
         return rows.get(0);
     }
 
-    private BigDecimal resolvePassMark(UUID tenantId,UUID institutionId,UUID programId) {
+    private BigDecimal resolvePassMark(UUID tenantId,UUID institutionId,UUID programId,UUID sourceSessionId) {
         List<String> rules=jdbc.query("""
             SELECT rules::text FROM app.program_rule_set
              WHERE tenant_id=? AND status='ACTIVE'
                AND (institution_id=? OR institution_id IS NULL)
                AND (program_id=? OR program_id IS NULL)
-               AND effective_from<=CURRENT_DATE
+               AND effective_from<=(SELECT end_date FROM app.academic_session WHERE tenant_id=? AND academic_session_id=?)
              ORDER BY (CASE WHEN institution_id=? THEN 2 ELSE 0 END
                       +CASE WHEN program_id=? THEN 1 ELSE 0 END) DESC,version_no DESC
              LIMIT 1
-            """,(rs,n)->rs.getString(1),tenantId,institutionId,programId,institutionId,programId);
+            """,(rs,n)->rs.getString(1),tenantId,institutionId,programId,tenantId,sourceSessionId,institutionId,programId);
         if(rules.isEmpty()) throw new BusinessRuleViolationException("PROMOTION_RULE_MISSING","No active promotion rule is configured for this institution or program. Ask the Registrar or institution administrator to publish the rule before previewing promotion.");
         try {
             JsonNode root=mapper.readTree(rules.get(0));
