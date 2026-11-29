@@ -39,7 +39,7 @@ public class PromotionStudentTransactionService {
     public String applyOne(UUID tenantId, UUID runId, UUID itemId, UUID actorId) {
         PromotionRun run=runs.findByIdTenantIdAndIdPromotionRunId(tenantId,runId)
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","Promotion run not found."));
-        PromotionRunItem item=items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenantId,runId,itemId)
+        PromotionRunItem item=items.findForUpdate(tenantId,runId,itemId)
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_ITEM_NOT_FOUND","Promotion student was not found."));
         if(!"APPROVED".equals(run.getStatus()) || run.getApprovedBy()==null || run.getApprovedBy().equals(run.getCreatedBy()))
             throw new BusinessRuleViolationException("PROMOTION_APPROVAL_INVALID","A different authorised approver must approve this run before it can be applied.");
