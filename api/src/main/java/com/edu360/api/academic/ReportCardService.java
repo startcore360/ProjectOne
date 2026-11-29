@@ -30,10 +30,15 @@ public class ReportCardService {
         try {
             card = jdbc.queryForMap("""
                     SELECT rc.report_card_id, rc.institution_id, rc.student_profile_id, sp.full_name,
-                           sp.student_code, rc.academic_session_id, rc.semester_id, rc.sgpa, rc.cgpa,
+                           sp.student_code, rc.academic_session_id, rc.semester_id, asess.session_label AS academic_session_label,
+                           sm.label AS semester_label, rc.sgpa, rc.cgpa,
                            rc.total_credits, rc.grade_letter, rc.verification_hash, rc.status, rc.published_at
                       FROM app.report_card rc JOIN app.student_profile sp
                         ON sp.tenant_id = rc.tenant_id AND sp.student_profile_id = rc.student_profile_id
+                      JOIN app.academic_session asess
+                        ON asess.tenant_id=rc.tenant_id AND asess.academic_session_id=rc.academic_session_id
+                      LEFT JOIN app.semester sm
+                        ON sm.tenant_id=rc.tenant_id AND sm.semester_id=rc.semester_id
                      WHERE rc.tenant_id = ? AND rc.report_card_id = ?
                     """, tenantId, reportCardId);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
