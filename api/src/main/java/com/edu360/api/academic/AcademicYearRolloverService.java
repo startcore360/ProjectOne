@@ -52,6 +52,7 @@ public class AcademicYearRolloverService {
         copyOfferingsAndAllocations(t,i,r.fromSessionId(),to,actor.userAccountId(),copied,skipped);
         copyC2BellSchedule(t,i,r.fromSessionId(),to,actor.userAccountId(),copied,skipped);
         copyFeeDrafts(t,i,r.fromSessionId(),to,actor.userAccountId(),copied,skipped);
+        copyTimetablePattern(t,i,r.fromSessionId(),to,r.startDate(),r.endDate(),actor.userAccountId(),copied,skipped);
         carryDues(t,i,rollover,r.fromSessionId(),to,copied,skipped);
         copied.put("studentPlacements",count("SELECT count(*) FROM app.student_enrollment WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND outcome='IN_PROGRESS' AND ended_on IS NULL",t,i,to));
         jdbc.update("UPDATE app.academic_year_rollover SET status='OPENED',copied_counts=?::jsonb,skipped_counts=?::jsonb,updated_by=? WHERE tenant_id=? AND rollover_id=?",write(copied),write(skipped),actor.userAccountId(),t,rollover);
@@ -110,6 +111,31 @@ public class AcademicYearRolloverService {
         int installments=jdbc.update("INSERT INTO app.fee_structure_installment(tenant_id,installment_template_id,institution_id,fee_structure_id,installment_no,due_date,amount,created_by,updated_by) SELECT x.tenant_id,gen_random_uuid(),x.institution_id,n.fee_structure_id,x.installment_no,x.due_date,x.amount,?,? FROM app.fee_structure_installment x JOIN app.fee_structure o ON o.tenant_id=x.tenant_id AND o.fee_structure_id=x.fee_structure_id JOIN app.fee_structure n ON n.tenant_id=o.tenant_id AND n.institution_id=o.institution_id AND n.academic_session_id=? AND n.program_year_id IS NOT DISTINCT FROM o.program_year_id AND n.class_id IS NOT DISTINCT FROM o.class_id AND n.semester_id IS NOT DISTINCT FROM o.semester_id AND n.fee_policy_id=o.fee_policy_id AND n.version_no=o.version_no WHERE x.tenant_id=? AND o.institution_id=? AND o.academic_session_id=? AND o.status='DRAFT' AND NOT EXISTS(SELECT 1 FROM app.fee_structure_installment z WHERE z.tenant_id=x.tenant_id AND z.fee_structure_id=n.fee_structure_id AND z.installment_no=x.installment_no)",actor,actor,to,t,i,from);
         c.put("feeDrafts",n);s.put("feeDrafts",Math.max(0,src-n));c.put("feeDraftLines",lines);c.put("feeDraftInstallments",installments);
     }
+
+    private void copyTimetablePattern(UUID t,UUID i,UUID from,UUID to,LocalDate start,LocalDate end,UUID actor,Map<String,Integer> c,Map<String,Integer>s){
+        int src=count("SELECT count(*) FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND status IN ('DRAFT','PUBLISHED') AND section_id IS NOT NULL",t,i,from);
+        int n=jdbc.update("""
+          INSERT INTO app.timetable_slot(tenant_id,timetable_slot_id,institution_id,academic_session_id,section_id,subject_group_id,subject_allocation_id,day_of_week,period_no,start_time,end_time,room_label,teacher_id,room_id,is_online,status,supersedes_slot_id,valid_from,valid_to,created_by,updated_by)
+          SELECT ts.tenant_id,gen_random_uuid(),ts.institution_id,?,ns.section_id,NULL,na.subject_allocation_id,ts.day_of_week,ts.period_no,ts.start_time,ts.end_time,ts.room_label,ts.teacher_id,ts.room_id,ts.is_online,'DRAFT',NULL,?,?,?,?
+            FROM app.timetable_slot ts
+            JOIN app.section os ON os.tenant_id=ts.tenant_id AND os.section_id=ts.section_id
+            JOIN app.section ns ON ns.tenant_id=os.tenant_id AND ns.institution_id=os.institution_id AND ns.academic_session_id=?
+                 AND ns.class_id IS NOT DISTINCT FROM os.class_id AND ns.semester_id IS NOT DISTINCT FROM os.semester_id AND ns.section_name=os.section_name
+            JOIN app.subject_allocation oa ON oa.tenant_id=ts.tenant_id AND oa.subject_allocation_id=ts.subject_allocation_id
+            JOIN app.course_offering oo ON oo.tenant_id=oa.tenant_id AND oo.course_offering_id=oa.course_offering_id
+            JOIN app.course_offering no ON no.tenant_id=oo.tenant_id AND no.institution_id=oo.institution_id AND no.academic_session_id=?
+                 AND no.subject_id=oo.subject_id AND no.semester_id IS NOT DISTINCT FROM oo.semester_id AND no.class_id IS NOT DISTINCT FROM oo.class_id
+            JOIN app.subject_allocation na ON na.tenant_id=oa.tenant_id AND na.course_offering_id=no.course_offering_id
+                 AND na.section_id=ns.section_id AND na.staff_assignment_id=oa.staff_assignment_id
+           WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status IN ('DRAFT','PUBLISHED')
+             AND ts.section_id IS NOT NULL
+             AND NOT EXISTS(SELECT 1 FROM app.timetable_slot z WHERE z.tenant_id=ts.tenant_id AND z.academic_session_id=?
+                  AND z.section_id=ns.section_id AND z.subject_allocation_id=na.subject_allocation_id
+                  AND z.day_of_week=ts.day_of_week AND z.period_no=ts.period_no)
+          """,to,start,end,actor,actor,to,to,t,i,from,to);
+        c.put("timetablePatterns",n);s.put("timetablePatterns",Math.max(0,src-n));
+    }
+
     private void carryDues(UUID t,UUID i,UUID run,UUID from,UUID to,Map<String,Integer> c,Map<String,Integer>s){
         int src=count("SELECT count(*) FROM app.student_installment si JOIN app.fee_assignment fa ON fa.tenant_id=si.tenant_id AND fa.fee_assignment_id=si.fee_assignment_id JOIN app.fee_structure fs ON fs.tenant_id=fa.tenant_id AND fs.fee_structure_id=fa.fee_structure_id WHERE si.tenant_id=? AND fs.institution_id=? AND fs.academic_session_id=? AND si.status='UNPAID'",t,i,from);
         int n=jdbc.update("INSERT INTO app.academic_year_dues_carry(tenant_id,dues_carry_id,institution_id,rollover_id,source_installment_id,target_session_id,student_fee_account_id) SELECT si.tenant_id,gen_random_uuid(),?, ?,si.student_installment_id,?,fa.student_fee_account_id FROM app.student_installment si JOIN app.fee_assignment fa ON fa.tenant_id=si.tenant_id AND fa.fee_assignment_id=si.fee_assignment_id JOIN app.fee_structure fs ON fs.tenant_id=fa.tenant_id AND fs.fee_structure_id=fa.fee_structure_id WHERE si.tenant_id=? AND fs.institution_id=? AND fs.academic_session_id=? AND si.status='UNPAID' ON CONFLICT(tenant_id,source_installment_id,target_session_id) DO NOTHING",i,run,to,t,i,from);
