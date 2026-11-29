@@ -5,6 +5,7 @@ import com.edu360.api.tenant.TenantContext;
 import com.edu360.api.tenant.TenantRepository;
 import com.edu360.api.tenant.TenantState;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -30,17 +31,19 @@ public class StaffLeaveAccrualScheduler {
     }
 
     /** Runs each active tenant under its own verified routing and RLS context. */
-    @Scheduled(cron = "0 15 1 1 * *", zone = "Asia/Kolkata")
+    @Scheduled(cron = "0 15 * * * *", zone = "Asia/Kolkata")
     public void creditScheduledLeave() {
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
-        LocalDate monthStart = today.withDayOfMonth(1).minusMonths(1);
-        LocalDate monthEnd = monthStart.plusMonths(1).minusDays(1);
-
         // platform.tenant is read before a tenant context is set; no app.* tenant rows are read here.
         List<Tenant> activeTenants = tenants.findAllByOrderByTenantNameAsc().stream()
-                .filter(tenant -> tenant.getState() == TenantState.ACTIVE)
+                .filter(tenant -> tenant.getState() == TenantState.ACTIVE || tenant.getState() == TenantState.TRIAL)
                 .toList();
         for (Tenant tenant : activeTenants) {
+            ZoneId tenantZone = ZoneId.of(tenant.getTimeZone());
+            LocalDate today = LocalDate.now(tenantZone);
+            LocalTime localTime = LocalTime.now(tenantZone);
+            if (today.getDayOfMonth() != 1 || localTime.getHour() != 1 || localTime.getMinute() != 15) continue;
+            LocalDate monthStart = today.withDayOfMonth(1).minusMonths(1);
+            LocalDate monthEnd = monthStart.plusMonths(1).minusDays(1);
             TenantContext.set(tenant.getTenantId(), tenant.getIsolationMode(), tenant.getDbConnectionRef(),
                     "ALL", Set.of(), null, null);
             try {
