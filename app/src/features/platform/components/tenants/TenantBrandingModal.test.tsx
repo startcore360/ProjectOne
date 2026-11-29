@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "../../../../services/axios";
 import { TenantBrandingModal } from "./TenantBrandingModal";
 
@@ -8,6 +8,7 @@ vi.mock("../../../../services/axios", () => ({
 }));
 
 describe("TenantBrandingModal", () => {
+  beforeEach(() => vi.clearAllMocks());
   it("offers a retry when branding cannot load and recovers to the form", async () => {
     vi.mocked(api.get)
       .mockRejectedValueOnce(new Error("network down"))
