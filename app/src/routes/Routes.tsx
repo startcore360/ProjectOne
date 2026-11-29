@@ -7,6 +7,7 @@ import { AppLoader } from "../design-system/components";
 import RouteErrorBoundary from "./RouteErrorBoundary";
 import { PLATFORM_PAGE_ACTIONS, canOpenPlatformConsole, platformLandingPath } from "../features/platform/platformAccess";
 import PlatformConsoleRoute, { PlatformPageGate } from "./PlatformConsoleRoute";
+import PlatformOwnerRoute from "./PlatformOwnerRoute";
 import PrivateRoute from "./PrivateRoute";
 import PublicRoute from "./PublicRoute";
 import ActionGate from "./ActionGate";
@@ -299,7 +300,12 @@ export default function AppRoutes() {
             <Route path="/admissions/scrutiny" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicationScrutiny}><ApplicationScrutinyPage /></ActionGate>} />
             <Route path="/admissions/merit" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.meritLists}><MeritListGenerationPage /></ActionGate>} />
             <Route path="/support" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.support}><TenantSupportPage /></ActionGate>} />
-            {import.meta.env.DEV && <><Route path="/role-previews" element={<RoleDashboardPage />} /><Route path="/role-preview/:roleCode" element={<RoleDashboardPage />} /></>}
+            {import.meta.env.DEV && (
+              <Route element={<PlatformOwnerRoute />}>
+                <Route path="/role-previews" element={<RoleDashboardPage />} />
+                <Route path="/role-preview/:roleCode" element={<RoleDashboardPage />} />
+              </Route>
+            )}
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/self-service" element={<TenantUserRoute><SelfServicePage /></TenantUserRoute>} />
             <Route path="/notices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.notices}><NoticeBulletinPage /></ActionGate>} />
