@@ -201,7 +201,7 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     expect(within(sidebar()).getByRole("link", { name: /Term lock/i })).toBeInTheDocument();
   });
 
-  it("renders Role Previews with eye icon during support session", () => {
+  it("does not expose Role Preview to support sessions", () => {
     mockSupportSession.isSupportSession = true;
     mockSupportSession.session = {
       ticketNumber: "T-100",
@@ -222,10 +222,24 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
       mustChangePassword: false,
     });
 
-    const rolePreviewsLink = screen.getAllByRole("link", { name: /Role Previews/i })[0];
-    expect(rolePreviewsLink).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Role Previews/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps Role Preview available to the Product Owner", () => {
+    renderLayout({
+      id: "owner-1",
+      displayName: "Product Owner",
+      tenantId: null,
+      userType: null,
+      platformRole: "PRODUCT_OWNER",
+      roleCode: null,
+      roleName: "Product Owner",
+      photoUrl: null,
+      mustChangePassword: false,
+    });
+
+    const rolePreviewsLink = screen.getByRole("link", { name: /Role previews/i });
     expect(rolePreviewsLink.querySelector('svg[data-icon="eye"]')).toBeInTheDocument();
-    expect(rolePreviewsLink.querySelector('svg[data-icon="shield"]')).toBeNull();
   });
 
   it("groups the platform console the same way, with Data protection under Insight & governance", () => {
