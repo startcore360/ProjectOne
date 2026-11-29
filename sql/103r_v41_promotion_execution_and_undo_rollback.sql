@@ -2,6 +2,7 @@
 BEGIN;
 DROP INDEX IF EXISTS app.ix_promotion_run_item_execution;
 ALTER TABLE app.promotion_run_item
+    DROP CONSTRAINT IF EXISTS ck_promotion_run_item_target_section,
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_previous_outcome,
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_override_reason,
     DROP CONSTRAINT IF EXISTS ck_promotion_run_item_result_percentage,
