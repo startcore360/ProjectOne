@@ -115,6 +115,27 @@ export type StaffListResponse = {
   page: { limit: number; nextCursor: string | null; hasMore: boolean; totalCount: number | null };
 };
 
+export type StaffOnboardingChecklistItem = {
+  itemId: string;
+  itemCode: string;
+  label: string;
+  owner: "ADMIN" | "HR" | "STAFF";
+  dueDate: string | null;
+  status: "PENDING" | "DONE" | "WAIVED";
+  waivedReason: string | null;
+  completedBy: string | null;
+  completedAt: string | null;
+  displayStatus: string;
+};
+
+export type StaffOnboardingChecklistTemplate = {
+  itemCode: string;
+  label: string;
+  owner: "ADMIN" | "HR" | "STAFF";
+  dueDate: string | null;
+  enabled: boolean;
+};
+
 export type StaffFileUpload = {
   fileId: string;
   originalFilename: string;
@@ -200,6 +221,41 @@ export const staffService = {
 
   async addServiceRecord(tenantId: string, staffId: string, payload: StaffServiceRecordPayload) {
     const response = await api.post<StaffServiceRecord>(`/api/tenants/${tenantId}/staff/${staffId}/service-records`, payload);
+    return response.data;
+  },
+
+  async getOnboardingChecklist(tenantId: string, institutionId: string, staffId: string) {
+    const response = await api.get<StaffOnboardingChecklistItem[]>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff/${staffId}/onboarding-checklist`,
+    );
+    return response.data;
+  },
+
+  async updateOnboardingChecklistItem(
+    tenantId: string, institutionId: string, staffId: string, itemId: string,
+    payload: { status: "PENDING" | "DONE" | "WAIVED"; waivedReason?: string },
+  ) {
+    const response = await api.patch<StaffOnboardingChecklistItem>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff/${staffId}/onboarding-checklist/${itemId}`,
+      payload,
+    );
+    return response.data;
+  },
+
+  async getOnboardingChecklistTemplates(tenantId: string, institutionId: string) {
+    const response = await api.get<StaffOnboardingChecklistTemplate[]>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff-onboarding-checklist/templates`,
+    );
+    return response.data;
+  },
+
+  async saveOnboardingChecklistTemplates(
+    tenantId: string, institutionId: string, items: StaffOnboardingChecklistTemplate[],
+  ) {
+    const response = await api.put<StaffOnboardingChecklistTemplate[]>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff-onboarding-checklist/templates`,
+      items,
+    );
     return response.data;
   },
 
