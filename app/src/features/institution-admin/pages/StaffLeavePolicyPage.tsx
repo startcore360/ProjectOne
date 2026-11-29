@@ -24,8 +24,17 @@ function PolicyEditor({ policy, onSave }: {
   useEffect(() => setDraft(policy), [policy]);
 
   async function save() {
-    setSaving(true);
     setError("");
+    const entitlement = draft.daysPerMonth !== null ? draft.daysPerMonth : draft.daysPerYear;
+    const halfDayValues = [entitlement, draft.carryForwardLimit, draft.documentRequiredAfterDays]
+      .filter((value): value is number => value !== null);
+    if (entitlement === null || !Number.isFinite(entitlement) || entitlement < 0
+        || !Number.isInteger(draft.leaveYearStartMonth) || draft.leaveYearStartMonth < 1 || draft.leaveYearStartMonth > 12
+        || draft.carryForwardLimit < 0 || halfDayValues.some((value) => !Number.isInteger(value * 2))) {
+      setError("Policy values must be non-negative half-day increments, with a leave-year start month from 1 to 12. Correct the values and retry, or contact your Admin.");
+      return;
+    }
+    setSaving(true);
     try {
       const input: StaffLeavePolicyInput = {
         leaveTypeId: draft.leaveTypeId,
@@ -162,8 +171,12 @@ export default function StaffLeavePolicyPage() {
       const result = await staffLeavePolicyService.applyCarryForward(tenantId, institutionId, leaveYear);
       setPreview(result.data);
       setSuccess(result.data.message + " If a balance looks incorrect, contact your Admin or EDU 360 support.");
-    } catch {
-      setError("Carry-forward was not applied. The preview remains available; review the leave year and contact your Admin or EDU 360 support before retrying.");
+    } catch (cause) {
+      const status = (cause as { response?: { status?: number } })?.response?.status;
+      setDenied(status === 403);
+      setError(status === 403
+        ? "You are not allowed to apply carry-forward. Ask your Admin to review your access, or contact EDU 360 support."
+        : "Carry-forward was not applied. The preview remains available; review the leave year and contact your Admin or EDU 360 support before retrying.");
     } finally { setApplyLoading(false); }
   }
 
