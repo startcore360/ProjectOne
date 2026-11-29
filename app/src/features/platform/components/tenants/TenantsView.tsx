@@ -173,6 +173,7 @@ import {
   type IsolationMode,
   type FirstUserRole,
   type TenantActivationPaymentOption,
+  type TenantActivationReadiness,
 } from "../../api/platformTenantService";
 import { usePlatformAccess } from "../../platformAccess";
 import { CreateTenantModal, type CreateTenantDraft } from "./CreateTenantModal";
@@ -218,6 +219,9 @@ export function TenantsView() {
 
   const [showActivate, setShowActivate] = useState(false);
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
+  const [activationReadiness, setActivationReadiness] = useState<TenantActivationReadiness | null>(null);
+  const [activationReadinessLoading, setActivationReadinessLoading] = useState(false);
+  const [activationReadinessError, setActivationReadinessError] = useState("");
   const [activationPayments, setActivationPayments] = useState<TenantActivationPaymentOption[]>([]);
   const [activationPaymentsLoading, setActivationPaymentsLoading] = useState(false);
   const [activationPaymentsError, setActivationPaymentsError] = useState("");
@@ -352,6 +356,21 @@ export function TenantsView() {
       .finally(() => {
         if (!cancelled) setActivationPaymentsLoading(false);
       });
+    setActivationReadiness(null);
+    setActivationReadinessLoading(true);
+    setActivationReadinessError("");
+    platformTenantService.getActivationReadiness(selectedTenant.id)
+      .then((response) => {
+        if (!cancelled) setActivationReadiness(response.data);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActivationReadinessError("Unable to check statutory go-live readiness. Close and reopen this dialog to retry.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setActivationReadinessLoading(false);
+      });
     return () => { cancelled = true; };
   }, [showActivate, selectedTenant?.id]);
 
@@ -453,6 +472,8 @@ export function TenantsView() {
   const handleOpenActivate = (tenant: Tenant) => {
     setSelectedTenant(tenant);
     setSelectedInvoiceId("");
+    setActivationReadiness(null);
+    setActivationReadinessError("");
     setActivationPayments([]);
     setActivationPaymentsError("");
     setActivateNote("");
@@ -463,6 +484,10 @@ export function TenantsView() {
   const handleConfirmActivate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!selectedTenant) return;
+    if (!activationReadiness?.ready) {
+      setActivateError("Resolve all listed activation blockers and refresh readiness before continuing.");
+      return;
+    }
     if (!selectedInvoiceId) {
       setActivateError("Select a verified paid invoice before activating this tenant.");
       return;
@@ -865,6 +890,9 @@ export function TenantsView() {
         onClose={() => setShowActivate(false)}
         onSubmit={handleConfirmActivate}
         tenant={selectedTenant}
+        activationReadiness={activationReadiness}
+        activationReadinessLoading={activationReadinessLoading}
+        activationReadinessError={activationReadinessError}
         paymentOptions={activationPayments}
         paymentOptionsLoading={activationPaymentsLoading}
         paymentOptionsError={activationPaymentsError}
