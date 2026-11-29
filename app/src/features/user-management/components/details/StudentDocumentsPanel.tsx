@@ -17,7 +17,11 @@ export function StudentDocumentsPanel({ tenantId, studentId }: StudentDocumentsP
   const refresh = useCallback(async () => {
     setLoading(true); setLoadError("");
     try { const result = await studentOnboardingService.listDocuments(tenantId, studentId); setItems(result.data ?? []); }
-    catch (cause) { setLoadError(getApiErrorMessage(cause)); }
+    catch (cause) {
+      const denied = (cause as { response?: { status?: number } })?.response?.status === 403;
+      if (denied) setReadOnly(true);
+      setLoadError(denied ? "Your role does not have STUDENT_SEARCH for this student record. Ask an authorised Student Records user or your Institution Admin." : getApiErrorMessage(cause));
+    }
     finally { setLoading(false); }
   }, [tenantId, studentId]);
 
@@ -47,7 +51,11 @@ export function StudentDocumentsPanel({ tenantId, studentId }: StudentDocumentsP
       if (action === "reject") await studentOnboardingService.reject(tenantId, studentId, item.id, reasons[item.id] ?? "");
       setFeedback({ tone: "success", message: action === "reject" ? "The document was rejected with the reason recorded." : "The document status was updated." });
       await refresh();
-    } catch (cause) { setFeedback({ tone: "danger", message: getApiErrorMessage(cause) }); }
+    } catch (cause) {
+      const denied = (cause as { response?: { status?: number } })?.response?.status === 403;
+      if (denied) setReadOnly(true);
+      setFeedback({ tone: "danger", message: denied ? "This is read-only access. Your role can view student records but cannot change documents. Ask your Institution Admin to grant the appropriate existing action." : getApiErrorMessage(cause) });
+    }
     finally { setSavingId(""); }
   };
 
