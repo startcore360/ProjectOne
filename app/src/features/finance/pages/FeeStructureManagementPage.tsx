@@ -336,11 +336,12 @@ export default function FeeStructureManagementPage() {
               <Button type="button" variant="secondary" onClick={() => setLines((old) => [...old, { feeHeadId: "", amount: "" }])}>Add fee line</Button>
             </div>
             <div className="app-table-wrap">
-              <table className="app-table"><thead><tr><th>Installment number</th><th>Due date</th><th>Amount (INR)</th><th>Action</th></tr></thead><tbody>
+              <table className="app-table"><thead><tr><th>Installment number</th><th>Due date</th><th>Amount (INR)</th><th>Running total</th><th>Action</th></tr></thead><tbody>
                 {installments.map((item, i) => <tr key={i}>
                   <td>{i + 1}</td>
                   <td><TextField id={"installment-date-" + i} label="Due date" type="date" value={item.dueDate} onChange={(e) => changeInstallment(i, "dueDate", e.target.value)} /></td>
                   <td><TextField id={"installment-amount-" + i} label="Amount" type="number" value={item.amount} onChange={(e) => changeInstallment(i, "amount", e.target.value)} /></td>
+                  <td>{money(installments.slice(0, i + 1).reduce((sum, row) => sum + (Number(row.amount) || 0), 0))}</td>
                   <td><Button type="button" size="sm" variant="secondary" disabled={installments.length === 1} onClick={() => setInstallments((old) => old.filter((_, n) => n !== i))}>Remove</Button></td>
                 </tr>)}
               </tbody></table>
@@ -352,7 +353,7 @@ export default function FeeStructureManagementPage() {
               {totalsMatch && <Badge tone="success">Totals match</Badge>}
             </div>
             <div className="app-inline-actions">
-              <Button type="button" variant="secondary" onClick={() => setPreview((v) => !v)}>Preview what a student pays</Button>
+              <Button type="button" variant="secondary" onClick={() => setPreview((v) => !v)}>Preview what a student in this {isSchool ? "class" : "programme"} pays</Button>
               <Button type="submit" busy={saving} disabled={saving || !totalsMatch}>Save draft structure</Button>
             </div>
             {preview && <Notice tone="info">
