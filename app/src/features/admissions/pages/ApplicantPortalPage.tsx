@@ -47,7 +47,7 @@ export default function ApplicantPortalPage(){
  {!application?<Panel title="Application registration"><form onSubmit={submit} className="app-form-grid">
  <SelectField id="applicant-institution" label="Institution" required value={institutionId} onChange={e=>{setInstitutionId(e.target.value);setCycleId("");}}>
    <option value="">Select an institution</option>
-   {institutions.map(inst=><option key={inst.institutionId} value={inst.institutionId}>{inst.institutionName} ({inst.institutionCode})</option>)}
+   {institutions.map(inst=><option key={inst.institutionId} value={inst.institutionId}>{inst.institutionName} ({inst.institutionType === "SCHOOL" ? "School" : inst.institutionType === "COLLEGE" ? "College" : "Institution"} · {inst.institutionCode})</option>)}
  </SelectField>
  <div className="app-inline-actions" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}><Button type="button" variant="secondary" onClick={()=>void loadCycles()} disabled={!institutionId}>Load open cycles</Button><SelectField id="applicant-admission-cycle" label="Admission cycle" value={cycleId} onChange={e=>setCycleId(e.target.value)} required><option value="">Select an open admission cycle</option>{cycles.map(c=><option key={c.id} value={c.id}>{c.cycle_name} · {c.start_date} to {c.end_date} · Fee {c.application_fee}</option>)}</SelectField></div>
  <TextField
