@@ -39,6 +39,9 @@ public class StaffBulkImportRowService {
     public Created create(RbacPrincipal actor, UUID institutionId, Row row) {
         if (actor == null || institutionId == null) throw new BusinessRuleViolationException(
                 "STAFF_IMPORT_CONTEXT_REQUIRED", "Choose an institution and sign in again before importing staff.");
+        // Serialize institution-level leadership checks so concurrent row imports cannot create two Principals.
+        jdbc.queryForObject("select institution_id from app.institution where tenant_id=? and institution_id=? for update",
+                UUID.class, actor.tenantId(), institutionId);
         boolean college = jdbc.queryForObject(
                 "select upper(institution_type)='COLLEGE' from app.institution where tenant_id=? and institution_id=?",
                 Boolean.class, actor.tenantId(), institutionId);
