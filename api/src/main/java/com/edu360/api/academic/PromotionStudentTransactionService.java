@@ -32,7 +32,7 @@ public class PromotionStudentTransactionService {
             StudentEnrollmentRepository enrollments, StudentProfileRepository students,
             AcademicSessionRepository sessions, SectionRepository sections, JdbcTemplate jdbc) {
         this.runs=runs; this.items=items; this.enrollments=enrollments;
-        this.students=students; this.sessions=sessions; this.sections=sections;
+        this.students=students; this.sessions=sessions; this.sections=sections; this.jdbc=jdbc;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
