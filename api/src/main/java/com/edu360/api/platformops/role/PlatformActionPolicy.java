@@ -26,7 +26,6 @@ public final class PlatformActionPolicy {
             "RETENTION_CHANGE_APPROVE", "Stays with the Data Protection Officer.",
             "APPROVAL_DELEGATE", "Stays with the Data Protection Officer.",
             "PLATFORM_USER_MANAGE", "Stays with the Product Owner, so nobody can raise their own access.",
-            "TENANT_DELETION_CONFIRM", "Stays with the Product Owner, as one step of the deletion chain.",
             "TENANT_DELETION_CONFIRM", "Stays with the Product Owner, as one step of the deletion chain.");
 
     private PlatformActionPolicy() {
