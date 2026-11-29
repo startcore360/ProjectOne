@@ -72,8 +72,14 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
                       JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
                       JOIN app.exam x ON x.tenant_id=r.tenant_id AND x.institution_id=r.institution_id AND x.exam_id=r.exam_id
                       JOIN app.grading_scheme_version gsv ON gsv.tenant_id=r.tenant_id AND gsv.grading_scheme_version_id=r.grading_scheme_version_id
-                     WHERE r.tenant_id=? AND r.institution_id=? AND r.exam_id=?
+                     WHERE r.tenant_id=? AND r.institution_id=? AND r.exam_id=? AND r.status='PUBLISHED'
                        AND (p.admission_id=? OR p.student_code=?)
+                       AND EXISTS (
+                         SELECT 1 FROM app.result_publication rp
+                          WHERE rp.tenant_id=r.tenant_id AND rp.institution_id=r.institution_id
+                            AND rp.exam_id=r.exam_id AND rp.status='PUBLISHED'
+                            AND (rp.section_id IS NULL OR rp.section_id=e.section_id)
+                       )
                     """,tenantId,institutionId,examId,admissionNumber,admissionNumber);
         } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("No result was found for that admission number and exam.");
