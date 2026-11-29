@@ -131,6 +131,21 @@ export default function FeePaymentPortalPage() {
     }
   }
 
+  async function downloadReceiptPdf() {
+    if (!tenantId || !receiptPaymentId.trim() || !receipt) return;
+    try {
+      const response = await api.get(`/tenants/${tenantId}/payments/${receiptPaymentId}/receipt.pdf`, { responseType: "blob" });
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "fee-receipt.pdf";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("The PDF receipt could not be downloaded. Confirm the payment is issued and contact the finance office if the problem continues.");
+    }
+  }
+
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       <header>
@@ -190,6 +205,7 @@ export default function FeePaymentPortalPage() {
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <input className={inputClass} value={receiptPaymentId} onChange={(e) => setReceiptPaymentId(e.target.value)} placeholder="Payment reference (shown on your payment confirmation)" aria-label="Payment reference for receipt" />
           <button type="button" onClick={() => void loadReceipt()} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Load receipt</button>
+          <button type="button" disabled={!receipt} onClick={() => void downloadReceiptPdf()} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50">Download PDF</button>
         </div>
       </section>
       {receipt && <PrintableFeeReceipt receipt={receipt} />}
