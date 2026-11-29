@@ -51,6 +51,7 @@ public class StaffPeopleReadinessService {
         if("SCHOOL".equals(type)) {
             jdbc.query("""
                     select sc.class_name,sec.section_name from app.section sec
+                    join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
                     join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
                     left join app.class_teacher_assignment cta on cta.tenant_id=sec.tenant_id
                       and cta.section_id=sec.section_id and cta.institution_id=sec.institution_id
@@ -66,7 +67,8 @@ public class StaffPeopleReadinessService {
                 select distinct s.subject_name,coalesce(sc.class_name,sm.label,'the selected group')
                 from app.subject s join app.course_offering co on co.tenant_id=s.tenant_id and co.subject_id=s.subject_id
                 left join app.section sec on sec.tenant_id=co.tenant_id and sec.academic_session_id=co.academic_session_id
-                  and (sec.class_id=co.class_id or sec.semester_id=co.semester_id)
+                  and sec.status='ACTIVE' and (sec.class_id=co.class_id or sec.semester_id=co.semester_id)
+                left join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
                 left join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
                 left join app.semester sm on sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id
                 left join app.subject_allocation sa on sa.tenant_id=co.tenant_id and sa.course_offering_id=co.course_offering_id
