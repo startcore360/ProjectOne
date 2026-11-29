@@ -83,6 +83,31 @@ function cleanUserMessage(value: string | undefined): string | null {
   return isInternalErrorText(cleaned) ? null : cleaned;
 }
 
+function friendlyValidationMessage(field: string, message: string | undefined): string {
+  const value = message ?? "";
+  if (/email/i.test(field) || /well-formed email|invalid email/i.test(value)) {
+    return "Enter a valid email address.";
+  }
+  if (/(phone|mobile|telephone)/i.test(field) || /(phone|mobile).*(valid|well-formed)|(valid|well-formed).*(phone|mobile)/i.test(value)) {
+    return "Enter a valid mobile number with country code.";
+  }
+  if (/must not be blank|must not be empty|must not be null|required/i.test(value)) {
+    return "This field is required.";
+  }
+  return "Please check this field.";
+}
+
+function validationFailureMessage(data: ApiErrorResponse | undefined): string {
+  const fields = data?.fieldErrors ?? data?.errors;
+  if (fields && Object.keys(fields).length > 0) {
+    return [...new Set(Object.entries(fields).map(([field, message]) => friendlyValidationMessage(field, message)))].join(" ");
+  }
+  const text = [data?.message, data?.error, data?.details].filter(Boolean).join(" ");
+  if (/email/i.test(text)) return "Enter a valid email address.";
+  if (/(phone|mobile)/i.test(text)) return "Enter a valid mobile number with country code.";
+  return "Please check the information you entered and try again.";
+}
+
 export class ApiHelper {
   static getUrl(path: string): string {
     const normalizedPath = path.replace(/^\/+/, "");
@@ -104,6 +129,11 @@ export class ApiHelper {
       const status = apiError.response?.status;
       if (status === 401) return "Your session has expired. Please sign in again.";
       if (status === 403) return forbiddenMessage(apiError.response?.data);
+      if (apiError.response?.data?.code === "VALIDATION_FAILED" ||
+          /VALIDATION_FAILED/.test(apiError.response?.data?.message ?? "") ||
+          /VALIDATION_FAILED/.test(apiError.response?.data?.error ?? "")) {
+        return validationFailureMessage(apiError.response?.data);
+      }
       if (status === 404) return "The requested record could not be found.";
       if (status === 409 || status === 412) return "This record has changed. Refresh it and try again.";
       if (status && status >= 500) return "The server encountered an error. Please try again later.";
@@ -158,11 +188,15 @@ export function getApiFieldErrors(error: unknown): Record<string, string> {
     const apiError = error as ApiError;
     const data = apiError.response?.data;
     if (data?.fieldErrors && typeof data.fieldErrors === "object") {
-      return data.fieldErrors as Record<string, string>;
+      return Object.fromEntries(Object.entries(data.fieldErrors).map(([field, message]) => [
+        field, friendlyValidationMessage(field, message),
+      ]));
     }
     // Also handle the older `errors` shape some endpoints return
     if (data?.errors && typeof data.errors === "object") {
-      return data.errors as Record<string, string>;
+      return Object.fromEntries(Object.entries(data.errors).map(([field, message]) => [
+        field, friendlyValidationMessage(field, message),
+      ]));
     }
   }
   return {};
