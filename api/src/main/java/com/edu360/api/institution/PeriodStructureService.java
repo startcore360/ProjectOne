@@ -161,7 +161,7 @@ public class PeriodStructureService {
    prev=s.slotOrder();end=s.endTime();
   }if(nums.isEmpty())throw rule("PERIOD_REQUIRED","Add at least one teaching period.");
  }
- private void validateDays(List<Integer>d){if(d==null||d.isEmpty()||d.size()>7||d.stream().anyMatch(x->x==null||x<1||x>7)||new HashSet<>(d).size()!=d.size())throw rule("WORKING_DAYS_INVALID","Choose between one and seven different working days.");}
+ void validateDays(List<Integer>d){if(d==null||d.isEmpty()||d.size()>7||d.stream().anyMatch(x->x==null||x<1||x>7)||new HashSet<>(d).size()!=d.size())throw rule("WORKING_DAYS_INVALID","Choose between one and seven different working days.");}
  private String daysArray(List<Integer>d){return "{"+String.join(",",d.stream().map(String::valueOf).toList())+"}";}
  private boolean same(UUID a,Object b){return a==null?b==null:b!=null&&a.toString().equals(b.toString());}
  private PeriodStructureResponse mapStructure(UUID tenant,Map<String,Object> row){

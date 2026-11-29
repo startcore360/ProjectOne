@@ -1,4 +1,5 @@
 package com.edu360.api.institution;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode; import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalTime; import java.util.List; import org.junit.jupiter.api.Test;
 import com.edu360.api.institution.dto.PeriodStructureRequest;

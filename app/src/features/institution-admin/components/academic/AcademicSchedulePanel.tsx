@@ -105,6 +105,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     try{
       if(!sessionId)throw new Error("An academic year is required before saving. Choose an academic year, then save again.");
       
+      if(!name.trim())throw new Error("A structure name is required. Enter a clear name before saving.");
       if(!slots.length)throw new Error("A period template is required before saving. Apply a school or college template, review its times, then save.");
       if(!workingDays.length)throw new Error("At least one working day is required. Select one or more days, then save.");
       if(school&&(!groupName.trim()||!classIds.length))throw new Error("A school class group needs a name and at least one class. Enter the group name and select its classes, then save.");
@@ -140,9 +141,10 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   const toggleRoom=async(room:RoomItem)=>{
     setBusy(true);setError("");setMessage("");
     try{await institutionService.setRoomStatus(tenantId,institution.institutionId,room.room_id,room.status==="ACTIVE"?"INACTIVE":"ACTIVE");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));setMessage(`${room.name} is now ${room.status==="ACTIVE"?"inactive":"active"}. Existing timetable labels are unchanged; inactive rooms cannot be assigned to new timetable slots. Review current allocations and contact your institution Admin or EDU 360 support if this was unexpected.`);}
-    catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+    catch(e){setError(explainFailure(e));}finally{setBusy(false);}
   };
   const addBreak=()=>{
+    setMessage("A 10-minute break was added before period 2 and later periods were shifted. Review the times before saving; contact your institution Admin or EDU 360 support if you need help.");
     setSlots(current=>{
       if(!current.length)return current;
       const index=current.findIndex(x=>!x.isBreak&&x.periodNo===2);
@@ -156,7 +158,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     });
   };
   const editStructure=async(item:PeriodStructureItem)=>{
-    setSemesters([]);setYears([]);setEditingId(item.periodStructureId);setName(item.name);setWorkingDays(item.workingDays);setSlots(item.slots);setClassGroupId(item.classGroupId);
+    setSemesters([]);setYears([]);setEditingId(item.periodStructureId);setName(item.name);setWorkingDays(item.workingDays);setSlots(item.slots.map(s=>({...s,startTime:s.startTime.slice(0,5),endTime:s.endTime.slice(0,5)})));setClassGroupId(item.classGroupId);setYearId("");setSemesterId("");
     if(school){setGroupName(item.groupName||"");setClassIds(item.classIds||[]);}
     else if(item.programId){
       setProgramId(item.programId);
