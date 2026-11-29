@@ -246,6 +246,12 @@ public class FeeSetupService {
                     """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("id", headId)
                         .addValue("code", head[0]).addValue("name", head[1]).addValue("category", head[2])
                         .addValue("actorId", actor.userAccountId()));
+            } else {
+                jdbc.update("""
+                    UPDATE app.fee_head SET status='ACTIVE', updated_at=now(), updated_by=:actorId
+                     WHERE tenant_id=:tenantId AND fee_head_id=:headId
+                    """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                        .addValue("headId", headId).addValue("actorId", actor.userAccountId()));
             }
             jdbc.update("""
                 INSERT INTO app.fee_head_rule
