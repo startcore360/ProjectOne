@@ -189,7 +189,7 @@ public class StaffLeavePolicyService {
                        AND p.leave_year_start_month=? AND p.is_active
                        AND p.staff_category=
                          CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                              WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                              WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                               ELSE 'NON_TEACHING' END
                      WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=?
                        AND lb.leave_type_id=?
@@ -272,7 +272,7 @@ public class StaffLeavePolicyService {
                    AND (sp.joined_on IS NULL OR sp.joined_on<=?)
                    AND p.staff_category=
                      CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                           ELSE 'NON_TEACHING' END
                 """.formatted(entitlementColumn);
         List<Map<String, Object>> staff = jdbc.queryForList(query,
@@ -383,7 +383,7 @@ public class StaffLeavePolicyService {
                    AND p.institution_id=lb.institution_id AND p.leave_type_id=lb.leave_type_id
                    AND p.staff_category=
                      CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                           ELSE 'NON_TEACHING' END
                  WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=? AND p.is_active
                 """, tenantId, institutionId, leaveYear);
