@@ -5,6 +5,8 @@ BEGIN
   RAISE EXCEPTION 'ROLLBACK_79_REFUSED: configured schedules or class-group assignments exist; export/remove them before rollback';
  END IF;
 END $guard$;
+DROP TRIGGER IF EXISTS trg_class_group_member_session_guard ON app.class_group_member;
+DROP FUNCTION IF EXISTS app.fn_class_group_member_session_guard();
 DROP TRIGGER IF EXISTS trg_period_structure_session_guard ON app.period_structure;
 DROP TRIGGER IF EXISTS trg_class_group_session_guard ON app.class_group;
 DROP FUNCTION IF EXISTS app.fn_c2_session_institution_guard();

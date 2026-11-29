@@ -14,14 +14,14 @@ CREATE TABLE app.class_group (
  CONSTRAINT fk_class_group_institution FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  CONSTRAINT fk_class_group_session FOREIGN KEY (tenant_id,academic_session_id) REFERENCES app.academic_session(tenant_id,academic_session_id) ON DELETE RESTRICT
 );
-CREATE OR REPLACE FUNCTION app.fn_c2_session_institution_guard() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION app.fn_c2_session_institution_guard() RETURNS trigger LANGUAGE plpgsql AS $c2$
 DECLARE v_institution uuid;
 BEGIN
  SELECT institution_id INTO v_institution FROM app.academic_session WHERE tenant_id=NEW.tenant_id AND academic_session_id=NEW.academic_session_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'ACADEMIC_SESSION_NOT_FOUND: select an academic year in this tenant'; END IF;
  IF v_institution IS NOT NULL AND v_institution<>NEW.institution_id THEN RAISE EXCEPTION 'ACADEMIC_SESSION_INSTITUTION_MISMATCH: select an academic year belonging to this institution'; END IF;
  RETURN NEW;
-END $;
+END $c2$;
 CREATE TRIGGER trg_class_group_session_guard BEFORE INSERT OR UPDATE OF institution_id,academic_session_id ON app.class_group
  FOR EACH ROW EXECUTE FUNCTION app.fn_c2_session_institution_guard();
 
@@ -58,8 +58,20 @@ CREATE TABLE app.period_structure (
  CONSTRAINT fk_period_structure_year FOREIGN KEY (tenant_id,institution_id,program_year_id) REFERENCES app.program_year(tenant_id,institution_id,program_year_id) ON DELETE RESTRICT,
  CONSTRAINT fk_period_structure_semester FOREIGN KEY (tenant_id,institution_id,semester_id) REFERENCES app.semester(tenant_id,institution_id,semester_id) ON DELETE RESTRICT
 );
-CREATE TRIGGER trg_period_structure_session_guard BEFORE INSERT OR UPDATE OF institution_id,academic_session_id ON app.period_structure
+CREATE TRIGGER trg_period_structure_session_guard BEFORE INSERT OR UPDATE OF institution_id,academic_session_id,class_group_id ON app.period_structure
  FOR EACH ROW EXECUTE FUNCTION app.fn_c2_session_institution_guard();
+CREATE OR REPLACE FUNCTION app.fn_class_group_member_session_guard() RETURNS trigger LANGUAGE plpgsql AS $member$
+DECLARE v_session uuid;
+BEGIN
+ SELECT academic_session_id INTO v_session FROM app.class_group
+  WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id AND class_group_id=NEW.class_group_id;
+ IF v_session IS NULL OR v_session<>NEW.academic_session_id THEN
+  RAISE EXCEPTION 'CLASS_GROUP_SESSION_MISMATCH: assign the class to a group in the same academic year';
+ END IF;
+ RETURN NEW;
+END $member$;
+CREATE TRIGGER trg_class_group_member_session_guard BEFORE INSERT OR UPDATE OF institution_id,academic_session_id,class_group_id ON app.class_group_member
+ FOR EACH ROW EXECUTE FUNCTION app.fn_class_group_member_session_guard();
 
 CREATE UNIQUE INDEX uq_period_structure_school_group_session ON app.period_structure(tenant_id,institution_id,academic_session_id,class_group_id) WHERE class_group_id IS NOT NULL;
 CREATE UNIQUE INDEX uq_period_structure_program_base ON app.period_structure(tenant_id,institution_id,academic_session_id,program_id) WHERE program_id IS NOT NULL AND program_year_id IS NULL AND semester_id IS NULL;
@@ -125,8 +137,10 @@ CREATE TRIGGER trg_period_slot_published_guard BEFORE DELETE OR UPDATE ON app.pe
 DO $rls$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['class_group','class_group_member','period_structure','period_slot'] LOOP
+ FOREACH t IN ARRAY ARRAY['class_group','period_structure','period_slot'] LOOP
   EXECUTE format('CREATE TRIGGER trg_touch BEFORE UPDATE ON app.%I FOR EACH ROW EXECUTE FUNCTION app.fn_touch()',t);
+ END LOOP;
+ FOREACH t IN ARRAY ARRAY['class_group','class_group_member','period_structure','period_slot'] LOOP
   EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
   EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
   EXECUTE format('CREATE POLICY p_tenant ON app.%I USING (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid)',t);
