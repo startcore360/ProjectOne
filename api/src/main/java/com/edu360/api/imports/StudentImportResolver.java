@@ -99,20 +99,20 @@ public class StudentImportResolver {
             throw new PlacementException("Choose the college at the top of this screen, then upload the file again.");
         }
         if (!notBlank(programName)) {
-            throw new PlacementException("The programName column is missing. Add the program name exactly as it appears in Academic structure.");
+            throw new PlacementException("The programName column is missing, so we cannot identify the college program. Add the exact program name from Academic structure; contact your College Admin if the program list is incorrect.");
         }
         if (!notBlank(programYearName) && !notBlank(semesterName)) {
-            throw new PlacementException("The programYear or semester column is missing. Add one of these columns so we can place the student without guessing.");
+            throw new PlacementException("The programYear or semester column is missing, so the student's placement would be ambiguous. Add one of these columns; contact your College Admin if you cannot identify the correct value.");
         }
         if (!notBlank(sectionName)) {
-            throw new PlacementException("The sectionName column is missing. Add the student's section exactly as it appears in Academic structure.");
+            throw new PlacementException("The sectionName column is missing, so we cannot place the student. Add the exact section name from Academic structure; contact your College Admin if the section is not listed.");
         }
         List<Program> programMatches = programs.findByTenantIdAndInstitutionId(tenantId, institutionId).stream()
                 .filter(p -> "ACTIVE".equals(p.getStatus()) && same(p.getProgramName(), programName)).toList();
         if (programMatches.size() != 1) {
             throw new PlacementException(programMatches.isEmpty()
                     ? "Program '" + programName.trim() + "' is not active in this college. Check programName against Academic structure, or ask your College Admin to add it."
-                    : "More than one program has this name. Use a distinct programName or ask your College Admin to resolve the duplicate.");
+                    : "More than one program has this name. Use a distinct programName or ask your College Admin to resolve the duplicate before importing.");
         }
         Program program = programMatches.get(0);
         List<ProgramYear> allYears = programYears.findByTenantIdAndProgramIdOrderByYearNumberAsc(tenantId, program.getProgramId());
@@ -121,7 +121,7 @@ public class StudentImportResolver {
             yearMatches = allYears.stream().filter(y -> same(y.getLabel(), programYearName)
                     || String.valueOf(y.getYearNumber()).equals(programYearName.trim())).toList();
             if (yearMatches.size() != 1) {
-                throw new PlacementException("Program year '" + programYearName.trim() + "' does not identify one year in program '" + program.getProgramName() + "'. Check programYear against Academic structure.");
+                throw new PlacementException("Program year '" + programYearName.trim() + "' does not identify one year in program '" + program.getProgramName() + "'. Check programYear against Academic structure or ask your College Admin to confirm the year.");
             }
         }
         java.util.Set<UUID> selectedYearIds = new java.util.HashSet<>();
@@ -135,7 +135,7 @@ public class StudentImportResolver {
                     .filter(s -> !notBlank(programYearName) || selectedYearIds.contains(s.getProgramYearId()))
                     .toList();
             if (semesterMatches.size() != 1) {
-                throw new PlacementException("Semester '" + semesterName.trim() + "' does not identify one semester in program '" + program.getProgramName() + "'. Fill programYear as well if semester labels repeat.");
+                throw new PlacementException("Semester '" + semesterName.trim() + "' does not identify one semester in program '" + program.getProgramName() + "'. Fill programYear as well if semester labels repeat, or ask your College Admin to confirm the correct semester.");
             }
             UUID semesterYearId = semesterMatches.get(0).getProgramYearId();
             yearMatches = allYears.stream().filter(y -> y.getProgramYearId().equals(semesterYearId)).toList();
@@ -158,10 +158,10 @@ public class StudentImportResolver {
                         && same(s.getSectionName(), sectionName)).toList();
         if (candidates.isEmpty()) {
             throw new PlacementException("No active section '" + sectionName.trim() + "' matches program '" + program.getProgramName()
-                    + "' and the selected year or semester. Check programName, programYear, semester and sectionName against Academic structure.");
+                    + "' and the selected year or semester. Check programName, programYear, semester and sectionName against Academic structure, or ask your College Admin to confirm the placement.");
         }
         if (candidates.size() > 1) {
-            throw new PlacementException("This section name matches more than one semester in the selected program year. Add the semester column so we do not guess.");
+            throw new PlacementException("This section name matches more than one semester in the selected program year. Add the semester column so we do not guess, or ask your College Admin to confirm the correct semester.");
         }
         return new Placement(candidates.get(0).getSectionId(), session.getAcademicSessionId());
     }
