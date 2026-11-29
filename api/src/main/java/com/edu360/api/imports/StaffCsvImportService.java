@@ -121,8 +121,29 @@ public class StaffCsvImportService {
         Map<String,Integer> header=index(parsed.get(0));Set<Integer> bad=new HashSet<>();
         errors.findByIdTenantIdAndImportJobIdOrderByRowNumberAsc(actor.tenantId(),jobId).forEach(e->bad.add(e.getRowNumber()));
         List<StaffBulkImportExecutor.NumberedRow> rows=new ArrayList<>();
-        for(int i=1;i<parsed.size();i++) if(!bad.contains(i+1)&&!parsed.get(i).stream().allMatch(String::isBlank))
-            rows.add(new StaffBulkImportExecutor.NumberedRow(i+1,row(parsed.get(i),header)));
+        boolean college="COLLEGE".equalsIgnoreCase(jdbc.queryForObject(
+                "select institution_type from app.institution where tenant_id=? and institution_id=?",
+                String.class,actor.tenantId(),job.getInstitutionId()));
+        Set<String> seenEmails=new HashSet<>();
+        for(int i=1;i<parsed.size();i++) if(!bad.contains(i+1)&&!parsed.get(i).stream().allMatch(String::isBlank)) {
+            StaffBulkImportRowService.Row raw=row(parsed.get(i),header);
+            StaffCsvRowValidator.Result checked=validator.validate(
+                    new StaffCsvRowValidator.Row(raw.fullName(),raw.email(),raw.mobile(),get(parsed.get(i),header,"role"),
+                            raw.subjects(),raw.classes(),raw.department(),get(parsed.get(i),header,"joiningdate"),
+                            raw.employmentType(),raw.qualification(),raw.experienceYears()),
+                    actor.tenantId(),job.getInstitutionId(),seenEmails,college);
+            if(!checked.valid()) {
+                for(StaffCsvRowValidator.Issue issue:checked.issues()) errors.save(ImportRowError.builder()
+                        .id(new ImportRowErrorId(actor.tenantId(),UUID.randomUUID())).importJobId(jobId).rowNumber(i+1)
+                        .fieldName(issue.field()).errorCode(issue.code()).errorMessage(issue.message()).rowData("{}")
+                        .createdAt(Instant.now()).createdBy(actor.userAccountId()).updatedAt(Instant.now())
+                        .updatedBy(actor.userAccountId()).build());
+                continue;
+            }
+            rows.add(new StaffBulkImportExecutor.NumberedRow(i+1,new StaffBulkImportRowService.Row(
+                    raw.fullName(),raw.email(),raw.mobile(),checked.roleCode(),raw.subjects(),raw.classes(),
+                    raw.department(),raw.joiningDate(),raw.employmentType(),raw.qualification(),raw.experienceYears())));
+        }
         job.setImportMode(mode.toUpperCase());job.setStatus("IMPORTING");job.setStartedAt(Instant.now());
         return ImportJobResponse.from(job,executor.execute(actor,job,rows).signInSheetAvailable());
     }
