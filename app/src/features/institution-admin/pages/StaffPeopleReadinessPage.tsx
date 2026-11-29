@@ -1,4 +1,7 @@
 import { useEffect,useState } from "react";
+import { useParams } from "react-router-dom";
+import { useAppSelector } from "../../../store/hooks";
+import { institutionService } from "../api/institutionService";
 import { Link } from "react-router-dom";
 import { Badge,Notice,Panel,SkeletonTable } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
@@ -25,4 +28,19 @@ export function StaffPeopleReadinessPage({tenantId,institutionId,institutionType
           </div>)}</div>}
       </>}
   </Panel>;
+}
+
+export default function StaffPeopleReadinessRoutePage() {
+  const tenantId=useAppSelector(state=>state.auth.user?.tenantId??"");
+  const {institutionId=""}=useParams<{institutionId:string}>();
+  const [institutionType,setInstitutionType]=useState<"SCHOOL"|"COLLEGE"|null>(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{let live=true;if(!tenantId||!institutionId)return;
+    institutionService.listInstitutions(tenantId).then(result=>{if(!live)return;const found=result.items.find(item=>item.institutionId===institutionId);if(found)setInstitutionType(found.institutionType);else setError("This institution is not available in your current access scope. Contact your Admin if this is unexpected.");})
+      .catch(()=>{if(live)setError("Institution details could not be loaded. Refresh the page or contact your Admin.");});
+    return()=>{live=false;};
+  },[tenantId,institutionId]);
+  if(error)return <Notice tone="danger" inline>{error}</Notice>;
+  if(!tenantId||!institutionId||!institutionType)return <Panel title="People readiness"><Notice tone="info" inline>Loading institution details…</Notice></Panel>;
+  return <StaffPeopleReadinessPage tenantId={tenantId} institutionId={institutionId} institutionType={institutionType}/>;
 }
