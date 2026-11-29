@@ -63,6 +63,12 @@ ALTER TABLE app.certificate_request
 ALTER TABLE app.certificate_request
  ADD CONSTRAINT ck_certificate_request_withdrawal_applied
  CHECK ((withdrawal_applied_by_user_id IS NULL) = (withdrawal_applied_at IS NULL));
+INSERT INTO app.admission_document_checklist
+ (tenant_id,checklist_item_id,institution_id,cycle_id,document_type,display_name,is_required,is_active,display_order,created_by,updated_by)
+SELECT c.tenant_id,gen_random_uuid(),c.institution_id,c.id,d.document_type,d.display_name,true,true,d.display_order,c.created_by,c.updated_by
+  FROM app.admission_cycle c
+ CROSS JOIN (VALUES ('PHOTO','Applicant photo',1),('IDENTITY','Identity proof',2),('QUALIFICATION','Previous qualification proof',3)) d(document_type,display_name,display_order)
+ WHERE NOT EXISTS (SELECT 1 FROM app.admission_application a WHERE a.tenant_id=c.tenant_id AND a.cycle_id=c.id);
 ALTER TABLE app.certificate_request DROP CONSTRAINT IF EXISTS ck_certificate_request_requester_kind;
 ALTER TABLE app.certificate_request ADD CONSTRAINT ck_certificate_request_requester_kind
  CHECK (requester_kind IN ('STUDENT_SELF','SCHOOL_PARENT','INSTITUTION_ADMIN'));
