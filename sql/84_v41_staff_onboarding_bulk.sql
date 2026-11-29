@@ -16,7 +16,7 @@ ALTER TABLE app.staff_profile
     ADD COLUMN IF NOT EXISTS qualification text,
     ADD COLUMN IF NOT EXISTS experience_years numeric(4,1);
 
-DO $
+DO $staff_fields$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_profile'::regclass
                    AND conname='ck_staff_profile_employment_type') THEN
