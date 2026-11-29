@@ -39,4 +39,36 @@ describe("TenantBrandingModal", () => {
     expect((document.getElementById("branding-logo") as HTMLInputElement).accept).toBe("image/png,image/svg+xml");
     expect(api.get).toHaveBeenCalledTimes(2);
   });
+
+  it("explains the next step and support contact when saving branding fails", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: {
+        hasLogo: false,
+        logoVersion: null,
+        primary: null,
+        accent: null,
+        colorsAllowed: false,
+      },
+    } as never);
+    vi.mocked(api.put).mockRejectedValueOnce(new Error("network down"));
+
+    render(
+      <TenantBrandingModal
+        isOpen
+        tenantId="tenant-1"
+        tenantName="Northbridge School"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+
+    await screen.findByLabelText("Primary colour");
+    fireEvent.click(screen.getByRole("button", { name: "Save branding" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("network down");
+    expect(alert).toHaveTextContent("Review your logo and colour settings");
+    expect(alert).toHaveTextContent("contact your platform administrator");
+  });
+
 });
