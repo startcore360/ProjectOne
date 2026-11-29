@@ -52,7 +52,7 @@ class UserBulkImportRowServiceTest {
         when(institutions.findByIdTenantIdAndIdInstitutionId(tenant, institution))
                 .thenReturn(Optional.of(Institution.builder().id(new InstitutionId(tenant, institution))
                         .institutionType("COLLEGE").institutionName("College").institutionCode("COL").build()));
-        when(students.create(actor, request())).thenReturn(student());
+        when(students.create(eq(actor), any(StudentCreateRequest.class))).thenReturn(student());
         when(guardianLinks.linkGuardianForBulkImport(eq(tenant), eq(studentId), eq(actor), any(LinkGuardianRequest.class)))
                 .thenReturn(null);
 
