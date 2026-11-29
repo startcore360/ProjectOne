@@ -193,7 +193,12 @@ public class PromotionPreviewService {
         try {
             JsonNode node=mapper.readTree(rules.get(0));
             for(String key:List.of("promotionPassPercentage","passPercentage","minimumPassPercentage","pass_percentage","minimum_percentage"))
-                if(node.has(key)&&node.get(key).isNumber()) return node.get(key).decimalValue();
+                if(node.has(key)&&node.get(key).isNumber()) {
+                    BigDecimal value=node.get(key).decimalValue();
+                    if(value.compareTo(BigDecimal.ZERO)<0||value.compareTo(new BigDecimal("100"))>0)
+                        throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The configured pass percentage must be between 0 and 100. Correct the institution's program rules and preview again.");
+                    return value;
+                }
             throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule does not define a supported pass percentage. Update the institution or programme rule before previewing.");
         } catch(Exception ex) {
             throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule could not be read. Correct the institution's program rules and preview again.");
@@ -272,7 +277,7 @@ public class PromotionPreviewService {
 
     private BigDecimal resultPercentage(UUID tenantId,UUID institutionId,UUID sessionId,UUID studentId) {
         return jdbc.queryForObject("""
-            SELECT CASE WHEN COALESCE(SUM(es.max_marks),0)=0 THEN 0
+            SELECT CASE WHEN COUNT(em.exam_mark_id)=0 OR COALESCE(SUM(es.max_marks),0)=0 THEN NULL
                         ELSE ROUND(100.0*SUM(COALESCE(em.moderated_marks,em.marks_obtained))/SUM(es.max_marks),2) END
               FROM app.exam_mark em
               JOIN app.exam_schedule es ON es.tenant_id=em.tenant_id AND es.exam_schedule_id=em.exam_schedule_id
