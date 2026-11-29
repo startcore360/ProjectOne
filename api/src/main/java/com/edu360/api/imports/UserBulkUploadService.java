@@ -478,7 +478,7 @@ public class UserBulkUploadService {
         );
 
         if ("COMPLETED".equals(job.getStatus())) {
-            throw new BusinessRuleViolationException("IMPORT_ALREADY_COMPLETED", "This import job has already completed.");
+            throw new BusinessRuleViolationException("IMPORT_ALREADY_COMPLETED", "This import has already completed and cannot be started again. Create a new import if you need to repeat it, or contact your Institution Admin if the result is incorrect.");
         }
 
         if (!"VALIDATED".equals(job.getStatus())) {
@@ -489,7 +489,7 @@ public class UserBulkUploadService {
         if ("CLEAN_ONLY".equalsIgnoreCase(request.importMode()) && job.getErrorRows() != null && job.getErrorRows() > 0) {
             throw new BusinessRuleViolationException(
                     "IMPORT_HAS_ERRORS",
-                    "Cannot start import in CLEAN_ONLY mode when error rows exist [Rule MD-27]. Found " + job.getErrorRows() + " errors."
+                    "This import contains " + job.getErrorRows() + " invalid rows and CLEAN_ONLY mode does not allow errors. Correct the rows and validate again, or choose GOOD_ROWS_ONLY to import valid rows; contact your Institution Admin if it remains blocked."
             );
         }
 
