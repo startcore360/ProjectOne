@@ -8,7 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Applies the staged attendance change only after the shared approval inbox records a final decision. */
+/** Activates the append-only attendance correction overlay after the shared approval inbox records approval. */
 @Component
 public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutcomeHandler {
     private final JdbcTemplate jdbc;
@@ -33,7 +33,17 @@ public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutco
                       JOIN app.attendance_entry e
                         ON e.tenant_id=c.tenant_id AND e.institution_id=c.institution_id
                        AND e.attendance_entry_id=c.attendance_entry_id AND e.academic_year=c.academic_year
-                     WHERE c.tenant_id=? AND c.attendance_correction_request_id=? AND e.status<>c.old_status
+                      LEFT JOIN LATERAL (
+                        SELECT c2.new_status FROM app.attendance_correction c2
+                        JOIN app.attendance_correction_request r2 ON r2.tenant_id=c2.tenant_id
+                         AND r2.attendance_correction_request_id=c2.attendance_correction_request_id
+                        WHERE c2.tenant_id=e.tenant_id AND c2.institution_id=e.institution_id
+                          AND c2.attendance_entry_id=e.attendance_entry_id AND c2.academic_year=e.academic_year
+                          AND r2.status='APPROVED' AND r2.applied_at IS NOT NULL
+                        ORDER BY r2.applied_at DESC,c2.created_at DESC LIMIT 1
+                      ) latest ON true
+                     WHERE c.tenant_id=? AND c.attendance_correction_request_id=?
+                       AND COALESCE(latest.new_status,e.status)<>c.old_status
                     """,Integer.class,tenantId,approval.getSubjectId());
             if (stale != null && stale > 0) {
                 throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STALE",
