@@ -15,17 +15,37 @@ CREATE TABLE app.admission_enquiry (
  CONSTRAINT ck_admission_enquiry_status CHECK (status IN ('NEW','CONTACTED','APPLICATION_STARTED','CLOSED')),
  CONSTRAINT ck_admission_enquiry_notes CHECK (enquiry_notes IS NULL OR char_length(enquiry_notes)<=1000)
 );
-ALTER TABLE app.admission_cycle
- ADD COLUMN IF NOT EXISTS required_documents_json jsonb NOT NULL
- DEFAULT '["PHOTO","IDENTITY","QUALIFICATION"]'::jsonb;
-ALTER TABLE app.admission_cycle
- ADD CONSTRAINT ck_admission_cycle_required_documents
- CHECK (jsonb_typeof(required_documents_json)='array');
 ALTER TABLE app.admission_application
  ADD COLUMN IF NOT EXISTS enquiry_id uuid;
 ALTER TABLE app.admission_application
  ADD CONSTRAINT fk_admission_application_enquiry
  FOREIGN KEY (tenant_id,enquiry_id) REFERENCES app.admission_enquiry(tenant_id,enquiry_id);
+CREATE TABLE app.admission_document_checklist (
+ tenant_id uuid NOT NULL, checklist_item_id uuid NOT NULL, institution_id uuid NOT NULL,
+ cycle_id uuid NOT NULL, document_type text NOT NULL, display_name text NOT NULL,
+ is_required boolean NOT NULL DEFAULT true, is_active boolean NOT NULL DEFAULT true,
+ display_order smallint NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now(),
+ created_by uuid NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
+ row_version integer NOT NULL DEFAULT 1,
+ CONSTRAINT pk_admission_document_checklist PRIMARY KEY (tenant_id,checklist_item_id),
+ CONSTRAINT uq_admission_document_checklist_type UNIQUE (tenant_id,cycle_id,document_type),
+ CONSTRAINT fk_admission_checklist_cycle FOREIGN KEY (tenant_id,cycle_id) REFERENCES app.admission_cycle(tenant_id,id),
+ CONSTRAINT fk_admission_checklist_institution FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id),
+ CONSTRAINT ck_admission_checklist_type CHECK (document_type IN ('PHOTO','IDENTITY','QUALIFICATION','SUPPORTING_DOCUMENT')),
+ CONSTRAINT ck_admission_checklist_name CHECK (char_length(btrim(display_name)) BETWEEN 1 AND 100),
+ CONSTRAINT ck_admission_checklist_order CHECK (display_order BETWEEN 0 AND 100),
+ CONSTRAINT ck_admission_checklist_version CHECK (row_version>=1)
+);
+ALTER TABLE app.admission_document_checklist ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.admission_document_checklist FORCE ROW LEVEL SECURITY;
+CREATE POLICY p_tenant ON app.admission_document_checklist
+ USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
+ WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+CREATE POLICY p_institution ON app.admission_document_checklist AS RESTRICTIVE
+ USING (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]))
+ WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
+GRANT SELECT,INSERT,UPDATE,DELETE ON app.admission_document_checklist TO edu_app;
+GRANT SELECT ON app.admission_document_checklist TO edu_report;
 CREATE INDEX ix_admission_enquiry_queue ON app.admission_enquiry(tenant_id,institution_id,status,created_at DESC);
 ALTER TABLE app.admission_enquiry ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.admission_enquiry FORCE ROW LEVEL SECURITY;
