@@ -83,12 +83,24 @@ CREATE POLICY p_tenant ON app.staff_leave_credit_run
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 
+CREATE POLICY p_institution ON app.staff_leave_credit_run AS RESTRICTIVE
+    USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+        OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
+    WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+        OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
+
 ALTER TABLE app.staff_leave_credit_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.staff_leave_credit_audit FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS p_tenant ON app.staff_leave_credit_audit;
 CREATE POLICY p_tenant ON app.staff_leave_credit_audit
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+
+CREATE POLICY p_institution ON app.staff_leave_credit_audit AS RESTRICTIVE
+    USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+        OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
+    WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+        OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.staff_leave_credit_run TO edu_app;
 GRANT SELECT ON app.staff_leave_credit_run TO edu_report;
