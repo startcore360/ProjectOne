@@ -69,9 +69,9 @@ public class AcademicYearRolloverService {
     }
     private void authorize(RbacPrincipal actor,UUID institution){permissions.authorize(actor,"CALENDAR_MASTER_SET",RbacScope.institution(institution),RbacTarget.NONE);}
     private void validateSource(UUID t,OpenAcademicYearRequest r){
-        if(count("SELECT count(*) FROM app.academic_session WHERE tenant_id=? AND academic_session_id=? AND institution_id=?",t,r.fromSessionId(),r.institutionId())!=1)
+        if(count("SELECT count(*) FROM app.academic_session WHERE tenant_id=? AND academic_session_id=? AND (institution_id=? OR institution_id IS NULL)",t,r.fromSessionId(),r.institutionId())!=1)
             throw new BusinessRuleViolationException("SOURCE_YEAR_NOT_FOUND","The selected previous academic year does not belong to this institution. Choose the correct year or contact the institution administrator.");
-        Integer sourceYear=jdbc.queryForObject("SELECT academic_year FROM app.academic_session WHERE tenant_id=? AND academic_session_id=? AND institution_id=?",Integer.class,t,r.fromSessionId(),r.institutionId());
+        Integer sourceYear=jdbc.queryForObject("SELECT academic_year FROM app.academic_session WHERE tenant_id=? AND academic_session_id=? AND (institution_id=? OR institution_id IS NULL)",Integer.class,t,r.fromSessionId(),r.institutionId());
         if(r.academicYear()!=null&&sourceYear!=null&&r.academicYear()<=sourceYear)
             throw new BusinessRuleViolationException("ROLLOVER_YEAR_NOT_NEXT","Choose an academic year later than the current year. Contact the institution administrator if the academic-year sequence is incorrect.");
     }
