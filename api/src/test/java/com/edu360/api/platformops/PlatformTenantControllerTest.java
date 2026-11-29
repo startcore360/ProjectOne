@@ -38,6 +38,7 @@ import com.edu360.api.platform.PlanRepository;
 import com.edu360.api.platform.PlatformRole;
 import com.edu360.api.platformops.billing.Invoice;
 import com.edu360.api.platformops.billing.InvoiceRepository;
+import com.edu360.api.platformops.billing.dto.TenantActivationPaymentOptionResponse;
 import com.edu360.api.platformops.dto.CreatePlanRequest;
 import com.edu360.api.platformops.dto.PlanResponse;
 import com.edu360.api.platformops.dto.TenantActivationRequest;
@@ -390,6 +391,44 @@ class PlatformTenantControllerTest {
     // -------------------------------------------------------------------------
     // TENANT_ACTIVATE tests (Story #49, Action Code #203)
     // -------------------------------------------------------------------------
+    @Test
+    void activationPaymentOptionsReturnOnlyPaidInvoicesForTheTenant() {
+        UUID tenantId = UUID.randomUUID();
+        Tenant tenant = Tenant.builder()
+                .tenantId(tenantId)
+                .tenantName("Delhi World Public School")
+                .planId(PLAN_ID)
+                .state(TenantState.TRIAL)
+                .subdomain("dwps-delhi")
+                .timeZone("Asia/Kolkata")
+                .dataRegion("IN")
+                .build();
+        UUID paidId = UUID.randomUUID();
+        Invoice paid = paidInvoice(paidId, tenantId);
+        Invoice sent = Invoice.builder()
+                .invoiceId(UUID.randomUUID())
+                .tenantId(tenantId)
+                .invoiceNumber("INV-2026-0002")
+                .status("SENT")
+                .build();
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        when(invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId)).thenReturn(List.of(paid, sent));
+
+        ResponseEntity<List<TenantActivationPaymentOptionResponse>> response =
+                controller.listActivationPayments(tenantId, authFor(PlatformRole.PRODUCT_OWNER));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getBody()).hasSize(1);
+        assertThat(response.getBody().get(0).invoiceId()).isEqualTo(paidId);
+        assertThat(response.getBody().get(0).paymentReference()).isEqualTo("PAY-2026-X8841");
+    }
+
+    @Test
+    void activationPaymentOptionsRequireTenantActivationPermission() {
+        assertThatThrownBy(() -> controller.listActivationPayments(UUID.randomUUID(), authFor(PlatformRole.PLATFORM_ADMIN)))
+                .isInstanceOf(UnauthorizedException.class);
+    }
+
     @Test
     void activateTenant_allowsProductOwnerWhenNoBlockers() {
         UUID tenantId = UUID.randomUUID();
