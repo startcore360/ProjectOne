@@ -249,14 +249,14 @@ public class ExaminationService {
                 } catch(Exception ex) { eligible=false;reason="ATTENDANCE_DATA_UNAVAILABLE"; }
             }
             if(eligible && Boolean.TRUE.equals(policy.get("fee_check_enabled"))) {
-                Boolean feeFunction=jdbc.queryForObject("SELECT to_regprocedure('app.fn_fee_balance(uuid,uuid)') IS NOT NULL",Boolean.class);
-                if(!Boolean.TRUE.equals(feeFunction)) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
-                else {
-                    try {
-                        BigDecimal balance=jdbc.queryForObject("SELECT app.fn_fee_balance(?,?)",BigDecimal.class,tenantId,studentId);
-                        if(balance==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
-                        else if(balance.signum()>0) {eligible=false;reason="FEE_DUES";}
-                    } catch(Exception ex) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                try {
+                    Boolean hasDues=jdbc.queryForObject("SELECT has_dues FROM app.v_student_dues_flag WHERE tenant_id=? AND student_profile_id=?",Boolean.class,tenantId,studentId);
+                    if(hasDues==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                    else if(hasDues) {eligible=false;reason="FEE_DUES";}
+                } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
+                    eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
+                } catch(DataAccessException ex) {
+                    eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
                 }
             }
             UUID ticketId=UUID.randomUUID();
