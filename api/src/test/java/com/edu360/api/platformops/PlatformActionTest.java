@@ -382,7 +382,8 @@ class PlatformActionTest {
         Tenant tenant = Tenant.builder().tenantId(tenantId).tenantType("STANDALONE_SCHOOL").state(TenantState.TRIAL).build();
         UUID invoiceId = UUID.randomUUID();
         when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(Invoice.builder()
-                .invoiceId(invoiceId).tenantId(tenantId).status("PAID").build()));
+                .invoiceId(invoiceId).tenantId(tenantId).invoiceNumber("INV-2026-0001")
+                .paymentReference("PAY-2026-X8841").status("PAID").build()));
         when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
         when(institutionRepository.findByIdTenantIdAndStatusIn(eq(tenantId), any())).thenReturn(List.of());
         when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
