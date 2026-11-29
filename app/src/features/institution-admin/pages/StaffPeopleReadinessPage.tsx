@@ -14,6 +14,7 @@ export function StaffPeopleReadinessPage({tenantId,institutionId,institutionType
     .catch(e=>{if(live){setDenied((e as {response?:{status?:number}})?.response?.status===403);setError(getApiErrorMessage(e));}})
     .finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[tenantId,institutionId]);
   return <Panel title="People readiness" description={institutionType==="COLLEGE"?"Staff, onboarding and department leadership gaps.":"Staff, onboarding and class and subject coverage."}>
+    <div className="app-inline-form"><Link to={`/university/institutions/${institutionId}/leave-policy`}>Manage leave policy</Link><Link to={`/university/institutions/${institutionId}/leave-calendar`}>Staff away calendar</Link></div>
     {loading?<SkeletonTable rows={4}/>:denied?<Notice tone="danger" inline>Access denied. Your role cannot view People readiness. Contact your Admin if you need access.</Notice>:error?<Notice tone="danger" inline>{error}</Notice>:!data?<Notice tone="info" inline>People readiness is not available yet. Refresh this page or contact your Admin.</Notice>:
       <>
         <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:"var(--space-3)",marginBottom:"var(--space-4)"}}>
