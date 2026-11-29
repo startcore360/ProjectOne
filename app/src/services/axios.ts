@@ -32,14 +32,17 @@ if (typeof window !== "undefined" && window.location.hash.includes("support_sess
   }
 }
 
-// Tenant identity is resolved by the request hostname, so keep the API origin
-// derived from the active tenant host unless an explicit deployment override exists.
-// PRODUCTION (docker/PRODUCTION_TENANT_ROUTING.txt, P3): port 8080 below works only locally. Production must call /api on the
-// page's own address through the reverse proxy, and must not set one fixed VITE_API_BASE_URL.
-const inferredBaseUrl = `${window.location.protocol}//${window.location.hostname}:8080/api`;
-// A relative override such as "/api" (same-origin API behind a proxy, P3) is resolved against the
-// page origin so the origin check below has an absolute URL to compare. Absolute values are unchanged.
-const configuredBaseUrl = new URL(import.meta.env.VITE_API_BASE_URL || inferredBaseUrl, window.location.origin)
+// Tenant identity is resolved by the request hostname. Local development keeps the API on
+// port 8080; deployed builds always call /api on the active tenant's own origin.
+const inferredBaseUrl = import.meta.env.DEV
+  ? `${window.location.protocol}//${window.location.hostname}:8080/api`
+  : `${window.location.origin}/api`;
+// Keep the explicit API override for local development only. Production must remain same-origin
+// so each tenant request reaches the reverse proxy for the hostname in the browser address bar.
+const configuredBaseUrl = new URL(
+  import.meta.env.DEV ? (import.meta.env.VITE_API_BASE_URL || inferredBaseUrl) : inferredBaseUrl,
+  window.location.origin
+)
   .toString()
   .replace(/\/$/, "");
 const api = axios.create({

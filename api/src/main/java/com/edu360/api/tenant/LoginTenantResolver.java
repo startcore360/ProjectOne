@@ -68,13 +68,13 @@ public class LoginTenantResolver {
     // Custom domains are matched exactly before the subdomain fallback above. Local-dev suffixes
     // continue to be stripped only for the configured local hostname forms.
     //
-    // Several endings may be configured (comma-separated), so more than one address style works
-    // at once - e.g. ".edu360.local" (abc.edu360.local) and "-edu360.duckdns.org"
+    // Several tenant endings may be configured (comma-separated), including the production
+    // domain and legacy local-development styles - e.g. ".edu360.com" and ".edu360.local".
     // (abc-edu360.duckdns.org, one DuckDNS name per tenant). The longest matching ending wins,
     // and what is left must be a single, non-empty label: "x.abc" or "" is never a tenant.
     private String stripLocalDevSuffix(String host) {
         String lowerHost = host == null ? "" : host.toLowerCase(java.util.Locale.ROOT);
-        return keycloakProperties.getLocalDevHostSuffixes().stream()
+        return keycloakProperties.getTenantHostSuffixes().stream()
                 .sorted(java.util.Comparator.comparingInt(String::length).reversed())
                 .filter(lowerHost::endsWith)
                 .map(suffix -> lowerHost.substring(0, lowerHost.length() - suffix.length()))

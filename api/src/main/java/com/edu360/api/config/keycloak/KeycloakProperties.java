@@ -1,5 +1,7 @@
 package com.edu360.api.config.keycloak;
 
+import java.util.List;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -47,12 +49,32 @@ public class KeycloakProperties {
      *  it is a public client. */
     private String frontendClientId;
 
+    /** Redirect URIs registered for the public frontend client when a tenant realm is provisioned. */
+    private List<String> frontendRedirectUris = List.of(
+            "http://*.edu360.localhost:5173/*",
+            "http://*.edu360.local:5173/*",
+            "http://localhost:5173/*");
+
+    /** Production tenant hostname ending (for example, ".edu360.com"). */
+    private String tenantHostSuffix = "";
+
     /** Local-dev-only hostname suffix stripped from the Host header to find a tenant's
      *  subdomain (see LoginTenantResolver) - e.g. ".edu360.local". Blank in production, where
      *  real subdomain/custom-domain routing is not built yet: see
      *  docker/PRODUCTION_TENANT_ROUTING.txt, P4. May be a comma-separated list so several address
      *  styles work at once, e.g. ".edu360.local,-edu360.duckdns.org". */
     private String localDevHostSuffix = "";
+
+    /** Configured production and local-development tenant suffixes, normalized for matching. */
+    public List<String> getTenantHostSuffixes() {
+        String configured = (tenantHostSuffix == null ? "" : tenantHostSuffix) + ","
+                + (localDevHostSuffix == null ? "" : localDevHostSuffix);
+        return java.util.Arrays.stream(configured.split(","))
+                .map(s -> s.trim().toLowerCase(java.util.Locale.ROOT))
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
+    }
 
     /** localDevHostSuffix split into its non-blank, lower-cased endings. */
     public java.util.List<String> getLocalDevHostSuffixes() {
@@ -123,6 +145,22 @@ public class KeycloakProperties {
 
     public void setFrontendClientId(String frontendClientId) {
         this.frontendClientId = frontendClientId;
+    }
+
+    public List<String> getFrontendRedirectUris() {
+        return frontendRedirectUris;
+    }
+
+    public void setFrontendRedirectUris(List<String> frontendRedirectUris) {
+        this.frontendRedirectUris = frontendRedirectUris == null ? List.of() : List.copyOf(frontendRedirectUris);
+    }
+
+    public String getTenantHostSuffix() {
+        return tenantHostSuffix;
+    }
+
+    public void setTenantHostSuffix(String tenantHostSuffix) {
+        this.tenantHostSuffix = tenantHostSuffix;
     }
 
     public String getLocalDevHostSuffix() {

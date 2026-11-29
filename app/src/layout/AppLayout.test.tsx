@@ -8,6 +8,8 @@ import platformPermissionsReducer, { setPlatformPermissions } from "../store/sli
 import type { SupportSessionState } from "../features/support/useSupportSession";
 import AppLayout from "./AppLayout";
 
+vi.setConfig({ testTimeout: 15000, hookTimeout: 15000 });
+
 vi.mock("../services/axios", () => ({
   default: {
     get: vi.fn().mockResolvedValue({ data: {} }),

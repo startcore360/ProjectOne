@@ -53,7 +53,9 @@ public class TokenHostMatchingFilter extends OncePerRequestFilter {
         if (!matches) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             response.setContentType("application/json");
-            response.getWriter().write("{\"status\":403,\"code\":\"TENANT_HOST_MISMATCH\",\"error\":\"TENANT_HOST_MISMATCH\"}");
+            response.getWriter().write("{\"status\":403,\"code\":\"TENANT_HOST_MISMATCH\","
+                    + "\"message\":\"The signed-in account does not belong to this web address.\","
+                    + "\"error\":\"TENANT_HOST_MISMATCH\"}");
             return;
         }
         chain.doFilter(request, response);
