@@ -143,6 +143,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
     p.student_code,p.full_name,COALESCE(correction.new_status,a.status) AS attendance_status
    FROM app.attendance_session s
    LEFT JOIN app.attendance_entry a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id AND a.attendance_session_id=s.attendance_session_id AND a.academic_year=s.academic_year
+   LEFT JOIN app.timetable_slot ts ON ts.tenant_id=s.tenant_id AND ts.institution_id=s.institution_id AND ts.timetable_slot_id=s.timetable_slot_id
    LEFT JOIN LATERAL (
     SELECT c.new_status FROM app.attendance_correction c
     JOIN app.attendance_correction_request r ON r.tenant_id=c.tenant_id AND r.attendance_correction_request_id=c.attendance_correction_request_id
