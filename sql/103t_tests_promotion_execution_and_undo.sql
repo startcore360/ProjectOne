@@ -54,6 +54,10 @@ BEGIN
           AND conname='ck_promotion_run_item_execution_status') THEN
         RAISE EXCEPTION 'C15-DB-07: per-student status domain is missing';
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='app.promotion_run'::regclass AND relrowsecurity AND relforcerowsecurity)
+       OR NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='app.promotion_run_item'::regclass AND relrowsecurity AND relforcerowsecurity) THEN
+        RAISE EXCEPTION 'C15-DB-14: promotion run and student items must enforce tenant row-level security';
+    END IF;
     IF to_regclass('app.student_enrollment') IS NULL
        OR to_regclass('app.promotion_run_item') IS NULL THEN
         RAISE EXCEPTION 'C15-DB-08: promotion must reuse the existing enrollment and run-item tables';
