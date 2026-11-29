@@ -274,7 +274,7 @@ public class StudentDirectoryService {
           Map.of("tenantId",tenantId,"studentId",studentId));
         return all.stream().filter(n -> {
           String t=String.valueOf(n.get("note_type"));
-          boolean sensitive="HEALTH".equals(t);
+          boolean sensitive=List.of("HEALTH","MEDICAL","COUNSELING").contains(t);
           boolean ownCorrection=correction && actor.userAccountId().equals(n.get("added_by_user_id"));
           return sensitive ? health || ownCorrection : discipline || ownCorrection;
         }).toList();
