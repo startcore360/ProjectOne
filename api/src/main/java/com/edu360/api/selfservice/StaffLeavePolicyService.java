@@ -345,8 +345,10 @@ public class StaffLeavePolicyService {
         if (effectiveStart.isAfter(periodEnd)) return ZERO;
         long periodDays = java.time.temporal.ChronoUnit.DAYS.between(periodStart, periodEnd) + 1;
         long activeDays = java.time.temporal.ChronoUnit.DAYS.between(effectiveStart, periodEnd) + 1;
-        return entitlement.multiply(BigDecimal.valueOf(activeDays))
-                .divide(BigDecimal.valueOf(periodDays), 1, RoundingMode.HALF_UP);
+        BigDecimal prorated = entitlement.multiply(BigDecimal.valueOf(activeDays))
+                .divide(BigDecimal.valueOf(periodDays), 4, RoundingMode.HALF_UP);
+        return prorated.multiply(BigDecimal.valueOf(2)).setScale(0, RoundingMode.HALF_UP)
+                .divide(BigDecimal.valueOf(2), 1, RoundingMode.UNNECESSARY);
     }
 
     private UUID ensureRun(UUID tenantId, UUID institutionId, UUID leaveTypeId,
