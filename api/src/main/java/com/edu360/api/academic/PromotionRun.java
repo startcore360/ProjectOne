@@ -43,6 +43,19 @@ public class PromotionRun {
     @Column(name = "executed_at")
     private Instant executedAt;
 
+    @Column(name = "approved_by")
+    private UUID approvedBy;
+
+    @Column(name = "undo_until")
+    private Instant undoUntil;
+
+    @Column(name = "reverted_at")
+    private Instant revertedAt;
+
+    @Column(name = "execution_summary", columnDefinition = "jsonb")
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    private String executionSummary;
+
     @Column(name = "created_at", nullable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
