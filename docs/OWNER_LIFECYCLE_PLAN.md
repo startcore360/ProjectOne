@@ -14,11 +14,11 @@ You have GitHub access but **no local copy of anyone else's work**. You work ind
 
 ### Branch rules (never break these)
 1. Work **only** on `sprint-3-development`. **Do not create, switch to, push to, merge, rebase onto, delete or change any other branch.** No feature branches, no pull requests to other branches, no tags.
-2. **Before you start**, and **before every push**, check the branch is current: `git fetch origin`, then `git pull --rebase origin sprint-3-development`. Look at `git log origin/sprint-3-development --oneline -20` to see what others added.
+2. **Before you start**, and **before every push**, check the branch is current: `git fetch origin`, then `git pull --rebase origin sprint-3-development`. Look at `git log origin/sprint-3-development --oneline -20` to see what others added. If git cannot reach GitHub, use the GitHub connector instead: read the current file on the branch right before you change it, and commit and push your change directly to sprint-3-development through the connector. Never overwrite a newer version of a file with an old copy.
 3. If the rebase conflicts: **stop and resolve it by keeping both sides' intent.** Never delete another agent's code to make a conflict go away. If you cannot tell whose code is right, leave the other agent's code as it is and add yours beside it.
 4. **Never** `git push --force`, `--force-with-lease`, `git reset --hard origin/...` on pushed work, `git rebase -i`, or rewrite history. If a push is rejected, fetch, rebase, re-run your tests, and push again.
-5. Commit **small and often** (one logical step per commit, clear message). Push after each green step so others see your work early.
-6. After a rebase that brought in other people's changes, **re-run the build and your tests before you push.** Never push a broken build.
+5. Commit **small and often** (one logical step per commit, clear message). Push after each finished step so others see your work early.
+6. **You cannot run or test anything. You only write code.** So before every push, re-read your own diff line by line as a compiler would: imports, types, method names that really exist on the branch (open the file and check), SQL syntax, matching parentheses, no unused or missing files. Never guess an API or a column name: open the file and read it. After a rebase, re-read the files others changed that you also touch. A broken build blocks every other agent, so be strict.
 7. Do not edit files that belong to another chunk, except for the small, additive hooks listed in your chunk. If you must touch a shared file (`Routes.tsx`, `tenantRouteActions.ts`, `SecurityConfig`, `ref data`, `PermissionEvaluatorService`), change only your lines and keep the edit small, because others edit the same file.
 8. Do not reformat files you did not need to change. No mass renames. No dependency upgrades.
 
@@ -54,21 +54,22 @@ All agents share one `sql/` folder, so numbers must not collide. **Use only the 
 If you need more numbers, ask the product owner. Do not take someone else's.
 
 ### Progress file (so the others and the reviewer can see you)
-Create and keep updating **only your own file**: `docs/agent-progress/C<number>.md`. Put in it: status (NOT STARTED, IN PROGRESS, DONE), what you found, what you built (file list), tests run with real output, open questions, and anything the next chunk must know. Do not edit another chunk's file. Mark **DONE only when** your tests pass on the rebased branch.
+Create and keep updating **only your own file**: `docs/agent-progress/C<number>.md`. Put in it: status (NOT STARTED, IN PROGRESS, **CODE COMPLETE - NOT TESTED**), what you found, what you built (file list), the tests you wrote (names only), your self-review notes, open questions, and anything the next chunk must know. Do not edit another chunk's file. Agents never mark a chunk DONE: **only the reviewer marks DONE after running the real tests.**
 
 ### Quality bar (the reviewer will check these)
-Real test output pasted into your progress file (`./mvnw clean verify`, `npm test`, `npm run lint`, `npm run build`, plus the `*IT` tests when you touch tenant routing, RLS or login). Every message a person can read says what happened, why, what to do and who to contact. Works for **school and college**. Screens use the design system only and handle loading, empty, error, denied and success. Do not log or store passwords. Tenant data stays isolated.
+**You write tests, but you do not run them.** Write them carefully for the reviewer to run (`./mvnw clean verify`, `npm test`, `npm run lint`, `npm run build`, and the `*IT` tests when tenant routing, RLS or login change). Every message a person can read says what happened, why, what to do and who to contact. Works for **school and college**. Screens use the design system only and handle loading, empty, error, denied and success. Do not log or store passwords. Tenant data stays isolated.
 
 ### Prompt to paste to each agent (replace the chunk)
 ```
 You are a senior full-stack developer (Java 21 / Spring Boot, React 19 / TypeScript, PostgreSQL).
 Repository: https://github.com/startcore360/ProjectOne  Branch: sprint-3-development ONLY.
 Do not create or touch any other branch. Other agents push to this same branch at the same time:
-before you start and before EVERY push run `git fetch origin` and `git pull --rebase origin sprint-3-development`,
+before EVERY push re-read the latest version of each file you change from sprint-3-development (use git fetch and pull --rebase if git works; if git cannot reach GitHub, read the files through the GitHub connector and push through the connector),
 never force-push, never rewrite history, never delete other people's work to fix a conflict.
+You cannot run builds or tests. You only write code (and tests) very carefully, and re-read your diff before every push.
 First read CLAUDE.md, then docs/OWNER_LIFECYCLE_PLAN.md ("HOW EVERY AGENT MUST WORK" and your chunk), then
 docs/GOVERNANCE_DECISION_LOG.md. Your chunk is: C<NUMBER>. Use only your reserved SQL numbers.
-Keep docs/agent-progress/C<NUMBER>.md up to date. Report back with the files you changed and real test output.
+Keep docs/agent-progress/C<NUMBER>.md up to date. Report back with the files you changed, the tests you wrote, and your self-review notes.
 ```
 
 ### Important note for the product owner about what the agents can see
@@ -108,7 +109,7 @@ The agents see **only what is pushed to `sprint-3-development` on GitHub**. Thes
 - Fix the backend compile error recorded in `PHASE1_PROGRESS_CHECKLIST.md` §0 if it still exists.
 - Stop the flaky frontend tests (they time out under full-suite load: `RootEntry`, `InstitutionSetupPages`, `LandingPage`, `AppLayout`). Raise timeouts or fix slow setup.
 - Complete `docker/PRODUCTION_TENANT_ROUTING.txt` items that block login on a real domain.
-- **Done when:** `./mvnw clean verify` and `npm test` are green three times in a row.
+- **Done when (reviewer runs it):** `./mvnw clean verify` and `npm test` are green three times in a row.
 
 ### C1. Credentials: sign-in sheet PDF (bulk) and email (single)
 **Why:** today bulk import creates accounts whose temporary passwords nobody sees.
@@ -277,5 +278,5 @@ C10 runs alongside everything; C11 and C12 close the work (after C13 to C17).
 2. **Safety:** no self-approval; tenant and institution isolation; no password or personal data in logs; sensitive fields masked; server enforces every permission the UI hides.
 3. **Messages:** every error says what happened, why, what to do, who to contact.
 4. **Both institution types:** school and college each have a passing test; university is not silently broken.
-5. **Evidence:** real test output (`./mvnw clean verify`, `npm test`, `npm run lint`, `npm run build`, the `*IT` tests where RLS or tenant routing changed), plus a screenshot or recorded run for each screen.
+5. **Evidence:** the reviewer runs everything himself and records real output (`./mvnw clean verify`, `npm test`, `npm run lint`, `npm run build`, the `*IT` tests where RLS or tenant routing changed), plus a screenshot or recorded run for each screen. Agents cannot run tests, so the first run is the reviewer's; expect fixes.
 6. **UI:** design-system tokens only, light and dark, short laptop height, all states.
