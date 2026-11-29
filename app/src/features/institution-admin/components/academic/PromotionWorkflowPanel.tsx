@@ -66,8 +66,9 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
     finally { setBusy(false); }
   };
 
+  const denied = /denied|forbidden|permission/i.test(error);
   return <Panel title="Year-end promotion preview and results">
-    {error && <Notice tone="danger">{error} If access is denied, ask the institution administrator to review your active role.</Notice>}
+    {error && (denied ? <Notice tone="warning" title="Access denied">You cannot complete this action with your current permissions. Ask the institution administrator to review your active role and approval scope.</Notice> : <Notice tone="danger">{error} Correct the issue and contact the institution administrator if it continues.</Notice>)}
     {message && <Notice tone="success">{message}</Notice>}
     {loading && <Notice tone="info">Loading results and matching next-year sections…</Notice>}
     {!loading && !preview && !error && <EmptyState title="No preview available" description="Create a promotion run and load its preview. Contact the institution administrator if the run cannot be opened." />}
