@@ -83,6 +83,12 @@ class StudentDocumentServiceTest {
         verify(documents, never()).save(any(StudentDocument.class));
     }
 
+    @Test void pendingCountIsScopedToTenantAndInstitution() {
+        when(documents.countPending(tenant, institution)).thenReturn(4L);
+        assertThat(service.pendingCount(tenant, actor, institution)).isEqualTo(4L);
+        verify(permissions).authorize(any(), eq("STUDENT_SEARCH"), any(), any());
+    }
+
     @Test void seenInPersonAllowsVerificationWithoutAFile() {
         StudentDocument document = document();
         when(documents.findByTenantIdAndInstitutionIdAndStudentDocumentId(tenant, institution, document.getStudentDocumentId()))
