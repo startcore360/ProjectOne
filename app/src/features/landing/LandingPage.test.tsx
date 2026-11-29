@@ -225,7 +225,7 @@ describe("LandingPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /submit demo request/i }));
 
     expect(await within(dialog).findByText("Enter a valid email address.")).toBeInTheDocument();
-    expect(within(dialog).getByText(/include the country code/i)).toBeInTheDocument();
+    expect(within(dialog).getByText("Enter a valid mobile number with country code.")).toBeInTheDocument();
     expect(landingApi.submitPublicEnquiry).not.toHaveBeenCalled();
   });
 
