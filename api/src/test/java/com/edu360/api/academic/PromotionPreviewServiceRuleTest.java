@@ -31,6 +31,22 @@ class PromotionPreviewServiceRuleTest {
         Method method=result.getClass().getDeclaredMethod("targetSectionId");method.setAccessible(true);return (UUID)method.invoke(result);
     }
 
+    @Test void promotionReadsPublishedResultRecordsForTheEnrollment()throws Exception{
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        PromotionPreviewService service=new PromotionPreviewService(mock(PromotionRunRepository.class),
+                mock(PromotionRunItemRepository.class),jdbc,mock(com.edu360.api.rbac.PermissionEvaluatorService.class),
+                new com.fasterxml.jackson.databind.ObjectMapper());
+        doReturn(List.of()).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
+        Method method=PromotionPreviewService.class.getDeclaredMethod("resultOutcome",UUID.class,UUID.class,UUID.class,UUID.class);
+        method.setAccessible(true);
+        assertNull(method.invoke(service,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID()));
+        org.mockito.ArgumentCaptor<String> sql=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(sql.capture(),any(RowMapper.class),any(Object[].class));
+        assertTrue(sql.getValue().contains("FROM app.result r"));
+        assertTrue(sql.getValue().contains("app.result_publication"));
+        assertTrue(sql.getValue().contains("e.class_id IS NOT DISTINCT FROM s.class_id"));
+    }
+
     @Test void schoolPromotionTargetsTheNextConfiguredClass()throws Exception{
         JdbcTemplate jdbc=mock(JdbcTemplate.class);UUID institution=UUID.randomUUID(),from=UUID.randomUUID(),to=UUID.randomUUID();
         UUID currentClass=UUID.randomUUID(),nextClass=UUID.randomUUID(),targetSection=UUID.randomUUID();
