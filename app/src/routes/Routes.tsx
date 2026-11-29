@@ -86,6 +86,8 @@ const ProgramDetailPage = lazy(() => import("../features/institution-admin/pages
 const SectionDetailPage = lazy(() => import("../features/institution-admin/pages/SectionDetailPage"));
 const AcademicSessionDetailPage = lazy(() => import("../features/institution-admin/pages/AcademicSessionDetailPage"));
 const AssignmentManagementPage = lazy(() => import("../features/academic/pages/AssignmentManagementPage"));
+const HomeworkCompliancePage = lazy(() => import("../features/academic/pages/HomeworkCompliancePage"));
+const AssignmentSubmissionReviewPage = lazy(() => import("../features/academic/pages/AssignmentSubmissionReviewPage"));
 const ExamSchedulePage = lazy(() => import("../features/academic/pages/ExamSchedulePage"));
 const HallTicketManagementPage = lazy(() => import("../features/academic/pages/HallTicketManagementPage"));
 const TimetableGridView = lazy(() => import("../features/academic/pages/TimetableGridView"));
@@ -227,6 +229,8 @@ export default function AppRoutes() {
               <Route path="/university/setup/delegations" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.delegations}><DelegationsApprovalsPage /></ActionGate>} />
               <Route path="/university/setup/academic-governance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicGovernance}><AcademicGovernancePage /></ActionGate>} />
               <Route path="/academic/assignments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.assignments}><AssignmentManagementPage /></ActionGate>} />
+              <Route path="/academic/assignments/review" element={<ActionGate anyOf={["ASSIGNMENT_EVALUATE"]}><AssignmentSubmissionReviewPage /></ActionGate>} />
+              <Route path="/academic/homework/compliance" element={<ActionGate anyOf={["HOMEWORK_COMPLIANCE_VIEW"]}><HomeworkCompliancePage /></ActionGate>} />
               <Route path="/academic/exams" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.exams}><ExamSchedulePage /></ActionGate>} />
               <Route path="/academic/hall-tickets" element={<ActionGate anyOf={["HALL_TICKET_GENERATE", "HALL_TICKET_OVERRIDE", "HALL_TICKET_CHECKS_SET"]}><HallTicketManagementPage /></ActionGate>} />
               <Route path="/academic/timetable" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.timetable}><TimetableGridView /></ActionGate>} />
