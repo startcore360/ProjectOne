@@ -14,5 +14,5 @@ public record PromotionPreviewResponse(
     public record SectionPreview(UUID sourceSectionId, String sectionName, List<StudentDecision> students) {}
     public record StudentDecision(UUID promotionRunItemId, UUID enrollmentId, UUID studentProfileId,
             String studentName, String studentCode, String decision, BigDecimal resultPercentage,
-            String reason, UUID targetSectionId, boolean overridden) {}
+            String reason, UUID targetSectionId, boolean overridden, String executionStatus, String executionMessage) {}
 }
