@@ -112,7 +112,7 @@ public class StudentDocumentService {
 
         FileObject fileObject = FileObject.builder().id(new FileObjectId(tenantId, fileId))
                 .institutionId(student.getInstitutionId()).purpose("STUDENT_DOCUMENT").storageKey(key)
-                .originalFilename(file.getOriginalFilename() == null ? "student-document" : file.getOriginalFilename())
+                .originalFilename(safeFilename(file.getOriginalFilename()))
                 .contentType(file.getContentType()).sizeBytes(bytes.length).sha256(sha256(bytes))
                 .scanStatus(scanStatus).status("ACTIVE").uploadedBy(actor.userAccountId())
                 .createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build();
@@ -312,6 +312,16 @@ public class StudentDocumentService {
         }
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), action,
                 RbacScope.institution(institutionId), RbacTarget.NONE);
+    }
+
+    private static String safeFilename(String original) {
+        if (original == null || original.isBlank()) return "student-document";
+        String normalized = original.replace('\\\\', '/');
+        int separator = normalized.lastIndexOf('/');
+        String name = separator >= 0 ? normalized.substring(separator + 1) : normalized;
+        name = name.replaceAll("[\\\\p{Cntrl}]", "").trim();
+        if (name.isBlank()) name = "student-document";
+        return name.length() > 255 ? name.substring(0, 255) : name;
     }
 
     private static String sha256(byte[] bytes) {
