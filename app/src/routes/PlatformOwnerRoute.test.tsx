@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import authReducer, { setUser } from "../store/slices/authSlice";
 import PlatformOwnerRoute from "./PlatformOwnerRoute";
 
-function renderRoute(platformRole: string | null) {
+function renderRoute(platformRole: "PRODUCT_OWNER" | "PLATFORM_ADMIN" | null) {
   const store = configureStore({ reducer: { auth: authReducer } });
   store.dispatch(setUser({
     id: "user-1",
