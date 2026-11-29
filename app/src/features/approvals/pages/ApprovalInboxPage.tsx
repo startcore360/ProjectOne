@@ -133,7 +133,7 @@ export default function ApprovalInboxPage() {
           ) : (
             <div className="app-approval-list">
               {filteredItems.map((item) => (
-                <button type="button" key={item.approvalRequestId}
+                <Button type="button" key={item.approvalRequestId} variant="tertiary" block
                   className={item.approvalRequestId === selectedId ? "app-approval-item is-selected" : "app-approval-item"}
                   onClick={() => setSelectedId(item.approvalRequestId)}>
                   <span className="app-approval-item__top">
@@ -143,7 +143,7 @@ export default function ApprovalInboxPage() {
                   <span className="app-approval-item__meta">Step {item.stepNo}</span>
                   <span className="app-approval-item__meta">Requested by {readable(item.requesterActiveRole)}</span>
                   <span className="app-approval-item__date">{formatDate(item.requestedAt)}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}
