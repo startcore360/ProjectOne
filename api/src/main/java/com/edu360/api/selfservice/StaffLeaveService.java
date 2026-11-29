@@ -337,7 +337,7 @@ public class StaffLeaveService {
         }
         BigDecimal lossOfPay = isLossOfPay ? days
                 : (tracksBalance && !Boolean.TRUE.equals(policy.get("can_go_negative"))
-                    ? days.subtract(available).max(ZERO) : ZERO);
+                    ? days.subtract(available.max(ZERO)).max(ZERO) : ZERO);
         UUID requestId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         String activeRole = TenantContext.currentActiveRoleCode();
@@ -400,13 +400,21 @@ public class StaffLeaveService {
         BigDecimal days = (BigDecimal) row.get("days_counted");
         BigDecimal lossDays = Boolean.TRUE.equals(type.get("is_loss_of_pay")) ? days : BigDecimal.ZERO;
         if (Boolean.TRUE.equals(type.get("tracks_balance")) && !Boolean.TRUE.equals(type.get("is_loss_of_pay"))) {
+            Map<String, Object> policy = staffPolicy(tenantId, institutionId,
+                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"));
+            if (Boolean.TRUE.equals(policy.get("can_go_negative"))) {
+                throw new BusinessRuleViolationException("LOSS_OF_PAY_NOT_REQUIRED",
+                        "This policy allows a negative leave balance, so no unpaid days need confirmation. Ask your Admin if this looks incorrect.");
+            }
+            LocalDate startDate = ((java.sql.Date) row.get("start_date")).toLocalDate();
+            int leaveYear = leaveYear(startDate, ((Number) policy.get("leave_year_start_month")).intValue());
             BigDecimal available = BigDecimal.ZERO;
             List<BigDecimal> balances = jdbc.query("""
                     SELECT credited_days-used_days FROM app.leave_balance
                      WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
                     """, (rs, rowNum) -> rs.getBigDecimal(1), tenantId, row.get("for_staff_profile_id"),
-                    row.get("leave_type_id"), ((java.sql.Date) row.get("start_date")).toLocalDate().getYear());
-            if (!balances.isEmpty()) available = balances.get(0);
+                    row.get("leave_type_id"), leaveYear);
+            if (!balances.isEmpty()) available = balances.get(0).max(BigDecimal.ZERO);
             lossDays = days.subtract(available).max(BigDecimal.ZERO);
         }
         if (lossDays.signum() <= 0) {
@@ -475,7 +483,9 @@ public class StaffLeaveService {
                             UPDATE app.leave_balance SET used_days=GREATEST(0,used_days-?),updated_by=?
                              WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
                             """, debited, actorId, tenantId, row.get("for_staff_profile_id"), row.get("leave_type_id"),
-                            ((java.sql.Date) row.get("start_date")).toLocalDate().getYear());
+                            policyLeaveYear(tenantId, (UUID) row.get("institution_id"),
+                                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"),
+                                    ((java.sql.Date) row.get("start_date")).toLocalDate()));
                 }
             }
         }
@@ -490,6 +500,37 @@ public class StaffLeaveService {
                        acted_by_user_id=?,acted_active_role=?,decided_at=now(),updated_by=?
                  WHERE tenant_id=? AND approval_request_id=? AND decision='PENDING'
                 """, actorId, TenantContext.currentActiveRoleCode(), actorId, tenantId, approvalId);
+    }
+
+    private Map<String, Object> staffPolicy(UUID tenantId, UUID institutionId,
+            UUID staffProfileId, UUID leaveTypeId) {
+        return jdbc.queryForMap("""
+                SELECT p.can_go_negative,p.leave_year_start_month
+                  FROM app.staff_leave_policy p
+                  JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
+                   AND sp.staff_profile_id=?
+                  JOIN LATERAL (
+                      SELECT sa.designation FROM app.staff_assignment sa
+                       WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                         AND sa.institution_id=p.institution_id AND sa.status='ACTIVE'
+                       ORDER BY sa.effective_from DESC LIMIT 1
+                  ) sa ON true
+                 WHERE p.tenant_id=? AND p.institution_id=? AND p.leave_type_id=? AND p.is_active
+                   AND p.staff_category=
+                     CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
+                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+                          ELSE 'NON_TEACHING' END
+                """, staffProfileId, tenantId, institutionId, leaveTypeId);
+    }
+
+    private int policyLeaveYear(UUID tenantId, UUID institutionId, UUID staffProfileId,
+            UUID leaveTypeId, LocalDate date) {
+        Map<String, Object> policy = staffPolicy(tenantId, institutionId, staffProfileId, leaveTypeId);
+        return leaveYear(date, ((Number) policy.get("leave_year_start_month")).intValue());
+    }
+
+    private static int leaveYear(LocalDate date, int startMonth) {
+        return date.getMonthValue() >= startMonth ? date.getYear() : date.getYear() - 1;
     }
 
     private Map<String, Object> leaveRequest(UUID tenantId, UUID requestId) {
