@@ -95,8 +95,7 @@ public class StaffBulkImportRowService {
                 experience, actor.userAccountId(), actor.tenantId(), staffId);
         if (hod) {
             roleAssignments.assignRole(actor, created.login().userAccountId(),
-                    new AssignRoleRequest(null, row.roleCode(), ScopeType.DEPARTMENT, institutionId,
-                            departmentId, null, null));
+                    departmentHodAssignment(institutionId, departmentId));
         }
         UUID staffAssignmentId = jdbc.queryForObject("""
                 select staff_assignment_id from app.staff_assignment
@@ -145,6 +144,11 @@ public class StaffBulkImportRowService {
                 created.login().temporaryPassword());
     }
 
+
+    static AssignRoleRequest departmentHodAssignment(UUID institutionId, UUID departmentId) {
+        return new AssignRoleRequest(null, "HEAD_OF_DEPARTMENT", ScopeType.DEPARTMENT,
+                institutionId, departmentId, null, null);
+    }
 
     private void assertActorMayAssign(RbacPrincipal actor, UUID institutionId, String targetRole) {
         List<String> actorRoles=jdbc.query("""
