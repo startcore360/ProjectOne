@@ -187,6 +187,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_NOT_READY","This upload is not ready to apply.");
         UUID jobId=(UUID)upload.get("import_job_id");
         ImportJob job=jobs.findByIdTenantIdAndIdImportJobId(tenantId,jobId).orElseThrow(()->new ResourceNotFoundException("Attendance import job not found."));
+        if(job.getErrorRows()!=null && job.getErrorRows()>0) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_HAS_ERRORS","This file contains row errors. Correct them and upload a clean file before approval or application.");
         FileObject file=files.findById(new FileObjectId(tenantId,job.getSourceFileId())).orElseThrow(()->new ResourceNotFoundException("Attendance CSV source file is unavailable."));
         List<List<String>> parsed=parse(new String(storage.read(file.getStorageKey()),StandardCharsets.UTF_8));
         Map<String,Integer> header=index(parsed.get(0));
