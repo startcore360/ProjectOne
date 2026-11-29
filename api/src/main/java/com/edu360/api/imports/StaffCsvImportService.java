@@ -54,9 +54,12 @@ public class StaffCsvImportService {
         authorize(actor,institutionId);
         String type=jdbc.queryForObject("select upper(institution_type) from app.institution where tenant_id=? and institution_id=?",
                 String.class,actor.tenantId(),institutionId);
+        Integer activeYear=jdbc.queryForObject("select max(academic_year) from app.academic_session where tenant_id=? and (institution_id=? or institution_id is null) and status='ACTIVE'",
+                Integer.class,actor.tenantId(),institutionId);
+        String sampleYear=activeYear==null?"":activeYear.toString();
         List<List<String>> samples="COLLEGE".equals(type)
-                ? List.of(List.of("Asha Rao","asha@example.edu","+919876543210","HOD","Mathematics;Physics","BSc Computer Science/Semester 1/A","Science","2026-06-01","PERMANENT","MSc Mathematics","8"))
-                : List.of(List.of("Asha Rao","asha@example.edu","+919876543210","Class Teacher","Mathematics","Class 8/A","", "2026-06-01","PERMANENT","BEd","5"));
+                ? List.of(List.of("Asha Rao","asha@example.edu","+919876543210","HOD","Mathematics;Physics","BSc Computer Science/Semester 1/A","Science","2026-06-01","PERMANENT","MSc Mathematics","8",sampleYear))
+                : List.of(List.of("Asha Rao","asha@example.edu","+919876543210","Class Teacher","Mathematics","Class 8/A","", "2026-06-01","PERMANENT","BEd","5",sampleYear));
         String csv=String.join(",",HEADERS)+"\n"+String.join(",",samples.get(0))+"\n";
         return new ImportTemplateResponse("STAFF","staff_import_"+type.toLowerCase()+".csv",HEADERS,samples,csv);
     }
@@ -70,7 +73,7 @@ public class StaffCsvImportService {
         if(parsed.size()<2) throw new BusinessRuleViolationException("EMPTY_IMPORT_FILE",
                 "The CSV must contain the staff template header and at least one staff row.");
         Map<String,Integer> header=index(parsed.get(0));
-        for(String required:HEADERS) if(!header.containsKey(key(required)))
+        for(String required:REQUIRED_HEADERS) if(!header.containsKey(key(required)))
             throw new BusinessRuleViolationException("STAFF_TEMPLATE_HEADER_MISSING",
                     "The CSV is missing the '"+required+"' column. Download the current staff template and try again.");
         UUID tenantId=actor.tenantId(),fileId=UUID.randomUUID(),jobId=UUID.randomUUID();
