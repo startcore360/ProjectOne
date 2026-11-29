@@ -186,7 +186,7 @@ public class StudentDirectoryService {
         if(newValue==null||newValue.isBlank()||newValue.length()>500) throw new BusinessRuleViolationException("RECORD_CORRECTION_VALUE_REQUIRED","Enter a valid new value of up to 500 characters.");
         if(details==null||details.isBlank()||details.length()>2000) throw new BusinessRuleViolationException("RECORD_CORRECTION_DETAILS_REQUIRED","Explain why the student record needs correction.");
         NoDuesVerificationService.ClearanceResult clearance=noDues.verifyClearance(studentId);
-        if(!clearance.clear()) throw new BusinessRuleViolationException("NO_DUES_PENDING","The record correction cannot be submitted until outstanding dues or clearances are resolved. Contact the finance or owning department office.");
+        String noDuesResult=clearance.clear()?"CLEAR":"DUES_PENDING";
         String payload;
         try { payload=objectMapper.writeValueAsString(Map.of("field",field,"newValue",newValue.trim())); }
         catch(Exception ex) { throw new IllegalStateException("The record correction request could not be prepared.",ex); }
@@ -203,9 +203,9 @@ public class StudentDirectoryService {
                 INSERT INTO app.certificate_request(tenant_id,certificate_request_id,student_profile_id,institution_id,
                     requested_by_user_id,requester_kind,request_type,details,correction_payload,no_dues_result,
                     approval_request_id,status,created_by,updated_by)
-                VALUES(?,?,?,?,?,?,'RECORD_CORRECTION',?,?::jsonb,'CLEAR',?,'REQUESTED',?,?)
+                VALUES(?,?,?,?,?,?,'RECORD_CORRECTION',?,?::jsonb,?,?,'REQUESTED',?,?)
                 """,tenantId,requestId,studentId,institutionId,actor.userAccountId(),requesterKind,details.trim(),payload,
-                approvalId,actor.userAccountId(),actor.userAccountId());
+                noDuesResult,approvalId,actor.userAccountId(),actor.userAccountId());
         return jdbc.getJdbcTemplate().queryForMap("SELECT certificate_request_id,request_type,status,details,created_at FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,requestId);
     }
 
