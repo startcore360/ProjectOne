@@ -262,6 +262,11 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   const [marqueePaused, setMarqueePaused] = useState(false);
   const [marqueeReverse, setMarqueeReverse] = useState(false);
   const [activeVideoTestimonial, setActiveVideoTestimonial] = useState<LandingTestimonialItem | null>(null);
+  const [videoPlaybackError, setVideoPlaybackError] = useState("");
+
+  useEffect(() => {
+    setVideoPlaybackError("");
+  }, [activeVideoTestimonial?.testimonialId]);
 
   // Demo Modal
   const [demoModalOpen, setDemoModalOpen] = useState(false);
@@ -1394,13 +1399,25 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                 <video
                   controls
                   autoPlay
+                  playsInline
+                  preload="metadata"
                   poster={publicMediaUrl(activeVideoTestimonial.posterMediaId) ?? undefined}
                   src={publicMediaUrl(activeVideoTestimonial.videoMediaId) ?? undefined}
+                  onError={() => setVideoPlaybackError("This video could not be played. Check the media file and try again.") }
+                  onLoadedData={() => setVideoPlaybackError("")}
                 />
               ) : activeVideoTestimonial.videoUrl ? (
                 activeVideoTestimonial.videoUrl.endsWith(".mp4") ||
                 activeVideoTestimonial.videoUrl.endsWith(".webm") ? (
-                  <video controls autoPlay src={activeVideoTestimonial.videoUrl} />
+                  <video
+                    controls
+                    autoPlay
+                    playsInline
+                    preload="metadata"
+                    src={activeVideoTestimonial.videoUrl}
+                    onError={() => setVideoPlaybackError("This video could not be played. Check the media file and try again.") }
+                    onLoadedData={() => setVideoPlaybackError("")}
+                  />
                 ) : (
                   <iframe
                     src={activeVideoTestimonial.videoUrl}
@@ -1418,6 +1435,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                 </div>
               )}
             </div>
+            {videoPlaybackError && <Notice tone="danger">{videoPlaybackError}</Notice>}
             <p className="landing-quote-card__text">“{activeVideoTestimonial.quoteText}”</p>
           </div>
         )}
