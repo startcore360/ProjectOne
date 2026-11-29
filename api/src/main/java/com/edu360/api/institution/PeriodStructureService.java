@@ -87,7 +87,7 @@ public class PeriodStructureService {
  }
  @Transactional public CopyPlan copyPreviousYear(RbacPrincipal actor,UUID institution,UUID target){
   CopyPlan preview=copyPreview(actor,institution,target);int year=academicYear(actor.tenantId(),institution,target);UUID source=previousSession(actor.tenantId(),institution,year-1);
-  if(source==null)return preview;List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND academic_session_id=? ORDER BY structure_name",actor.tenantId(),institution,source);
+  if(source==null)return preview;List<Map<String,Object>> rows=jdbc.queryForList("SELECT ps.*,ps.working_days::text AS working_days_text FROM app.period_structure ps WHERE ps.tenant_id=? AND ps.institution_id=? AND ps.academic_session_id=? ORDER BY ps.structure_name",actor.tenantId(),institution,source);
   List<String> copied=new ArrayList<>(),skipped=new ArrayList<>();
   for(var row:rows){String label=scopeLabel(actor.tenantId(),row);if(existsTarget(actor.tenantId(),institution,target,row)){skipped.add(label+" — already exists");continue;}
    UUID group=null;if(row.get("class_group_id")!=null){Map<String,Object> g=jdbc.queryForMap("SELECT group_name FROM app.class_group WHERE tenant_id=? AND class_group_id=?",actor.tenantId(),row.get("class_group_id"));group=UUID.randomUUID();
