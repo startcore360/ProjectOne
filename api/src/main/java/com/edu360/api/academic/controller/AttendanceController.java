@@ -1,6 +1,6 @@
 package com.edu360.api.academic.controller;
 import java.math.BigDecimal;import java.time.LocalDate;import java.util.List;import java.util.Map;import java.util.UUID;
-import org.springframework.http.HttpStatus;import org.springframework.http.ResponseEntity;import org.springframework.security.core.Authentication;import org.springframework.web.bind.annotation.*;
+import org.springframework.http.HttpHeaders;import org.springframework.http.HttpStatus;import org.springframework.http.MediaType;import org.springframework.http.ResponseEntity;import org.springframework.security.core.Authentication;import org.springframework.web.bind.annotation.*;
 import com.edu360.api.academic.service.AttendanceService;import com.edu360.api.academic.service.AttendanceService.AttendanceItem;
 import com.edu360.api.config.TenantPrincipal;import com.edu360.api.exception.ResourceNotFoundException;import com.edu360.api.exception.UnauthorizedException;
 import jakarta.validation.Valid;import jakarta.validation.constraints.*;import lombok.RequiredArgsConstructor;
@@ -24,6 +24,11 @@ public class AttendanceController{
  @GetMapping("/register") public List<Map<String,Object>> register(@PathVariable UUID tenantId,@RequestParam UUID institutionId,@RequestParam UUID sectionId,@RequestParam LocalDate date,Authentication auth){return service.register(tenantId,principal(auth,tenantId),institutionId,sectionId,date);}
  @GetMapping("/enrollments/{enrollmentId}/percentage") public Map<String,Object> percentage(@PathVariable UUID tenantId,@PathVariable UUID enrollmentId,@RequestParam UUID institutionId,Authentication auth){return service.percentage(tenantId,principal(auth,tenantId),institutionId,enrollmentId);}
  @GetMapping("/enrollments/{enrollmentId}/eligibility") public Map<String,Object> eligibility(@PathVariable UUID tenantId,@PathVariable UUID enrollmentId,@RequestParam UUID institutionId,Authentication auth){return service.eligibility(tenantId,principal(auth,tenantId),institutionId,enrollmentId);}
+ @GetMapping("/shortage") public List<Map<String,Object>> shortage(@PathVariable UUID tenantId,@RequestParam UUID institutionId,@RequestParam(required=false) UUID classId,@RequestParam(required=false) UUID programId,Authentication auth){return service.shortage(tenantId,principal(auth,tenantId),institutionId,classId,programId);}
+ @GetMapping(value="/shortage/export",produces="text/csv") public ResponseEntity<String> shortageCsv(@PathVariable UUID tenantId,@RequestParam UUID institutionId,@RequestParam(required=false) UUID classId,@RequestParam(required=false) UUID programId,Authentication auth){
+  String csv=service.shortageCsv(tenantId,principal(auth,tenantId),institutionId,classId,programId);
+  return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=attendance-shortage.csv").contentType(MediaType.parseMediaType("text/csv; charset=UTF-8")).body(csv);
+ }
  @GetMapping("/thresholds") public Map<String,Object> getThreshold(@PathVariable UUID tenantId,@RequestParam UUID institutionId,@RequestParam(required=false) UUID departmentId,Authentication auth){return service.threshold(tenantId,principal(auth,tenantId),institutionId,departmentId);}
  @PutMapping("/thresholds") public Map<String,Object> threshold(@PathVariable UUID tenantId,@Valid @RequestBody ThresholdRequest body,Authentication auth){return service.updateThreshold(tenantId,principal(auth,tenantId),body.institutionId(),body.departmentId(),body.minimumAttendancePercentage(),body.effectiveFrom());}
  public record EntriesRequest(@NotNull UUID institutionId,@NotNull UUID attendanceSessionId,@NotEmpty List<@Valid EntryRequest> entries){}
