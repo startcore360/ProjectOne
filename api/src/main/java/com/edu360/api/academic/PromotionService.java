@@ -43,6 +43,12 @@ public class PromotionService {
     @Autowired(required = false)
     private com.edu360.api.approval.ApprovalCountPublisher approvalCountPublisher;
 
+    @Autowired(required = false)
+    private PromotionRunItemRepository promotionItems;
+
+    @Autowired(required = false)
+    private PromotionStudentTransactionService studentTransactions;
+
     @Autowired
     public PromotionService(
             PromotionRunRepository repository,
@@ -268,6 +274,7 @@ public class PromotionService {
         boolean approved = "APPROVED".equalsIgnoreCase(request.decision());
         if (approved) {
             run.setStatus("APPROVED");
+            run.setApprovedBy(principal.userAccountId());
         } else {
             run.setStatus("REJECTED");
         }
@@ -328,20 +335,45 @@ public class PromotionService {
                     "Promotion run must be approved by Principal before execution.");
         }
 
-        run.setStatus("EXECUTED");
+        if (promotionItems == null || studentTransactions == null) {
+            throw new BusinessRuleViolationException("PROMOTION_EXECUTION_UNAVAILABLE",
+                    "Student-by-student promotion processing is not configured. Contact the application administrator.");
+        }
+        if (run.getApprovedBy() == null || run.getApprovedBy().equals(run.getCreatedBy())) {
+            throw new UnauthorizedException("A promotion run must be approved by a different person before it can be applied.");
+        }
+        List<PromotionRunItem> pending = promotionItems.findByIdTenantIdAndPromotionRunIdOrderByCreatedAt(tenantId, runId)
+                .stream().filter(item -> "PENDING".equals(item.getExecutionStatus())).toList();
+        if (pending.isEmpty()) {
+            throw new BusinessRuleViolationException("PROMOTION_PREVIEW_REQUIRED",
+                    "No pending student decisions were found. Preview the run again before applying it.");
+        }
+        int succeeded = 0;
+        int failed = 0;
+        for (PromotionRunItem item : pending) {
+            try {
+                studentTransactions.applyOne(tenantId, runId, item.getId().getPromotionRunItemId(), principal.userAccountId());
+                succeeded++;
+            } catch (RuntimeException failure) {
+                failed++;
+                studentTransactions.markFailed(tenantId, runId, item.getId().getPromotionRunItemId(),
+                        principal.userAccountId(), "This student's placement could not be completed. Check the section and enrollment, correct the issue, and contact the institution administrator if it continues.");
+            }
+        }
+        run.setStatus(failed == 0 ? "EXECUTED" : "PARTIAL_EXECUTED");
         run.setExecutedAt(Instant.now());
+        run.setUndoUntil(Instant.now().plus(java.time.Duration.ofDays(7)));
+        run.setExecutionSummary("{\"succeeded\":" + succeeded + ",\"failed\":" + failed + "}");
         run.setUpdatedAt(Instant.now());
         run.setUpdatedBy(principal.userAccountId());
         run = repository.save(run);
-
-        auditLogService.record(
-                AuditEventType.ACADEMIC_SESSION_CREATED,
-                null,
-                principal.userAccountId().toString(),
-                tenantId.toString(),
-                "Promotion run " + runId + " executed"
-        );
-
-        return PromotionRunResponse.from(run);
+        String summary = succeeded + " student placement(s) completed; " + failed
+                + " could not be completed. " + (failed == 0
+                ? "You can undo this run for seven days if no attendance, marks or invoices are recorded in the new year."
+                : "Review the failed student placements and correct the listed issues. Contact the institution administrator for help.");
+        auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED, null,
+                principal.userAccountId().toString(), tenantId.toString(),
+                "Promotion run " + runId + " applied; success=" + succeeded + ", failed=" + failed);
+        return PromotionRunResponse.from(run, summary);
     }
 }
