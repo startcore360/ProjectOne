@@ -296,6 +296,21 @@ public class StaffLeavePolicyService {
                 """, actorId, tenantId, runId);
     }
 
+    static void validateHalfDayPolicy(boolean policyAllowsHalfDay, boolean halfDayRequested) {
+        if (halfDayRequested && !policyAllowsHalfDay) {
+            throw new BusinessRuleViolationException("HALF_DAY_NOT_ALLOWED",
+                    "Half-day leave is not allowed by this policy. Choose a full day or ask your Admin for guidance.");
+        }
+    }
+
+    static BigDecimal lossOfPayDays(BigDecimal requestedDays, BigDecimal availableDays,
+            boolean canGoNegative, boolean isLossOfPay) {
+        if (isLossOfPay) return requestedDays;
+        if (canGoNegative) return ZERO;
+        BigDecimal available = availableDays == null ? BigDecimal.ZERO : availableDays.max(BigDecimal.ZERO);
+        return requestedDays.subtract(available).max(BigDecimal.ZERO);
+    }
+
     static BigDecimal carryForwardAmount(BigDecimal available, BigDecimal limit) {
         if (available == null || limit == null || available.signum() <= 0 || limit.signum() <= 0) return ZERO;
         return available.min(limit).setScale(1, RoundingMode.DOWN);
