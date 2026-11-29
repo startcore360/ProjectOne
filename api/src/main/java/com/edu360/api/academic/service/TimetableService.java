@@ -232,7 +232,7 @@ public class TimetableService {
         String sql="""
             SELECT ts.timetable_slot_id,ts.institution_id,ts.academic_session_id,ts.section_id,ts.subject_group_id,
                    ts.subject_allocation_id,ts.period_no,ts.teacher_id,sp.full_name AS teacher_name,
-                   sa.course_offering_id,ts.room_id,r.name AS room_number,NULL::text AS building,ts.day_of_week,ts.start_time,ts.end_time,
+                   sa.course_offering_id,ts.room_id,COALESCE(r.name,ts.room_label) AS room_number,NULL::text AS building,ts.day_of_week,ts.start_time,ts.end_time,
                    ts.is_online,ts.valid_from,ts.valid_to,ts.status,ts.row_version,
                    ml.meeting_link_id,ml.provider,ml.occurrence_date,ml.status AS meeting_status
               FROM app.timetable_slot ts
@@ -350,7 +350,7 @@ public class TimetableService {
 
     private Map<String,Object> slot(UUID tenantId,UUID slotId){
         try{return jdbc.queryForMap("""
-            SELECT ts.*,sp.full_name AS teacher_name,r.name AS room_number,NULL::text AS building
+            SELECT ts.*,sp.full_name AS teacher_name,COALESCE(r.name,ts.room_label) AS room_number,NULL::text AS building
               FROM app.timetable_slot ts
               LEFT JOIN app.staff_profile sp ON sp.tenant_id=ts.tenant_id AND sp.staff_profile_id=ts.teacher_id
               LEFT JOIN app.room r ON r.tenant_id=ts.tenant_id AND r.institution_id=ts.institution_id AND r.room_id=ts.room_id
