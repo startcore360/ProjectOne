@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,7 @@ import com.edu360.api.files.FileObjectRepository;
 import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.identity.StudentCreateRequest;
+import com.edu360.api.identity.StudentProfileResponse;
 import com.edu360.api.identity.UserAccountRepository;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.imports.dto.ImportJobResponse;
@@ -43,6 +45,7 @@ import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.dto.CreateUserRequest;
+import com.edu360.api.rbac.dto.CreateUserResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -74,6 +77,9 @@ public class UserBulkUploadService {
     private final StudentImportResolver studentImportResolver;
     private final com.edu360.api.identity.StudentProfileRepository studentProfileRepository;
     private final com.edu360.api.institution.InstitutionIdFormatService idFormatService;
+
+    @Autowired(required = false)
+    private SignInSheetService signInSheetService;
 
     /** Import kind for the owner-friendly "students and their guardians" file (names, not ids). */
     public static final String KIND_STUDENT_FAMILIES = "STUDENT_FAMILIES";
@@ -483,6 +489,7 @@ public class UserBulkUploadService {
 
         int importedCount = 0;
         int runtimeErrorCount = 0;
+        List<SignInSheetEntry> signInSheetEntries = new ArrayList<>();
 
         for (int lineIdx = 1; lineIdx < lines.length; lineIdx++) {
             int rowNumber = lineIdx + 1;
@@ -544,7 +551,11 @@ public class UserBulkUploadService {
                             rollValue == null || rollValue.isBlank() ? null : rollValue.trim());
                     TenantPrincipal importActor = new TenantPrincipal(principal.tenantId(),
                             principal.userAccountId(), UserType.STAFF, "Bulk student import", false);
-                    rowService.createStudent(importActor, studentRequest);
+                    StudentProfileResponse createdStudent = rowService.createStudent(importActor, studentRequest);
+                    if (createdStudent.temporaryPassword() != null && !createdStudent.temporaryPassword().isBlank()) {
+                        signInSheetEntries.add(new SignInSheetEntry(createdStudent.fullName(), "STUDENT",
+                                createdStudent.studentCode(), createdStudent.temporaryPassword()));
+                    }
                 } else {
                     UserType userType = ("FACULTY".equals(normalizedUserType) || "TEACHER".equals(normalizedUserType))
                             ? UserType.STAFF : UserType.valueOf(normalizedUserType);
@@ -559,7 +570,12 @@ public class UserBulkUploadService {
                             instId,
                             null
                     );
-                    rowService.createUser(principal, createReq);
+                    CreateUserResponse createdUser = rowService.createUserWithCredentials(principal, createReq);
+                    if (createdUser.temporaryPassword() != null && !createdUser.temporaryPassword().isBlank()) {
+                        signInSheetEntries.add(new SignInSheetEntry(createdUser.displayName(),
+                                roleCode == null || roleCode.isBlank() ? userType.name() : roleCode.trim(),
+                                createdUser.email(), createdUser.temporaryPassword()));
+                    }
                 }
                 importedCount++;
             } catch (Exception ex) {
@@ -591,6 +607,9 @@ public class UserBulkUploadService {
         job.setUpdatedAt(Instant.now());
         job.setUpdatedBy(principal.userAccountId());
         importJobRepository.save(job);
+        if (signInSheetService != null) {
+            signInSheetService.prepare(principal, tenantId, job, signInSheetEntries);
+        }
 
         // Audit log
         auditLogService.record(
@@ -604,7 +623,7 @@ public class UserBulkUploadService {
         log.info("Import job {} completed in tenant {}: imported {} users under mode {}",
                 importJobId, tenantId, importedCount, job.getImportMode());
 
-        return ImportJobResponse.from(job);
+        return ImportJobResponse.from(job, signInSheetService != null && !signInSheetEntries.isEmpty());
     }
 
     private void verifyTenantAccess(RbacPrincipal principal, UUID tenantId) {

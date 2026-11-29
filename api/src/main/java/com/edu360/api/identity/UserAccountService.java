@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -17,6 +18,9 @@ import com.edu360.api.config.keycloak.KeycloakProvisioningException;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.DuplicateResourceException;
 import com.edu360.api.platform.PlanRepository;
+import com.edu360.api.institution.Institution;
+import com.edu360.api.institution.InstitutionRepository;
+import com.edu360.api.notifications.email.NotificationEmailPort;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
@@ -58,6 +62,12 @@ public class UserAccountService {
     private final KeycloakAdminClient keycloakAdminClient;
     private final RoleAssignmentService roleAssignmentService;
     private final AuditLogService auditLogService;
+
+    @Autowired(required = false)
+    private NotificationEmailPort notificationEmailPort;
+
+    @Autowired(required = false)
+    private InstitutionRepository institutionRepository;
 
     /**
      * Creates a new user account with Keycloak credentials and optional initial role (USER_CREATE).
@@ -202,7 +212,43 @@ public class UserAccountService {
                         + (normalizedEmail != null ? normalizedEmail : userAccountId) + ") in tenant " + tenantId
         );
 
-        return CreateUserResponse.from(savedAccount, tempPassword, assignedRole);
+        boolean emailConfigured = false;
+        String institutionName = "EDU 360";
+        try {
+            emailConfigured = notificationEmailPort != null && notificationEmailPort.isConfigured();
+        } catch (RuntimeException providerCheckFailure) {
+            log.warn("Email provider status could not be checked for tenant {}", tenantId);
+        }
+        try {
+            institutionName = request.institutionId() != null && institutionRepository != null
+                    ? institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, request.institutionId())
+                            .map(Institution::getInstitutionName)
+                            .orElseGet(() -> tenantRepository.findById(tenantId).map(Tenant::getTenantName).orElse("EDU 360"))
+                    : tenantRepository.findById(tenantId).map(Tenant::getTenantName).orElse("EDU 360");
+        } catch (RuntimeException tenantDetailsFailure) {
+            log.warn("Welcome email details could not be loaded for tenant {}", tenantId);
+        }
+        if (notificationEmailPort != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+            final String welcomeInstitutionName = institutionName;
+            final String welcomeEmail = normalizedEmail;
+            final String welcomeName = savedAccount.getDisplayName();
+            final String welcomeSignInName = normalizedEmail;
+            final UUID welcomeActorId = principal.userAccountId();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() {
+                    try {
+                        notificationEmailPort.enqueueWelcome(tenantId, welcomeActorId, welcomeEmail,
+                                welcomeName, welcomeInstitutionName, welcomeSignInName);
+                    } catch (RuntimeException emailQueueFailure) {
+                        log.warn("Welcome email could not be queued for user {} in tenant {}", userAccountId, tenantId);
+                    }
+                }
+            });
+        }
+        String emailMessage = emailConfigured
+                ? "Your account was created. A welcome email is queued; your Admin will share sign-in details if needed. Contact EDU 360 support if delivery does not arrive."
+                : "Email is not set up yet. The person was created. Give them the password shown here, or ask EDU 360 support to switch email on.";
+        return CreateUserResponse.from(savedAccount, tempPassword, assignedRole, emailMessage);
     }
 
     /**

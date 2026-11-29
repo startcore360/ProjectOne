@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS app.email_outbox (
         REFERENCES app.user_account (tenant_id, user_account_id) ON DELETE RESTRICT
 );
 
+CREATE TRIGGER trg_touch BEFORE UPDATE ON app.email_outbox FOR EACH ROW EXECUTE FUNCTION app.fn_touch();
+
 CREATE INDEX IF NOT EXISTS ix_email_outbox_due
     ON app.email_outbox (tenant_id, status, next_attempt_at, created_at);
 

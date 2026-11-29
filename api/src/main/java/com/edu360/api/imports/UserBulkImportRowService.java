@@ -21,6 +21,7 @@ import com.edu360.api.institution.InstitutionRepository;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.rbac.dto.CreateUserRequest;
+import com.edu360.api.rbac.dto.CreateUserResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -47,6 +48,11 @@ public class UserBulkImportRowService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void createUser(RbacPrincipal actor, CreateUserRequest request) {
         userAccounts.createUser(actor, request);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public CreateUserResponse createUserWithCredentials(RbacPrincipal actor, CreateUserRequest request) {
+        return userAccounts.createUser(actor, request);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

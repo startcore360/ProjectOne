@@ -17,12 +17,21 @@ public record CreateUserResponse(
         UserAccountStatus status,
         String temporaryPassword,
         String initialRole,
-        Instant createdAt
+        Instant createdAt,
+        String message
 ) {
     public static CreateUserResponse from(
             UserAccount account,
             String temporaryPassword,
             String initialRole) {
+        return from(account, temporaryPassword, initialRole, null);
+    }
+
+    public static CreateUserResponse from(
+            UserAccount account,
+            String temporaryPassword,
+            String initialRole,
+            String message) {
         return new CreateUserResponse(
                 account.getId().getUserAccountId(),
                 account.getId().getTenantId(),
@@ -33,7 +42,8 @@ public record CreateUserResponse(
                 account.getStatus(),
                 temporaryPassword,
                 initialRole,
-                account.getCreatedAt() != null ? account.getCreatedAt() : Instant.now()
+                account.getCreatedAt() != null ? account.getCreatedAt() : Instant.now(),
+                message
         );
     }
 }
