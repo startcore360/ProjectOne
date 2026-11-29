@@ -16,6 +16,10 @@ type RegisterRow = {
   session_kind: string;
 };
 
+function attendanceStatusLabel(status: string) {
+  return ({ PRESENT: "Present", ABSENT: "Absent", ON_APPROVED_LEAVE: "On approved leave", NOT_HELD: "Not held" } as Record<string,string>)[status] ?? "Not recorded";
+}
+
 export default function AttendanceCorrectionRequestPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -105,7 +109,7 @@ export default function AttendanceCorrectionRequestPage() {
         <form className="app-form" onSubmit={submit}>
           <SelectField id="correction-entry" label="Student and submitted status" required value={entryKey} onChange={(event) => setEntryKey(event.target.value)}>
             <option value="">Choose a student</option>
-            {submittedEntries.map((row) => <option key={row.attendance_entry_id ?? ""} value={row.attendance_entry_id ?? ""}>{row.full_name ?? "Student"} · {row.attendance_status ?? "Recorded"}</option>)}
+            {submittedEntries.map((row) => <option key={row.attendance_entry_id ?? ""} value={row.attendance_entry_id ?? ""}>{row.full_name ?? "Student"} · {attendanceStatusLabel(row.attendance_status ?? "")}</option>)}
           </SelectField>
           <SelectField id="correction-status" label="Correct status" required value={newStatus} onChange={(event) => setNewStatus(event.target.value)}>
             <option value="PRESENT">Present</option><option value="ABSENT">Absent</option>
