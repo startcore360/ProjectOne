@@ -48,3 +48,14 @@ BEGIN
         RAISE EXCEPTION 'policy-aware negative balance function is missing';
     END IF;
 END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='staff_leave_policy'
+                   AND policyname='p_institution' AND permissive='RESTRICTIVE') THEN
+        RAISE EXCEPTION 'staff_leave_policy institution RLS is missing';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_leave_balance_staff_type_year') THEN
+        RAISE EXCEPTION 'staff leave balance uniqueness key is missing';
+    END IF;
+END $$;
