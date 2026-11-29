@@ -67,11 +67,25 @@ public class FeeSetupService {
              ORDER BY fee_head_name
             """, Map.of("tenantId", tenantId));
         List<Map<String, Object>> policies = policies(tenantId, institutionId);
+        List<Map<String, Object>> policyHeadRules = jdbc.queryForList("""
+            SELECT fhr.fee_policy_id AS "feePolicyId", fhr.fee_head_id AS "feeHeadId",
+                   fh.fee_head_name AS "feeHeadName", fhr.min_amount AS "minAmount",
+                   fhr.max_amount AS "maxAmount", fhr.proration_mode AS "prorationMode"
+              FROM app.fee_head_rule fhr
+              JOIN app.fee_policy fp
+                ON fp.tenant_id=fhr.tenant_id AND fp.fee_policy_id=fhr.fee_policy_id
+              JOIN app.fee_head fh
+                ON fh.tenant_id=fhr.tenant_id AND fh.fee_head_id=fhr.fee_head_id
+             WHERE fhr.tenant_id=:tenantId AND fp.institution_id=:institutionId
+               AND fp.status='PUBLISHED' AND fh.status='ACTIVE'
+             ORDER BY fp.version_no DESC, fh.fee_head_name
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("institutionId", institutionId));
         Map<String, Object> result = new java.util.HashMap<>();
         result.put("institution", institution);
         result.put("academicYears", sessions);
         result.put("feeHeads", heads);
         result.put("feePolicies", policies);
+        result.put("feeHeadRules", policyHeadRules);
         if ("SCHOOL".equals(institution.get("institutionType"))) {
             result.put("classes", jdbc.queryForList("""
                 SELECT class_id AS id, class_name AS name
@@ -261,6 +275,38 @@ public class FeeSetupService {
                 .addValue("effectiveFrom", request.effectiveFrom() == null ? LocalDate.now() : request.effectiveFrom())
                 .addValue("actorId", actor.userAccountId()));
         if (changed == 0) throw new ResourceNotFoundException("Fee policy not found for this institution.");
+        if (request.headRules() != null) {
+            java.util.Set<UUID> updatedHeads = new java.util.HashSet<>();
+            for (FeeHeadRuleUpdate rule : request.headRules()) {
+                if (rule == null || rule.feeHeadId() == null || rule.minAmount() == null || rule.maxAmount() == null
+                        || rule.minAmount().signum() < 0 || rule.maxAmount().compareTo(rule.minAmount()) < 0) {
+                    throw new BusinessRuleViolationException("FEE_POLICY_RULE_INVALID",
+                            "Each fee head needs a non-negative minimum and a maximum not lower than the minimum.");
+                }
+                if (!updatedHeads.add(rule.feeHeadId())) {
+                    throw new BusinessRuleViolationException("FEE_POLICY_RULE_DUPLICATE",
+                            "A fee head can appear only once in a policy.");
+                }
+                String mode = rule.prorationMode() == null ? "FULL" : rule.prorationMode().trim().toUpperCase();
+                if (!List.of("FULL", "PRO_RATA").contains(mode)) {
+                    throw new BusinessRuleViolationException("FEE_POLICY_PRORATION_INVALID",
+                            "Choose Full or Pro-rata for each fee head.");
+                }
+                int ruleChanged = jdbc.update("""
+                    UPDATE app.fee_head_rule
+                       SET min_amount=:minAmount, max_amount=:maxAmount, proration_mode=:mode,
+                           updated_at=now(), updated_by=:actorId
+                     WHERE tenant_id=:tenantId AND fee_policy_id=:policyId AND fee_head_id=:headId
+                    """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("policyId", policyId)
+                        .addValue("headId", rule.feeHeadId()).addValue("minAmount", rule.minAmount())
+                        .addValue("maxAmount", rule.maxAmount()).addValue("mode", mode)
+                        .addValue("actorId", actor.userAccountId()));
+                if (ruleChanged == 0) {
+                    throw new BusinessRuleViolationException("FEE_POLICY_HEAD_NOT_INCLUDED",
+                            "One of the selected fee heads is not included in this policy. Refresh the policy and try again.");
+                }
+            }
+        }
         audit.record(AuditEventType.EDIT, null, actor.userAccountId().toString(), tenantId.toString(), "Fee policy " + name + " updated.");
         return Map.of("id", policyId, "name", name, "status", "UPDATED");
     }
@@ -459,6 +505,12 @@ public class FeeSetupService {
     }
 
     public record FeeHeadRequest(UUID institutionId, String name, String category) {}
-    public record FeePolicyRequest(UUID institutionId, String name, LocalDate effectiveFrom, String penaltyPolicyNote) {}
+    public record FeePolicyRequest(UUID institutionId, String name, LocalDate effectiveFrom, String penaltyPolicyNote,
+                                   List<FeeHeadRuleUpdate> headRules) {
+        public FeePolicyRequest(UUID institutionId, String name, LocalDate effectiveFrom, String penaltyPolicyNote) {
+            this(institutionId, name, effectiveFrom, penaltyPolicyNote, null);
+        }
+    }
+    public record FeeHeadRuleUpdate(UUID feeHeadId, BigDecimal minAmount, BigDecimal maxAmount, String prorationMode) {}
     public record StandardPolicyRequest(UUID institutionId, LocalDate effectiveFrom) {}
 }
