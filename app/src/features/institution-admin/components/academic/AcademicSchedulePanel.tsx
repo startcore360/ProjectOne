@@ -159,6 +159,8 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     });
   };
   const editStructure=async(item:PeriodStructureItem)=>{
+    setError("");
+    try{
     setSemesters([]);setYears([]);setEditingId(item.periodStructureId);setName(item.name);setWorkingDays(item.workingDays);setSlots(item.slots.map(s=>({...s,startTime:s.startTime.slice(0,5),endTime:s.endTime.slice(0,5)})));setClassGroupId(item.classGroupId);setYearId("");setSemesterId("");
     if(school){setGroupName(item.groupName||"");setClassIds(item.classIds||[]);}
     else if(item.programId){
@@ -172,7 +174,8 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
         }
       }else{setYearId(item.programYearId||"");setSemesterId("");}
     }
-    setMessage("You are editing the selected structure. Saving will be refused if published timetable slots depend on it; affected class or program names will be shown.");
+    setMessage("You are editing the selected structure. Saving will be refused if published timetable slots depend on it; affected class or program names will be shown. Contact your institution Admin or EDU 360 support if the scope needs correction.");
+    }catch(e){setError(explainFailure(e));}
   };
   const currentStructures=useMemo(()=>structures.filter(x=>x.academicSessionId===sessionId),[structures,sessionId]);
 
@@ -195,7 +198,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
       {DAY_NAMES.map(d=><CheckboxField key={d.value} id={`c2-working-day-${d.value}`} label={d.label} checked={workingDays.includes(d.value)} onChange={e=>setWorkingDays(v=>e.target.checked?[...v,d.value]:v.filter(x=>x!==d.value))}/>)}
     </fieldset>
     {school?<><TextField id="c2-class-group-name" label="Class group name (for example Nursery–UKG, 1–5, 6–8 or 9–12)" value={groupName} onChange={e=>setGroupName(e.target.value)} disabled={readOnly}/>
-      <fieldset disabled={readOnly||busy}><legend>Classes in this group</legend>{schoolClasses.length===0?<EmptyState title="No school classes yet" description="Add school classes first, then return here to group them and configure their timings."/>:schoolClasses.map(c=><CheckboxField key={c.classId} id={`c2-class-${c.classId}`} label={c.className} checked={classIds.includes(c.classId)} onChange={e=>setClassIds(v=>e.target.checked?[...v,c.classId]:v.filter(x=>x!==c.classId))}/>)}</fieldset>
+      <fieldset disabled={readOnly||busy}><legend>Classes in this group</legend>{schoolClasses.length===0?<EmptyState title="No school classes yet" description="Add school classes first, then return here to group them and configure their timings. If classes should already be listed, contact your institution Admin or EDU 360 support."/>:schoolClasses.map(c=><CheckboxField key={c.classId} id={`c2-class-${c.classId}`} label={c.className} checked={classIds.includes(c.classId)} onChange={e=>setClassIds(v=>e.target.checked?[...v,c.classId]:v.filter(x=>x!==c.classId))}/>)}</fieldset>
     </>:<>
       <SelectField id="c2-program" label="Program" value={programId} onChange={e=>{setProgramId(e.target.value);setYearId("");setSemesterId("");setYears([]);setSemesters([]);}}><option value="">Choose program</option>{programs.map(p=><option key={p.programId} value={p.programId}>{p.programName}</option>)}</SelectField>
       <SelectField id="c2-program-year" label="Program year or semester override (optional)" value={yearId} onChange={e=>{setYearId(e.target.value);setSemesterId("");setSemesters([]);}}><option value="">Use program-wide schedule</option>{years.map(y=><option key={y.programYearId} value={y.programYearId}>{y.label}</option>)}</SelectField>
