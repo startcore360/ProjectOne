@@ -105,7 +105,7 @@ public class UserBulkImportRowService {
                         UserType.GUARDIAN, guardian.fullName(), guardian.email(), guardian.mobile(), null,
                         parentRole, ScopeType.INSTITUTION, request.institutionId(), null));
             }
-            guardianLinks.linkGuardian(tenantId, student.id(), actor, new LinkGuardianRequest(
+            guardianLinks.linkGuardianForBulkImport(tenantId, student.id(), actor, new LinkGuardianRequest(
                     guardian.fullName(), guardian.mobile(), guardian.email(),
                     guardian.relationship() == null || guardian.relationship().isBlank() ? "Parent" : guardian.relationship(),
                     true));
