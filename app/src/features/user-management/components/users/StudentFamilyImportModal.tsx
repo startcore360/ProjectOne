@@ -49,7 +49,7 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
       const link = document.createElement("a");
       link.href = url; link.download = data.filename || "student-family-template.csv";
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-    } catch (cause) { setError(getApiErrorMessage(cause)); }
+    } catch (cause) { setError(`${getApiErrorMessage(cause)} Contact your Institution Admin or EDU 360 support if the problem continues.`); }
     finally { setTemplateLoading(false); }
   };
 
