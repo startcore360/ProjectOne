@@ -56,7 +56,7 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
 
     @Override
     @Transactional
-    public Map<String,Object> completeYearEndWithdrawal(TenantPrincipal actor,UUID requestId,String reason){
+    public Map<String,Object> completeYearEndWithdrawal(TenantPrincipal actor,UUID requestId,String reason,String noDuesOverrideReason){
         Map<String,Object> request=jdbc.query("SELECT * FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=? FOR UPDATE",
                 rs->{ if(!rs.next()) return null; Map<String,Object> row=new java.util.HashMap<>(); java.sql.ResultSetMetaData md=rs.getMetaData(); for(int n=1;n<=md.getColumnCount();n++) row.put(md.getColumnLabel(n),rs.getObject(n)); return row; },
                 actor.tenantId(),requestId);
@@ -69,8 +69,21 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
             throw new BusinessRuleViolationException("CERTIFICATE_NOT_PREPARED","Prepare the transfer certificate through the existing certificate workflow before withdrawing the student.");
         if(request.get("withdrawal_applied_at")!=null)
             throw new BusinessRuleViolationException("WITHDRAWAL_ALREADY_APPLIED","This year-end withdrawal has already been applied.");
-        if("DUES_PENDING".equals(request.get("no_dues_result"))&&request.get("no_dues_override_by")==null)
-            throw new BusinessRuleViolationException("NO_DUES_PENDING","Withdrawal is blocked until dues are cleared or the Principal records the existing no-dues override.");
+        NoDuesVerificationService.ClearanceResult clearance=noDues.verifyClearance(studentId);
+        String savedOverride=(String)request.get("no_dues_override_reason");
+        String overrideReason=noDuesOverrideReason!=null&&!noDuesOverrideReason.isBlank()?noDuesOverrideReason.trim():savedOverride;
+        boolean hasSavedOverride=request.get("no_dues_override_by")!=null&&savedOverride!=null&&!savedOverride.isBlank();
+        if(!clearance.clear()&&!hasSavedOverride&&(overrideReason==null||overrideReason.isBlank())) {
+            String blockers=clearance.items().stream().filter(NoDuesVerificationService.DuesItem::blocking)
+                    .map(item->item.description()+" ("+item.itemCount()+" item(s), "+item.outstandingAmount()+")")
+                    .collect(java.util.stream.Collectors.joining("; "));
+            throw new BusinessRuleViolationException("NO_DUES_PENDING","Year-end withdrawal is blocked by: "+(blockers.isBlank()?"an unconfirmed no-dues clearance":blockers)+". Clear the dues or provide a reason for the existing Principal no-dues override, then contact the institution office if the balance is disputed.");
+        }
+        boolean newOverride=!clearance.clear()&&!hasSavedOverride&&overrideReason!=null&&!overrideReason.isBlank();
+        if(newOverride) permissions.authorize(principal,"NO_DUES_OVERRIDE",RbacScope.institution(institution),RbacTarget.NONE);
+        jdbc.update("UPDATE app.certificate_request SET no_dues_result=?,no_dues_override_by=CASE WHEN ? THEN ? ELSE no_dues_override_by END,no_dues_override_at=CASE WHEN ? THEN now() ELSE no_dues_override_at END,no_dues_override_reason=CASE WHEN ? THEN ? ELSE no_dues_override_reason END,updated_by=? WHERE tenant_id=? AND certificate_request_id=?",
+                clearance.clear()?"CLEAR":"DUES_PENDING",newOverride,newOverride?actor.userAccountId():null,newOverride,newOverride, newOverride?overrideReason:null,
+                actor.userAccountId(),actor.tenantId(),requestId);
         if(reason==null||reason.isBlank()||reason.trim().length()>500)
             throw new BusinessRuleViolationException("WITHDRAWAL_REASON_REQUIRED","Enter a year-end withdrawal reason of up to 500 characters.");
         Map<String,Object> enrollment=jdbc.query("SELECT e.enrollment_id,s.end_date FROM app.student_enrollment e JOIN app.academic_session s ON s.tenant_id=e.tenant_id AND s.academic_session_id=e.academic_session_id WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL ORDER BY e.started_on DESC LIMIT 1 FOR UPDATE OF e",
