@@ -29,7 +29,7 @@ export default function YearEndOperationsPage(){
    <SelectField id="year-end-to" label="Next academic year" value={toSessionId} onChange={e=>{setToSessionId(e.target.value);setRun(null);}} disabled={!institutionId||loading}><option value="">Choose next academic year</option>{sessions.filter(s=>s.academicSessionId!==fromSessionId).map(s=><option key={s.academicSessionId} value={s.academicSessionId}>{s.sessionLabel}</option>)}</SelectField>
    <p>Open the next year first if its sections and structures have not been created. The rollover copies existing structures as drafts and skips existing records.</p>
   </Panel>
-  {institution&&fromSessionId&&<AcademicYearRolloverWizard tenantId={tenantId??""} institutionId={institutionId} fromSessionId={fromSessionId} institutionType={institution.institutionType} />}
+  {institution&&fromSessionId&&<AcademicYearRolloverWizard tenantId={tenantId??""} institutionId={institutionId} fromSessionId={fromSessionId} institutionType={institution.institutionType} onOpened={(id)=>setToSessionId(id)} />}
   {institution&&fromSessionId&&toSessionId&&!run&&<Panel title="Start promotion preview"><p>Preview outcomes for the selected {institution.institutionType==="SCHOOL"?"school classes":"college programmes"} before submitting for approval.</p><Button onClick={()=>void createRun()} busy={busy}>Create promotion preview</Button></Panel>}
   {run&&<Panel title="Promotion approval">
     <p>Run status: {run.status}. The person who requests the run cannot approve it.</p>
