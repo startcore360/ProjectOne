@@ -473,7 +473,7 @@ export default function AppLayout() {
               </div>
             );
           })}
-          {!navigation.some((i) => i.to === "/role-previews") && user?.platformRole === "PRODUCT_OWNER" && import.meta.env.DEV && (
+          {!navigation.some((i) => i.to === "/role-previews") && user?.platformRole === "PRODUCT_OWNER" && (
             <NavLink to="/role-previews" end title="Role dashboard previews" className={({ isActive }) => "app-nav__link" + (isActive ? " is-active" : "")}>
               <Icon name="eye" size={20}/><span>Role previews</span>
             </NavLink>
