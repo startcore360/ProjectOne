@@ -8,6 +8,13 @@ type Exam = { exam_id: string; exam_name: string; exam_type: string; start_date:
 type Publication = { result_publication_id: string; exam_id: string; exam_name: string; section_id: string | null; section_name: string | null; status: string; published_at: string; withdrawn_at: string | null; publisher_basis: string };
 type Marksheet = { full_name: string; admission_id: string; student_code: string; exam_name: string; total_marks: number; max_total_marks: number; percentage: number; overall_outcome: string; semester_gpa: number | null; cgpa: number | null; status: string; scheme_name: string; lines: Array<{ subject_name: string; marks_obtained: number | null; grade_label: string | null; grade_points: number | null; credits: number | null; is_pass: boolean | null; special_code: string | null }> };
 
+function publicationStatusLabel(status: string) {
+  return status === "PUBLISHED" ? "Published" : status === "WITHDRAWN" ? "Withdrawn" : status === "REQUESTED" ? "Awaiting approval" : status;
+}
+function outcomeLabel(outcome: string) {
+  return outcome === "PASS" ? "Pass" : outcome === "FAIL" ? "Not passed" : outcome.replaceAll("_", " ").toLowerCase();
+}
+
 export default function ResultsAndMarksheetPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -93,7 +100,7 @@ export default function ResultsAndMarksheetPage() {
     setBusy(true); setError(""); setMessage("");
     try {
       await api.post(`/api/tenants/${tenantId}/academic/results/publications/${publicationId}/republish`);
-      setMessage("A new result publication was created. The database approval gate was checked before publication.");
+      setMessage("A new result publication was created. The existing marks and exam checks passed before publication.");
       await loadInstitutionData();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The result was not republished. Complete marks approval and contact the examination office if the issue continues."); }
     finally { setBusy(false); }
@@ -121,7 +128,7 @@ export default function ResultsAndMarksheetPage() {
       <Button type="button" disabled={!institutionId || !examId || !admissionNumber.trim() || loading} busy={loading} onClick={() => void findMarksheet()}>Find marksheet</Button>
       {marksheet && <div className="app-panel__body">
         <h3>{marksheet.full_name}</h3><p>Admission number: {marksheet.admission_id || marksheet.student_code} · Exam: {marksheet.exam_name}</p>
-        <p>Outcome: {marksheet.overall_outcome} · {marksheet.percentage ?? "—"}% · Status: {marksheet.status}</p>
+        <p>Outcome: {outcomeLabel(marksheet.overall_outcome)} · {marksheet.percentage ?? "—"}% · Status: {publicationStatusLabel(marksheet.status)}</p>
         {marksheet.semester_gpa !== null && <p>SGPA: {marksheet.semester_gpa} · CGPA: {marksheet.cgpa ?? "—"}</p>}
         {marksheet.semester_gpa === null && <p>School grade bands are shown against each subject below.</p>}
         <Button type="button" variant="secondary" onClick={() => void downloadMarksheetPdf()}>Download PDF marksheet</Button>
@@ -135,7 +142,7 @@ export default function ResultsAndMarksheetPage() {
       {loading ? <p role="status">Loading result publications…</p> : publications.length === 0 ? <EmptyState title="No result publications" description="There are no result publications in this institution yet." /> : <>
         <SelectField id="result-publication" label="Exam and publication" value={publicationId} onChange={(event) => setPublicationId(event.target.value)}>
           <option value="">Choose a publication</option>
-          {publications.map((item) => <option key={item.result_publication_id} value={item.result_publication_id}>{item.exam_name}{item.section_name ? ` · ${item.section_name}` : " · Whole exam"} · {item.status}</option>)}
+          {publications.map((item) => <option key={item.result_publication_id} value={item.result_publication_id}>{item.exam_name}{item.section_name ? ` · ${item.section_name}` : " · Whole exam"} · {publicationStatusLabel(item.status)}</option>)}
         </SelectField>
         {selectedPublication?.status === "PUBLISHED" && <>
           <TextField id="withdraw-reason" label="Reason for withdrawal" required value={withdrawReason} onChange={(event) => setWithdrawReason(event.target.value)} />
