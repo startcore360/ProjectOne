@@ -91,6 +91,25 @@ const guardianProfile = {
 afterEach(() => {
   vi.clearAllMocks();
   toastRegistry.clear();
+  it("shows an actionable empty state and retries a failed device lookup", async () => {
+    vi.mocked(profileService.get).mockResolvedValueOnce({ data: tenantProfile } as never);
+    vi.mocked(sessionsService.list)
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce({ data: [] } as never);
+    renderWithStore();
+
+    await screen.findByRole("heading", { name: "Jordan Lee" });
+    fireEvent.click(screen.getByRole("tab", { name: "Devices" }));
+
+    expect(await screen.findByRole("heading", { name: "Your devices could not be loaded" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { name: "No active devices" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh devices" })).toBeInTheDocument();
+    expect(screen.getByText(/contact EDU 360 support/)).toBeInTheDocument();
+    expect(sessionsService.list).toHaveBeenCalledTimes(2);
+  });
+
 });
 
 describe("ProfilePage", () => {
