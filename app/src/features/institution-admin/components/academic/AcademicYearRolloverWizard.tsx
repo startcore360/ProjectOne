@@ -33,6 +33,7 @@ export default function AcademicYearRolloverWizard({ tenantId, institutionId, fr
   const counts=(values:Record<string,number>)=>Object.entries(values).map(([key,value])=><li key={key}>{key.replace(/[A-Z]/g," x").replace(/x/g," ").replace(/^./,s=>s.toUpperCase())}: {value}</li>);
   return <Panel title="Open next academic year">
     <p>Prepare the next {institutionType === "SCHOOL" ? "school year and class sections" : "college year and programme sections"}. Preview the copy before opening it. Fee structures are copied as drafts and are never published by this action.</p>
+    {busy&&<Notice tone="info">Preparing the academic-year preview or copying eligible records…</Notice>}
     {error&&<Notice tone="danger">{error} If access is denied, ask the institution administrator to review your active role.</Notice>}
     {message&&<Notice tone="success">{message}</Notice>}
     <div className="app-form-grid">
