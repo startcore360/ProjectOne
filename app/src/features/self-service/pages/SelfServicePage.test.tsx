@@ -146,7 +146,7 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
   });
 
   it("allows staff to submit a leave request and refreshes the history", async () => {
-    const { container } = renderWithStore(<SelfServicePage />);
+    renderWithStore(<SelfServicePage />);
     await waitFor(() => expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("tab", { name: /Leave Balances & History/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Apply for leave" })).toBeInTheDocument());
