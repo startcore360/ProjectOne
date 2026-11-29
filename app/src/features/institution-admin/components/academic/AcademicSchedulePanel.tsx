@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { Button, Panel, SelectField, TextField, Notice, EmptyState } from "../../../../design-system/components";
+import { institutionService, type InstitutionItem, type AcademicSessionItem, type SchoolClassItem, type ProgramItem, type ProgramYearItem, type SemesterItem, type PeriodStructureItem, type PeriodStructureSlot, type RoomItem } from "../../api/institutionService";
+
+type Props = { tenantId: string; institution: InstitutionItem; schoolClasses: SchoolClassItem[]; programs: ProgramItem[]; readOnly?: boolean };
+const DAY_NAMES = [{value:1,label:"Monday"},{value:2,label:"Tuesday"},{value:3,label:"Wednesday"},{value:4,label:"Thursday"},{value:5,label:"Friday"},{value:6,label:"Saturday"},{value:7,label:"Sunday"}];
+
+export function AcademicSchedulePanel({tenantId,institution,schoolClasses,programs,readOnly=false}:Props) {
+  const school = institution.institutionType === "SCHOOL";
+  const [sessions,setSessions]=useState<AcademicSessionItem[]>([]);
+  const [structures,setStructures]=useState<PeriodStructureItem[]>([]);
+  const [rooms,setRooms]=useState<RoomItem[]>([]);
+  const [years,setYears]=useState<ProgramYearItem[]>([]);
+  const [semesters,setSemesters]=useState<SemesterItem[]>([]);
+  const [sessionId,setSessionId]=useState("");
+  const [programId,setProgramId]=useState("");
+  const [yearId,setYearId]=useState("");
+  const [semesterId,setSemesterId]=useState("");
+  const [groupName,setGroupName]=useState("");
+  const [classIds,setClassIds]=useState<string[]>([]);
+  const [name,setName]=useState("Daily periods");
+  const [template,setTemplate]=useState(school?"SCHOOL_STANDARD":"COLLEGE_STANDARD");
+  const [workingDays,setWorkingDays]=useState<number[]>([1,2,3,4,5]);
+  const [slots,setSlots]=useState<PeriodStructureSlot[]>([]);
+  const [roomName,setRoomName]=useState("");
+  const [roomKind,setRoomKind]=useState<RoomItem["kind"]>("CLASSROOM");
+  const [roomCapacity,setRoomCapacity]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const [message,setMessage]=useState("");
+  const [copyPlan,setCopyPlan]=useState<{copied:string[];skipped:string[]}|null>(null);
+  const [copyPreviewed,setCopyPreviewed]=useState(false);
+
+  const load = useCallback(async()=>{
+    setLoading(true);setError("");
+    try {
+      const [s,p,r]=await Promise.all([
+        institutionService.listAcademicSessions(tenantId,institution.institutionId),
+        institutionService.listPeriodStructures(tenantId,institution.institutionId),
+        institutionService.listRooms(tenantId,institution.institutionId)
+      ]);
+      setSessions(s);setStructures(p);setRooms(r);
+      setSessionId(current=>s.some(x=>x.academicSessionId===current)?current:(s.find(x=>x.status==="ACTIVE")?.academicSessionId??s[0]?.academicSessionId??""));
+    } catch(e) { setError(getApiErrorMessage(e)+" If you should have access, contact your institution Admin or EDU 360 support from the Support page."); }
+    finally {setLoading(false);}
+  },[tenantId,institution.institutionId]);
+  useEffect(()=>{void load();},[load]);
+
+  useEffect(()=>{
+    if(!programId||school)return;
+    let active=true;
+    institutionService.listProgramYears(tenantId,institution.institutionId,programId).then(items=>{
+      if(!active)return;setYears(items);setYearId("");setSemesters([]);setSemesterId("");
+    }).catch(e=>{if(active)setError(getApiErrorMessage(e));});
+    return()=>{active=false;};
+  },[tenantId,institution.institutionId,programId,school]);
+  useEffect(()=>{
+    if(!yearId||school)return;
+    let active=true;
+    institutionService.listSemesters(tenantId,institution.institutionId,yearId).then(items=>{
+      if(active){setSemesters(items);setSemesterId("");}
+    }).catch(e=>{if(active)setError(getApiErrorMessage(e));});
+    return()=>{active=false;};
+  },[tenantId,institution.institutionId,yearId,school]);
+
+  const useTemplate=async()=>{
+    setBusy(true);setError("");setMessage("");
+    try{
+      const result=await institutionService.getPeriodTemplate(tenantId,institution.institutionId,template);
+      setSlots(result.map(x=>({...x,startTime:x.startTime.slice(0,5),endTime:x.endTime.slice(0,5)})));
+      setName(template==="SCHOOL_PRIMARY"?"Primary day":template==="COLLEGE_STANDARD"?"College day":"School day");
+      setMessage("The template is ready to review. Check the start times and working days, then save it to create the period structure. Contact your institution Admin or EDU 360 support if you need help.");
+    }catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+  };
+  const save=async()=>{
+    setBusy(true);setError("");setMessage("");
+    try{
+      if(!sessionId)throw new Error("Choose an academic year before saving.");
+      if(!slots.length)throw new Error("Choose a default template before saving.");
+      if(!workingDays.length)throw new Error("Choose at least one working day.");
+      if(school&&(!groupName.trim()||!classIds.length))throw new Error("Name the class group and select at least one class.");
+      if(!school&&!programId)throw new Error("Choose a program before saving.");
+      await institutionService.createPeriodStructure(tenantId,institution.institutionId,{
+        academicSessionId:sessionId,name,workingDays,
+        ...(school?{classGroupName:groupName.trim(),classIds}:{programId,programYearId:yearId||null,semesterId:semesterId||null}),
+        slots
+      });
+      setMessage("The period structure was saved for the selected academic year. It now appears in the schedule list. Review the timings before publishing a timetable; contact your institution Admin or EDU 360 support if anything looks incorrect.");
+      setGroupName("");setClassIds([]);await load();
+    }catch(e){setError(e instanceof Error?e.message:getApiErrorMessage(e));}
+    finally{setBusy(false);}
+  };
+  const previewCopy=async()=>{
+    if(!sessionId){setError("Choose the target academic year before previewing the copy.");return;}
+    setBusy(true);setError("");setMessage("");
+    try{setCopyPlan(await institutionService.previewPeriodStructureCopy(tenantId,institution.institutionId,sessionId));setCopyPreviewed(true);setMessage("The previous-year copy preview is ready. Review what will be copied and skipped before confirming. Contact your institution Admin or EDU 360 support if a schedule is missing.");}
+    catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+  };
+  const confirmCopy=async()=>{
+    if(!sessionId)return;setBusy(true);setError("");setMessage("");
+    try{const result=await institutionService.copyPreviousYearPeriodStructures(tenantId,institution.institutionId,sessionId);setCopyPlan(result);setCopyPreviewed(false);setMessage(`Copied ${result.copied.length} structure(s) and skipped ${result.skipped.length}. The previous academic year was not changed. Review the copied schedules before publishing; contact your institution Admin or EDU 360 support if anything needs attention.`);await load();}
+    catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+  };
+  const createRoom=async()=>{
+    setBusy(true);setError("");setMessage("");
+    try{await institutionService.createRoom(tenantId,institution.institutionId,{name:roomName,kind:roomKind,capacity:roomCapacity?Number(roomCapacity):null});setRoomName("");setRoomCapacity("");setMessage("The room was added to this institution. You can now select it when assigning a timetable slot. Contact your institution Admin or EDU 360 support if the room details need correction.");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));}
+    catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+  };
+  const toggleRoom=async(room:RoomItem)=>{
+    setBusy(true);setError("");setMessage("");
+    try{await institutionService.setRoomStatus(tenantId,institution.institutionId,room.room_id,room.status==="ACTIVE"?"INACTIVE":"ACTIVE");setRooms(await institutionService.listRooms(tenantId,institution.institutionId));setMessage(`${room.name} is now ${room.status==="ACTIVE"?"inactive":"active"}. Existing timetable labels are unchanged. Contact your institution Admin or EDU 360 support if this was unexpected.`);}
+    catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
+  };
+  const currentStructures=useMemo(()=>structures.filter(x=>x.academicSessionId===sessionId),[structures,sessionId]);
+
+  if(loading)return <Panel title="Bell schedule and rooms"><p>Loading the academic year, schedules and rooms…</p></Panel>;
+  return <Panel title={school?"Class groups and bell schedule":"Program periods and bell schedule"} description={school?"Create one period structure for a named group of school classes. A class can belong to only one group in an academic year.":"Create a base period structure for a college program, with an optional program-year or semester override."}>
+    {error&&<Notice tone="danger">{error}</Notice>}
+    {message&&<Notice tone="success">{message}</Notice>}
+    {readOnly&&<Notice tone="info">Support inspection is read-only. Ask the institution Admin to make schedule or room changes.</Notice>}
+    <div className="app-form-grid">
+      <SelectField label="Academic year" value={sessionId} onChange={e=>{setSessionId(e.target.value);setCopyPlan(null);setCopyPreviewed(false);}}>
+        <option value="">Choose academic year</option>{sessions.map(s=><option key={s.academicSessionId} value={s.academicSessionId}>{s.sessionLabel}</option>)}
+      </SelectField>
+      <SelectField label="Default template" value={template} onChange={e=>setTemplate(e.target.value)}>
+        {school?<><option value="SCHOOL_STANDARD">School — 8 periods, 40 minutes, lunch after period 4</option><option value="SCHOOL_PRIMARY">Primary — 6 periods, 35 minutes, lunch after period 3</option></>:<option value="COLLEGE_STANDARD">College — 6 periods, 50 minutes, lunch after period 3</option>}
+      </SelectField>
+      <div><Button type="button" variant="secondary" disabled={readOnly||busy} onClick={()=>void useTemplate()}>Apply template</Button></div>
+      <TextField label="Structure name" value={name} onChange={e=>setName(e.target.value)} disabled={readOnly}/>
+    </div>
+    <fieldset disabled={readOnly||busy} className="app-schedule-days"><legend>Working days</legend>
+      {DAY_NAMES.map(d=><label key={d.value}><input type="checkbox" checked={workingDays.includes(d.value)} onChange={e=>setWorkingDays(v=>e.target.checked?[...v,d.value]:v.filter(x=>x!==d.value))}/>{d.label}</label>)}
+    </fieldset>
+    {school?<><TextField label="Class group name (for example Nursery–UKG, 1–5, 6–8 or 9–12)" value={groupName} onChange={e=>setGroupName(e.target.value)} disabled={readOnly}/>
+      <fieldset disabled={readOnly||busy}><legend>Classes in this group</legend>{schoolClasses.length===0?<EmptyState title="No school classes yet" description="Add school classes first, then return here to group them and configure their timings."/>:schoolClasses.map(c=><label key={c.classId}><input type="checkbox" checked={classIds.includes(c.classId)} onChange={e=>setClassIds(v=>e.target.checked?[...v,c.classId]:v.filter(x=>x!==c.classId))}/>{c.className}</label>)}</fieldset>
+    </>:<>
+      <SelectField label="Program" value={programId} onChange={e=>setProgramId(e.target.value)}><option value="">Choose program</option>{programs.map(p=><option key={p.programId} value={p.programId}>{p.programName}</option>)}</SelectField>
+      <SelectField label="Program year override (optional)" value={yearId} onChange={e=>setYearId(e.target.value)}><option value="">Use program-wide schedule</option>{years.map(y=><option key={y.programYearId} value={y.programYearId}>{y.label}</option>)}</SelectField>
+      <SelectField label="Semester override (optional)" value={semesterId} onChange={e=>setSemesterId(e.target.value)}><option value="">No semester override</option>{semesters.map(s=><option key={s.semesterId} value={s.semesterId}>{s.label}</option>)}</SelectField>
+    </>}
+    <div className="app-schedule-slot-list"><strong>Periods and breaks</strong>{slots.length===0?<p>Apply a template to start. You can then review the generated period times.</p>:slots.map(s=><div key={s.slotOrder} className="app-schedule-slot"><span>{s.isBreak?(s.breakLabel||"Break"):`Period ${s.periodNo}`}</span><span>{s.startTime}–{s.endTime}</span></div>)}</div>
+    <div className="app-inline-actions"><Button type="button" disabled={readOnly||busy||!sessionId} onClick={()=>void save()}>{busy?"Saving…":"Save period structure"}</Button><Button type="button" variant="secondary" disabled={readOnly||busy||!sessionId} onClick={()=>void previewCopy()}>Preview previous-year copy</Button></div>
+    {copyPlan&&copyPreviewed&&<div className="app-copy-preview"><h4>Copy preview</h4><p>Will copy ({copyPlan.copied.length})</p>{copyPlan.copied.length?copyPlan.copied.map(x=><div key={x}>{x}</div>):<p>Nothing new to copy.</p>}<p>Will skip ({copyPlan.skipped.length})</p>{copyPlan.skipped.map(x=><div key={x}>{x}</div>)}<Button type="button" disabled={readOnly||busy||!copyPlan.copied.length} onClick={()=>void confirmCopy()}>Confirm copy</Button></div>}
+    <div className="app-schedule-list"><h3>Saved structures for this academic year</h3>{currentStructures.length===0?<EmptyState title="No period structures yet" description="Apply a template and save a structure, or preview a copy from the previous academic year."/>:currentStructures.map(x=><div key={x.periodStructureId} className="app-schedule-card"><strong>{x.name}</strong><span>{x.groupName||x.programName}</span><span>{x.slots.filter(s=>!s.isBreak).length} periods · {x.workingDays.length} working days</span></div>)}</div>
+    <div className="app-room-section"><h3>Rooms and learning spaces</h3><div className="app-form-grid"><TextField label="Room name" value={roomName} onChange={e=>setRoomName(e.target.value)} disabled={readOnly}/><SelectField label="Kind" value={roomKind} onChange={e=>setRoomKind(e.target.value as RoomItem["kind"])}><option value="CLASSROOM">Classroom</option><option value="LAB">Lab</option><option value="GROUND">Ground</option><option value="HALL">Hall</option><option value="OTHER">Other</option></SelectField><TextField label="Capacity (optional)" value={roomCapacity} onChange={e=>setRoomCapacity(e.target.value)} disabled={readOnly}/><Button type="button" disabled={readOnly||busy||!roomName.trim()} onClick={()=>void createRoom()}>Add room</Button></div>
+      {rooms.length===0?<EmptyState title="No rooms registered" description="Add classrooms, labs, grounds or halls to make them available for timetable planning."/>:rooms.map(r=><div className="app-schedule-card" key={r.room_id}><strong>{r.name}</strong><span>{r.kind.toLowerCase()} · {r.capacity??"Capacity not set"} · {r.status.toLowerCase()}</span><Button type="button" variant="secondary" disabled={readOnly||busy} onClick={()=>void toggleRoom(r)}>{r.status==="ACTIVE"?"Deactivate":"Activate"}</Button></div>)}
+    </div>
+  </Panel>;
+}
