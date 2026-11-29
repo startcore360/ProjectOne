@@ -162,7 +162,7 @@ BEGIN
 
     SELECT CASE
              WHEN upper(COALESCE(p.employment_type, '')) = 'CONTRACT' THEN 'CONTRACT'
-             WHEN upper(COALESCE(sa.designation, '')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+             WHEN upper(COALESCE(sa.designation, '')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
              ELSE 'NON_TEACHING'
            END
       INTO v_category
