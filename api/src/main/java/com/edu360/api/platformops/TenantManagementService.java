@@ -58,6 +58,8 @@ import com.edu360.api.platform.PlanRepository;
 import com.edu360.api.platform.PlatformRole;
 import com.edu360.api.platformops.dto.CreatePlanRequest;
 import com.edu360.api.platformops.dto.PlanResponse;
+import com.edu360.api.platformops.billing.Invoice;
+import com.edu360.api.platformops.billing.dto.TenantActivationPaymentOptionResponse;
 import com.edu360.api.platformops.dto.TenantActivationRequest;
 import com.edu360.api.platformops.dto.TenantCreateRequest;
 import com.edu360.api.platformops.dto.TenantPageResponse;
@@ -1122,6 +1124,16 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
         );
     }
 
+    @Transactional(readOnly = true)
+    public List<TenantActivationPaymentOptionResponse> listActivationPayments(UUID tenantId) {
+        tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found: " + tenantId));
+        return invoiceRepository.findByTenantIdOrderByCreatedAtDesc(tenantId).stream()
+                .filter(invoice -> "PAID".equalsIgnoreCase(invoice.getStatus()))
+                .map(TenantActivationPaymentOptionResponse::from)
+                .toList();
+    }
+
     @Transactional
     public TenantResponse activateTenant(
             UUID tenantId,
@@ -1159,10 +1171,17 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
                             ? " (use reactivation)" : ""));
         }
 
-        // L-05 / D1: a tenant goes live only after its first invoice is PAID (R2-24).
-        if (!invoiceRepository.existsByTenantIdAndStatus(tenantId, "PAID")) {
+        // L-05 / D1: activation must name a specific paid invoice for this tenant (R2-24).
+        if (request == null || request.invoiceId() == null) {
             throw new BusinessRuleViolationException("PAYMENT_REQUIRED",
-                    "Tenant activation refused: no paid invoice exists for this tenant yet.");
+                    "Select a verified paid invoice before activating this tenant.");
+        }
+        Invoice selectedInvoice = invoiceRepository.findById(request.invoiceId())
+                .orElseThrow(() -> new BusinessRuleViolationException("PAYMENT_NOT_ELIGIBLE",
+                        "The selected payment record could not be found. Refresh the payment list and try again."));
+        if (!tenantId.equals(selectedInvoice.getTenantId()) || !"PAID".equalsIgnoreCase(selectedInvoice.getStatus())) {
+            throw new BusinessRuleViolationException("PAYMENT_NOT_ELIGIBLE",
+                    "Select a verified paid invoice belonging to this tenant.");
         }
 
         // Statutory go-live blocker evaluation (Rule 02_rules.sql app.go_live_blockers)
