@@ -317,7 +317,7 @@ public class UserBulkUploadService {
                 validateDateCell(dobValue, "dateOfBirth", "Date of birth", rowErrors);
                 if (rollValue != null && rollValue.length() > 30) {
                     rowErrors.add(new RowValidationError("rollNumber", "INVALID_FIELD_LENGTH",
-                            "Roll number must not exceed 30 characters."));
+                            "Roll number must not exceed 30 characters. Shorten it and validate again; contact your Institution Admin if the correct limit is unclear."));
                 }
                 if (loginValue != null && !loginValue.isBlank()
                         && !List.of("TRUE", "FALSE").contains(loginValue.trim().toUpperCase())) {
@@ -696,7 +696,7 @@ public class UserBulkUploadService {
             Set<String> seenAdmissionNumbers, Map<String, Boolean> guardiansInFile, List<RowValidationError> errors) {
         if (institutionId == null) {
             errors.add(new RowValidationError("institutionId", "REQUIRED_FIELD",
-                    "Choose the institution before importing students."));
+                    "Choose the institution before importing students; the institution determines the School or College placement rules. If the institution is missing, contact your Tenant Admin."));
             return;
         }
         boolean college = institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
@@ -724,7 +724,7 @@ public class UserBulkUploadService {
         if (admissionNumber != null) {
             if (admissionNumber.length() > 40) {
                 errors.add(new RowValidationError("admissionNumber", "INVALID_FIELD_LENGTH",
-                        "This admission number is too long (maximum 40 characters). Shorten it, or leave the cell empty and we will generate one."));
+                        "This admission number is too long (maximum 40 characters). Shorten it, or leave the cell empty and we will generate one; contact your Institution Admin if you need help."));
             } else if (!seenAdmissionNumbers.add(admissionNumber.toLowerCase())) {
                 errors.add(new RowValidationError("admissionNumber", "DUPLICATE_RESOURCE",
                         "Admission number is repeated in this file. Give each student a different number, or clear the cell to generate one; contact your Institution Admin if you need help."));
@@ -904,7 +904,7 @@ public class UserBulkUploadService {
         try {
             LocalDate.parse(value.trim());
         } catch (DateTimeParseException ex) {
-            errors.add(new RowValidationError(field, "INVALID_DATE", label + " must use YYYY-MM-DD."));
+            errors.add(new RowValidationError(field, "INVALID_DATE", label + " must use YYYY-MM-DD. Correct the date and validate again; contact your Institution Admin if you need help."));
         }
     }
 
