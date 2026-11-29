@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS app.import_sign_in_sheet (
         REFERENCES app.user_account (tenant_id, user_account_id) ON DELETE RESTRICT
 );
 
+DROP TRIGGER IF EXISTS trg_touch ON app.import_sign_in_sheet;
 CREATE TRIGGER trg_touch BEFORE UPDATE ON app.import_sign_in_sheet FOR EACH ROW EXECUTE FUNCTION app.fn_touch();
 
 CREATE INDEX IF NOT EXISTS ix_import_sign_in_sheet_expiry
