@@ -579,11 +579,72 @@ public class ApprovalInboxService {
         return new ResourceNotFoundException("Approval request " + approvalRequestId + " not found");
     }
 
+    private String subjectDisplay(ApprovalRequest request) {
+        if (jdbcTemplate == null || request == null || request.getSubjectId() == null) return null;
+        UUID tenantId=request.getId().getTenantId();
+        try {
+            if ("ATTENDANCE_CORRECTION_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Attendance correction · ',p.full_name,' · ',
+                           COALESCE(sc.class_name,pr.program_name,'Class or program'),' / ',
+                           COALESCE(sec.section_name,sm.label,'Section or semester'),' · ',
+                           to_char(s.attendance_date,'YYYY-MM-DD'))
+                    FROM app.attendance_correction_request acr
+                    JOIN app.attendance_session s ON s.tenant_id=acr.tenant_id AND s.institution_id=acr.institution_id
+                      AND s.attendance_session_id=acr.attendance_session_id
+                    JOIN app.attendance_correction ac ON ac.tenant_id=acr.tenant_id
+                      AND ac.attendance_correction_request_id=acr.attendance_correction_request_id
+                    JOIN app.attendance_entry ae ON ae.tenant_id=ac.tenant_id AND ae.institution_id=ac.institution_id
+                      AND ae.attendance_entry_id=ac.attendance_entry_id AND ae.academic_year=ac.academic_year
+                    JOIN app.student_enrollment se ON se.tenant_id=ae.tenant_id AND se.institution_id=ae.institution_id
+                      AND se.enrollment_id=ae.enrollment_id
+                    JOIN app.student_profile p ON p.tenant_id=se.tenant_id AND p.institution_id=se.institution_id
+                      AND p.student_profile_id=se.student_profile_id
+                    LEFT JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                    LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                    LEFT JOIN app.semester sm ON sm.tenant_id=sec.tenant_id AND sm.institution_id=sec.institution_id AND sm.semester_id=sec.semester_id
+                    LEFT JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.institution_id=sm.institution_id AND py.program_year_id=sm.program_year_id
+                    LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+                    WHERE acr.tenant_id=? AND acr.attendance_correction_request_id=? LIMIT 1
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("ATTENDANCE_BULK_UPLOAD".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Attendance upload · ',row_count,' rows')
+                    FROM app.attendance_bulk_upload WHERE tenant_id=? AND attendance_bulk_upload_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Result withdrawal · ',e.exam_name)
+                    FROM app.result_withdrawal_request w
+                    JOIN app.result_publication rp ON rp.tenant_id=w.tenant_id
+                      AND rp.result_publication_id=w.result_publication_id
+                    JOIN app.exam e ON e.tenant_id=rp.tenant_id AND e.exam_id=rp.exam_id
+                    WHERE w.tenant_id=? AND w.result_withdrawal_request_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("CERTIFICATE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Student record correction · ',p.full_name)
+                    FROM app.certificate_request cr
+                    JOIN app.student_profile p ON p.tenant_id=cr.tenant_id
+                      AND p.student_profile_id=cr.student_profile_id
+                    WHERE cr.tenant_id=? AND cr.certificate_request_id=?
+                      AND cr.request_type='RECORD_CORRECTION'
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+        } catch (EmptyResultDataAccessException ignored) {
+            return null;
+        }
+        return null;
+    }
+
     private ApprovalInboxItemDto toInboxItemDto(ApprovalStep step, ApprovalRequest request) {
         return new ApprovalInboxItemDto(
                 request.getId().getApprovalRequestId(), step.getStepNo(), step.getApproverRoleCode(),
                 step.getDecision(), request.getProcessCode(), request.getSubjectType(), request.getSubjectId(),
-                request.getInstitutionId(), request.getRequesterActiveRole(), request.getCreatedAt(),
+                subjectDisplay(request), request.getInstitutionId(), request.getRequesterActiveRole(), request.getCreatedAt(),
                 request.getCurrentStepNo(), request.getStatus());
     }
 
@@ -596,7 +657,7 @@ public class ApprovalInboxService {
         return new ApprovalSummaryDto(
                 request.getId().getApprovalRequestId(), request.getProcessCode(), request.getStatus(),
                 request.getCurrentStepNo(),
-                new ApprovalSummaryDto.SubjectRef(request.getSubjectType(), request.getSubjectId()),
+                new ApprovalSummaryDto.SubjectRef(request.getSubjectType(), request.getSubjectId(), subjectDisplay(request)),
                 steps.stream().map(this::toStepDto).toList());
     }
 }
