@@ -57,7 +57,7 @@ public class StudentImportResolver {
     public Placement resolve(UUID tenantId, UUID institutionId, String className, String sectionName,
             String academicYear) {
         if (institutionId == null) {
-            throw new PlacementException("We do not know which school or college these students belong to. Choose the institution at the top of this screen, then check the file again.");
+            throw new PlacementException("We do not know which school or college these students belong to. Choose the institution at the top of this screen, then check the file again. Contact your Tenant Admin if the institution is missing.");
         }
         AcademicSession session = pickSession(tenantId, institutionId, academicYear);
         List<Section> candidates = sections
@@ -79,10 +79,10 @@ public class StudentImportResolver {
         }
         if (candidates.isEmpty()) {
             throw new PlacementException("No active section matches class '" + nullToDash(className)
-                    + "', section '" + nullToDash(sectionName) + "' in " + session.getSessionLabel() + ". Check the spelling in your file against Setup > Academic structure, or add the section there and upload again.");
+                    + "', section '" + nullToDash(sectionName) + "' in " + session.getSessionLabel() + ". Check the spelling in your file against Setup > Academic structure, or add the section there and upload again. Contact your School Admin if the section is missing.");
         }
         if (candidates.size() > 1) {
-            throw new PlacementException("More than one section fits this row. Fill both the className and sectionName columns so we know exactly where this student belongs.");
+            throw new PlacementException("More than one section fits this row. Fill both the className and sectionName columns so we know exactly where this student belongs, or ask your School Admin to confirm the placement.");
         }
         Section section = candidates.get(0);
         return new Placement(section.getSectionId(), session.getAcademicSessionId());
@@ -96,7 +96,7 @@ public class StudentImportResolver {
     public Placement resolveCollege(UUID tenantId, UUID institutionId, String programName,
             String programYearName, String semesterName, String sectionName, String academicYear) {
         if (institutionId == null) {
-            throw new PlacementException("Choose the college at the top of this screen, then upload the file again.");
+            throw new PlacementException("Choose the college at the top of this screen, then upload the file again. Contact your Tenant Admin if the college is missing.");
         }
         if (!notBlank(programName)) {
             throw new PlacementException("The programName column is missing, so we cannot identify the college program. Add the exact program name from Academic structure; contact your College Admin if the program list is incorrect.");
