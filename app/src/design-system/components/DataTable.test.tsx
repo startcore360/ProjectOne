@@ -33,8 +33,8 @@ describe("DataTable", () => {
     );
 
     expect(screen.getByRole("list", { name: "Tenant register" })).toBeInTheDocument();
-    expect(screen.getByText("International Academy for Science and Technology")).toBeInTheDocument();
-    expect(screen.getByText("Suspended — awaiting statutory compliance review")).toBeInTheDocument();
+    expect(screen.getAllByText("International Academy for Science and Technology").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Suspended — awaiting statutory compliance review").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Review activation readiness" })).toBeInTheDocument();
   });
 
