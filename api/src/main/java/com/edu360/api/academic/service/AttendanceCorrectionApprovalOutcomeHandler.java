@@ -27,31 +27,25 @@ public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutco
     public void apply(UUID tenantId, ApprovalRequest approval, boolean approved, UUID actorUserId) {
         if (!supports(approval)) return;
         if (approved) {
-            int changed = jdbc.update("""
-                    UPDATE app.attendance_entry e
-                       SET status=c.new_status, recorded_via='CORRECTION',
-                           recorded_by_user_id=?, updated_by=?, row_version=row_version+1
+            Integer stale = jdbc.queryForObject("""
+                    SELECT count(*)
                       FROM app.attendance_correction c
-                      JOIN app.attendance_correction_request r
-                        ON r.tenant_id=c.tenant_id
-                       AND r.attendance_correction_request_id=c.attendance_correction_request_id
-                     WHERE c.tenant_id=? AND r.attendance_correction_request_id=?
-                       AND r.status='REQUESTED'
-                       AND e.tenant_id=c.tenant_id
-                       AND e.institution_id=c.institution_id
-                       AND e.attendance_entry_id=c.attendance_entry_id
-                       AND e.academic_year=c.academic_year
-                       AND e.status=c.old_status
-                    """, actorUserId, actorUserId, tenantId, approval.getSubjectId());
-            if (changed == 0) {
+                      JOIN app.attendance_entry e
+                        ON e.tenant_id=c.tenant_id AND e.institution_id=c.institution_id
+                       AND e.attendance_entry_id=c.attendance_entry_id AND e.academic_year=c.academic_year
+                     WHERE c.tenant_id=? AND c.attendance_correction_request_id=? AND e.status<>c.old_status
+                    """,Integer.class,tenantId,approval.getSubjectId());
+            if (stale != null && stale > 0) {
                 throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STALE",
-                        "The attendance entry changed after the correction was requested. Submit a new correction request.");
+                        "The original attendance changed after the request. Submit a new correction request.");
             }
-            jdbc.update("""
+            int changed=jdbc.update("""
                     UPDATE app.attendance_correction_request
                        SET status='APPROVED', applied_at=now(), updated_by=?
                      WHERE tenant_id=? AND attendance_correction_request_id=? AND status='REQUESTED'
-                    """, actorUserId, tenantId, approval.getSubjectId());
+                    """,actorUserId,tenantId,approval.getSubjectId());
+            if(changed!=1) throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STALE",
+                    "This attendance correction is no longer awaiting approval.");
         } else {
             jdbc.update("""
                     UPDATE app.attendance_correction_request
