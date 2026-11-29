@@ -52,14 +52,17 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     private final ImportRowErrorRepository errors;
     private final FileObjectRepository files;
     private final LocalFileStorage storage;
+    private final com.edu360.api.files.FileContentInspector inspector;
+    private final com.edu360.api.files.FileScanner scanner;
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
 
     public AttendanceBulkUploadService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             ImportJobRepository jobs, ImportRowErrorRepository errors, FileObjectRepository files,
-            LocalFileStorage storage, ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
+            LocalFileStorage storage, com.edu360.api.files.FileContentInspector inspector, com.edu360.api.files.FileScanner scanner,
+            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
         this.jdbc=jdbc; this.permissions=permissions; this.jobs=jobs; this.errors=errors; this.files=files;
-        this.storage=storage; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
+        this.storage=storage; this.inspector=inspector; this.scanner=scanner; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
     }
 
     public Map<String,Object> template(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
@@ -81,10 +84,14 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         for(String name:HEADERS) if(!header.containsKey(name)) throw new BusinessRuleViolationException("ATTENDANCE_HEADER_MISSING","The file is missing the '"+name+"' column. Download the current attendance template and try again.");
         UUID jobId=UUID.randomUUID(), fileId=UUID.randomUUID(), uploadId=UUID.randomUUID();
         byte[] bytes=csvContent.getBytes(StandardCharsets.UTF_8);
+        if(bytes.length>10_485_760) throw new BusinessRuleViolationException("ATTENDANCE_CSV_TOO_LARGE","The attendance CSV must be no larger than 10 MiB.");
+        String contentType=inspector.inspect("attendance_upload.csv","text/csv",bytes);
+        com.edu360.api.files.FileScanner.ScanResult scan=scanner.scan(bytes);
+        if(scan!=com.edu360.api.files.FileScanner.ScanResult.CLEAN) throw new BusinessRuleViolationException("ATTENDANCE_CSV_SCAN_PENDING","The attendance file has not passed security scanning. Try again after the file is cleared.");
         String sha=sha256(bytes), key=storage.store(tenantId,fileId,new ByteArrayInputStream(bytes));
         files.save(FileObject.builder().id(new FileObjectId(tenantId,fileId)).institutionId(institutionId)
                 .purpose("ATTENDANCE_UPLOAD").storageKey(key).originalFilename("attendance_upload.csv")
-                .contentType("text/csv").sizeBytes((long)bytes.length).sha256(sha).scanStatus("CLEAN").status("ACTIVE")
+                .contentType(contentType).sizeBytes((long)bytes.length).sha256(sha).scanStatus(scan.name()).status("ACTIVE")
                 .uploadedBy(actor.userAccountId()).createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build());
         int total=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();
         if(total==0) throw new BusinessRuleViolationException("ATTENDANCE_CSV_EMPTY","The file does not contain any student rows.");
@@ -125,7 +132,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 for(String issue:issues) errors.save(ImportRowError.builder().id(new ImportRowErrorId(tenantId,UUID.randomUUID()))
                         .importJobId(jobId).rowNumber(i+1).fieldName("row").errorCode("ATTENDANCE_ROW_INVALID")
                         .errorMessage(issue).rowData("{}").createdAt(Instant.now()).createdBy(actor.userAccountId())
-                        .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).build());
+                         .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).rowVersion(1).build());
             }
         }
         job.setStatus("VALIDATED"); job.setValidRows(valid); job.setErrorRows(invalid); jobs.save(job);
