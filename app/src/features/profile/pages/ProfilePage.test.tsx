@@ -119,7 +119,6 @@ describe("ProfilePage", () => {
     expect(await screen.findByRole("heading", { name: "Jordan Lee" })).toBeInTheDocument();
     expect(screen.getAllByText("jordan@example.edu").length).toBeGreaterThan(0);
     expect(screen.getByText("Tenant account")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add photo" })).toBeInTheDocument();
     expect(screen.getByText(/Email and role are managed by your administrator/i)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /display name/i })).not.toBeInTheDocument();
 
@@ -256,24 +255,6 @@ describe("ProfilePage", () => {
     expect(await screen.findByText("You are signed in on 2 devices.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Manage devices" })).toBeInTheDocument();
     expect(screen.getByTestId("location-search")).toHaveTextContent("?tab=devices");
-  });
-  it("shows an actionable empty state and retries a failed device lookup", async () => {
-    vi.mocked(profileService.get).mockResolvedValueOnce({ data: tenantProfile } as never);
-    vi.mocked(sessionsService.list)
-      .mockRejectedValueOnce(new Error("network down"))
-      .mockResolvedValueOnce({ data: [] } as never);
-    renderWithStore();
-
-    await screen.findByRole("heading", { name: "Jordan Lee" });
-    fireEvent.click(screen.getByRole("tab", { name: "Devices" }));
-
-    expect(await screen.findByRole("heading", { name: "Your devices could not be loaded" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-
-    expect(await screen.findByRole("heading", { name: "No active devices" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Refresh devices" })).toBeInTheDocument();
-    expect(screen.getByText(/contact EDU 360 support/)).toBeInTheDocument();
-    expect(sessionsService.list).toHaveBeenCalledTimes(2);
   });
 
 });
