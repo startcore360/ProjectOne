@@ -49,22 +49,28 @@ public class PeriodStructureService {
 
  @Transactional(readOnly=true) public List<String> publishedNames(UUID tenant,UUID institution,UUID id){
   Map<String,Object> s=jdbc.queryForMap("SELECT * FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND period_structure_id=?",tenant,institution,id);
-  if(s.get("class_group_id")!=null) return jdbc.queryForList("SELECT DISTINCT sc.class_name FROM app.timetable_slot ts
-   LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
-   LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
-   LEFT JOIN app.course_offering co ON co.tenant_id=sg.tenant_id AND co.institution_id=sg.institution_id AND co.course_offering_id=sg.course_offering_id
-   JOIN app.class_group_member gm ON gm.tenant_id=ts.tenant_id AND gm.institution_id=ts.institution_id
-     AND gm.academic_session_id=ts.academic_session_id AND gm.class_id=COALESCE(sec.class_id,co.class_id) AND gm.class_group_id=?
-   JOIN app.school_class sc ON sc.tenant_id=gm.tenant_id AND sc.class_id=gm.class_id
-   WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED'",String.class,s.get("class_group_id"),tenant,institution,s.get("academic_session_id"));
-  return jdbc.queryForList("SELECT DISTINCT p.program_name FROM app.timetable_slot ts
-   LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
-   LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
-   LEFT JOIN app.course_offering co ON co.tenant_id=sg.tenant_id AND co.institution_id=sg.institution_id AND co.course_offering_id=sg.course_offering_id
-   JOIN app.semester sem ON sem.tenant_id=ts.tenant_id AND sem.semester_id=COALESCE(sec.semester_id,co.semester_id)
-   JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
-   JOIN app.program p ON p.tenant_id=py.tenant_id AND p.program_id=py.program_id
-   WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED' AND p.program_id=?",String.class,tenant,institution,s.get("academic_session_id"),s.get("program_id"));
+  if(s.get("class_group_id")!=null) return jdbc.queryForList("""
+   SELECT DISTINCT sc.class_name
+     FROM app.timetable_slot ts
+     LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
+     LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
+     LEFT JOIN app.course_offering co ON co.tenant_id=sg.tenant_id AND co.institution_id=sg.institution_id AND co.course_offering_id=sg.course_offering_id
+     JOIN app.class_group_member gm ON gm.tenant_id=ts.tenant_id AND gm.institution_id=ts.institution_id
+       AND gm.academic_session_id=ts.academic_session_id AND gm.class_id=COALESCE(sec.class_id,co.class_id) AND gm.class_group_id=?
+     JOIN app.school_class sc ON sc.tenant_id=gm.tenant_id AND sc.class_id=gm.class_id
+    WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED'
+   """,String.class,s.get("class_group_id"),tenant,institution,s.get("academic_session_id"));
+  return jdbc.queryForList("""
+   SELECT DISTINCT p.program_name
+     FROM app.timetable_slot ts
+     LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
+     LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
+     LEFT JOIN app.course_offering co ON co.tenant_id=sg.tenant_id AND co.institution_id=sg.institution_id AND co.course_offering_id=sg.course_offering_id
+     JOIN app.semester sem ON sem.tenant_id=ts.tenant_id AND sem.semester_id=COALESCE(sec.semester_id,co.semester_id)
+     JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+     JOIN app.program p ON p.tenant_id=py.tenant_id AND p.program_id=py.program_id
+    WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED' AND p.program_id=?
+  """,String.class,tenant,institution,s.get("academic_session_id"),s.get("program_id"));
  }
 
  @Transactional(readOnly=true) public List<Map<String,Object>> rooms(RbacPrincipal actor,UUID institution){authorize(actor,institution);return jdbc.queryForList("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND institution_id=? ORDER BY name",actor.tenantId(),institution);}
