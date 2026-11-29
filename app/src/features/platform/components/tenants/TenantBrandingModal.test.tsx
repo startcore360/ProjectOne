@@ -36,7 +36,7 @@ describe("TenantBrandingModal", () => {
 
     expect(await screen.findByLabelText("Primary colour")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Choose logo" })).toBeInTheDocument();
-    expect(screen.getByLabelText("branding-logo")).toHaveAttribute("accept", "image/png,image/svg+xml");
+    expect(document.getElementById("branding-logo")).toHaveAttribute("accept", "image/png,image/svg+xml");
     expect(api.get).toHaveBeenCalledTimes(2);
   });
 });
