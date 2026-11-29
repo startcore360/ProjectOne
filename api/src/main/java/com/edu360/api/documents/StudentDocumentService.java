@@ -163,7 +163,7 @@ public class StudentDocumentService {
         document.setVerifiedBy(actor.userAccountId());
         document.setVerifiedAt(Instant.now());
         document.setUpdatedBy(actor.userAccountId());
-        return StudentDocumentResponse.from(documents.save(document));
+        return response(documents.save(document));
     }
 
     @Transactional
