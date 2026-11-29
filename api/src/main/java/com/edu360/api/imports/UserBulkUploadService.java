@@ -34,6 +34,7 @@ import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.identity.StudentCreateRequest;
 import com.edu360.api.identity.UserAccountRepository;
 import com.edu360.api.identity.UserType;
+import com.edu360.api.institution.InstitutionRepository;
 import com.edu360.api.imports.dto.ImportJobResponse;
 import com.edu360.api.imports.dto.ImportRowErrorResponse;
 import com.edu360.api.imports.dto.ImportTemplateResponse;
@@ -76,6 +77,7 @@ public class UserBulkUploadService {
     private final StudentImportResolver studentImportResolver;
     private final com.edu360.api.identity.StudentProfileRepository studentProfileRepository;
     private final com.edu360.api.institution.InstitutionIdFormatService idFormatService;
+    private final InstitutionRepository institutionRepository;
 
     @Autowired(required = false)
     private SignInSheetService signInSheetService;
@@ -90,17 +92,24 @@ public class UserBulkUploadService {
         String effectiveKind = kind != null ? kind.toUpperCase() : "USERS";
         List<String> headers;
         List<List<String>> sampleRows;
-        if (KIND_STUDENT_FAMILIES.equals(effectiveKind)) {
-            // Names a school already knows. No ids, no userType. Leave admissionNumber empty to have
-            // one generated; leave academicYear empty to use the current year.
+        if (KIND_STUDENT_FAMILIES.equals(effectiveKind)
+                || "STUDENT_FAMILIES_SCHOOL".equals(effectiveKind)) {
             headers = List.of("studentName", "className", "sectionName", "academicYear", "dateOfBirth",
-                    "admissionDate", "rollNumber", "admissionNumber", "guardianName", "guardianRelation",
-                    "guardianMobile", "guardianEmail");
-            sampleRows = List.of(
-                    List.of("Asha Rao", "8", "A", "", "2014-05-12", "2026-06-01", "12", "",
-                            "Ramesh Rao", "Father", "9876543210", "ramesh.rao@example.com"),
-                    List.of("Arun Rao", "6", "B", "", "2016-02-20", "2026-06-01", "7", "",
-                            "Ramesh Rao", "Father", "9876543210", ""));
+                    "admissionDate", "rollNumber", "admissionNumber",
+                    "guardian1Name", "guardian1Relation", "guardian1Mobile", "guardian1Email",
+                    "guardian2Name", "guardian2Relation", "guardian2Mobile", "guardian2Email");
+            sampleRows = List.of(List.of("Asha Rao", "8", "A", "", "2014-05-12", "2026-06-01", "12", "",
+                    "Ramesh Rao", "Father", "9876543210", "ramesh.rao@example.com",
+                    "Meera Rao", "Mother", "9876543211", "meera.rao@example.com"));
+        } else if ("STUDENT_FAMILIES_COLLEGE".equals(effectiveKind)) {
+            headers = List.of("studentName", "programName", "programYear", "semester", "sectionName",
+                    "academicYear", "dateOfBirth", "admissionDate", "rollNumber", "admissionNumber",
+                    "guardian1Name", "guardian1Relation", "guardian1Mobile", "guardian1Email",
+                    "guardian2Name", "guardian2Relation", "guardian2Mobile", "guardian2Email");
+            sampleRows = List.of(List.of("Asha Rao", "B.Tech Computer Science", "1", "1", "A", "",
+                    "2007-05-12", "2026-06-01", "12", "", "Ramesh Rao", "Father",
+                    "9876543210", "ramesh.rao@example.com", "Meera Rao", "Mother",
+                    "9876543211", "meera.rao@example.com"));
         } else if ("STUDENTS".equals(effectiveKind)) {
             headers = List.of("fullName", "userType", "institutionId", "sectionId", "academicSessionId",
                     "admissionDate", "dateOfBirth", "rollNumber", "createLogin");
@@ -123,6 +132,15 @@ public class UserBulkUploadService {
                 sampleRows,
                 csvTemplate
         );
+    }
+
+    /** Selects the owner-friendly template from the institution's persisted type. */
+    public ImportTemplateResponse getStudentFamilyTemplate(UUID tenantId, UUID institutionId) {
+        var institution = institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("The selected institution could not be found. Check the institution and ask your Tenant Admin if it is missing."));
+        String kind = "COLLEGE".equalsIgnoreCase(institution.getInstitutionType())
+                ? "STUDENT_FAMILIES_COLLEGE" : "STUDENT_FAMILIES_SCHOOL";
+        return getImportTemplate(kind);
     }
 
     /**
