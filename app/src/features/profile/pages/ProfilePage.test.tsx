@@ -119,6 +119,7 @@ describe("ProfilePage", () => {
     expect(await screen.findByRole("heading", { name: "Jordan Lee" })).toBeInTheDocument();
     expect(screen.getAllByText("jordan@example.edu").length).toBeGreaterThan(0);
     expect(screen.getByText("Tenant account")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeInTheDocument();
     expect(screen.getByText(/Email and role are managed by your administrator/i)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /display name/i })).not.toBeInTheDocument();
 
