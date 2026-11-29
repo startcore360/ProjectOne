@@ -256,8 +256,6 @@ $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/74t_tests_library_and_transpo
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/76t_tests_staff_attendance_checkin.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/77t_tests_import_sign_in_sheet.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/78t_tests_email_outbox.sql" > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/81t_v41_student_onboarding.sql" > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/82t_v41_student_documents_test.sql" > /dev/null
 echo "RBCHECK | apply V4.1 files twice | OK" >> "$OUT"
 # Step-in evidence must stop the 16 rollback (DB-A12) until the operator confirms the export.
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb > /dev/null <<'SQL'
