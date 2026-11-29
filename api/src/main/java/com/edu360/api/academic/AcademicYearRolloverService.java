@@ -39,6 +39,10 @@ public class AcademicYearRolloverService {
         if(r.academicYear()==null||r.academicYear()<2000||r.academicYear()>2200)
             throw new BusinessRuleViolationException("ROLLOVER_YEAR_INVALID","Enter a valid academic year between 2000 and 2200.");
         UUID t=actor.tenantId(),i=r.institutionId(),to=findOrCreateSession(t,i,r,actor.userAccountId());
+        jdbc.update("UPDATE app.academic_session SET is_current=false,updated_by=? WHERE tenant_id=? AND institution_id=? AND is_current=true AND academic_session_id<>?",
+                actor.userAccountId(),t,i,to);
+        jdbc.update("UPDATE app.academic_session SET status='ACTIVE',is_current=true,updated_by=? WHERE tenant_id=? AND academic_session_id=?",
+                actor.userAccountId(),t,to);
         UUID rollover=jdbc.query("INSERT INTO app.academic_year_rollover(tenant_id,rollover_id,institution_id,from_session_id,to_session_id,status,created_by,updated_by) VALUES(?,?,?,?,?,'PREVIEWED',?,?) ON CONFLICT(tenant_id,institution_id,to_session_id) DO NOTHING RETURNING rollover_id",
                 (rs,n)->rs.getObject(1,UUID.class),t,UUID.randomUUID(),i,r.fromSessionId(),to,actor.userAccountId(),actor.userAccountId())
                 .stream().findFirst().orElseGet(()->jdbc.queryForObject("SELECT rollover_id FROM app.academic_year_rollover WHERE tenant_id=? AND institution_id=? AND to_session_id=?",UUID.class,t,i,to));
@@ -64,12 +68,15 @@ public class AcademicYearRolloverService {
     private void validateSource(UUID t,OpenAcademicYearRequest r){
         if(count("SELECT count(*) FROM app.academic_session WHERE tenant_id=? AND academic_session_id=? AND institution_id=?",t,r.fromSessionId(),r.institutionId())!=1)
             throw new BusinessRuleViolationException("SOURCE_YEAR_NOT_FOUND","The selected previous academic year does not belong to this institution. Choose the correct year or contact the institution administrator.");
+        Integer sourceYear=jdbc.queryForObject("SELECT academic_year FROM app.academic_session WHERE tenant_id=? AND academic_session_id=? AND institution_id=?",Integer.class,t,r.fromSessionId(),r.institutionId());
+        if(r.academicYear()!=null&&sourceYear!=null&&r.academicYear()<=sourceYear)
+            throw new BusinessRuleViolationException("ROLLOVER_YEAR_NOT_NEXT","Choose an academic year later than the current year. Contact the institution administrator if the academic-year sequence is incorrect.");
     }
     private UUID findOrCreateSession(UUID t,UUID i,OpenAcademicYearRequest r,UUID actor){
         var rows=jdbc.query("SELECT academic_session_id,start_date,end_date,academic_year FROM app.academic_session WHERE tenant_id=? AND institution_id=? AND session_label=?",
                 (rs,n)->new Object[]{rs.getObject(1,UUID.class),rs.getDate(2).toLocalDate(),rs.getDate(3).toLocalDate(),rs.getInt(4)},t,i,r.sessionLabel());
         if(!rows.isEmpty()){Object[] x=rows.get(0);if(!r.startDate().equals(x[1])||!r.endDate().equals(x[2])||r.academicYear()!=(Integer)x[3])throw new BusinessRuleViolationException("TARGET_YEAR_CONFLICT","An academic year with this label already exists with different dates. Review it or contact the institution administrator.");return (UUID)x[0];}
-        UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.academic_session(tenant_id,academic_session_id,institution_id,session_label,start_date,end_date,academic_year,status,created_by,updated_by) VALUES(?,?,?,?,?,?,?,'PLANNED',?,?)",t,id,i,r.sessionLabel(),r.startDate(),r.endDate(),r.academicYear(),actor,actor);return id;
+        UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.academic_session(tenant_id,academic_session_id,institution_id,session_label,start_date,end_date,academic_year,status,is_current,created_by,updated_by) VALUES(?,?,?,?,?,?,?,'ACTIVE',true,?,?)",t,id,i,r.sessionLabel(),r.startDate(),r.endDate(),r.academicYear(),actor,actor);return id;
     }
     private Map<String,Integer> counts(UUID t,UUID i,UUID s){
         Map<String,Integer> m=new LinkedHashMap<>();
