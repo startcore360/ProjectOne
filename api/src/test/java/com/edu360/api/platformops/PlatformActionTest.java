@@ -42,7 +42,6 @@ import com.edu360.api.platform.PlanRepository;
 import com.edu360.api.platform.PlatformRole;
 import com.edu360.api.platform.PlatformUserStatus;
 import com.edu360.api.platformops.billing.Invoice;
-import com.edu360.api.platformops.billing.Invoice;
 import com.edu360.api.platformops.billing.InvoiceRepository;
 import com.edu360.api.platformops.billing.PlatformBillingController;
 import com.edu360.api.platformops.billing.PlatformBillingService;
@@ -406,7 +405,7 @@ class PlatformActionTest {
     @Test
     @DisplayName("ACT-TENANT_ACTIVATE-SCOPE: Non-platform principal rejected")
     void actTenantActivate_scope() {
-        TenantActivationRequest req = new TenantActivationRequest("PAY-1", "ok");
+        TenantActivationRequest req = new TenantActivationRequest(UUID.randomUUID(), "ok");
         assertThatThrownBy(() -> tenantController.activateTenant(tenantId, req, tenantAuth(tenantId)))
                 .isInstanceOf(UnauthorizedException.class);
     }
