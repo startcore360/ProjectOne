@@ -16,6 +16,19 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'C3-82 % missing tenant policy', v_table;
     END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_policies
+       WHERE schemaname='app' AND tablename=v_table AND policyname='p_institution'
+         AND qual LIKE '%app.institution_scope%' AND qual LIKE '%app.institution_ids%'
+         AND with_check LIKE '%app.institution_scope%' AND with_check LIKE '%app.institution_ids%'
+    ) THEN
+      RAISE EXCEPTION 'C3-82 % missing institution-scope policy with the established GUCs', v_table;
+    END IF;
+    IF (SELECT count(*) FROM information_schema.columns
+         WHERE table_schema='app' AND table_name=v_table
+           AND column_name IN ('created_at','created_by','updated_at','updated_by','row_version')) <> 5 THEN
+      RAISE EXCEPTION 'C3-82 % is missing standard audit columns', v_table;
+    END IF;
   END LOOP;
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
@@ -29,6 +42,16 @@ BEGIN
      WHERE conname='uq_student_document_student_type'
   ) THEN
     RAISE EXCEPTION 'C3-82 a student may have only one row per document checklist type';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conname='ck_student_document_status'
+       AND pg_get_constraintdef(oid) LIKE '%PENDING%'
+       AND pg_get_constraintdef(oid) LIKE '%SUBMITTED%'
+       AND pg_get_constraintdef(oid) LIKE '%VERIFIED%'
+       AND pg_get_constraintdef(oid) LIKE '%REJECTED%'
+  ) THEN
+    RAISE EXCEPTION 'C3-82 document status must include PENDING, SUBMITTED, VERIFIED and REJECTED';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
