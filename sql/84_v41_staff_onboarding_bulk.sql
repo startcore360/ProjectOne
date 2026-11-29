@@ -28,6 +28,6 @@ BEGIN
         ALTER TABLE app.staff_profile ADD CONSTRAINT ck_staff_profile_experience_years
             CHECK (experience_years IS NULL OR experience_years >= 0);
     END IF;
-END $;
+END $staff_fields$;
 
 COMMIT;
