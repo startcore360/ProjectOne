@@ -6,7 +6,7 @@ import { institutionService, type InstitutionItem } from "../../institution-admi
 
 type Assignment = { assignment_id: string; title: string; max_marks: number; due_at: string; status: string };
 type Criterion = { criterion: string; weight: number };
-type Submission = { submission_id: string; submitted_at: string; is_late: boolean; late_penalty_marks: number; status: string; marks_awarded: number | null; final_marks: number | null; feedback: string | null; full_name: string; student_code: string; admission_id: string; original_filename: string };
+type Submission = { submission_id: string; file_id: string; submitted_at: string; is_late: boolean; late_penalty_marks: number; status: string; marks_awarded: number | null; final_marks: number | null; feedback: string | null; full_name: string; student_code: string; admission_id: string; original_filename: string };
 
 function assignmentStatusLabel(status: string) {
   return ({ DRAFT: "Draft", PUBLISHED: "Published", CLOSED: "Closed" } as Record<string,string>)[status] ?? status;
@@ -73,6 +73,17 @@ export default function AssignmentSubmissionReviewPage() {
   const selectedSubmission = useMemo(() => submissions.find((item) => item.submission_id === submissionId), [submissions, submissionId]);
   const totalScore = rubric.reduce((sum, item) => sum + Number(scores[item.criterion] || 0), 0);
 
+  async function downloadSubmissionFile() {
+    if (!tenantId || !selectedSubmission?.file_id) return;
+    setError("");
+    try {
+      const response = await api.get(`/api/tenants/${tenantId}/files/${selectedSubmission.file_id}/download`, { responseType: "blob" });
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement("a"); link.href = url; link.download = selectedSubmission.original_filename || "student-submission"; link.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The submitted file could not be opened. Check your access or contact the academic office."); }
+  }
+
   async function grade() {
     if (!tenantId || !submissionId || !rubric.length) return;
     if (totalScore < 0 || totalScore > maxMarks) { setError("The total rubric score must be within the assignment maximum."); return; }
@@ -117,7 +128,7 @@ export default function AssignmentSubmissionReviewPage() {
           {submissions.map((item) => <option key={item.submission_id} value={item.submission_id}>{item.full_name} · {item.admission_id || item.student_code} · {submissionStatusLabel(item.status)}</option>)}
         </SelectField>
         {selectedSubmission && <div className="app-panel__body">
-          <p><strong>{selectedSubmission.full_name}</strong> · {selectedSubmission.original_filename}</p>
+          <p><strong>{selectedSubmission.full_name}</strong> · {selectedSubmission.original_filename}</p><Button type="button" variant="secondary" onClick={() => void downloadSubmissionFile()}>Download submitted work</Button>
           <p>Submitted: {new Date(selectedSubmission.submitted_at).toLocaleString()} · {selectedSubmission.is_late ? `Late · penalty ${selectedSubmission.late_penalty_marks}` : "On time"}</p>
           <p>Current status: {submissionStatusLabel(selectedSubmission.status)} · Final marks: {selectedSubmission.final_marks ?? "Not graded"}</p>
           {selectedSubmission.status !== "GRADED" && <>
