@@ -62,7 +62,7 @@ public class StudentDocumentService {
         if (!types.existsByTenantIdAndInstitutionId(tenantId, institutionId)) {
             seedDefaults(tenantId, institutionId, actor.userAccountId());
         }
-        return types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(tenantId, institutionId)
+        return types.findByTenantIdAndInstitutionIdOrderByDisplayOrderAsc(tenantId, institutionId)
                 .stream().map(StudentDocumentTypeResponse::from).toList();
     }
 
