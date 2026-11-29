@@ -189,17 +189,27 @@ public class FeeSetupService {
             return Map.of("id", first.get("id"), "name", first.get("name"), "status", first.get("status"), "created", false);
         }
         UUID policyId = UUID.randomUUID();
-        Integer version = 1;
+        Integer version = jdbc.queryForObject("""
+            SELECT COALESCE(MAX(version_no),0)+1 FROM app.fee_policy
+             WHERE tenant_id=:tenantId AND institution_id=:institutionId
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("institutionId", institutionId), Integer.class);
+        Boolean standardNameExists = jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM app.fee_policy
+                           WHERE tenant_id=:tenantId AND institution_id=:institutionId
+                             AND lower(policy_name)=lower('Standard fee policy'))
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("institutionId", institutionId), Boolean.class);
+        String standardName = Boolean.TRUE.equals(standardNameExists)
+                ? "Standard fee policy " + version : "Standard fee policy";
         jdbc.update("""
             INSERT INTO app.fee_policy
               (tenant_id, fee_policy_id, policy_name, owner_kind, institution_id, version_no,
                status, published_by, published_at, penalty_policy_note, effective_from, created_by, updated_by)
-            VALUES (:tenantId, :id, 'Standard fee policy', 'PRINCIPAL', :institutionId, :version,
+            VALUES (:tenantId, :id, :policyName, 'PRINCIPAL', :institutionId, :version,
                     'PUBLISHED', :actorId, now(),
                     'Full instalments only. No partial payments or refunds. Late fees are configured separately.',
                     :effectiveFrom, :actorId, :actorId)
             """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("id", policyId)
-                .addValue("institutionId", institutionId).addValue("version", version)
+                .addValue("policyName", standardName).addValue("institutionId", institutionId).addValue("version", version)
                 .addValue("actorId", actor.userAccountId())
                 .addValue("effectiveFrom", request.effectiveFrom() == null ? LocalDate.now() : request.effectiveFrom()));
         String[][] standardHeads = {
@@ -232,7 +242,7 @@ public class FeeSetupService {
         }
         audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(),
                 "Standard fee policy and four standard fee heads created.");
-        return Map.of("id", policyId, "name", "Standard fee policy", "status", "PUBLISHED", "created", true);
+        return Map.of("id", policyId, "name", standardName, "status", "PUBLISHED", "created", true);
     }
 
     @Transactional
