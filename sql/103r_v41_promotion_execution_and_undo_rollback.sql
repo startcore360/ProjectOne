@@ -20,7 +20,8 @@ ALTER TABLE app.promotion_run_item
     ADD CONSTRAINT ck_promotion_run_item_decision
     CHECK (decision IN ('PROMOTE','LEFT_OUT'));
 ALTER TABLE app.promotion_run
-    DROP CONSTRAINT IF EXISTS ck_promotion_run_execution_summary;
+    DROP CONSTRAINT IF EXISTS ck_promotion_run_execution_summary,
+    DROP CONSTRAINT IF EXISTS ck_promotion_run_approver_separation;
 ALTER TABLE app.promotion_run
     DROP COLUMN IF EXISTS execution_summary,
     DROP COLUMN IF EXISTS reverted_at,
