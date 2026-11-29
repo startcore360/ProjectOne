@@ -58,7 +58,7 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (loadEvent) => setCsvContent(String(loadEvent.target?.result ?? ""));
-    reader.onerror = () => setError("We could not read this CSV file. Choose it again or paste the CSV text, then retry.");
+    reader.onerror = () => setError("We could not read this CSV file. Choose it again or paste the CSV text, then retry; contact EDU 360 support if it continues.");
     reader.readAsText(file);
   };
 
