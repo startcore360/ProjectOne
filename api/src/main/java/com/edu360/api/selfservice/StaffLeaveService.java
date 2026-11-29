@@ -310,7 +310,6 @@ public class StaffLeaveService {
         boolean isLossOfPay = Boolean.TRUE.equals(type.get("is_loss_of_pay"));
         BigDecimal available = ZERO;
         if (tracksBalance) {
-            int leaveYearStartMonth = ((Number) policy.get("leave_year_start_month")).intValue();
             int leaveYear = request.startDate().getMonthValue() >= leaveYearStartMonth
                     ? request.startDate().getYear() : request.startDate().getYear() - 1;
             List<BigDecimal> amounts = jdbc.query("""
