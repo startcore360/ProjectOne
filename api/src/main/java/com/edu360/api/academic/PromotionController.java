@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PromotionController {
 
     private final PromotionService promotionService;
+    private final PromotionPreviewService promotionPreviewService;
 
     @PostMapping({"/v1/tenants/{tenantId}/promotion-runs", "/api/tenants/{tenantId}/promotion-runs"})
     @Operation(summary = "Create year-end promotion run [PROMOTION_RUN / Action #39]")
@@ -90,6 +91,23 @@ public class PromotionController {
     ) {
         TenantPrincipal principal = extractPrincipal(authentication, tenantId);
         return ResponseEntity.ok(promotionService.executePromotionRun(tenantId, principal, id));
+    }
+
+    @GetMapping({"/v1/tenants/{tenantId}/promotion-runs/{id}/preview", "/api/tenants/{tenantId}/promotion-runs/{id}/preview"})
+    @Operation(summary = "Preview student promotion outcomes by section")
+    public ResponseEntity<PromotionPreviewResponse> previewPromotionRun(
+            @PathVariable UUID tenantId, @PathVariable UUID id, Authentication authentication) {
+        TenantPrincipal principal = extractPrincipal(authentication, tenantId);
+        return ResponseEntity.ok(promotionPreviewService.preview(tenantId, principal, id));
+    }
+
+    @PostMapping({"/v1/tenants/{tenantId}/promotion-runs/{id}/students/{itemId}/override", "/api/tenants/{tenantId}/promotion-runs/{id}/students/{itemId}/override"})
+    @Operation(summary = "Override one student's promotion decision with a required reason")
+    public ResponseEntity<PromotionPreviewResponse.StudentDecision> overridePromotionDecision(
+            @PathVariable UUID tenantId, @PathVariable UUID id, @PathVariable UUID itemId,
+            @Valid @RequestBody PromotionOverrideRequest request, Authentication authentication) {
+        TenantPrincipal principal = extractPrincipal(authentication, tenantId);
+        return ResponseEntity.ok(promotionPreviewService.override(tenantId, principal, id, itemId, request));
     }
 
     private TenantPrincipal extractPrincipal(Authentication authentication, UUID tenantId) {
