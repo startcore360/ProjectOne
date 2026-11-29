@@ -7,6 +7,9 @@ BEGIN
  IF to_regclass('app.admission_document_checklist') IS NULL THEN
   RAISE EXCEPTION 'C15-DB-105-02: configurable application document checklist is missing';
  END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid='app.admission_document_checklist'::regclass AND relrowsecurity AND relforcerowsecurity) THEN
+  RAISE EXCEPTION 'C15-DB-105-08: admission document checklist must enforce tenant row-level security';
+ END IF;
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='admission_application' AND column_name='enquiry_id') THEN
   RAISE EXCEPTION 'C15-DB-105-03: application enquiry link is missing';
  END IF;
