@@ -356,6 +356,9 @@ describe("Sprint 1 platform screens", () => {
 
   it("opens activation dialog for a trial tenant and activates only against a verified paid invoice", async () => {
     mockedApi.get.mockImplementation((url: string) => {
+      if (url.includes("/activation-readiness")) {
+        return Promise.resolve({ data: { tenantId: "TEN-0003", ready: true, blockers: [] } });
+      }
       if (url.includes("/activation-payments")) {
         return Promise.resolve({
           data: [{
