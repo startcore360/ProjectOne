@@ -35,6 +35,11 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
     setLoading(true);
     setDenied(false);
     setLoadError("");
+    if (!tenantId) {
+      setLoadError("Your account is not linked to a tenant. Sign in again or contact your Admin.");
+      setLoading(false);
+      return () => { active = false; };
+    }
     selfServiceApi.getStaffLeaveTypes(tenantId)
       .then((items) => {
         if (!active) return;
