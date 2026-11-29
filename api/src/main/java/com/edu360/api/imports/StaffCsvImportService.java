@@ -31,7 +31,8 @@ import com.edu360.api.rbac.RbacTarget;
 @Service
 public class StaffCsvImportService {
     private static final List<String> HEADERS=List.of("fullName","email","mobile","role","subjects","classes",
-            "department","joiningDate","employmentType","qualification","experienceYears");
+            "department","joiningDate","employmentType","qualification","experienceYears","academicYear");
+    private static final List<String> REQUIRED_HEADERS=HEADERS.stream().filter(h->!"academicYear".equals(h)).toList();
     private final ImportJobRepository jobs;
     private final ImportRowErrorRepository errors;
     private final FileObjectRepository files;
