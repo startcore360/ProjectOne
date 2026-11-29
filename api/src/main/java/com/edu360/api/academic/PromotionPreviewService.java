@@ -168,7 +168,7 @@ public class PromotionPreviewService {
                    AND i.promotion_run_id=?
               LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
              WHERE s.tenant_id=? AND s.institution_id=? AND s.academic_session_id=? AND s.status='ACTIVE'
-               AND (i.promotion_run_item_id IS NOT NULL OR e.enrollment_id IS NULL OR p.student_profile_id IS NULL)
+               AND (i.promotion_run_item_id IS NOT NULL OR e.enrollment_id IS NULL OR p.student_profile_id IS NULL OR p.status<>'ACTIVE')
              ORDER BY s.section_name,e.roll_number NULLS LAST,p.student_code
             """,(rs,n)->{
                 Map<String,Object> row=new LinkedHashMap<>();
