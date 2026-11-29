@@ -13,6 +13,8 @@ ALTER TABLE app.promotion_run_item
     DROP COLUMN IF EXISTS overridden,
     DROP COLUMN IF EXISTS decision_reason,
     DROP COLUMN IF EXISTS result_percentage,
+    DROP COLUMN IF EXISTS previous_student_status_reason,
+    DROP COLUMN IF EXISTS previous_student_status,
     DROP COLUMN IF EXISTS new_enrollment_id,
     DROP COLUMN IF EXISTS previous_ended_on,
     DROP COLUMN IF EXISTS previous_outcome,
