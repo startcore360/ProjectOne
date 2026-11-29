@@ -72,6 +72,8 @@ public class StaffOnboardingChecklistService {
             throw new BusinessRuleViolationException("CHECKLIST_TEMPLATE_REQUIRED",
                 "Keep at least one onboarding checklist item. Contact your institution Admin if this is unexpected.");
         }
+        jdbc.update("UPDATE app.staff_onboarding_checklist SET is_enabled=false,updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND institution_id=? AND staff_profile_id IS NULL",
+            actor.userAccountId(), actor.tenantId(), institutionId);
         for (TemplateItem item : items) {
             validateTemplate(item);
             jdbc.update("""
