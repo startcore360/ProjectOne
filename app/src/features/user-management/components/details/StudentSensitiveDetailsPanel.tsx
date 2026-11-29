@@ -18,7 +18,7 @@ export function StudentSensitiveDetailsPanel({ tenantId, studentId }: { tenantId
         if (!active) return;
         const status = (cause as { response?: { status?: number } })?.response?.status;
         setDenied(status === 403);
-        setError(getApiErrorMessage(cause));
+        setError(`${getApiErrorMessage(cause)} Contact your Institution Admin or EDU 360 support if the problem continues.`);
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
