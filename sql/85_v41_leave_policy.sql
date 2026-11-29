@@ -49,6 +49,8 @@ CREATE TABLE app.staff_leave_policy (
 
 CREATE UNIQUE INDEX uq_staff_leave_policy_scope
     ON app.staff_leave_policy (tenant_id, institution_id, staff_category, leave_type_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_leave_balance_staff_type_year
+    ON app.leave_balance (tenant_id, staff_profile_id, leave_type_id, leave_year);
 CREATE INDEX ix_staff_leave_policy_active
     ON app.staff_leave_policy (tenant_id, institution_id, staff_category)
     WHERE is_active;
@@ -63,6 +65,11 @@ DROP POLICY IF EXISTS p_tenant ON app.staff_leave_policy;
 CREATE POLICY p_tenant ON app.staff_leave_policy
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY p_institution ON app.staff_leave_policy AS RESTRICTIVE
+    USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+        OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
+    WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
+        OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.staff_leave_policy TO edu_app;
 GRANT SELECT ON app.staff_leave_policy TO edu_report;
