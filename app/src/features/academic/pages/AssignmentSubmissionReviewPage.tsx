@@ -114,12 +114,12 @@ export default function AssignmentSubmissionReviewPage() {
       {loading ? <p role="status">Loading submissions…</p> : submissions.length === 0 ? <EmptyState title="No submissions found" description="Choose an assignment with student submissions, or check again later." /> : <>
         <SelectField id="submission-review-student" label="Student submission" value={submissionId} onChange={(event) => { setSubmissionId(event.target.value); setFeedback(""); setScores(Object.fromEntries(rubric.map((item) => [item.criterion,"0"]))); }}>
           <option value="">Choose a submitted student</option>
-          {submissions.map((item) => <option key={item.submission_id} value={item.submission_id}>{item.full_name} · {item.admission_id || item.student_code} · {item.status}</option>)}
+          {submissions.map((item) => <option key={item.submission_id} value={item.submission_id}>{item.full_name} · {item.admission_id || item.student_code} · {submissionStatusLabel(item.status)}</option>)}
         </SelectField>
         {selectedSubmission && <div className="app-panel__body">
           <p><strong>{selectedSubmission.full_name}</strong> · {selectedSubmission.original_filename}</p>
           <p>Submitted: {new Date(selectedSubmission.submitted_at).toLocaleString()} · {selectedSubmission.is_late ? `Late · penalty ${selectedSubmission.late_penalty_marks}` : "On time"}</p>
-          <p>Current status: {selectedSubmission.status} · Final marks: {selectedSubmission.final_marks ?? "Not graded"}</p>
+          <p>Current status: {submissionStatusLabel(selectedSubmission.status)} · Final marks: {selectedSubmission.final_marks ?? "Not graded"}</p>
           {selectedSubmission.status !== "GRADED" && <>
             <h3>Rubric scoring (maximum {maxMarks})</h3>
             {rubric.map((item) => <TextField key={item.criterion} id={`rubric-${item.criterion}`} label={`${item.criterion} (weight ${item.weight}%)`} type="number" value={scores[item.criterion] ?? "0"} onChange={(event) => setScores((current) => ({ ...current, [item.criterion]: event.target.value }))} />)}
