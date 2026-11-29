@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS app.email_outbox (
     CONSTRAINT pk_email_outbox PRIMARY KEY (tenant_id, email_outbox_id),
     CONSTRAINT ck_email_outbox_recipient CHECK (char_length(to_address) BETWEEN 3 AND 254),
     CONSTRAINT ck_email_outbox_template CHECK (template_name IN ('WELCOME_NEW_USER', 'PASSWORD_RESET')),
-    CONSTRAINT ck_email_outbox_payload_object CHECK (payload_json ~ '^\\s*\\{.*\\}\\s*$'),
+    CONSTRAINT ck_email_outbox_payload_object CHECK (left(btrim(payload_json), 1) = '{' AND right(btrim(payload_json), 1) = '}'),
     CONSTRAINT ck_email_outbox_no_password CHECK (
         payload_json !~* '"(password|temporaryPassword|temporary_password|tempPassword)"[[:space:]]*:'
     ),
@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS app.email_outbox (
         REFERENCES app.user_account (tenant_id, user_account_id) ON DELETE RESTRICT
 );
 
+DROP TRIGGER IF EXISTS trg_touch ON app.email_outbox;
 CREATE TRIGGER trg_touch BEFORE UPDATE ON app.email_outbox FOR EACH ROW EXECUTE FUNCTION app.fn_touch();
 
 CREATE INDEX IF NOT EXISTS ix_email_outbox_due
