@@ -32,7 +32,7 @@ export default function ReportCardViewerPage() {
   }
 
   return <main className="page-container">
-    <header><h1>Report card &amp; official transcript</h1><p>View academic results and print the verified transcript.</p></header>
+    <header><h1>Report card &amp; official transcript</h1><p>See your academic results and print your official transcript.</p></header>
     <label>Report card ID<input value={reportCardId} onChange={(e) => setReportCardId(e.target.value)} /></label>
     <button type="button" onClick={load}>Load report card</button>
     {card && <article className="report-card-print">

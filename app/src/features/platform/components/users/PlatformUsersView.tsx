@@ -259,7 +259,7 @@ export function PlatformUsersView() {
     <div className="app-page">
       <PageHeader
         title="Platform users"
-        description="Manage access for people who operate the EDU 360 platform."
+        description="Manage the people who run the EDU 360 platform. Invite new team members and control what they can access."
         actions={
           <Button
             disabled={!canManage}

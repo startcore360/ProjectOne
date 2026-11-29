@@ -5,6 +5,10 @@ import { Panel } from "../../../design-system/components/Panel";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import PrintableCertificate from "../components/PrintableCertificate";
+import { SelectField } from "../../../design-system/components";
+import { institutionService, type DepartmentItem, type InstitutionItem } from "../../institution-admin/api/institutionService";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+import { StudentPicker } from "../../students/components/StudentPicker";
 import { documentsApi, type CertificateIssuance, type CertificatePrepared, type CertificateRequest, type CertificateTemplate, type CertificateVerification } from "../api/documentsApi";
 
 const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
@@ -19,6 +23,21 @@ export default function CertificateRequestPage() {
   const canOverride = can("NO_DUES_OVERRIDE"), canRevoke = can("CERTIFICATE_REVOKE");
   const canDepartmentClearance = can("DEPARTMENT_EQUIPMENT_CLEARANCE_MANAGE");
   const [institutionId,setInstitutionId]=useState(""),[studentId,setStudentId]=useState("");
+  // Chosen by name, never typed: the institution list and, for the clearance form, that institution's departments.
+  const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
+  const [departments,setDepartments]=useState<DepartmentItem[]>([]);
+  useEffect(()=>{
+    if(!tenantId)return;
+    let active=true;
+    institutionService.listInstitutions(tenantId).then(res=>{if(active)setInstitutions(res?.items??[]);}).catch(()=>undefined);
+    return ()=>{active=false;};
+  },[tenantId]);
+  useEffect(()=>{
+    if(!tenantId||!institutionId){setDepartments([]);return;}
+    let active=true;
+    institutionService.listDepartments(tenantId,institutionId).then(rows=>{if(active)setDepartments(rows);}).catch(()=>{if(active)setDepartments([]);});
+    return ()=>{active=false;};
+  },[tenantId,institutionId]);
   const [departmentId,setDepartmentId]=useState(""),[clearanceStudentId,setClearanceStudentId]=useState("");
   const [outstandingItems,setOutstandingItems]=useState("0"),[clearanceNotes,setClearanceNotes]=useState("");
   const [templateId,setTemplateId]=useState(""),[reason,setReason]=useState("");
@@ -110,29 +129,28 @@ export default function CertificateRequestPage() {
 
   if(!tenantId)return <main className="page-container"><p>Loading account…</p></main>;
   return <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-    <PageHeader title="Official certificates" description="Request, approve, prepare, print, revoke and publicly verify certificates with fail-closed No-Dues checks."/>
+    <PageHeader title="Official certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and department dues are cleared. Anyone can check a certificate with its code."/>
     {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {notice&&<p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-    <Panel title="Institution scope"><div className="flex flex-wrap items-end gap-3"><label className="min-w-[280px] flex-1"><span className={labelClass}>Institution ID</span><input className={inputClass} value={institutionId} onChange={e=>setInstitutionId(e.target.value)}/></label><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Load certificates</Button></div></Panel>
-    {canTemplate&&<Panel title="Certificate template management"><form className="space-y-3" onSubmit={createTemplate}>
+    <Panel title="Institution"><div className="app-form-grid"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId}/><div className="app-inline-actions" style={{alignSelf:"end"}}><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Show certificates</Button></div></div></Panel>
+    {canTemplate&&<Panel title="Certificate template management"><form className="app-form" onSubmit={createTemplate}>
       <div className="grid gap-3 md:grid-cols-2"><label><span className={labelClass}>Template name</span><input className={inputClass} required value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
       <label><span className={labelClass}>Type</span><select className={inputClass} value={templateType} onChange={e=>setTemplateType(e.target.value)}><option value="BONAFIDE">Bonafide</option><option value="TRANSFER_CERTIFICATE">Transfer certificate</option><option value="CONDUCT">Conduct</option><option value="DEGREE">Degree</option></select></label></div>
       <label><span className={labelClass}>Template HTML</span><textarea className={inputClass+" min-h-56 font-mono"} value={templateHtml} onChange={e=>setTemplateHtml(e.target.value)}/></label>
       <p className="text-xs text-slate-500">Tokens: {"{{studentName}}"}, {"{{programName}}"}, {"{{certificateNumber}}"}, {"{{certificateType}}"}, {"{{institutionName}}"}, {"{{issueDate}}"}, {"{{verificationUrl}}"}.</p>
       <Button type="submit" busy={busy}>Create template</Button></form></Panel>}
     {canDepartmentClearance&&<Panel title="Department equipment clearance" description="Each active college department must record zero outstanding equipment before automated No-Dues can clear.">
-      <form className="grid gap-3 md:grid-cols-2" onSubmit={recordDepartmentClearance}>
-        <label><span className={labelClass}>Institution ID</span><input className={inputClass} required value={institutionId} onChange={e=>setInstitutionId(e.target.value)}/></label>
-        <label><span className={labelClass}>Department ID</span><input className={inputClass} required value={departmentId} onChange={e=>setDepartmentId(e.target.value)}/></label>
-        <label><span className={labelClass}>Student profile ID</span><input className={inputClass} required value={clearanceStudentId} onChange={e=>setClearanceStudentId(e.target.value)}/></label>
+      <form className="app-form-grid" onSubmit={recordDepartmentClearance}>
+        <SelectField id="clearance-department" label="Department" required value={departmentId} onChange={e=>setDepartmentId(e.target.value)}><option value="">Choose a department</option>{departments.map(item=><option key={item.departmentId} value={item.departmentId}>{item.departmentName}</option>)}</SelectField>
+        <StudentPicker id="clearance-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={clearanceStudentId} onChange={(id)=>setClearanceStudentId(id)}/>
         <label><span className={labelClass}>Outstanding equipment items</span><input className={inputClass} type="number" min="0" max="10000" value={outstandingItems} onChange={e=>setOutstandingItems(e.target.value)}/></label>
         <label className="md:col-span-2"><span className={labelClass}>Notes</span><textarea className={inputClass} maxLength={2000} value={clearanceNotes} onChange={e=>setClearanceNotes(e.target.value)}/></label>
         <div><Button type="submit" busy={busy} disabled={!institutionId||!departmentId||!clearanceStudentId}>Save departmental clearance</Button></div>
       </form>
     </Panel>}
     {canRequest&&<Panel title="Request a certificate" description="Every certificate request is blocked until Fees, Library and every active Department confirm No-Dues; clearance is rechecked at approval and issue. The Principal can apply the documented override with a reason.">
-      <form className="grid gap-3 md:grid-cols-2" onSubmit={submit}>
-        <label><span className={labelClass}>Student profile ID</span><input className={inputClass} required value={studentId} onChange={e=>setStudentId(e.target.value)}/></label>
+      <form className="app-form-grid" onSubmit={submit}>
+        <StudentPicker id="request-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={studentId} onChange={(id)=>setStudentId(id)}/>
         <label><span className={labelClass}>Template</span><select className={inputClass} required value={templateId} onChange={e=>setTemplateId(e.target.value)}><option value="">Select template</option>{templates.map(t=><option key={t.certificateTemplateId} value={t.certificateTemplateId}>{t.name} · {t.type}</option>)}</select></label>
         <label className="md:col-span-2"><span className={labelClass}>Reason</span><textarea className={inputClass} required maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
         <div><Button type="submit" busy={busy} disabled={!institutionId||!templateId}>Submit request</Button></div>

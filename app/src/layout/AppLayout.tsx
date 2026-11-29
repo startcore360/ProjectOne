@@ -4,7 +4,7 @@
   loadPlatformPermissions,
   usePlatformAccess,
 } from "../features/platform/platformAccess";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Button, Notice } from "../design-system/components";
 import { idleLogout, logout } from "../services/authManager";
@@ -37,6 +37,11 @@ import {
   type NavLevel,
 } from "./navigationConfig";
 
+
+// Routes.tsx mounts AppLayout under more than one parent route (university, platform, general),
+// so moving between those groups rebuilds the whole shell, including the sidebar. Remember where
+// the menu list was scrolled so the rebuilt sidebar opens at the same place, not back at the top.
+let savedNavScrollTop = 0;
 
 export default function AppLayout() {
   const user = useAppSelector((s) => s.auth.user);
@@ -102,10 +107,13 @@ export default function AppLayout() {
   // Sidebar groups can be folded so a long menu stays short (D10: 4-7 links per group). Groups that
   // are rarely used start folded; whatever the person chooses is remembered. The group holding the
   // page they are on is always open, so the current page is never hidden.
-  const DEFAULT_CLOSED_GROUPS = ["Setup", "Governance", "Help & compliance", "Operations", "Insight & governance"];
+  // Only the tenant's rarely used groups start folded. The platform console menu is short, so none of it is hidden (the
+  // Security policy item used to sit inside a folded group and looked missing). The key is versioned so a saved choice
+  // made under the old defaults does not keep hiding items.
+  const DEFAULT_CLOSED_GROUPS = ["Setup", "Governance", "Help & compliance"];
   const [closedGroups, setClosedGroups] = useState<Set<string>>(() => {
     try {
-      const stored = localStorage.getItem("edu360-nav-closed-groups");
+      const stored = localStorage.getItem("edu360-nav-closed-groups-v2");
       return new Set<string>(stored === null ? DEFAULT_CLOSED_GROUPS : (JSON.parse(stored) as string[]));
     } catch {
       return new Set<string>(DEFAULT_CLOSED_GROUPS);
@@ -115,7 +123,7 @@ export default function AppLayout() {
     setClosedGroups((prev) => {
       const next = new Set(prev);
       if (next.has(group)) next.delete(group); else next.add(group);
-      try { localStorage.setItem("edu360-nav-closed-groups", JSON.stringify([...next])); } catch { /* noop */ }
+      try { localStorage.setItem("edu360-nav-closed-groups-v2", JSON.stringify([...next])); } catch { /* noop */ }
       return next;
     });
   };
@@ -252,6 +260,7 @@ export default function AppLayout() {
   }, [isSupportSession]);
   useEffect(() => startInactivityTracker(() => { void idleLogout(); }, idleLimitMs), [idleLimitMs]);
   const signOut = async () => {
+    savedNavScrollTop = 0;
     try { await logout(); } catch { /* Always clear the local signed-in view. */ }
     finally { navigate("/login", { replace: true }); }
   };
@@ -346,13 +355,26 @@ export default function AppLayout() {
     const el = navRef.current;
     if (!el) return;
     window.addEventListener("resize", updateNavOverflow);
+    // Remember the menu's scroll position (see savedNavScrollTop above).
+    const rememberScroll = () => { savedNavScrollTop = el.scrollTop; };
+    el.addEventListener("scroll", rememberScroll, { passive: true });
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateNavOverflow) : null;
     observer?.observe(el);
     return () => {
       window.removeEventListener("resize", updateNavOverflow);
+      el.removeEventListener("scroll", rememberScroll);
       observer?.disconnect();
     };
   }, [updateNavOverflow, navigation.length]);
+  // Put the menu back where it was after the shell is rebuilt. This also re-runs when the list
+  // grows (menu items appear once permissions load), because a short list clamps the scroll to 0.
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (el && savedNavScrollTop > 0 && el.scrollTop === 0) {
+      el.scrollTop = savedNavScrollTop;
+      updateNavOverflow();
+    }
+  }, [navigation.length, updateNavOverflow]);
 
   // Focus-trap for the mobile "more" drawer: matches the Modal pattern exactly.
   // Declared as a constant so the dep array stays stable.

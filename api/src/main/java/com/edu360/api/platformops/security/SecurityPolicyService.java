@@ -69,6 +69,14 @@ public class SecurityPolicyService {
         this.settingValueRepository = settingValueRepository;
     }
 
+    // The platform's security floors (D1). A saved policy may be stricter, never weaker. The SAME numbers are used to
+    // validate a save and to read it back; before, the save accepted weaker values and the read silently raised them,
+    // so a change reported as saved reverted on refresh.
+    public static final int MIN_PASSWORD_LENGTH = 12;
+    public static final int MIN_FAILED_LOGINS = 5;
+    public static final int MIN_LOCKOUT_MINUTES = 30;
+    public static final int MAX_ROTATION_DAYS = 90;
+
     /** The current policy; D1 defaults when none has been saved (or the row cannot be read). */
     public SecurityPolicy current() {
         if (settingValueRepository == null) {
@@ -79,10 +87,10 @@ public class SecurityPolicyService {
                     .findBySettingKeyAndStatus(SETTING_KEY_SECURITY_POLICY, "ACTIVE");
             if (row.isPresent()) {
                 SecurityPolicy saved = objectMapper.readValue(row.get().getValue(), SecurityPolicy.class);
-                return new SecurityPolicy(Math.max(12, saved.minPasswordLength()), true, true,
-                        Math.max(5, saved.maxFailedLogins()), Math.max(30, saved.lockoutMinutes()),
+                return new SecurityPolicy(Math.max(MIN_PASSWORD_LENGTH, saved.minPasswordLength()), true, true,
+                        Math.max(MIN_FAILED_LOGINS, saved.maxFailedLogins()), Math.max(MIN_LOCKOUT_MINUTES, saved.lockoutMinutes()),
                         saved.idleSessionTimeoutMinutes(), true, saved.defaultBackupRetentionDays(),
-                        Math.min(90, saved.rotationDays()));
+                        Math.min(MAX_ROTATION_DAYS, saved.rotationDays()));
             }
         } catch (Exception ex) {
             log.warn("Could not read the saved security policy, using the D1 defaults: {}", ex.getMessage());

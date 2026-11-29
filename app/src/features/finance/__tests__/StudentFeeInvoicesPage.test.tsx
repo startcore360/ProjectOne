@@ -31,8 +31,9 @@ describe("StudentFeeInvoicesPage", () => {
     const user = userEvent.setup();
     render(<StudentFeeInvoicesPage />);
 
-    await user.type(screen.getByLabelText("Student fee account ID"), "account-123");
-    await user.click(screen.getByRole("button", { name: "Load invoices" }));
+    // The linked student is chosen by name, not by typing an ID.
+    await user.selectOptions(await screen.findByLabelText(/^Student/), "account-123");
+    await user.click(screen.getByRole("button", { name: "Show invoices" }));
 
     expect(await screen.findByText("#1")).toBeInTheDocument();
     expect(screen.getByText(/₹1,100/)).toBeInTheDocument();
@@ -47,10 +48,10 @@ describe("StudentFeeInvoicesPage", () => {
     });
     render(<StudentFeeInvoicesPage />);
 
-    await user.type(screen.getByLabelText("Student fee account ID"), "account-outside-scope");
-    await user.click(screen.getByRole("button", { name: "Load invoices" }));
+    await user.type(await screen.findByLabelText(/Fee account reference/i), "account-outside-scope");
+    await user.click(screen.getByRole("button", { name: "Show invoices" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to retrieve invoices");
-    expect(screen.queryByText("Enter a fee account ID to view its invoices.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Choose a student to see their invoices.")).not.toBeInTheDocument();
   });
 });

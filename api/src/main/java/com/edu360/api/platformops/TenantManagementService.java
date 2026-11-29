@@ -1254,7 +1254,7 @@ private TenantResponse createTenantLegacy(TenantCreateRequest request, PlatformP
         List<TenantActivationBlockerResponse> blockers = collectActivationBlockers(tenantId, tenant, false);
         if (!blockers.isEmpty()) {
             String details = blockers.stream()
-                    .map(blocker -> blocker.code() + ": " + blocker.description())
+                    .map(blocker -> blocker.title() + " - " + blocker.description())
                     .collect(java.util.stream.Collectors.joining("; "));
             throw new BusinessRuleViolationException("GO_LIVE_BLOCKED",
                     "Tenant activation refused: " + details);

@@ -25,7 +25,7 @@ export default function PublicCertificateVerificationPage(){
    .finally(()=>setBusy(false));
  },[params]);
  return <main className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
-  <PageHeader title="Public certificate verification" description="Verify an official EDU 360 certificate using its signed verification code. No login is required."/>
+  <PageHeader title="Public certificate verification" description="Check whether an EDU 360 certificate is genuine. Enter the verification code shown on the certificate. You do not need to sign in."/>
   <Panel title="Verify certificate"><div className="space-y-3"><label className="block text-sm font-medium text-slate-700">Verification code<input className={field+" mt-1"} value={code} onChange={e=>setCode(e.target.value)} placeholder="Paste the certificate verification code"/></label><Button onClick={()=>void verify()} busy={busy} disabled={!code.trim()}>Verify certificate</Button></div></Panel>
   {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {result&&<Panel title="Verification result"><p className={result.status==="VALID"?"text-lg font-semibold text-emerald-700":"text-lg font-semibold text-red-700"}>{result.status}</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">

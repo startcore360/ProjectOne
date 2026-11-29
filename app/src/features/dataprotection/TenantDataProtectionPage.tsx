@@ -123,7 +123,7 @@ export default function TenantDataProtectionPage() {
     <div className="app-page tenant-data-protection">
       <PageHeader
         title="Data protection"
-        description="Request a full-tenant data export or start the tenant deletion approval workflow. Your request history is visible below."
+        description="Request a copy of all your institution’s data, or start the process to have it deleted. Both requests need approval. You can follow their progress in the history below."
         actions={<Button type="button" variant="secondary" onClick={() => void refresh()} disabled={loading}>Refresh</Button>}
       />
 

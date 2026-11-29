@@ -107,7 +107,7 @@ export function RolesView() {
     <div className="app-page">
       <PageHeader
         title="Platform roles"
-        description="Build roles from templates, choose what each one can do, and take access back at any time."
+        description="Create roles from templates, choose what each role can do, and withdraw access whenever needed."
         actions={
           <Button onClick={() => { setNotice(""); setEditing("new"); }} disabled={loading || !!loadError}>
             Create role

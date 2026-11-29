@@ -3,6 +3,7 @@ import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import RazorpayCheckoutModal, { type CheckoutSession } from "../components/RazorpayCheckoutModal";
 import PrintableFeeReceipt, { type FeeReceiptDetails } from "../components/PrintableFeeReceipt";
+import { Button, SelectField, TextField } from "../../../design-system/components";
 
 type Invoice = {
   invoiceId: string;
@@ -135,10 +136,25 @@ export default function FeePaymentPortalPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">Finance · Online payments</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">Fee payment portal</h1>
-        <p className="mt-2 text-sm text-slate-600">Select outstanding installments and pay the exact amount due through the configured secure gateway.</p>
+        <p className="mt-2 text-sm text-slate-600">Choose the instalments you want to pay and pay the exact amount due through a secure payment gateway. You can also get the receipt for a payment you have made.</p>
       </header>
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <label className="block"><span className="mb-1 block text-sm font-medium text-slate-700">Student fee account ID</span><div className="flex flex-col gap-2 sm:flex-row"><input className={inputClass} list="payment-fee-account-options" value={accountId} onChange={(e) => { setAccountId(e.target.value); setInvoices([]); setSelected([]); setHasLoadedInvoices(false); setError(""); }} placeholder="Choose an account or enter its UUID" /><datalist id="payment-fee-account-options">{accounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.studentName} · {account.institutionName}</option>)}</datalist><button type="button" disabled={invoicesLoading || !accountId.trim()} onClick={() => void loadInvoices()} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50">{invoicesLoading ? "Refreshing…" : "Refresh"}</button></div></label>
+        <div className="app-form-grid">
+          {accounts.length > 0 ? (
+            <SelectField id="payment-fee-account" label="Student" value={accountId}
+              onChange={(e) => { setAccountId(e.target.value); setInvoices([]); setSelected([]); setHasLoadedInvoices(false); setError(""); }}>
+              <option value="">Choose a student</option>
+              {accounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.studentName} · {account.institutionName}</option>)}
+            </SelectField>
+          ) : (
+            <TextField id="payment-fee-account-reference" label="Fee account reference" value={accountId}
+              onChange={(e) => { setAccountId(e.target.value); setInvoices([]); setSelected([]); setHasLoadedInvoices(false); setError(""); }}
+              hint="No accounts are linked to you. Staff can paste the reference shown on a receipt or in the student record." />
+          )}
+          <div className="app-inline-actions" style={{ alignSelf: "end" }}>
+            <Button variant="secondary" disabled={invoicesLoading || !accountId.trim()} busy={invoicesLoading} onClick={() => void loadInvoices()}>Refresh</Button>
+          </div>
+        </div>
       </section>
       {accountsLoading && <p role="status" className="text-sm text-slate-500">Loading your fee accounts…</p>}
       {!accountsLoading && !accountsError && accounts.length === 0 && <p className="text-sm text-slate-500">No fee accounts are available for this login.</p>}
@@ -172,7 +188,7 @@ export default function FeePaymentPortalPage() {
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="font-semibold text-slate-900">Retrieve an issued receipt</h2>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input className={inputClass} value={receiptPaymentId} onChange={(e) => setReceiptPaymentId(e.target.value)} placeholder="Payment ID" aria-label="Payment ID for receipt" />
+          <input className={inputClass} value={receiptPaymentId} onChange={(e) => setReceiptPaymentId(e.target.value)} placeholder="Payment reference (shown on your payment confirmation)" aria-label="Payment reference for receipt" />
           <button type="button" onClick={() => void loadReceipt()} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Load receipt</button>
         </div>
       </section>

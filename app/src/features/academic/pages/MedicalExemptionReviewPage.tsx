@@ -91,7 +91,7 @@ export default function MedicalExemptionReviewPage() {
   return <main className="page-container">
     <header>
       <h1>Medical exemption review</h1>
-      <p>Review doctor certificates and approve or reject requests. Decisions are blocked when the related academic term is locked.</p>
+      <p>Review doctor’s certificates and approve or reject each request. A decision cannot be made if the academic term is locked.</p>
     </header>
     <div className="form-grid">
       <label>Institution ID<input value={institutionId} onChange={(event) => setInstitutionId(event.target.value)} /></label>

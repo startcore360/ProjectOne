@@ -431,7 +431,7 @@ class PlatformActionTest {
         TenantActivationRequest req = new TenantActivationRequest(invoiceId, "Ready");
         assertThatThrownBy(() -> tenantController.activateTenant(tenantId, req, auth(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("PRINCIPAL_LEAVE_APPROVER_MISSING");
+                .hasMessageContaining("Principal leave approver missing");
     }
 
     // =========================================================================
@@ -1064,11 +1064,27 @@ class PlatformActionTest {
     @Test
     @DisplayName("ACT-SECURITY_POLICY_SET-ALLOW: Product Owner retrieves and updates security policy")
     void actSecurityPolicySet_allow() {
-        UpdateSecurityPolicyRequest req = new UpdateSecurityPolicyRequest(14, true, true, 3, 30, 15, true, 180);
+        UpdateSecurityPolicyRequest req = new UpdateSecurityPolicyRequest(14, true, true, 5, 30, 15, true, 180);
         ResponseEntity<SecurityPolicyResponse> res = securityPolicyController.updatePolicy(req, auth(PlatformRole.PRODUCT_OWNER));
 
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(res.getBody().minPasswordLength()).isEqualTo(14);
+    }
+
+    @Test
+    @DisplayName("ACT-SECURITY_POLICY_SET-FLOORS: values below the platform floors are refused, not saved and then silently raised")
+    void actSecurityPolicySet_belowFloorsIsRefused() {
+        // The regression: these used to be accepted ("saved"), then read back as 12 / 5 / 30 after a refresh.
+        for (UpdateSecurityPolicyRequest weaker : java.util.List.of(
+                new UpdateSecurityPolicyRequest(8, true, true, 5, 30, 15, true, 90),
+                new UpdateSecurityPolicyRequest(12, true, true, 3, 30, 15, true, 90),
+                new UpdateSecurityPolicyRequest(12, true, true, 5, 10, 15, true, 90),
+                new UpdateSecurityPolicyRequest(12, false, true, 5, 30, 15, true, 90),
+                new UpdateSecurityPolicyRequest(12, true, false, 5, 30, 15, true, 90))) {
+            assertThatThrownBy(() -> securityPolicyController.updatePolicy(weaker, auth(PlatformRole.PRODUCT_OWNER)))
+                    .isInstanceOf(BusinessRuleViolationException.class)
+                    .hasMessageContaining("platform security floor");
+        }
     }
 
     @Test

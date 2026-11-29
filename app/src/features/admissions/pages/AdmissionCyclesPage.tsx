@@ -129,7 +129,7 @@ export default function AdmissionCyclesPage() {
     <div className="app-page">
       <PageHeader
         title="Admission cycles"
-        description="Configure program intake windows, application fees and seat capacity."
+        description="Set up an admission cycle for each programme. Decide when applications open and close, the application fee, and the number of seats available."
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {success && <Notice tone="success">{success}</Notice>}

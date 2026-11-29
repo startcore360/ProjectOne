@@ -122,7 +122,7 @@ export default function NoticeBulletinPage() {
     <main className="app-page">
       <PageHeader
         title="Notice Board & Circulars"
-        description="Publish role-targeted circulars, urgent alerts and notices requiring acknowledgment."
+        description="Publish circulars, urgent alerts and notices for selected roles. Some notices ask people to confirm that they have read them."
         actions={
           <Button
             variant="secondary"

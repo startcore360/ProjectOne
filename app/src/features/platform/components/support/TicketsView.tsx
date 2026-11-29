@@ -276,7 +276,7 @@ export function TicketsView() {
     <div className="app-page">
       <PageHeader
         title="Support Tickets"
-        description="Tenant problem tickets, resolution audit trails, and ticket-bound read-only diagnostic session assumption."
+        description="See the problems reported by institutions and how each one was resolved. Open a ticket to start a view-only support session to investigate it."
       />
 
       {loadError && (

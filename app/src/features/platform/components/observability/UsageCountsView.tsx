@@ -40,7 +40,7 @@ export function UsageCountsView() {
     <div className="app-page">
       <PageHeader
         title="Usage counts"
-        description="Anonymous, combined platform usage numbers from the nightly tenant-isolated rollup. No per-tenant or per-user figures are shown here."
+        description="See combined usage numbers for the whole platform, updated every night. To protect privacy, figures for individual institutions or users are not shown."
       />
       {status === "error" && (
         <ErrorState

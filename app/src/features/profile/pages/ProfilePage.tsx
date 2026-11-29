@@ -232,7 +232,7 @@ export default function ProfilePage() {
 
   return (
     <div className="app-page app-profile-page">
-      <PageHeader title="My profile" description="Your account, sign-in security, and active devices." />
+      <PageHeader title="My profile" description="See your account details, manage your sign-in security and review the devices where you are signed in." />
 
       {loading && !profile && (
         <section className="app-profile-card app-profile-loading-card" role="status" aria-busy="true" aria-label="Loading your profile">

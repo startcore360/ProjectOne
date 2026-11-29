@@ -171,7 +171,7 @@ export function BillingManagerDashboard() {
     <div className="app-page">
       <PageHeader
         title="Billing Manager dashboard"
-        description="Invoice position, collections, upcoming tenant renewals and revenue performance."
+        description="Track invoices, payments received, upcoming renewals and revenue at a glance."
         actions={
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
             <Button

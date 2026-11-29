@@ -85,7 +85,7 @@ function LegacyPlatformOverviewView() {
     <div className="app-page">
       <PageHeader
         title={renderGreeting(displayName)}
-        description="Platform overview · Tenant lifecycle, platform access, integrations and service health at a glance."
+        description="See the state of institutions, platform access, integrations and service health at a glance."
         actions={
           <Button
             variant="tertiary"

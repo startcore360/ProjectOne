@@ -35,19 +35,32 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Dashboard", description = "Tenant-wide counts for the signed-in user's own dashboard")
 public class DashboardSummaryController {
 
-    public record DashboardSummary(long activeUsers, long activeSections) {
+    public record DashboardSummary(long activeUsers, long activeSections, Long totalStudents, Long totalStaff,
+            OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup) {
+        /** Counts only; the owner figures are added when the owner service is available. */
+        public DashboardSummary(long activeUsers, long activeSections) {
+            this(activeUsers, activeSections, null, null, null, null);
+        }
     }
 
     private final UserAccountService userAccountService;
     private final SectionRepository sectionRepository;
+    private final OwnerSummaryService ownerSummary;
 
     public DashboardSummaryController(UserAccountService userAccountService, SectionRepository sectionRepository) {
+        this(userAccountService, sectionRepository, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public DashboardSummaryController(UserAccountService userAccountService, SectionRepository sectionRepository,
+            OwnerSummaryService ownerSummary) {
         this.userAccountService = userAccountService;
         this.sectionRepository = sectionRepository;
+        this.ownerSummary = ownerSummary;
     }
 
     @GetMapping("/summary")
-    @Operation(summary = "Active user and active section counts for the tenant: {activeUsers, activeSections}")
+    @Operation(summary = "Counts for the tenant dashboard. Money and the setup guide are included only for callers allowed to see them.")
     public ResponseEntity<DashboardSummary> summary(@PathVariable UUID tenantId, Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal principal)
                 || !tenantId.equals(principal.tenantId())) {
@@ -55,6 +68,11 @@ public class DashboardSummaryController {
         }
         long activeUsers = userAccountService.currentUserLimit(tenantId).active();
         long activeSections = sectionRepository.countByTenantIdAndStatus(tenantId, "ACTIVE");
-        return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections));
+        if (ownerSummary == null) {
+            return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections));
+        }
+        OwnerSummaryService.Extras extras = ownerSummary.compute(tenantId, principal, activeSections);
+        return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections,
+                extras.totalStudents(), extras.totalStaff(), extras.money(), extras.setup()));
     }
 }

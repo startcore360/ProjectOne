@@ -97,7 +97,10 @@ class UserBulkUploadControllerTest {
                 permissionEvaluatorService,
                 userAccountRepository,
                 userAccountService,
-                auditLogService
+                auditLogService,
+                mock(StudentImportResolver.class),
+                mock(com.edu360.api.identity.StudentProfileRepository.class),
+                mock(com.edu360.api.institution.InstitutionIdFormatService.class)
         );
 
         controller = new UserBulkUploadController(userBulkUploadService);

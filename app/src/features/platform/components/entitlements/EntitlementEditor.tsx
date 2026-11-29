@@ -61,7 +61,7 @@ export function EntitlementEditor({ isOpen, target, targetId, targetName, isProd
     if (isFeature && turnOn && !moduleOn[module.moduleCode]) return `Turn on ${module.moduleName} first.`;
     if (!isFeature && turnOn) {
       const missing = module.requires.filter((m) => !moduleOn[m]);
-      if (missing.length) return `Needs ${missing.join(", ")} on first.`;
+      if (missing.length) return `Turn on ${missing.map((code) => modules.find((m) => m.moduleCode === code)?.moduleName ?? code).join(", ")} first.`;
     }
     if (!isFeature && !turnOn) {
       const dependants = modules.filter((m) => m.requires.includes(key) && moduleOn[m.moduleCode]).map((m) => m.moduleName);
@@ -148,7 +148,7 @@ export function EntitlementEditor({ isOpen, target, targetId, targetName, isProd
                   {target === "tenant" && m.source === "OVERRIDE" && <Badge tone="info">Override</Badge>}
                   {m.features.length > 0 && (
                     <Button variant="tertiary" size="sm" onClick={() => setOpenModule(expanded ? null : m.moduleCode)} aria-expanded={expanded}>
-                      {expanded ? "Hide features" : `${m.features.length} features`}
+                      {expanded ? "Hide features" : `${m.features.length} ${m.features.length === 1 ? "feature" : "features"}`}
                     </Button>
                   )}
                   {reason && <small className="app-cell-sub">{reason}</small>}

@@ -43,7 +43,7 @@ export default function AcademicSessionDetailPage() {
       </div>
       <DetailFrame
         key={revision}
-        title="Academic session details"
+        title="Academic session details" description="See the name, dates and status of this academic session."
         backTo="/university/setup/calendar-events"
         backLabel="Academic calendar"
         load={load}

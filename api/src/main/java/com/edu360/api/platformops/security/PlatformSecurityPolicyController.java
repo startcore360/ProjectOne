@@ -191,17 +191,24 @@ public class PlatformSecurityPolicyController {
         int defaultBackupRetentionDays = valueOr(req.defaultBackupRetentionDays(), current.defaultBackupRetentionDays());
         int passwordRotationDays = valueOr(req.passwordRotationDays(), current.rotationDays());
 
-        if (minPasswordLength < 8) {
-            throw new BusinessRuleViolationException("INVALID_MIN_PASSWORD_LENGTH", "Minimum password length must be at least 8.");
+        if (minPasswordLength < SecurityPolicyService.MIN_PASSWORD_LENGTH) {
+            throw new BusinessRuleViolationException("INVALID_MIN_PASSWORD_LENGTH",
+                    "Minimum password length must be at least " + SecurityPolicyService.MIN_PASSWORD_LENGTH + " (platform security floor).");
+        }
+        if (!requireSpecialChar || !requireDigit) {
+            throw new BusinessRuleViolationException("PASSWORD_RULES_MANDATORY",
+                    "Passwords must always require a digit and a special character (platform security floor).");
         }
         if (minPasswordLength > 64) {
             throw new BusinessRuleViolationException("INVALID_MIN_PASSWORD_LENGTH", "Minimum password length must be at most 64.");
         }
-        if (maxFailedLogins <= 0) {
-            throw new BusinessRuleViolationException("INVALID_MAX_FAILED_LOGINS", "Max failed logins must be at least 1.");
+        if (maxFailedLogins < SecurityPolicyService.MIN_FAILED_LOGINS) {
+            throw new BusinessRuleViolationException("INVALID_MAX_FAILED_LOGINS",
+                    "Max failed logins must be at least " + SecurityPolicyService.MIN_FAILED_LOGINS + " (platform security floor).");
         }
-        if (lockoutMinutes <= 0) {
-            throw new BusinessRuleViolationException("INVALID_LOCKOUT_MINUTES", "Lockout duration must be at least 1 minute.");
+        if (lockoutMinutes < SecurityPolicyService.MIN_LOCKOUT_MINUTES) {
+            throw new BusinessRuleViolationException("INVALID_LOCKOUT_MINUTES",
+                    "Lockout duration must be at least " + SecurityPolicyService.MIN_LOCKOUT_MINUTES + " minutes (platform security floor).");
         }
         if (idleSessionTimeoutMinutes <= 0) {
             throw new BusinessRuleViolationException("INVALID_IDLE_TIMEOUT", "Idle session timeout must be at least 1 minute.");
@@ -212,8 +219,9 @@ public class PlatformSecurityPolicyController {
             throw new BusinessRuleViolationException("MFA_MANDATORY",
                     "Two-step login is mandatory for platform roles, Admins, Principals, Accountants, HR and Payroll (D1 NF-09, PD-8).");
         }
-        if (passwordRotationDays < 1 || passwordRotationDays > 365) {
-            throw new BusinessRuleViolationException("INVALID_ROTATION_DAYS", "Password rotation must be between 1 and 365 days.");
+        if (passwordRotationDays < 1 || passwordRotationDays > SecurityPolicyService.MAX_ROTATION_DAYS) {
+            throw new BusinessRuleViolationException("INVALID_ROTATION_DAYS",
+                    "Password rotation must be between 1 and " + SecurityPolicyService.MAX_ROTATION_DAYS + " days (platform security floor).");
         }
 
         SecurityPolicyService.SecurityPolicy newPolicy = new SecurityPolicyService.SecurityPolicy(

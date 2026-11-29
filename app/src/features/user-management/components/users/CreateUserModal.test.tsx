@@ -13,6 +13,13 @@ vi.mock("../../../institution-admin/api/institutionService", () => ({
   institutionService: {
     listInstitutions: vi.fn().mockResolvedValue({ items: [] }),
     listDepartments: vi.fn().mockResolvedValue([]),
+    getHierarchy: vi.fn().mockResolvedValue({ tenantType: "UNIVERSITY_GROUP", institutions: [] }),
+  },
+}));
+
+vi.mock("../../../institution-admin/api/roleAssignmentService", () => ({
+  roleAssignmentService: {
+    listRoles: vi.fn().mockResolvedValue([]),
   },
 }));
 

@@ -24,7 +24,9 @@ class UserBulkUploadServiceStudentImportTest {
             LocalFileStorage storage) {
         return new UserBulkUploadService(jobs, errors, mock(FileObjectRepository.class), storage,
                 mock(PermissionEvaluatorService.class), mock(UserAccountRepository.class),
-                mock(UserBulkImportRowService.class), mock(AuditLogService.class));
+                mock(UserBulkImportRowService.class), mock(AuditLogService.class),
+                mock(StudentImportResolver.class), mock(com.edu360.api.identity.StudentProfileRepository.class),
+                mock(com.edu360.api.institution.InstitutionIdFormatService.class));
     }
 
     @Test

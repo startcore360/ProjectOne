@@ -42,7 +42,7 @@ export function StudentDashboard({ name, tenantId }: StudentDashboardProps) {
     <div className="app-dashboard app-page">
       <PageHeader
         title={renderGreeting(name)}
-        description="A little clarity for the day ahead."
+        description="Your overview for today: timetable, assignments, notices and published results in one place."
       />
 
       <section className="hero" aria-labelledby="student-hero-title">

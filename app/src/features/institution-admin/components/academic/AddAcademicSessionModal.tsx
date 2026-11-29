@@ -46,7 +46,7 @@ export function AddAcademicSessionModal({
       onClose={onClose}
       title="Create Academic Session"
       titleId="add-session-title"
-      description="Define an academic session label and dates [CALENDAR_MASTER_SET]."
+      description="Give the academic session a name and set its start and end dates."
       size="md"
     >
       <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>

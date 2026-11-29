@@ -171,7 +171,7 @@ export default function SessionsPage() {
     <div className="sessions-page">
       <PageHeader
         title="My sessions"
-        description="Devices where you're signed in. Signing in again on the same browser replaces that browser's old session; your other devices stay signed in."
+        description="These are the devices where you are signed in. Signing in again in the same browser replaces its older session. Your other devices stay signed in."
         actions={
           ready && sessions.length > 0 ? (
             <Button variant="secondary" size="sm" onClick={retry} busy={loading}>

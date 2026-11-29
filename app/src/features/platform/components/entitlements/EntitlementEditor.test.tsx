@@ -37,7 +37,7 @@ describe("EntitlementEditor (E2-S2)", () => {
 
   it("keeps a feature switch locked until its module is on, and marks provisional features and later phases", async () => {
     open("plan", true);
-    fireEvent.click(await screen.findByRole("button", { name: "1 features" }));
+    fireEvent.click(await screen.findByRole("button", { name: "1 feature" }));
     expect((screen.getByLabelText("Online payment") as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("Provisional")).toBeTruthy();
     expect(screen.getByText("Phase 2")).toBeTruthy();

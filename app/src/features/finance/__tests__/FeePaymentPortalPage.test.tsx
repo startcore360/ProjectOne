@@ -35,7 +35,7 @@ describe("FeePaymentPortalPage", () => {
     const user = userEvent.setup();
     render(<FeePaymentPortalPage />);
 
-    await user.type(screen.getByLabelText("Student fee account ID"), "account-123");
+    await user.selectOptions(await screen.findByLabelText(/^Student/), "account-123");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("Installment #1")).toBeInTheDocument();
     expect(screen.getByText("Installment #2")).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("FeePaymentPortalPage", () => {
     } });
     render(<FeePaymentPortalPage />);
 
-    await user.type(screen.getByLabelText("Student fee account ID"), "account-123");
+    await user.selectOptions(await screen.findByLabelText(/^Student/), "account-123");
     await user.click(await screen.findByRole("button", { name: "Refresh" }));
     expect(await screen.findByText("Installment #1")).toBeInTheDocument();
     await user.click(screen.getAllByRole("checkbox")[0]);
@@ -82,7 +82,7 @@ describe("FeePaymentPortalPage", () => {
   it("does not allow a paid invoice to be selected", async () => {
     const user = userEvent.setup();
     render(<FeePaymentPortalPage />);
-    await user.type(screen.getByLabelText("Student fee account ID"), "account-123");
+    await user.selectOptions(await screen.findByLabelText(/^Student/), "account-123");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     const paidRow = await screen.findByText("Installment #2");
     expect(paidRow.closest("label")?.querySelector("input")).toBeDisabled();

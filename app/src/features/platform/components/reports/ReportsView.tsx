@@ -180,7 +180,7 @@ export function ReportsView() {
     <div className="app-page">
       <PageHeader
         title="Platform Reports"
-        description="Aggregated platform executive analytics, revenue collections, system throughput, and support SLAs."
+        description="See platform-wide reports on revenue, collections, system activity and how quickly support requests are handled."
       />
 
       {error && (

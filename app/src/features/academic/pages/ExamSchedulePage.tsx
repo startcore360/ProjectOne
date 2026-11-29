@@ -1,10 +1,46 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
+import { Button, DataTable, EmptyState, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
+import { PageHeader } from "../../../components/layout/PageHeader";
+import {
+  institutionService,
+  type AcademicSessionItem,
+  type CourseOfferingItem,
+  type InstitutionItem,
+  type SubjectItem,
+} from "../../institution-admin/api/institutionService";
+import { staffService, type TeacherLookupItem } from "../../institution-admin/api/staffService";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 
+type Room = { room_id: string; room_number: string };
+type SemesterChoice = { semesterId: string; label: string };
+type ScheduleRow = { exam_schedule_id: string; exam_date: string; start_time: string; end_time: string; course_offering_id: string; room_id: string | null };
+
+const CYCLE_TYPES = [
+  { value: "INTERNAL", label: "Internal" },
+  { value: "MID_TERM", label: "Mid-term" },
+  { value: "FINAL_SEMESTER", label: "Final semester" },
+];
+
+/**
+ * Exam scheduling in two steps: create the exam cycle, then schedule each paper in it. Everything that used
+ * to be a typed ID (institution, session, semester, course, room, invigilator) is now chosen by name.
+ */
 export default function ExamSchedulePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+
+  // lookups
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const [sessions, setSessions] = useState<AcademicSessionItem[]>([]);
+  const [semesters, setSemesters] = useState<SemesterChoice[]>([]);
+  const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
+
+  // step 1: exam cycle
   const [institutionId, setInstitutionId] = useState("");
   const [academicSessionId, setAcademicSessionId] = useState("");
   const [semesterId, setSemesterId] = useState("");
@@ -13,6 +49,8 @@ export default function ExamSchedulePage() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [cycleId, setCycleId] = useState("");
+
+  // step 2: a paper in the cycle
   const [courseOfferingId, setCourseOfferingId] = useState("");
   const [examDate, setExamDate] = useState("");
   const [startTime, setStartTime] = useState("");
@@ -20,80 +58,211 @@ export default function ExamSchedulePage() {
   const [maxMarks, setMaxMarks] = useState("100");
   const [passMarks, setPassMarks] = useState("40");
   const [roomId, setRoomId] = useState("");
-  const [staffUserId, setStaffUserId] = useState("");
   const [scheduleId, setScheduleId] = useState("");
-  const [schedules, setSchedules] = useState<Record<string, unknown>[]>([]);
-  const [feedback, setFeedback] = useState("");
+  const [staffUserId, setStaffUserId] = useState("");
+  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
+
+  const [feedback, setFeedback] = useState<{ tone: "info" | "danger"; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (!tenantId) return undefined;
+    let active = true;
+    institutionService.listInstitutions(tenantId).then((res) => { if (active) setInstitutions(res?.items ?? []); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [tenantId]);
+
+  // everything that depends on the chosen institution
+  useEffect(() => {
+    if (!tenantId || !institutionId) {
+      setSessions([]); setSemesters([]); setOfferings([]); setSubjects([]); setRooms([]); setTeachers([]);
+      return undefined;
+    }
+    let active = true;
+    void Promise.allSettled([
+      institutionService.listAcademicSessions(tenantId, institutionId),
+      institutionService.listCourseOfferings(tenantId, institutionId),
+      institutionService.listSubjects(tenantId, institutionId),
+      api.get<Room[]>(`/api/tenants/${tenantId}/timetable/rooms`, { params: { institutionId } }).then((res) => res.data),
+      staffService.teacherLookup(tenantId, institutionId, "SUBJECT_ALLOCATE"),
+      loadSemesters(tenantId, institutionId),
+    ]).then(([sessionRows, offeringRows, subjectRows, roomRows, teacherRows, semesterRows]) => {
+      if (!active) return;
+      setSessions(sessionRows.status === "fulfilled" ? sessionRows.value : []);
+      setOfferings(offeringRows.status === "fulfilled" ? offeringRows.value : []);
+      setSubjects(subjectRows.status === "fulfilled" ? subjectRows.value : []);
+      setRooms(roomRows.status === "fulfilled" ? roomRows.value : []);
+      setTeachers(teacherRows.status === "fulfilled" ? teacherRows.value : []);
+      setSemesters(semesterRows.status === "fulfilled" ? semesterRows.value : []);
+    });
+    return () => { active = false; };
+  }, [tenantId, institutionId]);
+
+  const subjectNameByOffering = useMemo(() => {
+    const names = new Map(subjects.map((item) => [item.subjectId, item.subjectName]));
+    return new Map(offerings.map((item) => [item.courseOfferingId, names.get(item.subjectId) ?? "Subject"]));
+  }, [offerings, subjects]);
+  const roomNameById = useMemo(() => new Map(rooms.map((room) => [room.room_id, room.room_number])), [rooms]);
+  const offeringsInSession = offerings.filter((item) => !academicSessionId || item.academicSessionId === academicSessionId);
+
   async function createCycle(event: FormEvent) {
-    event.preventDefault(); if (!tenantId) return;
-    setBusy(true); setFeedback("");
+    event.preventDefault();
+    if (!tenantId) return;
+    setBusy(true); setFeedback(null);
     try {
       const response = await api.post(`/api/tenants/${tenantId}/academic/exams/cycles`, {
-        institutionId, academicSessionId, semesterId, name: cycleName, cycleType, startDate, endDate,
+        institutionId, academicSessionId, semesterId: semesterId || null, name: cycleName, cycleType, startDate, endDate,
       });
-      setCycleId(response.data.exam_cycle_id); setFeedback("Exam cycle created.");
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Unable to create exam cycle."); }
-    finally { setBusy(false); }
+      setCycleId(response.data.exam_cycle_id);
+      setFeedback({ tone: "info", message: "Exam cycle created. Now add the papers below." });
+    } catch (error) {
+      setFeedback({ tone: "danger", message: error instanceof Error ? error.message : "Unable to create the exam cycle." });
+    } finally { setBusy(false); }
+  }
+
+  async function loadSchedules(forCycleId = cycleId) {
+    if (!tenantId || !forCycleId) return;
+    const response = await api.get<ScheduleRow[]>(`/api/tenants/${tenantId}/academic/exams/cycles/${forCycleId}/schedules`);
+    setSchedules(response.data);
   }
 
   async function addSchedule(event: FormEvent) {
-    event.preventDefault(); if (!tenantId) return;
-    setBusy(true); setFeedback("");
+    event.preventDefault();
+    if (!tenantId) return;
+    setBusy(true); setFeedback(null);
     try {
       const response = await api.post(`/api/tenants/${tenantId}/academic/exams/schedules`, {
         examCycleId: cycleId, courseOfferingId, examDate, startTime, endTime,
         maxMarks: Number(maxMarks), passMarks: Number(passMarks), roomId: roomId || null,
       });
       setScheduleId(response.data.exam_schedule_id);
-      setFeedback("Exam scheduled."); await loadSchedules();
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Unable to schedule exam."); }
-    finally { setBusy(false); }
-  }
-
-  async function loadSchedules() {
-    if (!tenantId || !cycleId) return;
-    const response = await api.get(`/api/tenants/${tenantId}/academic/exams/cycles/${cycleId}/schedules`);
-    setSchedules(response.data);
+      setFeedback({ tone: "info", message: "Exam scheduled." });
+      await loadSchedules();
+    } catch (error) {
+      setFeedback({ tone: "danger", message: error instanceof Error ? error.message : "Unable to schedule the exam." });
+    } finally { setBusy(false); }
   }
 
   async function assignInvigilator() {
     if (!tenantId || !scheduleId || !staffUserId) return;
     try {
       await api.post(`/api/tenants/${tenantId}/academic/exams/schedules/${scheduleId}/invigilators/${staffUserId}`);
-      setFeedback("Invigilator assigned.");
-    } catch (error) { setFeedback(error instanceof Error ? error.message : "Unable to assign invigilator."); }
+      setFeedback({ tone: "info", message: "Invigilator assigned." });
+    } catch (error) {
+      setFeedback({ tone: "danger", message: error instanceof Error ? error.message : "Unable to assign the invigilator." });
+    }
   }
 
-  return <main className="page-container">
-    <header><h1>Examination scheduling</h1><p>Configure Internal, Mid-term and Final Semester examination cycles.</p></header>
-    <form onSubmit={createCycle} className="form-grid">
-      <h2>Exam cycle</h2>
-      <label>Institution ID<input required value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} /></label>
-      <label>Academic session ID<input required value={academicSessionId} onChange={(e) => setAcademicSessionId(e.target.value)} /></label>
-      <label>Semester ID<input required value={semesterId} onChange={(e) => setSemesterId(e.target.value)} /></label>
-      <label>Cycle name<input required value={cycleName} onChange={(e) => setCycleName(e.target.value)} /></label>
-      <label>Cycle type<select value={cycleType} onChange={(e) => setCycleType(e.target.value)}><option value="INTERNAL">Internal</option><option value="MID_TERM">Mid-term</option><option value="FINAL_SEMESTER">Final Semester</option></select></label>
-      <label>Start date<input required type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
-      <label>End date<input required type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
-      <button disabled={busy}>Create cycle</button>
-    </form>
-    {cycleId && <form onSubmit={addSchedule} className="form-grid">
-      <h2>Schedule a paper</h2><p>Cycle: {cycleId}</p>
-      <label>Course offering ID<input required value={courseOfferingId} onChange={(e) => setCourseOfferingId(e.target.value)} /></label>
-      <label>Exam date<input required type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} /></label>
-      <label>Start time<input required type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} /></label>
-      <label>End time<input required type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} /></label>
-      <label>Maximum marks<input type="number" min="0.01" step="0.01" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} /></label>
-      <label>Pass marks<input type="number" min="0" step="0.01" value={passMarks} onChange={(e) => setPassMarks(e.target.value)} /></label>
-      <label>Room ID (optional)<input value={roomId} onChange={(e) => setRoomId(e.target.value)} /></label>
-      <button disabled={busy}>Add schedule</button><button type="button" onClick={loadSchedules}>Refresh timetable</button>
-    </form>}
-    {scheduleId && <section><h2>Invigilator assignment</h2><label>Staff user ID<input value={staffUserId} onChange={(e) => setStaffUserId(e.target.value)} /></label><button type="button" onClick={assignInvigilator}>Assign invigilator</button></section>}
-    {feedback && <p role="status">{feedback}</p>}
-    <h2>Timetable</h2><table><thead><tr><th>Date</th><th>Time</th><th>Course</th><th>Room</th></tr></thead><tbody>
-      {schedules.map((item) => <tr key={String(item.exam_schedule_id)}><td>{String(item.exam_date)}</td><td>{String(item.start_time)}–{String(item.end_time)}</td><td>{String(item.course_offering_id)}</td><td>{String(item.room_id ?? "Unassigned")}</td></tr>)}
-    </tbody></table>
-  </main>;
+  return (
+    <div className="app-page">
+      <PageHeader title="Examination scheduling" description="Plan your exams step by step. First create an exam cycle, such as internal, mid-term or final. Then add each paper with its subject, date and time, and choose an invigilator." />
+
+      {feedback && <Notice tone={feedback.tone} onDismiss={() => setFeedback(null)}>{feedback.message}</Notice>}
+
+      <Panel title="1. Exam cycle" description="The period in which a set of exams is held.">
+        <form onSubmit={createCycle} className="app-form">
+          <div className="app-form-grid">
+            <InstitutionPicker id="exam-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+            <SelectField id="exam-session" label="Academic session" required value={academicSessionId} disabled={!institutionId || sessions.length === 0}
+              onChange={(e) => setAcademicSessionId(e.target.value)}
+              hint={institutionId && sessions.length === 0 ? "No academic sessions yet. Create one under Academic structure." : undefined}>
+              <option value="">{sessions.length === 0 ? "No sessions available" : "Choose a session"}</option>
+              {sessions.map((item) => <option key={item.academicSessionId} value={item.academicSessionId}>{item.sessionLabel}</option>)}
+            </SelectField>
+            {semesters.length > 0 && (
+              <SelectField id="exam-semester" label="Semester" value={semesterId} onChange={(e) => setSemesterId(e.target.value)}>
+                <option value="">Whole year</option>
+                {semesters.map((item) => <option key={item.semesterId} value={item.semesterId}>{item.label}</option>)}
+              </SelectField>
+            )}
+            <TextField id="exam-name" label="Cycle name" required value={cycleName} onChange={(e) => setCycleName(e.target.value)} placeholder="e.g. Mid-term exams 2026" />
+            <SelectField id="exam-type" label="Type" value={cycleType} onChange={(e) => setCycleType(e.target.value)}>
+              {CYCLE_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </SelectField>
+            <TextField id="exam-start" label="Starts on" type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <TextField id="exam-end" label="Ends on" type="date" required min={startDate} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          </div>
+          <div className="app-inline-actions" style={{ justifyContent: "flex-end" }}>
+            <Button type="submit" busy={busy} disabled={busy || !institutionId || !academicSessionId}>Create cycle</Button>
+          </div>
+        </form>
+      </Panel>
+
+      {cycleId && (
+        <Panel title="2. Add a paper" description="Pick the subject, the day and the time. Choose a room if you have one.">
+          <form onSubmit={addSchedule} className="app-form">
+            <div className="app-form-grid">
+              <SelectField id="exam-course" label="Subject" required value={courseOfferingId} disabled={offeringsInSession.length === 0}
+                onChange={(e) => setCourseOfferingId(e.target.value)}
+                hint={offeringsInSession.length === 0 ? "No subjects are offered in this session yet." : undefined}>
+                <option value="">Choose a subject</option>
+                {offeringsInSession.map((item) => <option key={item.courseOfferingId} value={item.courseOfferingId}>{subjectNameByOffering.get(item.courseOfferingId) ?? "Subject"}</option>)}
+              </SelectField>
+              <SelectField id="exam-room" label="Room (optional)" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
+                <option value="">No room yet</option>
+                {rooms.map((room) => <option key={room.room_id} value={room.room_id}>{room.room_number}</option>)}
+              </SelectField>
+              <TextField id="exam-date" label="Exam date" type="date" required value={examDate} onChange={(e) => setExamDate(e.target.value)} />
+              <div className="app-form-grid">
+                <TextField id="exam-from" label="Starts" type="time" required value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+                <TextField id="exam-to" label="Ends" type="time" required value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+              </div>
+              <TextField id="exam-max" label="Maximum marks" type="number" min="0.01" step="0.01" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} />
+              <TextField id="exam-pass" label="Pass marks" type="number" min="0" step="0.01" value={passMarks} onChange={(e) => setPassMarks(e.target.value)} />
+            </div>
+            <div className="app-inline-actions" style={{ justifyContent: "flex-end" }}>
+              <Button variant="secondary" onClick={() => void loadSchedules()}>Refresh list</Button>
+              <Button type="submit" busy={busy} disabled={busy || !courseOfferingId}>Add paper</Button>
+            </div>
+          </form>
+        </Panel>
+      )}
+
+      {scheduleId && (
+        <Panel title="3. Invigilator" description="Who will supervise the paper you just added.">
+          <div className="app-form">
+            <SelectField id="exam-invigilator" label="Teacher" value={staffUserId} onChange={(e) => setStaffUserId(e.target.value)}
+              hint={teachers.length === 0 ? "No teachers could be listed for your role." : undefined}>
+              <option value="">Choose a teacher</option>
+              {teachers.map((teacher) => <option key={teacher.staffProfileId} value={teacher.staffProfileId}>{teacher.fullName}{teacher.designation ? ` · ${teacher.designation}` : ""}</option>)}
+            </SelectField>
+            <div className="app-inline-actions" style={{ justifyContent: "flex-end" }}>
+              <Button onClick={() => void assignInvigilator()} disabled={!staffUserId}>Assign invigilator</Button>
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      <Panel title="Exam timetable" description="Papers scheduled in this cycle.">
+        {schedules.length === 0 ? (
+          <EmptyState title="No papers yet" icon="calendar" description={cycleId ? "Add the first paper above." : "Create an exam cycle to start building the timetable."} />
+        ) : (
+          <DataTable headers={["Date", "Time", "Subject", "Room"]}>
+            {schedules.map((item) => (
+              <tr key={item.exam_schedule_id}>
+                <td>{item.exam_date}</td>
+                <td>{item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}</td>
+                <td>{subjectNameByOffering.get(item.course_offering_id) ?? "Subject"}</td>
+                <td>{item.room_id ? (roomNameById.get(item.room_id) ?? "Room") : "Not assigned"}</td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+/** Semester names for every programme of the institution ("B.Tech · Year 1 · Semester 2"); empty for a school. */
+async function loadSemesters(tenantId: string, institutionId: string): Promise<SemesterChoice[]> {
+  const programs = await institutionService.listPrograms(tenantId, institutionId);
+  const perProgram = await Promise.all(programs.map(async (program) => {
+    const years = await institutionService.listProgramYears(tenantId, institutionId, program.programId);
+    const perYear = await Promise.all(years.map(async (year) => {
+      const rows = await institutionService.listSemesters(tenantId, institutionId, year.programYearId);
+      return rows.map((semester) => ({ semesterId: semester.semesterId, label: `${program.programName} · ${year.label} · ${semester.label}` }));
+    }));
+    return perYear.flat();
+  }));
+  return perProgram.flat();
 }

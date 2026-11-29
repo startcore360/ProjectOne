@@ -51,7 +51,7 @@ export function GenericWorkspace({ name, userType }: GenericWorkspaceProps) {
   };
   return (
     <div className="app-dashboard">
-      <PageHeader title={renderGreeting(name)} description={content.title} />
+      <PageHeader title={renderGreeting(name)} description="This is your home page. The services and actions you can use depend on your assigned role." />
       <section className="app-dash-card app-welcome-state">
         <span className="app-dash-card__chevron">
           <Icon name="home" size={20} />

@@ -55,7 +55,7 @@ export function AddMasterEventModal({
       onClose={onClose}
       title="Add Master Calendar Event"
       titleId="add-master-event-title"
-      description="Set semester dates, university holidays or exam days [CALENDAR_MASTER_SET, CL-01/CL-02]."
+      description="Add semester dates, university holidays or exam days to the calendar."
       size="md"
     >
       <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>

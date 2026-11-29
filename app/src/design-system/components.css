@@ -1128,7 +1128,7 @@ a {
 .app-table-wrap:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .app-table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--fs-body-sm); }
 .app-table th { padding: 12px 16px; background: var(--color-bg-subtle); color: var(--color-text-muted); font-size: var(--fs-caption); font-weight: var(--fw-semibold); white-space: nowrap; }
-.app-table td { padding: 15px 16px; border-top: 1px solid var(--color-border-divider); color: var(--color-text); vertical-align: middle; overflow-wrap: anywhere; }
+.app-table td { padding: 15px 16px; border-top: 1px solid var(--color-border-divider); color: var(--color-text); vertical-align: middle; overflow-wrap: break-word; }
 .app-table tbody tr:hover { background: var(--color-bg-subtle); }
 .app-table td strong { font-weight: var(--fw-semibold); }
 .app-cell-sub { display: block; margin-top: 3px; color: var(--color-text-muted); font-size: var(--fs-caption); }
@@ -2223,7 +2223,9 @@ progress.progress--thin { height: 6px; }
 .app-modal__footer { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-2); }
 .app-table-wrap { width:100%; min-width:0; overflow:auto; overscroll-behavior-inline:contain; }
 .app-table { min-width:720px; }
-.app-table th, .app-table td { overflow-wrap:anywhere; }
+.app-table th, .app-table td { overflow-wrap:break-word; }
+.app-table td .app-cell-sub { overflow-wrap:anywhere; }
+.app-table td .eds-button, .app-table td .eds-badge { white-space:nowrap; }
 .app-list-copy, .app-list-copy strong, .app-list-copy small { min-width:0; overflow-wrap:anywhere; }
 .app-inline-notice { min-width:0; max-width:100%; overflow-wrap:anywhere; }
 .app-form-grid, .app-two-col, .app-callout { min-width:0; }

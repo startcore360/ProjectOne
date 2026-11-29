@@ -526,7 +526,7 @@ export function InvoicesView() {
     <div className="app-page">
       <PageHeader
         title="Invoices & Billing"
-        description="Education Driven by Unity · Tenant subscription invoicing, payment recording, overdue flagging and Product Owner discounts."
+        description="Manage subscription invoices for institutions. Record payments, spot overdue invoices and apply discounts approved by the Product Owner."
         actions={
           canManageInvoice && (
             <div style={{ display: "flex", gap: "var(--space-2)" }}>

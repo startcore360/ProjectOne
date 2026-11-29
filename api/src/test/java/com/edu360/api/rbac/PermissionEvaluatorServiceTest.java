@@ -554,4 +554,103 @@ class PermissionEvaluatorServiceTest {
         assertThat(allowed.allowed()).isTrue();
     }
 
+    // ---- TPA-01..TPA-03: the owner runs everything until a job is handed over -----------------
+
+    private static final String FEE_STRUCTURE_CREATE = "FEE_STRUCTURE_CREATE";
+    private static final UUID ACCOUNTANT_ROLE_ID = UUID.randomUUID();
+
+    private TenantStepInRepository stepInRepository;
+
+    /** Owner is School Admin at tenant scope who does NOT hold the fee action in the grant list. */
+    private void configureOwnerWithoutFeeGrant(String actionCode) {
+        configureOwnerAdmin("SCHOOL_ADMIN", actionCode, true);
+        stepInRepository = org.mockito.Mockito.mock(TenantStepInRepository.class);
+        evaluator = new PermissionEvaluatorService(actionCatalogRepository, userRoleAssignmentRepository,
+                roleActionRepository, roleDefinitionRepository, stepInRepository, null);
+    }
+
+    /** An Accountant role holds the action as "only this person" and one other person holds the role. */
+    private void handOverToAnAccountant(String actionCode) {
+        when(roleActionRepository.findByIdTenantIdAndActionCode(TENANT_ID, actionCode)).thenReturn(List.of(
+                RoleAction.builder().id(new RoleActionId(TENANT_ID, UUID.randomUUID()))
+                        .roleDefinitionId(ACCOUNTANT_ROLE_ID).actionCode(actionCode).accessMode("HANDED_OVER").build()));
+        when(roleDefinitionRepository.findById(new RoleDefinitionId(TENANT_ID, ACCOUNTANT_ROLE_ID)))
+                .thenReturn(Optional.of(RoleDefinition.builder()
+                        .id(new RoleDefinitionId(TENANT_ID, ACCOUNTANT_ROLE_ID))
+                        .roleCode("SCHOOL_ACCOUNTANT").roleName("Accountant").roleOrigin(RoleOrigin.STANDARD)
+                        .roleLevel(RoleLevel.SCHOOL).status(RoleDefinitionStatus.ACTIVE).build()));
+        when(userRoleAssignmentRepository.findByIdTenantIdAndRoleDefinitionIdAndStatus(
+                TENANT_ID, ACCOUNTANT_ROLE_ID, AssignmentStatus.ACTIVE)).thenReturn(List.of(
+                UserRoleAssignment.builder().id(new UserRoleAssignmentId(TENANT_ID, UUID.randomUUID()))
+                        .userAccountId(UUID.randomUUID()).roleDefinitionId(ACCOUNTANT_ROLE_ID)
+                        .scopeType(ScopeType.TENANT).effectiveFrom(Instant.now().minusSeconds(60))
+                        .status(AssignmentStatus.ACTIVE).build()));
+    }
+
+    @Test
+    void ownerCanBuildAFeeStructureDirectlyWhenNobodyHasBeenGivenFees() {
+        configureOwnerWithoutFeeGrant(FEE_STRUCTURE_CREATE);
+
+        PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                FEE_STRUCTURE_CREATE, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+
+        assertThat(decision.allowed()).isTrue();
+    }
+
+    @Test
+    void afterFeesAreHandedToAnAccountantTheOwnerMustStepIn() {
+        configureOwnerWithoutFeeGrant(FEE_STRUCTURE_CREATE);
+        handOverToAnAccountant(FEE_STRUCTURE_CREATE);
+
+        PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                FEE_STRUCTURE_CREATE, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+
+        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.reasonCode()).isEqualTo("STEP_IN_REQUIRED");
+        assertThat(decision.message()).contains("Step in");
+    }
+
+    @Test
+    void anActiveStepInLetsTheOwnerActAgainAndAnExpiredOneDoesNot() {
+        configureOwnerWithoutFeeGrant(FEE_STRUCTURE_CREATE);
+        handOverToAnAccountant(FEE_STRUCTURE_CREATE);
+        when(stepInRepository.findByIdTenantIdAndActorUserIdAndActionCodeAndExpiresAtAfter(
+                org.mockito.ArgumentMatchers.eq(TENANT_ID), org.mockito.ArgumentMatchers.eq(USER_ACCOUNT_ID),
+                org.mockito.ArgumentMatchers.eq(FEE_STRUCTURE_CREATE), any(Instant.class)))
+                .thenReturn(List.of(TenantStepIn.builder().actionCode(FEE_STRUCTURE_CREATE)
+                        .expiresAt(Instant.now().plusSeconds(600)).build()));
+
+        PermissionDecision withStepIn = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                FEE_STRUCTURE_CREATE, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+        assertThat(withStepIn.allowed()).isTrue();
+
+        when(stepInRepository.findByIdTenantIdAndActorUserIdAndActionCodeAndExpiresAtAfter(
+                org.mockito.ArgumentMatchers.eq(TENANT_ID), org.mockito.ArgumentMatchers.eq(USER_ACCOUNT_ID),
+                org.mockito.ArgumentMatchers.eq(FEE_STRUCTURE_CREATE), any(Instant.class))).thenReturn(List.of());
+        PermissionDecision afterExpiry = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                FEE_STRUCTURE_CREATE, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+        assertThat(afterExpiry.allowed()).isFalse();
+    }
+
+    @Test
+    void markingAttendanceIsStepInOnlyEvenWhenNobodyHoldsIt() {
+        configureOwnerWithoutFeeGrant("ATTENDANCE_MARK");
+
+        PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                "ATTENDANCE_MARK", RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+
+        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.reasonCode()).isEqualTo("STEP_IN_REQUIRED");
+    }
+
+    @Test
+    void anInstitutionLevelAdminDoesNotGainFeeActions() {
+        configureOwnerAdmin("SCHOOL_ADMIN", FEE_STRUCTURE_CREATE, false);
+
+        PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                FEE_STRUCTURE_CREATE, RbacScope.tenant(), RbacTarget.NONE);
+
+        assertThat(decision.allowed()).isFalse();
+    }
+
 }

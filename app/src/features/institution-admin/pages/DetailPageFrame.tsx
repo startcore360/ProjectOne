@@ -5,6 +5,7 @@ type DetailRecord = Record<string, unknown>;
 
 type DetailFrameProps = {
   title: string;
+  description?: string;
   backTo: string;
   backLabel: string;
   load: () => Promise<DetailRecord>;
@@ -18,7 +19,7 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
-export function DetailFrame({ title, backTo, backLabel, load, fields }: DetailFrameProps) {
+export function DetailFrame({ title, description, backTo, backLabel, load, fields }: DetailFrameProps) {
   const [state, setState] = useState<{
     data: DetailRecord | null;
     error: string;
@@ -60,6 +61,7 @@ export function DetailFrame({ title, backTo, backLabel, load, fields }: DetailFr
         <span>{title}</span>
       </nav>
       <h1>{title}</h1>
+      {description && <p>{description}</p>}
       {busy && <p role="status">Loading details…</p>}
       {error && <p role="alert">{error}</p>}
       {!busy && !error && data && (

@@ -205,7 +205,7 @@ export function SecurityPolicyView() {
     <div className="app-page">
       <PageHeader
         title="Security Policy & Incidents"
-        description="Global platform authentication controls, password complexity rules, session timeouts, and security incident tracking."
+        description="Set the sign-in rules for the whole platform, including password requirements and session time limits. You can also log and follow security incidents here."
         actions={
           canEditPolicy && (
             <Button onClick={() => {
@@ -325,8 +325,9 @@ export function SecurityPolicyView() {
                   type="number"
                   value={minPasswordLength}
                   onChange={(e) => setMinPasswordLength(Number(e.target.value))}
-                  min={8}
+                  min={12}
                   max={64}
+                  hint="At least 12. This is the platform minimum and cannot be lowered."
                   disabled={!canEditPolicy}
                   required
                 />
@@ -338,8 +339,9 @@ export function SecurityPolicyView() {
                     type="number"
                     value={maxFailedLogins}
                     onChange={(e) => setMaxFailedLogins(Number(e.target.value))}
-                    min={3}
+                    min={5}
                     max={10}
+                    hint="5 to 10 attempts."
                     disabled={!canEditPolicy}
                     required
                   />
@@ -349,7 +351,8 @@ export function SecurityPolicyView() {
                     type="number"
                     value={lockoutMinutes}
                     onChange={(e) => setLockoutMinutes(Number(e.target.value))}
-                    min={5}
+                    min={30}
+                    hint="At least 30 minutes."
                     disabled={!canEditPolicy}
                     required
                   />
@@ -381,17 +384,17 @@ export function SecurityPolicyView() {
                 <div style={{ display: "grid", gap: "var(--space-2)", marginTop: "var(--space-1)" }}>
                   <CheckboxField
                     id="sec-require-special"
-                    label="Require at least one special character"
-                    checked={requireSpecialChar}
-                    onChange={(e) => setRequireSpecialChar(e.target.checked)}
-                    disabled={!canEditPolicy}
+                    label="Require at least one special character (always on)"
+                    checked={true}
+                    onChange={() => setRequireSpecialChar(true)}
+                    disabled
                   />
                   <CheckboxField
                     id="sec-require-digit"
-                    label="Require at least one numerical digit"
-                    checked={requireDigit}
-                    onChange={(e) => setRequireDigit(e.target.checked)}
-                    disabled={!canEditPolicy}
+                    label="Require at least one numerical digit (always on)"
+                    checked={true}
+                    onChange={() => setRequireDigit(true)}
+                    disabled
                   />
                   <CheckboxField
                     id="sec-mfa-privileged"

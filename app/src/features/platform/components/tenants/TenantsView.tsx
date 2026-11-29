@@ -741,7 +741,7 @@ export function TenantsView() {
     <div className="app-page">
       <PageHeader
         title="Tenants"
-        description="Manage institution tenancy and review the steps required before go-live."
+        description="Create and manage the institutions on the platform. Follow each one through the steps needed before it goes live."
         actions={
           <Button
             onClick={() => {

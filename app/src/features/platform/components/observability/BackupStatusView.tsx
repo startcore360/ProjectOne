@@ -50,7 +50,7 @@ export function BackupStatusView() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Backup status" description="Per-tenant daily backup and restore-test status." />
+      <PageHeader title="Backup status" description="Check whether each institution’s daily backup and restore test was successful." />
       {status === "error" && (
         <ErrorState
           message={`Could not load backup status: ${errorMessage}`}

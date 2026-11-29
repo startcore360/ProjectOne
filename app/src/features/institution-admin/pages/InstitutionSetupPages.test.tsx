@@ -446,7 +446,9 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "COLLEGE_ADMIN");
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Programmes" }));
     await screen.findByRole("link", { name: "B.Tech" });
+    fireEvent.click(screen.getByRole("tab", { name: "Curriculum" }));
 
     fireEvent.change(screen.getAllByLabelText("Program")[0], { target: { value: programId } });
     fireEvent.click(screen.getByRole("button", { name: /load curriculum history/i }));
@@ -499,7 +501,9 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicStructurePage />);
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Programmes" }));
     await screen.findByRole("link", { name: "B.Tech" });
+    fireEvent.click(screen.getByRole("tab", { name: "Years & semesters" }));
 
     fireEvent.change(screen.getAllByLabelText("Program")[1], { target: { value: programId } });
     fireEvent.click(screen.getByRole("button", { name: /load program years/i }));
@@ -536,6 +540,7 @@ describe("Institution setup action screens", () => {
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
 
     expect((await screen.findAllByText("Grade 8")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("tab", { name: "Sections" }));
     expect(screen.getByRole("link", { name: "Section A" })).toBeInTheDocument();
     expect(screen.getByText("School classes")).toBeInTheDocument();
     expect(screen.queryByText("Academic Departments")).not.toBeInTheDocument();
@@ -565,6 +570,7 @@ describe("Institution setup action screens", () => {
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findAllByText("Grade 8");
+    fireEvent.click(screen.getByRole("tab", { name: "Sections" }));
 
     fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#school-section-name" }), { target: { value: "B" } });
     fireEvent.change(screen.getByLabelText(/Section capacity/i), { target: { value: "45" } });
@@ -1143,8 +1149,9 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicStructurePage />);
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Programmes" }));
     await screen.findByRole("link", { name: "B.Tech" });
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.change(screen.getByLabelText(/Program name/i, { selector: "#edit-program-name" }), { target: { value: "B.Tech Computer Science" } });
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
@@ -1199,7 +1206,8 @@ describe("Institution setup action screens", () => {
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findByText("Section A");
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]);
+    fireEvent.click(screen.getByRole("tab", { name: "Sections" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#edit-section-name" }), { target: { value: "B" } });
     fireEvent.change(screen.getByLabelText(/Section capacity/i, { selector: "#edit-section-capacity" }), { target: { value: "72" } });
     const saveButton = screen.getByRole("button", { name: /save changes/i });

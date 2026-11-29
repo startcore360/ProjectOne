@@ -512,7 +512,9 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   const heroNote = landingData?.heroNote || "Designed for Schools · Colleges · Universities";
   const trustLabel =
     landingData?.trustLabel || "One connected platform for every stakeholder in your institution";
-  const contactEmail = landingData?.contactEmail || "hello@edu360.example";
+  // The built-in placeholder address is never shown to visitors; a real one comes from the Platform Console.
+  const configuredEmail = landingData?.contactEmail?.trim() ?? "";
+  const contactEmail = configuredEmail && !/\.example$/i.test(configuredEmail) ? configuredEmail : "";
   const footerTagline =
     landingData?.footerTagline || "One Platform. Every Institution. One Connected Ecosystem.";
 
@@ -540,8 +542,9 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
             <a href="#platform">Platform</a>
             <a href="#roles">By Role</a>
             <a href="#solutions">Solutions</a>
+            <a href="#security">Security</a>
             <a href="#stories">Stories</a>
-            <a href="#quotation">Quotation</a>
+            <a href="#quotation">Get an estimate</a>
           </nav>
           <div className="landing-nav__actions">
             <ThemeToggle variant="inline" />
@@ -558,7 +561,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               Request a demo
             </Button>
             <Button
-              variant="primary"
+              variant="tertiary"
               size="sm"
               className="landing-nav__signin-btn"
               onClick={() => setSelectorOpen(true)}
@@ -580,8 +583,10 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
           <a href="#platform" onClick={() => setMobileMenuOpen(false)}>Platform</a>
           <a href="#roles" onClick={() => setMobileMenuOpen(false)}>By Role</a>
           <a href="#solutions" onClick={() => setMobileMenuOpen(false)}>Solutions</a>
+          <a href="#security" onClick={() => setMobileMenuOpen(false)}>Security</a>
           <a href="#stories" onClick={() => setMobileMenuOpen(false)}>Stories</a>
-          <a href="#quotation" onClick={() => setMobileMenuOpen(false)}>Get a quotation</a>
+          <a href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</a>
+          <a href="#quotation" onClick={() => setMobileMenuOpen(false)}>Get an estimate</a>
           <Button
             variant="secondary"
             size="sm"
@@ -709,12 +714,12 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               </p>
             </div>
             <div className="landing-capabilities-grid">
-              <article className="landing-capability-card"><span>01 / ACADEMICS</span><h3>Academic management</h3><p>Organise the academic administration behind programmes, classes, schedules and day-to-day institutional delivery.</p><a href="#quotation">Explore this module <b>↗</b></a></article>
-              <article className="landing-capability-card"><span>02 / STUDENT LIFE</span><h3>Attendance &amp; examinations</h3><p>Bring attendance activity and examination workflows into a clearer, more connected view for staff and academic teams.</p><a href="#quotation">Explore this module <b>↗</b></a></article>
-              <article className="landing-capability-card"><span>03 / FINANCE</span><h3>Fees &amp; finance</h3><p>Coordinate fee administration and finance-related processes with the wider operational context of your institution.</p><a href="#quotation">Explore this module <b>↗</b></a></article>
-              <article className="landing-capability-card"><span>04 / COMMUNITY</span><h3>Parent communication</h3><p>Make important institutional updates and communication easier to coordinate with families and guardians.</p><a href="#quotation">Explore this module <b>↗</b></a></article>
-              <article className="landing-capability-card"><span>05 / PEOPLE</span><h3>HR &amp; leave workflows</h3><p>Support staff administration and leave-related workflows with more consistent processes and visibility.</p><a href="#quotation">Explore this module <b>↗</b></a></article>
-              <article className="landing-capability-card"><span>06 / OVERSIGHT</span><h3>Reports &amp; governance</h3><p>Help institutional teams work with structured reporting, role-scoped access and clearer governance processes.</p><a href="#quotation">Explore this module <b>↗</b></a></article>
+              <article className="landing-capability-card"><span>01 / ACADEMICS</span><h3>Academic management</h3><p>Organise the academic administration behind programmes, classes, schedules and day-to-day institutional delivery.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>02 / STUDENT LIFE</span><h3>Attendance &amp; examinations</h3><p>Bring attendance activity and examination workflows into a clearer, more connected view for staff and academic teams.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>03 / FINANCE</span><h3>Fees &amp; finance</h3><p>Coordinate fee administration and finance-related processes with the wider operational context of your institution.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>04 / COMMUNITY</span><h3>Parent communication</h3><p>Make important institutional updates and communication easier to coordinate with families and guardians.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>05 / PEOPLE</span><h3>HR &amp; leave workflows</h3><p>Support staff administration and leave-related workflows with more consistent processes and visibility.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>06 / OVERSIGHT</span><h3>Reports &amp; governance</h3><p>Help institutional teams work with structured reporting, role-scoped access and clearer governance processes.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
             </div>
           </div>
         </section>
@@ -968,6 +973,26 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
         </section>
 
         {/* Institution Solutions & How it works */}
+        {/* Security and data protection: only statements the product really does. */}
+        <section className="landing-section landing-security landing-security--panel" id="security">
+          <div className="landing-wrap">
+            <div className="landing-section__head landing-section__head--center">
+              <Kicker>SECURITY &amp; DATA PROTECTION</Kicker>
+              <h2 className="landing-section__title">Your institution&rsquo;s data stays yours.</h2>
+              <p className="landing-section__desc">
+                Student, staff and finance records need careful handling. EDU 360 is built so each institution works in its own protected space.
+              </p>
+            </div>
+            <div className="landing-security__grid">
+              <article className="landing-security__card"><span aria-hidden="true">01</span><h3>Separate space for every institution</h3><p>Each institution signs in through its own isolated realm, so one institution never sees another&rsquo;s records.</p></article>
+              <article className="landing-security__card"><span aria-hidden="true">02</span><h3>Access by role</h3><p>People see and do only what their role allows. Sensitive approvals cannot be signed off by the person who raised them.</p></article>
+              <article className="landing-security__card"><span aria-hidden="true">03</span><h3>A trail you can check</h3><p>Important actions are recorded in an audit log, so leaders can see who changed what and when.</p></article>
+              <article className="landing-security__card"><span aria-hidden="true">04</span><h3>Safer sign-in</h3><p>Two-step sign-in with an authenticator app, a forced password change for new accounts, and automatic sign-out when a session sits idle.</p></article>
+            </div>
+            <p className="landing-security__note">Want the details for your own review? Ask us during your demo.</p>
+          </div>
+        </section>
+
         <section className="landing-section landing-section--soft" id="solutions">
           <div className="landing-wrap landing-split">
             <div>
@@ -1028,7 +1053,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                   const posterSrc = publicMediaUrl(item.posterMediaId);
                   return (
                     <article
-                      className="landing-quote-card"
+                      className={item.kind === "VIDEO" ? "landing-quote-card" : "landing-quote-card landing-quote-card--text"}
                       key={`${item.testimonialId}-${index}`}
                     >
                       <div>
@@ -1116,6 +1141,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
           </div>
         </section>
 
+
         {/* Quotation Estimation Request */}
         <section className="landing-section landing-section--soft" id="quotation">
           <div className="landing-wrap">
@@ -1141,9 +1167,35 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                   <div><span>02</span><p><strong>Relevant modules</strong><small>Prioritise the workflows your teams need first</small></p></div>
                   <div><span>03</span><p><strong>Practical rollout</strong><small>Migration, onboarding and training preferences</small></p></div>
                 </div>
+                <div className="landing-quote-summary" aria-live="polite">
+                  <strong>Your estimate so far</strong>
+                  <dl>
+                    <div><dt>Institution</dt><dd>{instType || "Not chosen yet"}</dd></div>
+                    <div><dt>Student strength</dt><dd>{studentRange || "Not chosen yet"}</dd></div>
+                    <div><dt>Modules</dt><dd>{selectedModules.length ? selectedModules.length + " selected" : "None selected yet"}</dd></div>
+                  </dl>
+                  <ul className="landing-quote-modules" aria-label="Modules available in EDU 360">
+                    {modules.map((m) => (
+                      <li key={m.moduleCode} className={selectedModules.includes(m.moduleCode) ? "is-picked" : undefined}>{m.itemName}</li>
+                    ))}
+                  </ul>
+                </div>
                 <div className="landing-quote-next">
                   <strong>What happens next?</strong>
                   <p>Your details are sent to the EDU 360 team for a requirements and commercial review. No instant or placeholder pricing is generated.</p>
+                </div>
+                <div className="landing-quote-aside__foot">
+                  <p>Prefer to talk first?</p>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setDemoSuccess("");
+                      setDemoError("");
+                      setDemoModalOpen(true);
+                    }}
+                  >
+                    Request a demo ↗
+                  </Button>
                 </div>
               </aside>
 
@@ -1309,6 +1361,56 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
           </div>
         </section>
 
+        {/* Frequently asked questions */}
+        <section className="landing-section landing-section--soft" id="faq">
+          <div className="landing-wrap">
+            <div className="landing-faq-layout">
+              <div className="landing-faq-intro">
+                <Kicker>QUESTIONS</Kicker>
+                <h2 className="landing-section__title">Answers before you ask.</h2>
+                <p className="landing-section__desc">Still unsure about something? Our team will walk you through it in a live demo.</p>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => {
+                    setDemoSuccess("");
+                    setDemoError("");
+                    setDemoModalOpen(true);
+                  }}
+                >
+                  Talk to our team ↗
+                </Button>
+              </div>
+              <div className="landing-faq">
+              <details className="landing-faq__item">
+                <summary>How is pricing decided?</summary>
+                <p>Your estimate is built from our official catalogue, based on your institution type, size and the modules you choose. We never show instant or placeholder prices, so what you receive is a real proposal.</p>
+              </details>
+              <details className="landing-faq__item">
+                <summary>Do we have to take every module?</summary>
+                <p>No. Start with the modules you need and add more later. The module mix and rollout are shaped around your size and how you operate.</p>
+              </details>
+              <details className="landing-faq__item">
+                <summary>Can we bring in our existing student and staff records?</summary>
+                <p>Yes. Records can be imported in bulk from spreadsheets. The estimate form lets you say how much migration help you want, and we confirm the scope with you.</p>
+              </details>
+              <details className="landing-faq__item">
+                <summary>How long does setup take?</summary>
+                <p>It depends on your size, modules and how much data moves across. We agree a rollout plan with you in the proposal rather than promise one date for everyone.</p>
+              </details>
+              <details className="landing-faq__item">
+                <summary>Is our data separate from other institutions?</summary>
+                <p>Yes. Every institution works in its own isolated space with its own sign-in, and access inside it follows each person&rsquo;s role.</p>
+              </details>
+              <details className="landing-faq__item">
+                <summary>Who is EDU 360 for?</summary>
+                <p>Schools, colleges and universities, including groups with more than one campus or institution under a single leadership.</p>
+              </details>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Demo CTA */}
         <section className="landing-section" id="demo">
           <div className="landing-wrap">
@@ -1344,10 +1446,10 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               <a href="#top" className="landing-brand">
                 <Edu360Logo className="landing-brand__logo" />
               </a>
-              <p className="landing-card__desc" style={{ marginTop: "var(--space-3)" }}>
+              <p className="landing-card__desc landing-footer__tagline">
                 Education Driven by Unity
               </p>
-              <p className="landing-card__desc" style={{ marginTop: "var(--space-2)" }}>
+              <p className="landing-card__desc landing-footer__tagline landing-footer__tagline--sub">
                 {footerTagline}
               </p>
             </div>
@@ -1355,17 +1457,18 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               <a href="#platform">Platform</a>
               <a href="#roles">By Role</a>
               <a href="#solutions">Solutions</a>
+              <a href="#security">Security</a>
               <a href="#stories">Stories</a>
-              <a href="#quotation">Quotation</a>
-              <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+              <a href="#quotation">Get an estimate</a>
+              <a href="#faq">FAQ</a>
+              {contactEmail && <a href={`mailto:${contactEmail}`}>{contactEmail}</a>}
             </div>
           </div>
           <div className="landing-footer__bottom">
             <span>© {new Date().getFullYear()} EDU 360. Higher Education Administration &amp; Governance.</span>
             <button
               type="button"
-              className="app-text-link"
-              style={{ background: "none", border: 0, cursor: "pointer", padding: 0 }}
+              className="app-text-link landing-footer__signin"
               onClick={() => setSelectorOpen(true)}
             >
               Sign in to your institution ↗

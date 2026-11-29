@@ -229,7 +229,7 @@ export default function TimetableGridView(){
  return <div className="app-page">
   <PageHeader
    title="Timetable"
-   description={canBuild?"Plan each class's week. Click an empty slot in the grid to add a period.":"See the published weekly timetable for your classes."}
+   description={canBuild?"Plan the weekly timetable for each class. Choose a class, teacher or room, then click an empty slot to add a period. Periods stay as drafts until you publish them.":"View the published weekly timetable. Choose a class, teacher or room to see its periods for the week."}
    actions={canBuild?<Button onClick={()=>openAddPeriod()} disabled={!institutionId}>+ Add period</Button>:<Badge tone="info">View only</Badge>}
   />
   {!canBuild&&<Notice tone="info">You can view the published timetable for your own classes. Adding, moving and publishing periods is for the College Admin, School Admin, Head of Department and Department Coordinator.</Notice>}

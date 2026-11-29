@@ -12,7 +12,7 @@ export default function HearingMinutesModal({ isOpen, onClose, onSave, busy = fa
   const [notes, setNotes] = useState("");
   function close() { setNotes(""); onClose(); }
   return <Modal isOpen={isOpen} onClose={close} title={title} kicker="Confidential governance record"
-    description="Record factual minutes only. The entry is append-only and visible only to authorized PO-T05 roles."
+    description="Record only the facts of the hearing. Once saved, the minutes cannot be edited or deleted, and only authorised committee members can see them."
     size="lg" footer={<><Button variant="secondary" onClick={close} disabled={busy}>Cancel</Button>
       <Button onClick={() => onSave(notes.trim())} busy={busy} disabled={!notes.trim()}>Save minutes</Button></>}>
     <label className="block space-y-1"><span className="text-sm font-medium text-slate-700">Minutes</span>

@@ -224,7 +224,7 @@ export default function AttendanceRegisterPage() {
     <main className="app-page">
       <PageHeader
         title="Mark attendance"
-        description="Mark only the selected class and session. Use P, A or O on a focused student row; no full-day history is shown here."
+        description="Record attendance for the class and session you are teaching. Choose the class, then mark each student as Present (P), Absent (A) or On approved leave (O). The counts update as you mark."
       />
 
       {feedback && (

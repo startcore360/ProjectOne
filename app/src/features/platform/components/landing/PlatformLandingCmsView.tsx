@@ -647,7 +647,7 @@ export function PlatformLandingCmsPage() {
     <div className="app-page">
       <PageHeader
         title="Landing Page & Enquiries"
-        description="Customize public marketing copy, manage text & video testimonials, opt institutions into the sign-in dropdown, and review quotation & demo leads."
+        description="Edit the text on the public website, manage testimonials, choose which institutions appear in the sign-in list, and review requests for quotations and demos."
         actions={
           <div style={{ display: "flex", gap: "var(--space-2)" }}>
             <Button

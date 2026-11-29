@@ -35,7 +35,7 @@ export default function DashboardPage() {
 
   if (user?.userType === "GUARDIAN") {
     return <div className="app-page">
-      <PageHeader title={renderGreeting(user.displayName)} description="Parent dashboard · Choose a child linked to your account. Only linked student code and status are currently available." />
+      <PageHeader title={renderGreeting(user.displayName)} description="Choose a child linked to your account to see their details. At the moment, only the student code and status are shown." />
       <GuardianChildSwitcher value={selectedChildId} onChange={setSelectedChildId} />
     </div>;
   }

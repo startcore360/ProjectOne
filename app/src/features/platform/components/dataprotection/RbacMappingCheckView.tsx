@@ -63,6 +63,7 @@ export function RbacMappingCheckView() {
 
   return (
     <section aria-label="RBAC mapping check">
+      <p>Compare each institution’s custom roles with the standard roles they were based on, and find any differences in permissions. You can export the results as a CSV file.</p>
       <div className="data-protection-workspace__decision-actions">
         <Button variant="secondary" onClick={() => void refresh()} disabled={loading || exporting}>Refresh report</Button>
         <Button onClick={() => void handleExport()} busy={exporting} disabled={loading || exporting || !report}>Export CSV</Button>

@@ -138,7 +138,7 @@ export function PlatformAdminDashboard() {
   return <div className="app-page">
     <PageHeader
       title="Platform Admin dashboard"
-      description="Tenant onboarding, support queue and platform operations."
+      description="Follow new institution setups, the support queue and the day-to-day running of the platform."
       actions={
         <Button
           variant="tertiary"

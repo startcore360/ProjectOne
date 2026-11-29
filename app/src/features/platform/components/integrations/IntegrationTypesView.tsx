@@ -129,7 +129,7 @@ export function IntegrationTypesView() {
     <div className="app-page">
       <PageHeader
         title="Integration types"
-        description="The catalogue of integration types a tenant may enable (e.g. SMS, payments). Type catalogue only - never a tenant's own keys or webhooks."
+        description="Manage the list of services that an institution can connect, such as SMS or payments. This page shows only the types of service. It never shows an institution’s own keys or settings."
         actions={
           <Button
             onClick={() => {
