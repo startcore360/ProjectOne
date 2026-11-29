@@ -614,6 +614,24 @@ a {
   gap: 12px;
   margin: 16px 0 20px;
 }
+
+/* Keep MFA recovery actions distinct on narrow screens instead of squeezing both controls into one row. */
+@media (max-width: 480px) {
+  .auth-options--mfa {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .auth-options--mfa > .eds-button {
+    width: 100%;
+    justify-content: center;
+  }
+  .auth-options--mfa > .eds-link-button {
+    align-self: flex-start;
+    width: auto;
+  }
+}
 /* Underlined so a text-styled button reads as clickable without relying on colour alone. */
 .eds-link-button {
   padding: 6px 0;
