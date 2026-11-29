@@ -152,6 +152,27 @@ public class StudentDocumentService {
         return response(saved);
     }
 
+    /**
+     * Internal scanner callback. A configured scanner calls this only after it has a terminal result.
+     * NOT_CONFIGURED and PENDING never mutate the stored scan status.
+     */
+    @Transactional
+    public void applyScannerResult(UUID tenantId, UUID fileId, FileScanner.Result result) {
+        if (result == null || result == FileScanner.Result.NOT_CONFIGURED || result == FileScanner.Result.PENDING) return;
+        FileObject file = files.findById(new FileObjectId(tenantId, fileId))
+                .orElseThrow(() -> new ResourceNotFoundException("The scanned file is no longer available in this tenant."));
+        String status = result.name();
+        file.setScanStatus(status);
+        if (result == FileScanner.Result.INFECTED) file.setStatus("QUARANTINED");
+        file.setUpdatedBy(file.getUploadedBy());
+        files.save(file);
+        for (StudentDocument document : documents.findByTenantIdAndFileId(tenantId, fileId)) {
+            document.setScanStatus(status);
+            document.setUpdatedBy(file.getUploadedBy());
+            documents.save(document);
+        }
+    }
+
     @Transactional
     public StudentDocumentResponse markSeenInPerson(UUID tenantId, TenantPrincipal actor, UUID studentId,
             UUID documentId) {
