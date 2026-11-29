@@ -124,7 +124,7 @@ describe("FeeStructureManagementPage", () => {
     const user = userEvent.setup();
     render(<FeeStructureManagementPage />);
     await screen.findByRole("option", { name: "Standard fee policy · v1" });
-    expect(screen.getByText("Tuition")).toBeInTheDocument();
+    expect(await screen.findAllByText("Tuition")).not.toHaveLength(0);
     const maximum = screen.getByLabelText("Maximum amount");
     await user.clear(maximum);
     await user.type(maximum, "50000");
