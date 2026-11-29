@@ -107,9 +107,21 @@ public class UserBulkImportRowService {
             }
             guardianLinks.linkGuardianForBulkImport(tenantId, student.id(), actor, new LinkGuardianRequest(
                     guardian.fullName(), guardian.mobile(), guardian.email(),
-                    guardian.relationship() == null || guardian.relationship().isBlank() ? "Parent" : guardian.relationship(),
+                    normalizeRelationship(guardian.relationship()),
                     true));
         }
         return student;
+
+    private String normalizeRelationship(String relationship) {
+        if (relationship == null || relationship.isBlank()) return "OTHER";
+        String normalized = relationship.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z]+", "_");
+        return switch (normalized) {
+            case "FATHER" -> "FATHER";
+            case "MOTHER" -> "MOTHER";
+            case "LEGAL_GUARDIAN" -> "LEGAL_GUARDIAN";
+            case "LOCAL_SPONSOR" -> "LOCAL_SPONSOR";
+            default -> "OTHER";
+        };
+    }
     }
 }
