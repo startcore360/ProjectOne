@@ -117,9 +117,9 @@ SELECT
     lt.leave_type_id,
     CASE
         WHEN upper(lt.leave_code) = 'SICK' THEN 6.0
-        WHEN upper(lt.leave_code) = 'MATERNITY' THEN 180.0
+        WHEN upper(lt.leave_code) IN ('MATERNITY','MATERNITY_PATERNITY') THEN 180.0
         WHEN upper(lt.leave_code) = 'PATERNITY' THEN 15.0
-        WHEN upper(lt.leave_code) IN ('COMP_OFF','LOSS_OF_PAY') THEN 0.0
+        WHEN upper(lt.leave_code) IN ('COMP_OFF','DUTY','LOSS_OF_PAY') THEN 0.0
         ELSE NULL
     END,
     CASE
@@ -127,11 +127,11 @@ SELECT
         ELSE NULL
     END,
     4,
-    CASE WHEN upper(lt.leave_code) IN ('EARNED','COMP_OFF') THEN 30.0 ELSE 0.0 END,
+    CASE WHEN upper(lt.leave_code) IN ('EARNED','COMP_OFF','DUTY') THEN 30.0 ELSE 0.0 END,
     upper(lt.leave_code) = 'EARNED',
     false,
-    CASE WHEN upper(lt.leave_code) IN ('SICK','MATERNITY') THEN 2.0 ELSE NULL END,
-    upper(lt.leave_code) NOT IN ('MATERNITY','PATERNITY'),
+    CASE WHEN upper(lt.leave_code) IN ('SICK','MATERNITY','MATERNITY_PATERNITY') THEN 2.0 ELSE NULL END,
+    upper(lt.leave_code) NOT IN ('MATERNITY','PATERNITY','MATERNITY_PATERNITY'),
     false,
     false,
     lt.created_by,
@@ -140,7 +140,7 @@ FROM app.leave_type lt
 CROSS JOIN (VALUES ('TEACHING'), ('NON_TEACHING'), ('CONTRACT')) AS category(staff_category)
 WHERE lt.audience = 'STAFF'
   AND lt.status = 'ACTIVE'
-  AND upper(lt.leave_code) IN ('CASUAL','SICK','EARNED','MATERNITY','PATERNITY','COMP_OFF','LOSS_OF_PAY')
+  AND upper(lt.leave_code) IN ('CASUAL','SICK','EARNED','MATERNITY','PATERNITY','MATERNITY_PATERNITY','COMP_OFF','DUTY','LOSS_OF_PAY')
 ON CONFLICT (tenant_id, institution_id, staff_category, leave_type_id) DO NOTHING;
 
 -- Replace the legacy hard ceiling (used_days <= credited_days) with a policy-aware
