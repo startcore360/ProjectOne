@@ -23,14 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StaffLeavePolicyService {
     private static final BigDecimal ZERO = BigDecimal.ZERO.setScale(1);
-    private static final String STAFF_CATEGORY_SQL = """
-            CASE
-              WHEN upper(COALESCE(sp.employment_type, '')) = 'CONTRACT' THEN 'CONTRACT'
-              WHEN upper(COALESCE(sa.designation, '')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
-              ELSE 'NON_TEACHING'
-            END
-            """;
-
     private final JdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
 
@@ -68,7 +60,9 @@ public class StaffLeavePolicyService {
             StaffLeavePolicyRequest request) {
         authorizePolicyAdmin(tenantId, actorId, institutionId);
         if (request == null || request.leaveTypeId() == null
-                || !List.of("TEACHING", "NON_TEACHING", "CONTRACT").contains(request.staffCategory())
+                || !("TEACHING".equals(request.staffCategory())
+                    || "NON_TEACHING".equals(request.staffCategory())
+                    || "CONTRACT".equals(request.staffCategory()))
                 || ((request.daysPerYear() == null) == (request.daysPerMonth() == null))
                 || (request.daysPerYear() != null && request.daysPerYear().signum() < 0)
                 || (request.daysPerMonth() != null && request.daysPerMonth().signum() < 0)
@@ -118,12 +112,23 @@ public class StaffLeavePolicyService {
                 .findFirst().orElseThrow(() -> new ResourceNotFoundException("The leave policy could not be reloaded."));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LeaveCarryForwardPreviewResponse previewCarryForward(UUID tenantId, UUID actorId,
             UUID institutionId, int leaveYear) {
         authorizePolicyAdmin(tenantId, actorId, institutionId);
         if (leaveYear < 2000 || leaveYear >= 2200) {
             throw new BusinessRuleViolationException("INVALID_LEAVE_YEAR", "Choose a valid source leave year.");
+        }
+        List<Map<String, Object>> policyPeriods = jdbc.queryForList("""
+                SELECT DISTINCT leave_type_id,leave_year_start_month
+                  FROM app.staff_leave_policy
+                 WHERE tenant_id=? AND institution_id=? AND is_active
+                """, tenantId, institutionId);
+        for (Map<String, Object> policyPeriod : policyPeriods) {
+            UUID leaveTypeId = (UUID) policyPeriod.get("leave_type_id");
+            int startMonth = ((Number) policyPeriod.get("leave_year_start_month")).intValue();
+            LocalDate yearEnd = LocalDate.of(leaveYear, startMonth, 1).plusYears(1).minusDays(1);
+            ensureRun(tenantId, institutionId, leaveTypeId, yearEnd, yearEnd, "CARRY_FORWARD", actorId);
         }
         return carryForwardPreview(tenantId, institutionId, leaveYear);
     }
@@ -146,13 +151,26 @@ public class StaffLeavePolicyService {
             int startMonth = ((Number) policyPeriod.get("leave_year_start_month")).intValue();
             LocalDate yearStart = LocalDate.of(leaveYear, startMonth, 1);
             LocalDate yearEnd = yearStart.plusYears(1).minusDays(1);
-            UUID runId = ensureRun(tenantId, institutionId, leaveTypeId, yearEnd, yearEnd,
-                    "CARRY_FORWARD", actorId);
-            String status = jdbc.queryForObject("""
-                    SELECT status FROM app.staff_leave_credit_run
-                     WHERE tenant_id=? AND staff_leave_credit_run_id=? FOR UPDATE
-                    """, String.class, tenantId, runId);
+            UUID runId;
+            String status;
+            try {
+                Map<String, Object> previewRun = jdbc.queryForMap("""
+                        SELECT staff_leave_credit_run_id,status FROM app.staff_leave_credit_run
+                         WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                           AND period_start=? AND period_end=? AND run_kind='CARRY_FORWARD'
+                         FOR UPDATE
+                        """, tenantId, institutionId, leaveTypeId, Date.valueOf(yearEnd), Date.valueOf(yearEnd));
+                runId = (UUID) previewRun.get("staff_leave_credit_run_id");
+                status = (String) previewRun.get("status");
+            } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+                throw new BusinessRuleViolationException("CARRY_FORWARD_PREVIEW_REQUIRED",
+                        "A carry-forward preview is required before applying credits. Preview the leave year first or contact your Admin.");
+            }
             if ("APPLIED".equals(status)) continue;
+            if (!"PREVIEW".equals(status)) {
+                throw new BusinessRuleViolationException("CARRY_FORWARD_NOT_PREVIEWED",
+                        "This carry-forward run is not ready to apply. Generate a fresh preview or contact your Admin.");
+            }
 
             List<Map<String, Object>> balances = jdbc.queryForList("""
                     SELECT lb.staff_profile_id,lb.leave_type_id,lb.credited_days-lb.used_days AS available_days,
