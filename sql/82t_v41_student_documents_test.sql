@@ -26,6 +26,12 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
+     WHERE conname='uq_student_document_student_type'
+  ) THEN
+    RAISE EXCEPTION 'C3-82 a student may have only one row per document checklist type';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
      WHERE conname='ck_student_document_verified_gate'
        AND pg_get_constraintdef(oid) LIKE '%CLEAN%'
   ) THEN
