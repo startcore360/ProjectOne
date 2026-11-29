@@ -100,8 +100,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before withdrawing results.");
         Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
-        boolean requiresApproval="COLLEGE".equalsIgnoreCase(String.valueOf(mode.get("institution_type")))
-                && Boolean.TRUE.equals(mode.get("external_university_mode")) || "COLLEGE_ADMIN".equalsIgnoreCase(role)
+        boolean requiresApproval="COLLEGE_ADMIN".equalsIgnoreCase(role)
                 && "COLLEGE".equalsIgnoreCase(String.valueOf(mode.get("institution_type")))
                 && (!Boolean.TRUE.equals(mode.get("under_university")) || Boolean.TRUE.equals(mode.get("external_university_mode")));
         UUID requestId=UUID.randomUUID(),approvalId=null;
@@ -164,10 +163,11 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
 
     private void executeWithdrawal(UUID tenantId,UUID requestId,UUID actor) {
         Map<String,Object> request=jdbc.queryForMap("SELECT result_publication_id FROM app.result_withdrawal_request WHERE tenant_id=? AND result_withdrawal_request_id=? AND status='REQUESTED'",tenantId,requestId);
-        jdbc.update("""
+        int withdrawn=jdbc.update("""
                 UPDATE app.result_publication SET status='WITHDRAWN',withdrawal_request_id=?,withdrawn_at=now(),updated_at=now(),updated_by=?,row_version=row_version+1
                  WHERE tenant_id=? AND result_publication_id=? AND status='PUBLISHED'
                 """,requestId,actor,tenantId,request.get("result_publication_id"));
+        if(withdrawn!=1) throw new BusinessRuleViolationException("RESULT_WITHDRAWAL_STALE","This result publication is no longer published. Refresh the results list before continuing.");
         jdbc.update("UPDATE app.result_withdrawal_request SET status='EXECUTED',executed_at=now(),updated_by=? WHERE tenant_id=? AND result_withdrawal_request_id=? AND status IN ('REQUESTED','APPROVED')",actor,tenantId,requestId);
     }
 
