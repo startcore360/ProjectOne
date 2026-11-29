@@ -4,7 +4,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { Button, EmptyState, Notice, PageHeader, Panel, TextField } from "../../../design-system/components";
 import PublishGateBlockModal from "../components/PublishGateBlockModal";
 
-type Card = { report_card_id: string; full_name: string; student_code: string; sgpa: number; cgpa: number; total_credits: number; grade_letter: string; status: string; verification_hash: string };
+type Card = { report_card_id: string; full_name: string; student_code: string; academic_session_label: string; semester_label?: string | null; sgpa: number; cgpa: number; total_credits: number; grade_letter: string; status: string; verification_hash: string };
 
 export default function ReportCardViewerPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -64,7 +64,7 @@ export default function ReportCardViewerPage() {
     {!loading && !card && !error && <EmptyState title="No report card loaded" description="Enter a report card reference to view the official academic record." />}
     {card && <Panel title="Official academic record" description="College report cards show SGPA and CGPA; school grade bands appear on the marksheet screen.">
       <h3>{card.full_name}</h3><p>Student code: {card.student_code}</p>
-      <dl><dt>SGPA</dt><dd>{card.sgpa ?? "—"}</dd><dt>CGPA</dt><dd>{card.cgpa ?? "—"}</dd><dt>Total credits</dt><dd>{card.total_credits}</dd><dt>Grade</dt><dd>{card.grade_letter ?? "—"}</dd><dt>Status</dt><dd>{card.status}</dd></dl>
+      <dl><dt>Academic session</dt><dd>{card.academic_session_label}</dd>{card.semester_label && <><dt>Semester</dt><dd>{card.semester_label}</dd></>}<dt>SGPA</dt><dd>{card.sgpa ?? "—"}</dd><dt>CGPA</dt><dd>{card.cgpa ?? "—"}</dd><dt>Total credits</dt><dd>{card.total_credits}</dd><dt>Grade</dt><dd>{card.grade_letter ?? "—"}</dd><dt>Status</dt><dd>{card.status}</dd></dl>
       <p>Verification reference: {card.verification_hash}</p>
       <div className="app-inline-actions">
         <Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => void downloadPdf()}>Download PDF</Button>
