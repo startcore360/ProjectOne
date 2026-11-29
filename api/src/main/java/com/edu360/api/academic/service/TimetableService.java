@@ -41,7 +41,7 @@ public class TimetableService {
     @Transactional
     public Map<String,Object> createRoom(UUID tenantId,TenantPrincipal actor,UUID institutionId,String roomNumber,
             String building,int capacity,String roomType) {
-        authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,activeDepartmentScope(tenantId,actor));
+        authorize(tenantId,actor,"STRUCTURE_MANAGE",institutionId,activeDepartmentScope(tenantId,actor));
         String name = building == null || building.isBlank() ? roomNumber.trim() : roomNumber.trim() + " (" + building.trim() + ")";
         String kind = switch (roomType) {
             case "LAB" -> "LAB";

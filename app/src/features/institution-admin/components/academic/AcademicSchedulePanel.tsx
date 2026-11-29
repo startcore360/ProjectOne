@@ -34,6 +34,8 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   const [message,setMessage]=useState("");
   const [copyPlan,setCopyPlan]=useState<{copied:string[];skipped:string[]}|null>(null);
   const [copyPreviewed,setCopyPreviewed]=useState(false);
+  const [copyCompleted,setCopyCompleted]=useState(false);
+  useEffect(()=>{setTemplate(school?"SCHOOL_STANDARD":"COLLEGE_STANDARD");setProgramId("");setYearId("");setSemesterId("");setGroupName("");setClassIds([]);setEditingId(null);setClassGroupId(null);},[school,institution.institutionId]);
 
   const load = useCallback(async()=>{
     setLoading(true);setError("");
@@ -54,7 +56,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     if(!programId||school)return;
     let active=true;
     institutionService.listProgramYears(tenantId,institution.institutionId,programId).then(items=>{
-      if(!active)return;setYears(items);setYearId("");setSemesters([]);setSemesterId("");
+      if(!active)return;setYears(items);setYearId(current=>items.some(x=>x.programYearId===current)?current:"");setSemesters(current=>current);
     }).catch(e=>{if(active)setError(getApiErrorMessage(e));});
     return()=>{active=false;};
   },[tenantId,institution.institutionId,programId,school]);
@@ -62,7 +64,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     if(!yearId||school)return;
     let active=true;
     institutionService.listSemesters(tenantId,institution.institutionId,yearId).then(items=>{
-      if(active){setSemesters(items);setSemesterId("");}
+      if(active){setSemesters(items);setSemesterId(current=>items.some(x=>x.semesterId===current)?current:"");}
     }).catch(e=>{if(active)setError(getApiErrorMessage(e));});
     return()=>{active=false;};
   },[tenantId,institution.institutionId,yearId,school]);
@@ -80,6 +82,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     setBusy(true);setError("");setMessage("");
     try{
       if(!sessionId)throw new Error("Choose an academic year before saving.");
+      if(roomCapacity&&(!Number.isInteger(Number(roomCapacity))||Number(roomCapacity)<0))throw new Error("Room capacity must be a whole number of zero or greater.");
       if(!slots.length)throw new Error("Choose a default template before saving.");
       if(!workingDays.length)throw new Error("Choose at least one working day.");
       if(school&&(!groupName.trim()||!classIds.length))throw new Error("Name the class group and select at least one class.");
@@ -99,12 +102,12 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
   const previewCopy=async()=>{
     if(!sessionId){setError("Choose the target academic year before previewing the copy.");return;}
     setBusy(true);setError("");setMessage("");
-    try{setCopyPlan(await institutionService.previewPeriodStructureCopy(tenantId,institution.institutionId,sessionId));setCopyPreviewed(true);setMessage("The previous-year copy preview is ready. Review what will be copied and skipped before confirming. Contact your institution Admin or EDU 360 support if a schedule is missing.");}
+    try{setCopyPlan(await institutionService.previewPeriodStructureCopy(tenantId,institution.institutionId,sessionId));setCopyCompleted(false);setCopyPreviewed(true);setMessage("The previous-year copy preview is ready. Review what will be copied and skipped before confirming. Contact your institution Admin or EDU 360 support if a schedule is missing.");}
     catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
   };
   const confirmCopy=async()=>{
     if(!sessionId)return;setBusy(true);setError("");setMessage("");
-    try{const result=await institutionService.copyPreviousYearPeriodStructures(tenantId,institution.institutionId,sessionId);setCopyPlan(result);setCopyPreviewed(false);setMessage(`Copied ${result.copied.length} structure(s) and skipped ${result.skipped.length}. The previous academic year was not changed. Review the copied schedules before publishing; contact your institution Admin or EDU 360 support if anything needs attention.`);await load();}
+    try{const result=await institutionService.copyPreviousYearPeriodStructures(tenantId,institution.institutionId,sessionId);setCopyPlan(result);setCopyCompleted(true);setCopyPreviewed(true);setMessage(`Copied ${result.copied.length} structure(s) and skipped ${result.skipped.length}. The previous academic year was not changed. Review the copied schedules before publishing; contact your institution Admin or EDU 360 support if anything needs attention.`);await load();}
     catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}
   };
   const createRoom=async()=>{
@@ -165,7 +168,7 @@ export function AcademicSchedulePanel({tenantId,institution,schoolClasses,progra
     </>}
     <div className="app-schedule-slot-list"><strong>Periods and breaks</strong><Button type="button" variant="secondary" disabled={readOnly||busy||!slots.length} onClick={addBreak}>Add 10-minute break</Button>{slots.length===0?<p>Apply a template to start. You can then review the generated period times.</p>:slots.map(s=><div key={s.slotOrder} className="app-schedule-slot"><span>{s.isBreak?(s.breakLabel||"Break"):`Period ${s.periodNo}`}</span><span>{s.startTime}–{s.endTime}</span></div>)}</div>
     <div className="app-inline-actions"><Button type="button" disabled={readOnly||busy||!sessionId} onClick={()=>void save()}>{busy?"Saving…":editingId?"Update period structure":"Save period structure"}</Button>{editingId&&<Button type="button" variant="secondary" disabled={busy} onClick={()=>{setEditingId(null);setClassGroupId(null);setMessage("");}}>Cancel edit</Button>}<Button type="button" variant="secondary" disabled={readOnly||busy||!sessionId} onClick={()=>void previewCopy()}>Preview previous-year copy</Button></div>
-    {copyPlan&&copyPreviewed&&<div className="app-copy-preview"><h4>Copy preview</h4><p>Will copy ({copyPlan.copied.length})</p>{copyPlan.copied.length?copyPlan.copied.map(x=><div key={x}>{x}</div>):<p>Nothing new to copy.</p>}<p>Will skip ({copyPlan.skipped.length})</p>{copyPlan.skipped.map(x=><div key={x}>{x}</div>)}<Button type="button" disabled={readOnly||busy||!copyPlan.copied.length} onClick={()=>void confirmCopy()}>Confirm copy</Button></div>}
+    {copyPlan&&copyPreviewed&&<div className="app-copy-preview"><h4>{copyCompleted?"Copy result":"Copy preview"}</h4><p>Will copy ({copyPlan.copied.length})</p>{copyPlan.copied.length?copyPlan.copied.map(x=><div key={x}>{x}</div>):<p>Nothing new to copy.</p>}<p>Will skip ({copyPlan.skipped.length})</p>{copyPlan.skipped.map(x=><div key={x}>{x}</div>)}{!copyCompleted&&<Button type="button" disabled={readOnly||busy||!copyPlan.copied.length} onClick={()=>void confirmCopy()}>Confirm copy</Button>}</div>}
     <div className="app-schedule-list"><h3>Saved structures for this academic year</h3>{currentStructures.length===0?<EmptyState title="No period structures yet" description="Apply a template and save a structure, or preview a copy from the previous academic year."/>:currentStructures.map(x=><div key={x.periodStructureId} className="app-schedule-card"><strong>{x.name}</strong><span>{x.groupName||x.programName}</span><span>{x.slots.filter(s=>!s.isBreak).length} periods · {x.workingDays.length} working days</span><Button type="button" variant="secondary" disabled={readOnly||busy} onClick={()=>void editStructure(x)}>Edit schedule</Button></div>)}</div>
     <div className="app-room-section"><h3>Rooms and learning spaces</h3><div className="app-form-grid"><TextField label="Room name" value={roomName} onChange={e=>setRoomName(e.target.value)} disabled={readOnly}/><SelectField label="Kind" value={roomKind} onChange={e=>setRoomKind(e.target.value as RoomItem["kind"])}><option value="CLASSROOM">Classroom</option><option value="LAB">Lab</option><option value="GROUND">Ground</option><option value="HALL">Hall</option><option value="OTHER">Other</option></SelectField><TextField label="Capacity (optional)" value={roomCapacity} onChange={e=>setRoomCapacity(e.target.value)} disabled={readOnly}/><Button type="button" disabled={readOnly||busy||!roomName.trim()} onClick={()=>void createRoom()}>Add room</Button></div>
       {rooms.length===0?<EmptyState title="No rooms registered" description="Add classrooms, labs, grounds or halls to make them available for timetable planning."/>:rooms.map(r=><div className="app-schedule-card" key={r.room_id}><strong>{r.name}</strong><span>{r.kind.toLowerCase()} · {r.capacity??"Capacity not set"} · {r.status.toLowerCase()}</span><Button type="button" variant="secondary" disabled={readOnly||busy} onClick={()=>void toggleRoom(r)}>{r.status==="ACTIVE"?"Deactivate":"Activate"}</Button></div>)}
