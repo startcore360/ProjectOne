@@ -52,17 +52,16 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     private final ImportRowErrorRepository errors;
     private final FileObjectRepository files;
     private final LocalFileStorage storage;
-    private final com.edu360.api.files.FileContentInspector inspector;
     private final com.edu360.api.files.FileScanner scanner;
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
 
     public AttendanceBulkUploadService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             ImportJobRepository jobs, ImportRowErrorRepository errors, FileObjectRepository files,
-            LocalFileStorage storage, com.edu360.api.files.FileContentInspector inspector, com.edu360.api.files.FileScanner scanner,
+            LocalFileStorage storage, com.edu360.api.files.FileScanner scanner,
             ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
         this.jdbc=jdbc; this.permissions=permissions; this.jobs=jobs; this.errors=errors; this.files=files;
-        this.storage=storage; this.inspector=inspector; this.scanner=scanner; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
+        this.storage=storage; this.scanner=scanner; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
     }
 
     public Map<String,Object> template(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
@@ -85,7 +84,15 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         UUID jobId=UUID.randomUUID(), fileId=UUID.randomUUID(), uploadId=UUID.randomUUID();
         byte[] bytes=csvContent.getBytes(StandardCharsets.UTF_8);
         if(bytes.length>10_485_760) throw new BusinessRuleViolationException("ATTENDANCE_CSV_TOO_LARGE","The attendance CSV must be no larger than 10 MiB.");
-        String contentType=inspector.inspect("attendance_upload.csv","text/csv",bytes);
+        try {
+            String decoded=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            if(decoded.indexOf(0)>=0 || decoded.stripLeading().startsWith("<")) throw new IllegalArgumentException("CSV content is not plain text.");
+        } catch(java.nio.charset.CharacterCodingException ex) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CSV_ENCODING_INVALID","Save the attendance file as UTF-8 CSV and upload it again.");
+        } catch(IllegalArgumentException ex) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CSV_CONTENT_INVALID","Upload a plain CSV file, not a web page or binary document.");
+        }
+        String contentType="text/csv";
         com.edu360.api.files.FileScanner.ScanResult scan=scanner.scan(bytes);
         if(scan!=com.edu360.api.files.FileScanner.ScanResult.CLEAN) throw new BusinessRuleViolationException("ATTENDANCE_CSV_SCAN_PENDING","The attendance file has not passed security scanning. Try again after the file is cleared.");
         String sha=sha256(bytes), key=storage.store(tenantId,fileId,new ByteArrayInputStream(bytes));
@@ -104,7 +111,6 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 "ATTENDANCE_BULK_UPLOAD_APPROVE",RbacScope.institution(institutionId),RbacTarget.NONE).allowed();
         String uploaderKind=adminApproval?"ADMIN":"ASSIGNED_TEACHER";
         Set<String> seen=new HashSet<>(); int valid=0, invalid=0;
-        List<Row> validated=new ArrayList<>();
         for(int i=1;i<parsed.size();i++) {
             List<String> cells=parsed.get(i); if(blank(cells)) continue;
             List<String> issues=new ArrayList<>();
@@ -116,17 +122,17 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             if(sectionName==null||sectionName.isBlank()) issues.add("Section or Semester is required.");
             if(date==null) issues.add("Date must use YYYY-MM-DD.");
             if(admission==null||admission.isBlank()) issues.add("Student admission number is required.");
-            if(status==null||!List.of("PRESENT","ABSENT","ON_APPROVED_LEAVE","NOT_HELD").contains(status.toUpperCase())) issues.add("Status must be PRESENT, ABSENT, ON_APPROVED_LEAVE or NOT_HELD.");
+            if(status==null||!List.of("PRESENT","ABSENT","ON_APPROVED_LEAVE","NOT_HELD").contains(status.toUpperCase(java.util.Locale.ROOT))) issues.add("Status must be PRESENT, ABSENT, ON_APPROVED_LEAVE or NOT_HELD.");
             String unique=(className+"|"+sectionName+"|"+date+"|"+admission).toLowerCase();
             if(!seen.add(unique)) issues.add("This student appears more than once for the same class, section and date.");
             Row row=null;
             if(issues.isEmpty()) {
-                row=resolveRow(tenantId,institutionId,className.trim(),sectionName.trim(),date,admission.trim(),status.toUpperCase());
+                row=resolveRow(tenantId,institutionId,className.trim(),sectionName.trim(),date,admission.trim(),status.toUpperCase(java.util.Locale.ROOT));
                 if(row==null) issues.add("No matching enrolled student and open attendance register was found for this class, section and date.");
                 else if("NOT_HELD".equals(row.heldStatus()) && !"NOT_HELD".equals(row.status())) issues.add("The register is marked not held; use NOT_HELD status.");
                 else if("HELD".equals(row.heldStatus()) && "NOT_HELD".equals(row.status())) issues.add("The register is held; NOT_HELD is not a valid entry.");
             }
-            if(issues.isEmpty()) { valid++; validated.add(row); }
+            if(issues.isEmpty()) { valid++; }
             else {
                 invalid++;
                 for(String issue:issues) errors.save(ImportRowError.builder().id(new ImportRowErrorId(tenantId,UUID.randomUUID()))
