@@ -132,7 +132,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             Row row=null;
             if(issues.isEmpty()) {
                 row=resolveRow(tenantId,institutionId,className.trim(),sectionName.trim(),date,admission.trim(),status.toUpperCase(java.util.Locale.ROOT));
-                if(row==null) issues.add("No matching enrolled student and open attendance register was found for this class, section and date.");
+                if(row==null) issues.add("No unique open register matched this student, class or program, section or semester and date. If several college periods match, use the period attendance register.");
                 else if(!adminUpload && !actor.userAccountId().equals(row.markerUserId())) issues.add("You can upload attendance only for classes or periods assigned to you.");
                 else if("NOT_HELD".equals(row.heldStatus()) && !"NOT_HELD".equals(row.status())) issues.add("The register is marked not held; use NOT_HELD status.");
                 else if("HELD".equals(row.heldStatus()) && "NOT_HELD".equals(row.status())) issues.add("The register is held; NOT_HELD is not a valid entry.");
