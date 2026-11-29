@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,7 +34,7 @@ class PromotionPreviewServiceRuleTest {
     @Test void schoolPromotionTargetsTheNextConfiguredClass()throws Exception{
         JdbcTemplate jdbc=mock(JdbcTemplate.class);UUID institution=UUID.randomUUID(),from=UUID.randomUUID(),to=UUID.randomUUID();
         UUID currentClass=UUID.randomUUID(),nextClass=UUID.randomUUID(),targetSection=UUID.randomUUID();
-        doReturn(List.of(nextClass),List.of(targetSection)).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
+        doReturn(List.of(Map.of("classId",currentClass,"displayOrder",1)),List.of(nextClass),List.of(targetSection)).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
         Object result=placement(jdbc,institution,from,to,currentClass,null,true);
         assertEquals("PROMOTE",decision(result));assertEquals(targetSection,target(result));
     }
@@ -41,7 +42,7 @@ class PromotionPreviewServiceRuleTest {
     @Test void collegePromotionTargetsTheNextSemester()throws Exception{
         JdbcTemplate jdbc=mock(JdbcTemplate.class);UUID institution=UUID.randomUUID(),from=UUID.randomUUID(),to=UUID.randomUUID();
         UUID currentSemester=UUID.randomUUID(),nextSemester=UUID.randomUUID(),targetSection=UUID.randomUUID();
-        doReturn(List.of(nextSemester),List.of(targetSection)).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
+        doReturn(List.of(Map.of("semesterNumber",1,"programId",UUID.randomUUID(),"durationYears",3,"semestersPerYear",2)),List.of(nextSemester),List.of(targetSection)).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
         Object result=placement(jdbc,institution,from,to,null,currentSemester,true);
         assertEquals("PROMOTE",decision(result));assertEquals(targetSection,target(result));
     }
@@ -49,8 +50,8 @@ class PromotionPreviewServiceRuleTest {
     @Test void passedFinalCollegeSemesterBecomesAlumni()throws Exception{
         JdbcTemplate jdbc=mock(JdbcTemplate.class);UUID institution=UUID.randomUUID(),from=UUID.randomUUID(),to=UUID.randomUUID();
         UUID currentSemester=UUID.randomUUID();
-        doReturn(List.of()).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
-        when(jdbc.queryForObject(contains("SELECT CASE WHEN s.semester_number"),eq(Integer.class),any(),any())).thenReturn(1);
+        doReturn(List.of(Map.of("semesterNumber",2,"programId",UUID.randomUUID(),"durationYears",1,"semestersPerYear",2)))
+                .when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
         Object result=placement(jdbc,institution,from,to,null,currentSemester,true);
         assertEquals("GRADUATE",decision(result));assertNull(target(result));
     }
