@@ -110,6 +110,14 @@ public class PromotionController {
         return ResponseEntity.ok(promotionPreviewService.override(tenantId, principal, id, itemId, request));
     }
 
+    @PostMapping({"/v1/tenants/{tenantId}/promotion-runs/{id}/undo", "/api/tenants/{tenantId}/promotion-runs/{id}/undo"})
+    @Operation(summary = "Undo a promotion run within seven days when no new-year records exist")
+    public ResponseEntity<PromotionRunResponse> undoPromotionRun(
+            @PathVariable UUID tenantId, @PathVariable UUID id, Authentication authentication) {
+        TenantPrincipal principal = extractPrincipal(authentication, tenantId);
+        return ResponseEntity.ok(promotionService.undoPromotionRun(tenantId, principal, id));
+    }
+
     private TenantPrincipal extractPrincipal(Authentication authentication, UUID tenantId) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal p)) {
             throw new AccessDeniedException("Authentication required");
