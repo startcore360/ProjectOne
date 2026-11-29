@@ -48,6 +48,7 @@ import {
   StudentStatusPanel,
   GuardianManagementPanel,
   StudentFamilyImportModal,
+  StudentOnboardingSection,
 } from "../components";
 
 export {
@@ -61,6 +62,7 @@ export {
   StudentStatusPanel,
   GuardianManagementPanel,
   StudentFamilyImportModal,
+  StudentOnboardingSection,
 };
 
 type LoadState = "idle" | "loading" | "loaded" | "denied" | "error";
@@ -965,14 +967,7 @@ export function UserDetailPage() {
           </Panel>
 
           {user.userType === "STUDENT" && (
-            <>
-              <StudentStatusPanel tenantId={tenantId} studentId={userId!} />
-              <GuardianManagementPanel
-                tenantId={tenantId}
-                studentId={userId!}
-                institutionId={actionInstitutionId}
-              />
-            </>
+            <StudentOnboardingSection tenantId={tenantId} userAccountId={userId!} />
           )}
         </>
       )}
