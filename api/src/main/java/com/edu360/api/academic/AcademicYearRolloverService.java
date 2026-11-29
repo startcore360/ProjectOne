@@ -50,7 +50,7 @@ public class AcademicYearRolloverService {
         }
         Map<String,Integer> copied=new LinkedHashMap<>(),skipped=new LinkedHashMap<>();
         copySections(t,i,r.fromSessionId(),to,actor.userAccountId(),copied,skipped);
-        copyOfferingsAndAllocations(t,i,r.fromSessionId(),to,actor.userAccountId(),copied,skipped);
+        copyOfferingsAndAllocations(t,i,r.fromSessionId(),to,r.startDate(),r.endDate(),actor.userAccountId(),copied,skipped);
         copyC2BellSchedule(t,i,r.fromSessionId(),to,actor.userAccountId(),copied,skipped);
         copyFeeDrafts(t,i,r.fromSessionId(),to,actor.userAccountId(),copied,skipped);
         copyTimetablePattern(t,i,r.fromSessionId(),to,r.startDate(),r.endDate(),actor.userAccountId(),copied,skipped);
@@ -102,7 +102,7 @@ public class AcademicYearRolloverService {
         int n=jdbc.update("INSERT INTO app.section(tenant_id,section_id,institution_id,academic_session_id,semester_id,class_id,section_name,capacity,class_teacher_user_id,status,created_by,updated_by) SELECT x.tenant_id,gen_random_uuid(),x.institution_id,?,x.semester_id,x.class_id,x.section_name,x.capacity,x.class_teacher_user_id,'ACTIVE',?,? FROM app.section x WHERE x.tenant_id=? AND x.institution_id=? AND x.academic_session_id=? AND NOT EXISTS(SELECT 1 FROM app.section y WHERE y.tenant_id=x.tenant_id AND y.institution_id=x.institution_id AND y.academic_session_id=? AND y.class_id IS NOT DISTINCT FROM x.class_id AND y.semester_id IS NOT DISTINCT FROM x.semester_id AND y.section_name=x.section_name)",to,actor,actor,t,i,from,to);
         c.put("sections",n);s.put("sections",Math.max(0,src-n));
     }
-    private void copyOfferingsAndAllocations(UUID t,UUID i,UUID from,UUID to,UUID actor,Map<String,Integer> c,Map<String,Integer>s){
+    private void copyOfferingsAndAllocations(UUID t,UUID i,UUID from,UUID to,LocalDate targetStart,LocalDate targetEnd,UUID actor,Map<String,Integer> c,Map<String,Integer>s){
         int src=count("SELECT count(*) FROM app.course_offering WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",t,i,from);
         int n=jdbc.update("INSERT INTO app.course_offering(tenant_id,course_offering_id,institution_id,subject_id,academic_session_id,semester_id,class_id,created_by,updated_by) SELECT o.tenant_id,gen_random_uuid(),o.institution_id,o.subject_id,?,o.semester_id,o.class_id,?,? FROM app.course_offering o WHERE o.tenant_id=? AND o.institution_id=? AND o.academic_session_id=? AND NOT EXISTS(SELECT 1 FROM app.course_offering z WHERE z.tenant_id=o.tenant_id AND z.institution_id=o.institution_id AND z.academic_session_id=? AND z.subject_id=o.subject_id AND z.semester_id IS NOT DISTINCT FROM o.semester_id AND z.class_id IS NOT DISTINCT FROM o.class_id)",to,actor,actor,t,i,from,to);
         c.put("courseOfferings",n);s.put("courseOfferings",Math.max(0,src-n));
@@ -115,9 +115,12 @@ public class AcademicYearRolloverService {
             JOIN app.course_offering no ON no.tenant_id=oo.tenant_id AND no.institution_id=oo.institution_id AND no.academic_session_id=? AND no.subject_id=oo.subject_id AND no.semester_id IS NOT DISTINCT FROM oo.semester_id AND no.class_id IS NOT DISTINCT FROM oo.class_id
             JOIN app.section os ON os.tenant_id=a.tenant_id AND os.section_id=a.section_id
             JOIN app.section ns ON ns.tenant_id=os.tenant_id AND ns.institution_id=os.institution_id AND ns.academic_session_id=? AND ns.status='ACTIVE' AND ns.class_id IS NOT DISTINCT FROM os.class_id AND ns.semester_id IS NOT DISTINCT FROM os.semester_id AND ns.section_name=os.section_name
+            JOIN app.staff_assignment st ON st.tenant_id=a.tenant_id AND st.staff_assignment_id=a.staff_assignment_id AND st.status='ACTIVE'
+                 AND (st.institution_id IS NULL OR st.institution_id=a.institution_id) AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+            JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id AND sp.employment_status='ACTIVE'
            WHERE a.tenant_id=? AND a.institution_id=? AND oo.academic_session_id=? AND a.section_id IS NOT NULL AND a.status='ACTIVE'
              AND NOT EXISTS(SELECT 1 FROM app.subject_allocation z WHERE z.tenant_id=a.tenant_id AND z.course_offering_id=no.course_offering_id AND z.section_id=ns.section_id AND z.staff_assignment_id=a.staff_assignment_id)
-          """,actor,actor,to,to,t,i,from);
+          """,actor,actor,to,to,targetEnd,targetStart,t,i,from);
         int groupAllocations=jdbc.update("""
           INSERT INTO app.subject_allocation(tenant_id,subject_allocation_id,institution_id,course_offering_id,section_id,subject_group_id,staff_assignment_id,status,created_by,updated_by)
           SELECT a.tenant_id,gen_random_uuid(),a.institution_id,no.course_offering_id,NULL,a.subject_group_id,a.staff_assignment_id,'ACTIVE',?,?
@@ -125,9 +128,12 @@ public class AcademicYearRolloverService {
             JOIN app.course_offering oo ON oo.tenant_id=a.tenant_id AND oo.course_offering_id=a.course_offering_id
             JOIN app.course_offering no ON no.tenant_id=oo.tenant_id AND no.institution_id=oo.institution_id AND no.academic_session_id=? AND no.subject_id=oo.subject_id AND no.semester_id IS NOT DISTINCT FROM oo.semester_id AND no.class_id IS NOT DISTINCT FROM oo.class_id
             JOIN app.subject_group g ON g.tenant_id=a.tenant_id AND g.institution_id=a.institution_id AND g.subject_group_id=a.subject_group_id AND g.status='ACTIVE'
+            JOIN app.staff_assignment st ON st.tenant_id=a.tenant_id AND st.staff_assignment_id=a.staff_assignment_id AND st.status='ACTIVE'
+                 AND (st.institution_id IS NULL OR st.institution_id=a.institution_id) AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+            JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id AND sp.employment_status='ACTIVE'
            WHERE a.tenant_id=? AND a.institution_id=? AND oo.academic_session_id=? AND a.section_id IS NULL AND a.subject_group_id IS NOT NULL AND a.status='ACTIVE'
              AND NOT EXISTS(SELECT 1 FROM app.subject_allocation z WHERE z.tenant_id=a.tenant_id AND z.course_offering_id=no.course_offering_id AND z.subject_group_id=a.subject_group_id AND z.staff_assignment_id=a.staff_assignment_id)
-          """,actor,actor,to,t,i,from);
+          """,actor,actor,to,targetEnd,targetStart,t,i,from);
         int copied=sectionAllocations+groupAllocations;
         c.put("subjectAllocations",copied);s.put("subjectAllocations",Math.max(0,allocationSource-copied));
     }
