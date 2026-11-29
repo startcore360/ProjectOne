@@ -78,6 +78,12 @@ public class UserAccountService {
         return createUserInternal(principal, request, true, "USER_CREATE");
     }
 
+    /** Creates a guardian account within a validated student-family bulk import. */
+    @Transactional
+    public CreateUserResponse createUserForBulkImport(RbacPrincipal principal, CreateUserRequest request) {
+        return createUserInternal(principal, request, false, "USER_BULK_UPLOAD");
+    }
+
     private CreateUserResponse createUserInternal(RbacPrincipal principal, CreateUserRequest request,
             boolean queueWelcomeEmail, String actionCode) {
         Objects.requireNonNull(principal, "principal is required");
