@@ -180,8 +180,7 @@ public class StaffLeavePolicyService {
 
             for (Map<String, Object> row : balances) {
                 BigDecimal available = ((BigDecimal) row.get("available_days")).max(BigDecimal.ZERO);
-                BigDecimal carry = available.min((BigDecimal) row.get("carry_forward_limit"))
-                        .setScale(1, RoundingMode.DOWN);
+                BigDecimal carry = carryForwardAmount(available, (BigDecimal) row.get("carry_forward_limit"));
                 if (carry.signum() <= 0) continue;
                 UUID staffId = (UUID) row.get("staff_profile_id");
                 UUID balanceId = jdbc.queryForObject("""
@@ -295,6 +294,11 @@ public class StaffLeavePolicyService {
                 UPDATE app.staff_leave_credit_run SET status='APPLIED',applied_at=now(),updated_by=?
                  WHERE tenant_id=? AND staff_leave_credit_run_id=?
                 """, actorId, tenantId, runId);
+    }
+
+    static BigDecimal carryForwardAmount(BigDecimal available, BigDecimal limit) {
+        if (available == null || limit == null || available.signum() <= 0 || limit.signum() <= 0) return ZERO;
+        return available.min(limit).setScale(1, RoundingMode.DOWN);
     }
 
     static BigDecimal prorate(BigDecimal entitlement, LocalDate joinedOn,
