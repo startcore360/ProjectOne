@@ -11,6 +11,7 @@ export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId
  const [cycles,setCycles]=useState<Cycle[]>([]);const [cycleId,setCycleId]=useState("");
  const [rows,setRows]=useState<Enquiry[]>([]);const [name,setName]=useState("");const [email,setEmail]=useState("");const [phone,setPhone]=useState("");const [program,setProgram]=useState("");const [notes,setNotes]=useState("");
  const [checklist,setChecklist]=useState<string[]>([]);const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
+ const denied=/denied|forbidden|permission/i.test(error);
  const load=useCallback(async()=>{
   if(!tenantId||!institutionId)return;setLoading(true);setError("");
   try{const [c,e]=await Promise.all([api.get<Cycle[]>(`/tenants/${tenantId}/admissions/cycles`,{params:{institutionId}}),api.get<Enquiry[]>(`/tenants/${tenantId}/admissions/enquiries`,{params:{institutionId}})]);
@@ -23,7 +24,7 @@ export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId
  const saveChecklist=async()=>{if(!cycleId)return;setBusy(true);setError("");setMessage("");try{await api.put(`/tenants/${tenantId}/admissions/cycles/${cycleId}/document-checklist`,checklist);setMessage("The required application document checklist was saved.");}catch(err){setError(getApiErrorMessage(err));}finally{setBusy(false);}};
  const updateStatus=async(id:string,status:string)=>{setBusy(true);setError("");try{await api.patch(`/tenants/${tenantId}/admissions/enquiries/${id}`,{status});await load();setMessage("Enquiry status updated.");}catch(err){setError(getApiErrorMessage(err));}finally{setBusy(false);}};
  return <Panel title="Admissions enquiries and application checklist">
-  {error&&<Notice tone="danger">{error} If access is denied, contact the institution administrator.</Notice>}{message&&<Notice tone="success">{message}</Notice>}
+  {error&&(denied?<Notice tone="warning" title="Access denied">Your current role cannot manage admission enquiries or checklists. Contact the institution administrator to review your admissions access.</Notice>:<Notice tone="danger">{error} Correct the enquiry details or contact the institution administrator if the issue continues.</Notice>)}{message&&<Notice tone="success">{message}</Notice>}
   {loading&&<Notice tone="info">Loading admission enquiries and checklist…</Notice>}
   <form className="app-form-grid" onSubmit={create}>
    <SelectField id="enquiry-cycle" label="Admission cycle" value={cycleId} onChange={e=>setCycleId(e.target.value)}><option value="">General enquiry</option>{cycles.map(c=><option key={c.id} value={c.id}>{c.cycle_name} · {c.status}</option>)}</SelectField>
