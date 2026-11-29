@@ -187,27 +187,61 @@ public class AcademicYearRolloverService {
     }
 
     private void copyTimetablePattern(UUID t,UUID i,UUID from,UUID to,LocalDate start,LocalDate end,UUID actor,Map<String,Integer> c,Map<String,Integer>s){
-        int src=count("SELECT count(*) FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND status IN ('DRAFT','PUBLISHED') AND section_id IS NOT NULL",t,i,from);
-        int n=jdbc.update("""
+        int src=count("SELECT count(*) FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND status IN ('DRAFT','PUBLISHED')",t,i,from);
+        int sectionSlots=jdbc.update("""
           INSERT INTO app.timetable_slot(tenant_id,timetable_slot_id,institution_id,academic_session_id,section_id,subject_group_id,subject_allocation_id,day_of_week,period_no,start_time,end_time,room_label,teacher_id,room_id,is_online,status,supersedes_slot_id,valid_from,valid_to,created_by,updated_by)
-          SELECT ts.tenant_id,gen_random_uuid(),ts.institution_id,?,ns.section_id,NULL,na.subject_allocation_id,ts.day_of_week,ts.period_no,ts.start_time,ts.end_time,ts.room_label,ts.teacher_id,ts.room_id,ts.is_online,'DRAFT',NULL,?,?,?,?
+          SELECT ts.tenant_id,gen_random_uuid(),ts.institution_id,?,ns.section_id,NULL,na.subject_allocation_id,ts.day_of_week,ts.period_no,ts.start_time,ts.end_time,ts.room_label,ts.teacher_id,
+                 CASE WHEN room.status='ACTIVE' THEN ts.room_id ELSE NULL END,ts.is_online,'DRAFT',NULL,?,?,?,?
             FROM app.timetable_slot ts
             JOIN app.section os ON os.tenant_id=ts.tenant_id AND os.section_id=ts.section_id
             JOIN app.section ns ON ns.tenant_id=os.tenant_id AND ns.institution_id=os.institution_id AND ns.academic_session_id=?
                  AND ns.class_id IS NOT DISTINCT FROM os.class_id AND ns.semester_id IS NOT DISTINCT FROM os.semester_id AND ns.section_name=os.section_name
-            JOIN app.subject_allocation oa ON oa.tenant_id=ts.tenant_id AND oa.subject_allocation_id=ts.subject_allocation_id
+            JOIN app.subject_allocation oa ON oa.tenant_id=ts.tenant_id AND oa.subject_allocation_id=ts.subject_allocation_id AND oa.status='ACTIVE'
             JOIN app.course_offering oo ON oo.tenant_id=oa.tenant_id AND oo.course_offering_id=oa.course_offering_id
             JOIN app.course_offering no ON no.tenant_id=oo.tenant_id AND no.institution_id=oo.institution_id AND no.academic_session_id=?
                  AND no.subject_id=oo.subject_id AND no.semester_id IS NOT DISTINCT FROM oo.semester_id AND no.class_id IS NOT DISTINCT FROM oo.class_id
             JOIN app.subject_allocation na ON na.tenant_id=oa.tenant_id AND na.course_offering_id=no.course_offering_id
-                 AND na.section_id=ns.section_id AND na.staff_assignment_id=oa.staff_assignment_id
+                 AND na.section_id=ns.section_id AND na.staff_assignment_id=oa.staff_assignment_id AND na.status='ACTIVE'
+            JOIN app.staff_assignment st ON st.tenant_id=oa.tenant_id AND st.staff_assignment_id=oa.staff_assignment_id
+                 AND st.status='ACTIVE' AND (st.institution_id IS NULL OR st.institution_id=?)
+                 AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+            JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id AND sp.employment_status='ACTIVE'
+            LEFT JOIN app.room room ON room.tenant_id=ts.tenant_id AND room.institution_id=ts.institution_id AND room.room_id=ts.room_id
            WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status IN ('DRAFT','PUBLISHED')
-             AND ts.section_id IS NOT NULL AND oa.status='ACTIVE' AND na.status='ACTIVE'
+             AND ts.section_id IS NOT NULL
+             AND (ts.room_id IS NULL OR room.status='ACTIVE')
              AND NOT EXISTS(SELECT 1 FROM app.timetable_slot z WHERE z.tenant_id=ts.tenant_id AND z.academic_session_id=?
                   AND z.section_id=ns.section_id AND z.subject_allocation_id=na.subject_allocation_id
                   AND z.day_of_week=ts.day_of_week AND z.period_no=ts.period_no)
-          """,to,start,end,actor,actor,to,to,t,i,from,to);
-        c.put("timetablePatterns",n);s.put("timetablePatterns",Math.max(0,src-n));
+          """,to,start,end,actor,actor,to,to,i,end,start,t,i,from,to);
+        int groupSlots=jdbc.update("""
+          INSERT INTO app.timetable_slot(tenant_id,timetable_slot_id,institution_id,academic_session_id,section_id,subject_group_id,subject_allocation_id,day_of_week,period_no,start_time,end_time,room_label,teacher_id,room_id,is_online,status,supersedes_slot_id,valid_from,valid_to,created_by,updated_by)
+          SELECT ts.tenant_id,gen_random_uuid(),ts.institution_id,?,NULL,ts.subject_group_id,na.subject_allocation_id,ts.day_of_week,ts.period_no,ts.start_time,ts.end_time,ts.room_label,ts.teacher_id,
+                 CASE WHEN room.status='ACTIVE' THEN ts.room_id ELSE NULL END,ts.is_online,'DRAFT',NULL,?,?,?,?
+            FROM app.timetable_slot ts
+            JOIN app.subject_group g ON g.tenant_id=ts.tenant_id AND g.institution_id=ts.institution_id AND g.subject_group_id=ts.subject_group_id AND g.status='ACTIVE'
+            JOIN app.subject_allocation oa ON oa.tenant_id=ts.tenant_id AND oa.subject_allocation_id=ts.subject_allocation_id
+                 AND oa.section_id IS NULL AND oa.subject_group_id=ts.subject_group_id AND oa.status='ACTIVE'
+            JOIN app.course_offering oo ON oo.tenant_id=oa.tenant_id AND oo.course_offering_id=oa.course_offering_id
+            JOIN app.course_offering no ON no.tenant_id=oo.tenant_id AND no.institution_id=oo.institution_id AND no.academic_session_id=?
+                 AND no.subject_id=oo.subject_id AND no.semester_id IS NOT DISTINCT FROM oo.semester_id AND no.class_id IS NOT DISTINCT FROM oo.class_id
+            JOIN app.subject_allocation na ON na.tenant_id=oa.tenant_id AND na.course_offering_id=no.course_offering_id
+                 AND na.section_id IS NULL AND na.subject_group_id=oa.subject_group_id
+                 AND na.staff_assignment_id=oa.staff_assignment_id AND na.status='ACTIVE'
+            JOIN app.staff_assignment st ON st.tenant_id=oa.tenant_id AND st.staff_assignment_id=oa.staff_assignment_id
+                 AND st.status='ACTIVE' AND (st.institution_id IS NULL OR st.institution_id=?)
+                 AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+            JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id AND sp.employment_status='ACTIVE'
+            LEFT JOIN app.room room ON room.tenant_id=ts.tenant_id AND room.institution_id=ts.institution_id AND room.room_id=ts.room_id
+           WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status IN ('DRAFT','PUBLISHED')
+             AND ts.section_id IS NULL AND ts.subject_group_id IS NOT NULL
+             AND (ts.room_id IS NULL OR room.status='ACTIVE')
+             AND NOT EXISTS(SELECT 1 FROM app.timetable_slot z WHERE z.tenant_id=ts.tenant_id AND z.academic_session_id=?
+                  AND z.subject_group_id=ts.subject_group_id AND z.subject_allocation_id=na.subject_allocation_id
+                  AND z.day_of_week=ts.day_of_week AND z.period_no=ts.period_no)
+          """,to,start,end,actor,actor,to,i,end,start,t,i,from,to);
+        int copied=sectionSlots+groupSlots;
+        c.put("timetablePatterns",copied);s.put("timetablePatterns",Math.max(0,src-copied));
     }
 
     private void carryDues(UUID t,UUID i,UUID run,UUID from,UUID to,Map<String,Integer> c,Map<String,Integer>s){
