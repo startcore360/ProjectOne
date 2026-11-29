@@ -54,7 +54,7 @@ public class StaffCsvImportService {
         String type=jdbc.queryForObject("select upper(institution_type) from app.institution where tenant_id=? and institution_id=?",
                 String.class,actor.tenantId(),institutionId);
         List<List<String>> samples="COLLEGE".equals(type)
-                ? List.of(List.of("Asha Rao","asha@example.edu","+919876543210","HOD","Mathematics;Physics","Semester 1/A","Science","2026-06-01","PERMANENT","MSc Mathematics","8"))
+                ? List.of(List.of("Asha Rao","asha@example.edu","+919876543210","HOD","Mathematics;Physics","BSc Computer Science/Semester 1/A","Science","2026-06-01","PERMANENT","MSc Mathematics","8"))
                 : List.of(List.of("Asha Rao","asha@example.edu","+919876543210","Class Teacher","Mathematics","Class 8/A","", "2026-06-01","PERMANENT","BEd","5"));
         String csv=String.join(",",HEADERS)+"\n"+String.join(",",samples.get(0))+"\n";
         return new ImportTemplateResponse("STAFF","staff_import_"+type.toLowerCase()+".csv",HEADERS,samples,csv);
