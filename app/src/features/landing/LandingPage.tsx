@@ -387,7 +387,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
     const emailValidation = validateEmail(qEmail, true);
     const phoneValidation = validatePhoneNumber(qPhone, false);
     setQEmailError(emailValidation ?? "");
-    setQPhoneError(phoneValidation ?? "");
+    setQPhoneError(phoneValidation ? "Enter a valid mobile number with country code." : "");
     if (!instType || !studentRange || !qName.trim() || !qInstitution.trim()) {
       setQError("Please complete institution type, student range, and your contact details.");
       return;
@@ -454,7 +454,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
     const emailValidation = validateEmail(demoEmail, true);
     const phoneValidation = validatePhoneNumber(demoPhone, false);
     setDemoEmailError(emailValidation ?? "");
-    setDemoPhoneError(phoneValidation ?? "");
+    setDemoPhoneError(phoneValidation ? "Enter a valid mobile number with country code." : "");
     if (!demoName.trim() || !demoInstitution.trim()) {
       setDemoError("Please enter your name and institution name.");
       return;
