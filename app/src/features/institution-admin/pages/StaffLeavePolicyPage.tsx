@@ -30,7 +30,7 @@ function PolicyEditor({ policy, onSave }: {
       .filter((value): value is number => value !== null);
     if (entitlement === null || !Number.isFinite(entitlement) || entitlement < 0
         || !Number.isInteger(draft.leaveYearStartMonth) || draft.leaveYearStartMonth < 1 || draft.leaveYearStartMonth > 12
-        || draft.carryForwardLimit < 0 || halfDayValues.some((value) => !Number.isInteger(value * 2))) {
+        || draft.carryForwardLimit < 0 || (draft.documentRequiredAfterDays !== null && draft.documentRequiredAfterDays < 0) || halfDayValues.some((value) => !Number.isInteger(value * 2))) {
       setError("Policy values must be non-negative half-day increments, with a leave-year start month from 1 to 12. Correct the values and retry, or contact your Admin.");
       return;
     }
