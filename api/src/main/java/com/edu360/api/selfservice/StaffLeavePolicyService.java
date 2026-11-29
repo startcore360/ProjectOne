@@ -167,6 +167,11 @@ public class StaffLeavePolicyService {
                   FROM app.staff_leave_policy
                  WHERE tenant_id=? AND institution_id=? AND is_active
                 """, tenantId, institutionId);
+        if (policyPeriods.isEmpty()) {
+            return new LeaveCarryForwardPreviewResponse(0, BigDecimal.ZERO, BigDecimal.ZERO,
+                    leaveYear, leaveYear + 1,
+                    "No active leave policies were found. No balances changed. Configure policies first or contact your Admin.");
+        }
         for (Map<String, Object> policyPeriod : policyPeriods) {
             UUID leaveTypeId = (UUID) policyPeriod.get("leave_type_id");
             int startMonth = ((Number) policyPeriod.get("leave_year_start_month")).intValue();
@@ -280,7 +285,7 @@ public class StaffLeavePolicyService {
                   FROM app.staff_leave_policy p
                   JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
                   JOIN LATERAL (
-                      SELECT a.designation FROM app.staff_assignment a
+                      SELECT a.designation,a.effective_from FROM app.staff_assignment a
                        WHERE a.tenant_id=sp.tenant_id AND a.staff_profile_id=sp.staff_profile_id
                          AND a.institution_id=p.institution_id AND a.status='ACTIVE'
                          AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
