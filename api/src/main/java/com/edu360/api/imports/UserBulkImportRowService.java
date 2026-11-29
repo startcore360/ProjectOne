@@ -108,7 +108,7 @@ public class UserBulkImportRowService {
             guardianLinks.linkGuardianForBulkImport(tenantId, student.id(), actor, new LinkGuardianRequest(
                     guardian.fullName(), guardian.mobile(), guardian.email(),
                     normalizeRelationship(guardian.relationship()),
-                    true));
+                    linkedMobiles.size() == 1));
         }
         return student;
     }
