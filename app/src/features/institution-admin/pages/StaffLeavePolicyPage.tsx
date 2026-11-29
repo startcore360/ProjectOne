@@ -27,8 +27,20 @@ function PolicyEditor({ policy, onSave }: {
     setSaving(true);
     setError("");
     try {
-      const { policyId: _policyId, leaveCode: _leaveCode, leaveName: _leaveName,
-        plainLanguagePreview: _preview, ...input } = draft;
+      const input: StaffLeavePolicyInput = {
+        leaveTypeId: draft.leaveTypeId,
+        staffCategory: draft.staffCategory,
+        daysPerYear: draft.daysPerYear,
+        daysPerMonth: draft.daysPerMonth,
+        leaveYearStartMonth: draft.leaveYearStartMonth,
+        carryForwardLimit: draft.carryForwardLimit,
+        encashmentAllowed: draft.encashmentAllowed,
+        canGoNegative: draft.canGoNegative,
+        documentRequiredAfterDays: draft.documentRequiredAfterDays,
+        halfDayAllowed: draft.halfDayAllowed,
+        countWeekends: draft.countWeekends,
+        countHolidays: draft.countHolidays,
+      };
       await onSave(input);
     } catch {
       setError("This policy could not be saved. Check the entitlement and limits, then retry; contact your Admin or EDU 360 support if it continues.");
@@ -39,7 +51,12 @@ function PolicyEditor({ policy, onSave }: {
 
   const basis = draft.daysPerMonth !== null ? "MONTH" : "YEAR";
   const setNumber = (field: "daysPerYear" | "daysPerMonth" | "carryForwardLimit" | "leaveYearStartMonth" | "documentRequiredAfterDays", value: string) => {
-    setDraft((current) => ({ ...current, [field]: value === "" ? null : Number(value) }));
+    setDraft((current) => ({
+      ...current,
+      [field]: value === ""
+        ? (field === "carryForwardLimit" || field === "leaveYearStartMonth" ? 0 : null)
+        : Number(value),
+    } as StaffLeavePolicy));
   };
 
   return (
