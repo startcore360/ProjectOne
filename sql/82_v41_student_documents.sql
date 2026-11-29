@@ -30,6 +30,10 @@ CREATE TABLE app.student_document_type (
   CONSTRAINT pk_student_document_type PRIMARY KEY (tenant_id, student_document_type_id),
   CONSTRAINT uq_student_document_type_code UNIQUE (tenant_id, institution_id, document_code),
   CONSTRAINT uq_student_document_type_scope UNIQUE (tenant_id, institution_id, student_document_type_id),
+  CONSTRAINT fk_student_document_type_tenant FOREIGN KEY (tenant_id)
+    REFERENCES app.tenant_local (tenant_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_student_document_type_institution FOREIGN KEY (tenant_id, institution_id)
+    REFERENCES app.institution (tenant_id, institution_id) ON DELETE RESTRICT,
   CONSTRAINT ck_student_document_type_code CHECK (document_code ~ '^[A-Z][A-Z0-9_]{1,59}$'),
   CONSTRAINT ck_student_document_type_name CHECK (char_length(document_name) BETWEEN 1 AND 120),
   CONSTRAINT ck_student_document_type_order CHECK (display_order >= 0),
@@ -58,6 +62,10 @@ CREATE TABLE app.student_document (
   updated_by uuid NOT NULL,
   row_version integer NOT NULL DEFAULT 1,
   CONSTRAINT pk_student_document PRIMARY KEY (tenant_id, student_document_id),
+  CONSTRAINT fk_student_document_tenant FOREIGN KEY (tenant_id)
+    REFERENCES app.tenant_local (tenant_id) ON DELETE RESTRICT,
+  CONSTRAINT fk_student_document_institution FOREIGN KEY (tenant_id, institution_id)
+    REFERENCES app.institution (tenant_id, institution_id) ON DELETE RESTRICT,
   CONSTRAINT fk_student_document_student FOREIGN KEY (tenant_id, institution_id, student_profile_id)
     REFERENCES app.student_profile (tenant_id, institution_id, student_profile_id),
   CONSTRAINT fk_student_document_type FOREIGN KEY (tenant_id, institution_id, student_document_type_id)
@@ -88,16 +96,20 @@ CREATE INDEX ix_student_document_student_status
 CREATE INDEX ix_student_document_pending
   ON app.student_document (tenant_id, institution_id, status) WHERE status IN ('PENDING','SUBMITTED','REJECTED');
 
+DROP TRIGGER IF EXISTS trg_touch ON app.student_document_type;
 CREATE TRIGGER trg_touch BEFORE UPDATE ON app.student_document_type
   FOR EACH ROW EXECUTE FUNCTION app.fn_touch();
+DROP TRIGGER IF EXISTS trg_touch ON app.student_document;
 CREATE TRIGGER trg_touch BEFORE UPDATE ON app.student_document
   FOR EACH ROW EXECUTE FUNCTION app.fn_touch();
 
 ALTER TABLE app.student_document_type ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.student_document_type FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.student_document_type;
 CREATE POLICY p_tenant ON app.student_document_type
   USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
   WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+DROP POLICY IF EXISTS p_institution ON app.student_document_type;
 CREATE POLICY p_institution ON app.student_document_type AS RESTRICTIVE
   USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
     OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
@@ -108,9 +120,11 @@ GRANT SELECT ON app.student_document_type TO edu_report;
 
 ALTER TABLE app.student_document ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.student_document FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.student_document;
 CREATE POLICY p_tenant ON app.student_document
   USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
   WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+DROP POLICY IF EXISTS p_institution ON app.student_document;
 CREATE POLICY p_institution ON app.student_document AS RESTRICTIVE
   USING (institution_id IS NULL OR current_setting('app.institution_scope', true) = 'ALL'
     OR institution_id = ANY (string_to_array(NULLIF(current_setting('app.institution_ids', true), ''), ',')::uuid[]))
