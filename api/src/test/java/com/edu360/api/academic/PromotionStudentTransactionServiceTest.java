@@ -123,6 +123,12 @@ class PromotionStudentTransactionServiceTest {
         verify(enrollments,never()).save(any(StudentEnrollment.class));
     }
 
+    @Test void tenantScopedRunLookupPreventsCrossTenantMutation(){
+        when(runs.findByIdTenantIdAndIdPromotionRunId(tenant,runId)).thenReturn(Optional.empty());
+        assertThrows(BusinessRuleViolationException.class,()->service.applyOne(tenant,runId,itemId,actor));
+        verifyNoInteractions(items,enrollments,students,sessions,sections);
+    }
+
     @Test void everyStudentTransactionUsesRequiresNew(){
         try {
             Transactional annotation=PromotionStudentTransactionService.class.getMethod("applyOne",UUID.class,UUID.class,UUID.class,UUID.class).getAnnotation(Transactional.class);
