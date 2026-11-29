@@ -107,9 +107,10 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 .totalRows(total).validRows(0).errorRows(0).createdAt(Instant.now()).createdBy(actor.userAccountId())
                 .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).rowVersion(1).build();
         jobs.save(job);
-        boolean adminApproval=permissions.can(new RbacPrincipal(tenantId,actor.userAccountId()),
-                "ATTENDANCE_BULK_UPLOAD_APPROVE",RbacScope.institution(institutionId),RbacTarget.NONE).allowed();
-        String uploaderKind=adminApproval?"ADMIN":"ASSIGNED_TEACHER";
+        String activeRole=TenantContext.currentActiveRoleCode();
+        if(activeRole==null||activeRole.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before uploading attendance.");
+        boolean adminUpload=Set.of("COLLEGE_ADMIN","SCHOOL_ADMIN").contains(activeRole);
+        String uploaderKind=adminUpload?"ADMIN":"ASSIGNED_TEACHER";
         Set<String> seen=new HashSet<>(); int valid=0, invalid=0;
         for(int i=1;i<parsed.size();i++) {
             List<String> cells=parsed.get(i); if(blank(cells)) continue;
@@ -143,12 +144,10 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         }
         job.setStatus("VALIDATED"); job.setValidRows(valid); job.setErrorRows(invalid); jobs.save(job);
         UUID approvalId=null;
-        if(adminApproval && invalid==0) {
+        if(adminUpload && invalid==0) {
             approvalId=UUID.randomUUID();
             String role= "SCHOOL".equalsIgnoreCase(jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",String.class,tenantId,institutionId))
                     ? "Principal" : "Principal";
-            String activeRole=TenantContext.currentActiveRoleCode();
-            if(activeRole==null||activeRole.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before submitting the attendance upload.");
             Instant now=Instant.now();
             approvalRequests.save(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
                     .processCode("ATTENDANCE_BULK_UPLOAD_ADMIN").subjectType("ATTENDANCE_BULK_UPLOAD").subjectId(uploadId)
@@ -163,7 +162,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 INSERT INTO app.attendance_bulk_upload
                 (tenant_id,attendance_bulk_upload_id,institution_id,import_job_id,uploader_kind,status,approval_request_id,row_count,error_count,created_by,updated_by)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """,tenantId,uploadId,institutionId,jobId,uploaderKind,invalid>0?"FAILED":(adminApproval?"PENDING_APPROVAL":"STAGED"),
+                """,tenantId,uploadId,institutionId,jobId,uploaderKind,invalid>0?"FAILED":(adminUpload?"PENDING_APPROVAL":"STAGED"),
                 approvalId,total,invalid,actor.userAccountId(),actor.userAccountId());
         Map<String,Object> result=jdbc.queryForMap("SELECT attendance_bulk_upload_id,status,row_count,error_count,approval_request_id FROM app.attendance_bulk_upload WHERE tenant_id=? AND attendance_bulk_upload_id=?",tenantId,uploadId);
         result.put("rowErrors",errors.findByIdTenantIdAndImportJobIdOrderByRowNumberAsc(tenantId,jobId).stream().map(e->Map.of("row",e.getRowNumber(),"field",e.getFieldName(),"message",e.getErrorMessage())).toList());
@@ -202,14 +201,18 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         ImportJob job=jobs.findByIdTenantIdAndIdImportJobId(tenantId,jobId).orElseThrow(()->new ResourceNotFoundException("Attendance import job not found."));
         if(job.getErrorRows()!=null && job.getErrorRows()>0) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_HAS_ERRORS","This file contains row errors. Correct them and upload a clean file before approval or application.");
         FileObject file=files.findById(new FileObjectId(tenantId,job.getSourceFileId())).orElseThrow(()->new ResourceNotFoundException("Attendance CSV source file is unavailable."));
+        if(!"CLEAN".equals(file.getScanStatus())) throw new BusinessRuleViolationException("ATTENDANCE_CSV_SCAN_PENDING","The attendance file has not passed security scanning. Contact your institution administrator.");
         List<List<String>> parsed=parse(new String(storage.read(file.getStorageKey()),StandardCharsets.UTF_8));
         Map<String,Integer> header=index(parsed.get(0));
         int applied=0;
         for(int i=1;i<parsed.size();i++) {
             List<String> cells=parsed.get(i); if(blank(cells)) continue;
             LocalDate date=parseDate(get(cells,header,"date"));
-            Row row=resolveRow(tenantId,(UUID)upload.get("institution_id"),get(cells,header,"class"),get(cells,header,"section"),date,get(cells,header,"student_admission_number"),get(cells,header,"status").toUpperCase());
+            String status=get(cells,header,"status").toUpperCase(java.util.Locale.ROOT);
+            Row row=resolveRow(tenantId,(UUID)upload.get("institution_id"),get(cells,header,"class"),get(cells,header,"section"),date,get(cells,header,"student_admission_number"),status);
             if(row==null) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_STALE","A previously validated row no longer matches an open attendance register. Validate a fresh file.");
+            if(("NOT_HELD".equals(row.heldStatus())&&!"NOT_HELD".equals(status))||("HELD".equals(row.heldStatus())&&"NOT_HELD".equals(status)))
+                throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_STALE","The register's held status changed after validation. Validate a fresh file.");
             jdbc.update("""
                     INSERT INTO app.attendance_entry
                     (tenant_id,attendance_entry_id,institution_id,attendance_session_id,enrollment_id,academic_year,status,recorded_via,recorded_by_user_id,created_by,updated_by)
