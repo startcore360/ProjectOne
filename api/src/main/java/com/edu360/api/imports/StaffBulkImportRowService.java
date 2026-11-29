@@ -99,6 +99,7 @@ public class StaffBulkImportRowService {
                     select co.course_offering_id from app.course_offering co
                     join app.subject s on s.tenant_id=co.tenant_id and s.subject_id=co.subject_id
                     join app.section sec on sec.tenant_id=co.tenant_id and sec.academic_session_id=co.academic_session_id
+                    join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
                     where co.tenant_id=? and co.institution_id=? and sec.section_id=?
                       and lower(s.subject_name)=lower(?) and s.status='ACTIVE'
                     """, (rs,n)->rs.getObject(1,UUID.class), actor.tenantId(), institutionId, sectionId, subject);
@@ -158,6 +159,7 @@ public class StaffBulkImportRowService {
             if (college && pair.length==3) {
                 ids=jdbc.query("""
                         select sec.section_id from app.section sec
+                        join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
                         join app.semester sm on sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id
                         join app.program_year py on py.tenant_id=sm.tenant_id and py.program_year_id=sm.program_year_id
                         join app.program p on p.tenant_id=py.tenant_id and p.program_id=py.program_id
@@ -167,6 +169,7 @@ public class StaffBulkImportRowService {
             } else if (!college && pair.length==2) {
                 ids=jdbc.query("""
                         select sec.section_id from app.section sec
+                        join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id and ac.status='ACTIVE'
                         join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
                         where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
                           and lower(sc.class_name)=lower(?) and lower(sec.section_name)=lower(?)
