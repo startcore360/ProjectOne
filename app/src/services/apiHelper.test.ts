@@ -1,9 +1,49 @@
 import { describe, expect, it } from "vitest";
-import { ApiHelper, getApiErrorMessage, getPermissionDenialDetails } from "./apiHelper";
+import { ApiHelper, getApiErrorMessage, getApiFieldErrors, getPermissionDenialDetails } from "./apiHelper";
 
 function axios403(data: Record<string, unknown>) {
   return { isAxiosError: true, response: { status: 403, data } };
 }
+
+describe("ApiHelper validation messaging", () => {
+  it("maps raw email validation responses to a concise user-safe message", () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: {
+          code: "VALIDATION_FAILED",
+          message: "contactEmail must be a well-formed email address (HTTP 400 - VALIDATION_FAILED)",
+        },
+      },
+    };
+    expect(getApiErrorMessage(error)).toBe("Enter a valid email address.");
+    expect(getApiErrorMessage(error)).not.toMatch(/HTTP 400|VALIDATION_FAILED|contactEmail must/i);
+  });
+
+  it("maps field-level email and phone validation errors without exposing backend text", () => {
+    const error = {
+      isAxiosError: true,
+      response: {
+        status: 400,
+        data: {
+          code: "VALIDATION_FAILED",
+          fieldErrors: {
+            contactEmail: "must be a well-formed email address",
+            contactPhone: "must be a valid phone number",
+          },
+        },
+      },
+    };
+    expect(getApiErrorMessage(error)).toBe(
+      "Enter a valid email address. Enter a valid mobile number with country code.",
+    );
+    expect(getApiFieldErrors(error)).toEqual({
+      contactEmail: "Enter a valid email address.",
+      contactPhone: "Enter a valid mobile number with country code.",
+    });
+  });
+});
 
 describe("ApiHelper 403 messaging", () => {
   it("falls back to a generic sentence when the backend sent no action detail", () => {
