@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Button, { type ButtonVariant, type ButtonSize } from "./Button";
 
 export interface ShareMenuProps {
@@ -81,15 +82,26 @@ export function ShareMenu({
   const [open, setOpen] = useState(false);
   const [copyLabel, setCopyLabel] = useState("Copy to clipboard");
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [menuPosition, setMenuPosition] = useState<React.CSSProperties>({
+    position: "fixed",
+    top: 8,
+    right: 8,
+    visibility: "hidden",
+  });
 
   useEffect(() => {
     if (!open) return;
     const handleClick = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!rootRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        rootRef.current?.querySelector("button")?.focus();
+      }
     };
     document.addEventListener("mousedown", handleClick);
     document.addEventListener("keydown", handleKey);
@@ -98,6 +110,44 @@ export function ShareMenu({
       document.removeEventListener("keydown", handleKey);
     };
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      const trigger = rootRef.current?.querySelector("button");
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+      const rect = trigger.getBoundingClientRect();
+      const viewportPadding = 8;
+      const below = Math.max(0, window.innerHeight - rect.bottom - viewportPadding);
+      const above = Math.max(0, rect.top - viewportPadding);
+      const openAbove = below < Math.min(menu.scrollHeight, 220) && above > below;
+      const available = openAbove ? above : below;
+      const maxHeight = Math.max(64, available);
+      const height = Math.min(menu.scrollHeight, maxHeight);
+      const top = openAbove
+        ? Math.max(viewportPadding, rect.top - height - 4)
+        : Math.min(rect.bottom + 4, window.innerHeight - height - viewportPadding);
+      const right = Math.max(viewportPadding, window.innerWidth - rect.right);
+      setMenuPosition({
+        position: "fixed",
+        top,
+        right,
+        maxHeight,
+        maxWidth: "calc(100vw - 16px)",
+        overflowY: "auto",
+        zIndex: 10000,
+        visibility: "visible",
+      });
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, copyLabel, canNativeShare]);
 
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -205,15 +255,13 @@ export function ShareMenu({
         </button>
       )}
 
-      {open && (
+      {open && typeof document !== "undefined" && createPortal(
         <div
+          ref={menuRef}
           role="menu"
           aria-label={`${label} destinations`}
           style={{
-            position: "absolute",
-            top: `calc(100% + var(--space-1))`,
-            right: 0,
-            zIndex: 20,
+            ...menuPosition,
             minWidth: "200px",
             background: "var(--color-bg-surface)",
             border: "1px solid var(--color-border-divider)",
@@ -256,7 +304,8 @@ export function ShareMenu({
               </svg>
             </MenuItem>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
