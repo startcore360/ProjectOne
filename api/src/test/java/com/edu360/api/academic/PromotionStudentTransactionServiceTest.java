@@ -85,7 +85,7 @@ class PromotionStudentTransactionServiceTest {
     @Test void detainedStudentRemainsInSameClassInNextYear(){
         common("DETAIN");
         Section oldSection=Section.builder().sectionId(oldSectionId).institutionId(institution).classId(UUID.fromString("00000000-0000-0000-0000-000000000011")).sectionName("A").status("ACTIVE").build();
-        Section target=Section.builder().sectionId(targetSectionId).institutionId(institution).academicSessionId(toSessionId).classId(oldSection.getClassId()).sectionName("A").build();
+        Section target=Section.builder().sectionId(targetSectionId).institutionId(institution).academicSessionId(toSessionId).classId(oldSection.getClassId()).sectionName("A").status("ACTIVE").build();
         when(sections.findByTenantIdAndSectionId(tenant,oldSectionId)).thenReturn(Optional.of(oldSection),Optional.of(oldSection));
         when(sections.findByTenantIdAndSectionId(tenant,targetSectionId)).thenReturn(Optional.of(target));
         service.applyOne(tenant,runId,itemId,actor);
@@ -97,6 +97,16 @@ class PromotionStudentTransactionServiceTest {
         assertEquals(toSessionId,next.getAcademicSessionId());
         assertEquals("DETAINED",captor.getAllValues().get(0).getOutcome());
         verify(items).save(argThat(x->"SUCCEEDED".equals(x.getExecutionStatus())));
+    }
+
+    @Test void heldBackDecisionIsRecordedWithoutFailingTheRun(){
+        common("LEFT_OUT");
+        PromotionRunItem held=item("LEFT_OUT");held.setTargetSectionId(null);
+        when(items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenant,runId,itemId)).thenReturn(Optional.of(held));
+        String result=service.applyOne(tenant,runId,itemId,actor);
+        assertTrue(result.contains("held back"));
+        verify(items).save(argThat(x->"SUCCEEDED".equals(x.getExecutionStatus())&&x.getNewEnrollmentId()==null));
+        verify(enrollments,never()).save(any(StudentEnrollment.class));
     }
 
     @Test void finalYearPassOutBecomesAlumni(){
