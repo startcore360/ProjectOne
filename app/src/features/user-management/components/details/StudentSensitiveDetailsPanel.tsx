@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ErrorState, Panel, SkeletonText } from "../../../../design-system/components";
+import { ErrorState, Panel, Spinner } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { studentOnboardingService, type StudentSensitiveDetails } from "../../api/studentOnboardingService";
 
@@ -35,7 +35,7 @@ export function StudentSensitiveDetailsPanel({ tenantId, studentId }: { tenantId
   return (
     <Panel title="Sensitive student details" description="Restricted information. Every successful view is recorded in the audit trail.">
       <div className="app-panel__body">
-        {loading ? <div role="status" aria-busy="true"><SkeletonText lines={5} /></div> : null}
+        {loading ? <div role="status" aria-busy="true"><Spinner /> Loading sensitive student details…</div> : null}
         {!loading && error ? <ErrorState title={denied ? "Permission denied" : "Could not load sensitive details"}
           message={denied ? "Your active role does not have STUDENT_SEARCH for this student record. Ask an authorised Student Records user or your Institution Admin for access." : error} /> : null}
         {!loading && !error && details && (
