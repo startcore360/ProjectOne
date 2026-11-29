@@ -19,6 +19,25 @@ describe("DataTable", () => {
     expect(screen.getByRole("button", { name: "View" })).toBeInTheDocument();
   });
 
+  it("keeps long tenant names, statuses and row actions readable in mobile cards", () => {
+    window.__setMatchMediaMatches?.(true);
+    render(
+      <DataTable headers={["Institution", "Status", "Last updated", "Action"]} ariaLabel="Tenant register">
+        <tr>
+          <td>International Academy for Science and Technology</td>
+          <td>Suspended — awaiting statutory compliance review</td>
+          <td>29 November 2026</td>
+          <td><button type="button">Review activation readiness</button></td>
+        </tr>
+      </DataTable>,
+    );
+
+    expect(screen.getByRole("list", { name: "Tenant register" })).toBeInTheDocument();
+    expect(screen.getByText("International Academy for Science and Technology")).toBeInTheDocument();
+    expect(screen.getByText("Suspended — awaiting statutory compliance review")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review activation readiness" })).toBeInTheDocument();
+  });
+
   it("renders accessible mobile cards without aria-hidden when mobile breakpoint matches (EDU-UX-001, EDU-UX-016)", () => {
     window.__setMatchMediaMatches?.(true);
     render(
