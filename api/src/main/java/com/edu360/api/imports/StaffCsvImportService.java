@@ -91,7 +91,10 @@ public class StaffCsvImportService {
                 String.class,tenantId,institutionId));
         for(int i=1;i<parsed.size();i++) {
             List<String> cells=parsed.get(i);if(cells.stream().allMatch(String::isBlank))continue;
-            StaffCsvRowValidator.Row row=row(cells,header);
+            StaffBulkImportRowService.Row raw=row(cells,header);
+            StaffCsvRowValidator.Row row=new StaffCsvRowValidator.Row(raw.fullName(),raw.email(),raw.mobile(),
+                    get(cells,header,"role"),raw.subjects(),raw.classes(),raw.department(),
+                    get(cells,header,"joiningdate"),raw.employmentType(),raw.qualification(),raw.experienceYears());
             StaffCsvRowValidator.Result result=validator.validate(row,tenantId,institutionId,seen,college);
             if(result.valid()) valid++;
             else { invalid++; for(StaffCsvRowValidator.Issue issue:result.issues()) errors.save(ImportRowError.builder()
