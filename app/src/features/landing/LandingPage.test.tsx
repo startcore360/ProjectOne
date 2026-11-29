@@ -95,6 +95,10 @@ describe("LandingPage", () => {
     const playBtns = await screen.findAllByRole("button", { name: /play video testimonial/i });
     fireEvent.click(playBtns[0]);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
+    const video = document.querySelector("video");
+    expect(video).toBeInTheDocument();
+    fireEvent.error(video!);
+    expect(screen.getByText("This video could not be played. Check the media file and try again.")).toBeInTheDocument();
   });
 
   it("redirects immediately when an institution is remembered in localStorage", () => {
