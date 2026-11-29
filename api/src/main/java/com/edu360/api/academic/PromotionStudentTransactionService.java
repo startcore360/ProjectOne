@@ -50,7 +50,7 @@ public class PromotionStudentTransactionService {
         if("LEFT_OUT".equals(item.getDecision())) {
             item.setExecutionStatus("SUCCEEDED");
             item.setExecutionMessage("The student was held back for review. No new-year placement was created; assign a target section or contact the institution administrator.");
-            item.setExecutedAt(Instant.now());
+            item.setExecutedAt(Instant.now());item.setUpdatedAt(Instant.now());item.setUpdatedBy(actorId);
             items.save(item);
             return item.getExecutionMessage();
         }
@@ -137,7 +137,7 @@ public class PromotionStudentTransactionService {
         if(run.getUndoUntil()==null || Instant.now().isAfter(run.getUndoUntil()))
             throw new BusinessRuleViolationException("PROMOTION_UNDO_EXPIRED","The seven-day undo period has ended. Contact the institution administrator for a supported correction.");
         if("LEFT_OUT".equals(item.getDecision())) {
-            item.setExecutionStatus("UNDONE");item.setUndoneAt(Instant.now());items.save(item);
+            item.setExecutionStatus("UNDONE");item.setUndoneAt(Instant.now());item.setUpdatedAt(Instant.now());item.setUpdatedBy(actorId);items.save(item);
             return "The held-back decision was reversed. No enrollment had been changed.";
         }
         StudentEnrollment old=enrollments.findById(new StudentEnrollmentId(tenantId,item.getEnrollmentId()))
