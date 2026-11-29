@@ -32,7 +32,7 @@ class CertificateRequestAdapterTest {
         BusinessRuleViolationException error=assertThrows(BusinessRuleViolationException.class,
                 ()->adapter.requestTransferCertificate(actor,student,"Year-end transfer",null));
 
-        assertEquals("NO_DUES_PENDING",error.getCode());
+        assertEquals("NO_DUES_PENDING",error.getErrorCode());
         assertTrue(error.getMessage().contains("Outstanding fee installments"));
         verify(jdbc,never()).update(anyString(),any(Object[].class));
         verify(permissions).authorize(any(),eq("CERTIFICATE_REQUEST"),any(),any());
