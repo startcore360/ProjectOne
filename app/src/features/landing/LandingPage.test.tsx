@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import LandingPage from "./LandingPage";
 import { landingApi } from "./api/landingApi";
@@ -188,6 +188,45 @@ describe("LandingPage", () => {
         }),
       );
     });
+  });
+
+  it("blocks malformed quotation email before the API call and shows a field-level message", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <LandingPage onNavigate={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/institution type/i), { target: { value: "University" } });
+    fireEvent.change(screen.getByLabelText(/approx\. student strength/i), { target: { value: "1,501–3,000" } });
+    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dr. Rao" } });
+    fireEvent.change(screen.getByLabelText(/work email/i), { target: { value: "rao@univ" } });
+    fireEvent.change(screen.getByLabelText(/institution name/i), { target: { value: "Apex Univ" } });
+
+    fireEvent.click(screen.getByRole("button", { name: /send my project brief/i }));
+
+    expect(await screen.findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(landingApi.submitPublicEnquiry).not.toHaveBeenCalled();
+  });
+
+  it("blocks malformed demo email and phone values before submission", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <LandingPage onNavigate={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: /request a demo/i })[0]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/your name/i), { target: { value: "Dr. Rao" } });
+    fireEvent.change(within(dialog).getByLabelText(/work email/i), { target: { value: "rao@univ" } });
+    fireEvent.change(within(dialog).getByLabelText(/mobile number/i), { target: { value: "12345" } });
+    fireEvent.change(within(dialog).getByLabelText(/institution name/i), { target: { value: "Apex Univ" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /submit demo request/i }));
+
+    expect(await within(dialog).findByText("Enter a valid email address.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/include the country code/i)).toBeInTheDocument();
+    expect(landingApi.submitPublicEnquiry).not.toHaveBeenCalled();
   });
 
   it("does not auto-redirect when user navigates back via browser Back button", () => {
