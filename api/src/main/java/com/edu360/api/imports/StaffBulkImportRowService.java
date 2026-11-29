@@ -148,20 +148,36 @@ public class StaffBulkImportRowService {
     private List<UUID> resolveSections(UUID tenantId, UUID institutionId, String classes) {
         List<String> names = split(classes);
         if (names.isEmpty()) return List.of();
+        boolean college=Boolean.TRUE.equals(jdbc.queryForObject(
+                "select upper(institution_type)='COLLEGE' from app.institution where tenant_id=? and institution_id=?",
+                Boolean.class,tenantId,institutionId));
         List<UUID> resolved = new ArrayList<>();
         for (String name : names) {
-            String[] pair = name.split("/", 2);
-            if (pair.length != 2) throw new BusinessRuleViolationException("CLASS_FORMAT_INVALID",
-                    "Enter each class as Class name/Section name, separated by semicolons. Correct the row and upload again.");
-            List<UUID> ids = jdbc.query("""
-                    select sec.section_id from app.section sec
-                    left join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
-                    where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
-                      and lower(coalesce(sc.class_name,(select sm.label from app.semester sm where sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id)))=lower(?)
-                      and lower(sec.section_name)=lower(?)
-                    """, (rs,n)->rs.getObject(1,UUID.class), tenantId, institutionId, pair[0].trim(), pair[1].trim());
+            String[] pair = name.split("/", -1);
+            List<UUID> ids;
+            if (college && pair.length==3) {
+                ids=jdbc.query("""
+                        select sec.section_id from app.section sec
+                        join app.semester sm on sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id
+                        join app.program_year py on py.tenant_id=sm.tenant_id and py.program_year_id=sm.program_year_id
+                        join app.program p on p.tenant_id=py.tenant_id and p.program_id=py.program_id
+                        where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
+                          and lower(p.program_name)=lower(?) and lower(sm.label)=lower(?) and lower(sec.section_name)=lower(?)
+                        """,(rs,n)->rs.getObject(1,UUID.class),tenantId,institutionId,pair[0].trim(),pair[1].trim(),pair[2].trim());
+            } else if (!college && pair.length==2) {
+                ids=jdbc.query("""
+                        select sec.section_id from app.section sec
+                        join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
+                        where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
+                          and lower(sc.class_name)=lower(?) and lower(sec.section_name)=lower(?)
+                        """,(rs,n)->rs.getObject(1,UUID.class),tenantId,institutionId,pair[0].trim(),pair[1].trim());
+            } else {
+                throw new BusinessRuleViolationException("CLASS_FORMAT_INVALID",college
+                        ? "Enter each college class as Program/Semester/Section, separated by semicolons. Correct the row and upload again."
+                        : "Enter each school class as Class/Section, separated by semicolons. Correct the row and upload again.");
+            }
             if (ids.size()!=1) throw new BusinessRuleViolationException("CLASS_OR_SECTION_NOT_FOUND",
-                    "The class or section '" + name + "' was not found uniquely. Add or correct it in Setup > Academic structure, then upload again.");
+                    "The class, program or section '" + name + "' was not found uniquely. Add or correct it in Setup > Academic structure, then upload again.");
             resolved.add(ids.get(0));
         }
         return List.copyOf(resolved);
