@@ -63,6 +63,18 @@ export default function ResultsAndMarksheetPage() {
     finally { setLoading(false); }
   }
 
+  async function downloadMarksheetPdf() {
+    if (!tenantId || !institutionId || !examId || !admissionNumber.trim()) return;
+    try {
+      const response = await api.get(`/api/tenants/${tenantId}/academic/results/marksheet/pdf`, {
+        params: { institutionId, examId, admissionNumber: admissionNumber.trim() }, responseType: "blob",
+      });
+      const url = URL.createObjectURL(response.data);
+      const link = document.createElement("a"); link.href = url; link.download = "marksheet.pdf"; link.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The marksheet PDF could not be created. Contact the examination office."); }
+  }
+
   async function withdraw() {
     if (!tenantId || !publicationId || !withdrawReason.trim()) return;
     setBusy(true); setError(""); setMessage("");
@@ -112,6 +124,7 @@ export default function ResultsAndMarksheetPage() {
         <p>Outcome: {marksheet.overall_outcome} · {marksheet.percentage ?? "—"}% · Status: {marksheet.status}</p>
         {marksheet.semester_gpa !== null && <p>SGPA: {marksheet.semester_gpa} · CGPA: {marksheet.cgpa ?? "—"}</p>}
         {marksheet.semester_gpa === null && <p>School grade bands are shown against each subject below.</p>}
+        <Button type="button" variant="secondary" onClick={() => void downloadMarksheetPdf()}>Download PDF marksheet</Button>
         <div className="attendance-oversight__table-wrap"><table className="eds-table">
           <thead><tr><th>Subject</th><th>Marks</th><th>Grade band</th><th>Grade points</th><th>Result</th></tr></thead>
           <tbody>{marksheet.lines.map((line, index) => <tr key={index}><td>{line.subject_name}</td><td>{line.marks_obtained ?? line.special_code ?? "—"}</td><td>{line.grade_label ?? "—"}</td><td>{line.grade_points ?? "—"}</td><td>{line.is_pass === null ? "Pending" : line.is_pass ? "Pass" : "Not passed"}</td></tr>)}</tbody>
