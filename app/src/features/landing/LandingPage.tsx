@@ -17,6 +17,8 @@ import {
   TextAreaField,
   TextField,
   toast,
+  validateEmail,
+  validatePhoneNumber,
 } from "../../design-system/components";
 import {
   buildTargetLoginUrl,
@@ -270,6 +272,8 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   const [demoNotes, setDemoNotes] = useState("");
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoError, setDemoError] = useState("");
+  const [demoEmailError, setDemoEmailError] = useState("");
+  const [demoPhoneError, setDemoPhoneError] = useState("");
   const [demoSuccess, setDemoSuccess] = useState("");
 
   // Quotation Form
@@ -285,6 +289,8 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   const [qNotes, setQNotes] = useState("");
   const [qBusy, setQBusy] = useState(false);
   const [qError, setQError] = useState("");
+  const [qEmailError, setQEmailError] = useState("");
+  const [qPhoneError, setQPhoneError] = useState("");
   const [qSuccess, setQSuccess] = useState("");
 
   useEffect(() => {
@@ -378,10 +384,15 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
     e.preventDefault();
     setQError("");
     setQSuccess("");
-    if (!instType || !studentRange || !qName.trim() || !qEmail.trim() || !qInstitution.trim()) {
+    const emailValidation = validateEmail(qEmail, true);
+    const phoneValidation = validatePhoneNumber(qPhone, false);
+    setQEmailError(emailValidation ?? "");
+    setQPhoneError(phoneValidation ?? "");
+    if (!instType || !studentRange || !qName.trim() || !qInstitution.trim()) {
       setQError("Please complete institution type, student range, and your contact details.");
       return;
     }
+    if (emailValidation || phoneValidation) return;
     setQBusy(true);
     try {
       const receipt = await landingApi.submitPublicEnquiry({
@@ -421,17 +432,16 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
         };
       })?.response;
       const body = response?.data;
-      const fieldMessages = body?.fieldErrors
-        ? Object.entries(body.fieldErrors).map(([field, message]) => `${field}: ${message}`)
-        : [];
-      const details = fieldMessages.length > 0
-        ? fieldMessages.join(" · ")
-        : body?.message || body?.error;
-      const reference = body?.correlationId ? ` Reference: ${body.correlationId}` : "";
-      const status = response?.status ? ` (HTTP ${response.status}${body?.code ? ` · ${body.code}` : ""})` : "";
-      setQError(details
-        ? `${details}${status}.${reference}`
-        : "Unable to reach the quotation service. Check your connection and try again.");
+      const fieldErrors = body?.fieldErrors ?? {};
+      const emailRejected = Boolean(fieldErrors.contactEmail);
+      const phoneRejected = Boolean(fieldErrors.contactPhone);
+      if (emailRejected) setQEmailError("Enter a valid email address.");
+      if (phoneRejected) setQPhoneError("Enter a valid mobile number with country code.");
+      setQError(emailRejected || phoneRejected || body?.code === "VALIDATION_FAILED"
+        ? "Please correct the highlighted contact details and try again."
+        : body?.code === "RATE_LIMITED"
+          ? "Too many requests. Please wait a moment before trying again."
+          : "Unable to submit your quotation request right now. Please try again shortly.");
     } finally {
       setQBusy(false);
     }
@@ -441,10 +451,15 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
     e.preventDefault();
     setDemoError("");
     setDemoSuccess("");
-    if (!demoName.trim() || !demoEmail.trim() || !demoInstitution.trim()) {
-      setDemoError("Please enter your name, work email, and institution name.");
+    const emailValidation = validateEmail(demoEmail, true);
+    const phoneValidation = validatePhoneNumber(demoPhone, false);
+    setDemoEmailError(emailValidation ?? "");
+    setDemoPhoneError(phoneValidation ?? "");
+    if (!demoName.trim() || !demoInstitution.trim()) {
+      setDemoError("Please enter your name and institution name.");
       return;
     }
+    if (emailValidation || phoneValidation) return;
     setDemoBusy(true);
     try {
       const receipt = await landingApi.submitPublicEnquiry({
@@ -467,8 +482,18 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
       setDemoPhone("");
       setDemoInstitution("");
       setDemoNotes("");
-    } catch {
-      setDemoError("Unable to submit demo request right now. Please try again shortly.");
+    } catch (error: unknown) {
+      const response = (error as { response?: { status?: number; data?: { code?: string; fieldErrors?: Record<string, string> } } })?.response;
+      const fieldErrors = response?.data?.fieldErrors ?? {};
+      const emailRejected = Boolean(fieldErrors.contactEmail);
+      const phoneRejected = Boolean(fieldErrors.contactPhone);
+      if (emailRejected) setDemoEmailError("Enter a valid email address.");
+      if (phoneRejected) setDemoPhoneError("Enter a valid mobile number with country code.");
+      setDemoError(emailRejected || phoneRejected || response?.data?.code === "VALIDATION_FAILED"
+        ? "Please correct the highlighted contact details and try again."
+        : response?.data?.code === "RATE_LIMITED"
+          ? "Too many requests. Please wait a moment before trying again."
+          : "Unable to submit demo request right now. Please try again shortly.");
     } finally {
       setDemoBusy(false);
     }
@@ -1236,7 +1261,8 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                     required
                     placeholder="name@institution.edu"
                     value={qEmail}
-                    onChange={(e) => setQEmail(e.target.value)}
+                    error={qEmailError}
+                    onChange={(e) => { setQEmail(e.target.value); setQEmailError(""); }}
                   />
                 </div>
 
@@ -1245,7 +1271,8 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                     id="quote-contact-phone"
                     label="Mobile number"
                     value={qPhone}
-                    onChange={(e) => setQPhone(e.target.value)}
+                    error={qPhoneError}
+                    onChange={(e) => { setQPhone(e.target.value); setQPhoneError(""); }}
                   />
                   <TextField
                     id="quote-institution-name"
@@ -1423,13 +1450,15 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
             required
             placeholder="name@institution.edu"
             value={demoEmail}
-            onChange={(e) => setDemoEmail(e.target.value)}
+            error={demoEmailError}
+            onChange={(e) => { setDemoEmail(e.target.value); setDemoEmailError(""); }}
           />
           <PhoneField
             id="demo-phone"
             label="Mobile number"
             value={demoPhone}
-            onChange={(e) => setDemoPhone(e.target.value)}
+            error={demoPhoneError}
+            onChange={(e) => { setDemoPhone(e.target.value); setDemoPhoneError(""); }}
           />
           <TextField
             id="demo-institution"
