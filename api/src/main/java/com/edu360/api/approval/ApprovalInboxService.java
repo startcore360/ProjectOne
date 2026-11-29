@@ -246,7 +246,7 @@ public class ApprovalInboxService {
                     "Approval request is not in PENDING state (status=" + request.getStatus() + ")");
         }
 
-        // C14: attendance correction requests are never self-approved, including HOD-marked periods.
+        // No approval request may be self-approved; C14 closes the former HOD-marked attendance exception.
         String activeRole = TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null;
         String decision = requestDto.decision().trim().toUpperCase();
         if (request.getRequestedByUserId().equals(userId)) {
