@@ -1,6 +1,9 @@
 package com.edu360.api.imports;
 
 import java.util.UUID;
+import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -70,31 +73,42 @@ public class UserBulkImportRowService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public StudentProfileResponse createStudentWithGuardian(TenantPrincipal actor, StudentCreateRequest request,
             GuardianRow guardian) {
-        StudentProfileResponse student = students.create(actor, request);
-        if (guardian == null || !guardian.present()) {
-            return student;
-        }
-        UUID tenantId = actor.tenantId();
-        boolean exists = accountRepository
-                .findByIdTenantIdAndMobileAndUserType(tenantId, guardian.mobile(), UserType.GUARDIAN)
-                .filter(a -> a.getStatus() != UserAccountStatus.DEACTIVATED).isPresent();
-        if (!exists) {
-            if (guardian.email() == null || guardian.email().isBlank()) {
-                throw new BusinessRuleViolationException("GUARDIAN_EMAIL_REQUIRED",
-                        "A new guardian needs an email address to sign in.");
-            }
-            String institutionType = institutions
-                    .findByIdTenantIdAndIdInstitutionId(tenantId, request.institutionId())
-                    .map(i -> i.getInstitutionType()).orElse("SCHOOL");
-            String parentRole = "COLLEGE".equalsIgnoreCase(institutionType) ? "PARENT_COLLEGE" : "PARENT_SCHOOL";
-            userAccounts.createUser(new RbacPrincipal(tenantId, actor.userAccountId()), new CreateUserRequest(
-                    UserType.GUARDIAN, guardian.fullName(), guardian.email(), guardian.mobile(), null,
-                    parentRole, ScopeType.INSTITUTION, request.institutionId(), null));
-        }
-        guardianLinks.linkGuardian(tenantId, student.id(), actor, new LinkGuardianRequest(
-                guardian.fullName(), guardian.mobile(), guardian.email(),
-                guardian.relationship() == null || guardian.relationship().isBlank() ? "Parent" : guardian.relationship(),
-                true));
-        return student;
+        return createStudentWithGuardians(actor, request, guardian == null ? List.of() : List.of(guardian));
     }
-}
+
+    /**
+     * Student, enrolment and up to two guardian links commit or roll back as one row.
+     * Guardian accounts are reused by tenant-scoped mobile across siblings.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public StudentProfileResponse createStudentWithGuardians(TenantPrincipal actor, StudentCreateRequest request,
+            List<GuardianRow> guardians) {
+        StudentProfileResponse student = students.create(actor, request);
+        if (guardians == null || guardians.isEmpty()) return student;
+        UUID tenantId = actor.tenantId();
+        Set<String> linkedMobiles = new HashSet<>();
+        for (GuardianRow guardian : guardians) {
+            if (guardian == null || !guardian.present() || !linkedMobiles.add(guardian.mobile())) continue;
+            boolean exists = accountRepository
+                    .findByIdTenantIdAndMobileAndUserType(tenantId, guardian.mobile(), UserType.GUARDIAN)
+                    .filter(a -> a.getStatus() != UserAccountStatus.DEACTIVATED).isPresent();
+            if (!exists) {
+                if (guardian.email() == null || guardian.email().isBlank()) {
+                    throw new BusinessRuleViolationException("GUARDIAN_EMAIL_REQUIRED",
+                            "A new guardian needs an email address to sign in. Add the email to guardian1Email or guardian2Email, or remove the guardian details from this row.");
+                }
+                String institutionType = institutions
+                        .findByIdTenantIdAndIdInstitutionId(tenantId, request.institutionId())
+                        .map(i -> i.getInstitutionType()).orElse("SCHOOL");
+                String parentRole = "COLLEGE".equalsIgnoreCase(institutionType) ? "PARENT_COLLEGE" : "PARENT_SCHOOL";
+                userAccounts.createUser(new RbacPrincipal(tenantId, actor.userAccountId()), new CreateUserRequest(
+                        UserType.GUARDIAN, guardian.fullName(), guardian.email(), guardian.mobile(), null,
+                        parentRole, ScopeType.INSTITUTION, request.institutionId(), null));
+            }
+            guardianLinks.linkGuardian(tenantId, student.id(), actor, new LinkGuardianRequest(
+                    guardian.fullName(), guardian.mobile(), guardian.email(),
+                    guardian.relationship() == null || guardian.relationship().isBlank() ? "Parent" : guardian.relationship(),
+                    true));
+        }
+        return student;
+    }}
