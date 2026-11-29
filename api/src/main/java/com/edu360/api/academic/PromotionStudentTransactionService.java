@@ -45,7 +45,8 @@ public class PromotionStudentTransactionService {
             throw new BusinessRuleViolationException("PROMOTION_APPROVAL_INVALID","A different authorised approver must approve this run before it can be applied.");
         if(!run.getInstitutionId().equals(item.getInstitutionId()))
             throw new BusinessRuleViolationException("PROMOTION_ITEM_SCOPE_MISMATCH","The student decision does not belong to this institution.");
-        if(!"PENDING".equals(item.getExecutionStatus())) return "This student's outcome was already processed.";
+        if("SUCCEEDED".equals(item.getExecutionStatus())) return "This student's decision was already applied by another request.";
+        if(!"PENDING".equals(item.getExecutionStatus())) throw new BusinessRuleViolationException("PROMOTION_ITEM_ALREADY_PROCESSED","This student's decision was already failed or reversed. Reconcile the run before retrying and contact the institution administrator.");
         if("LEFT_OUT".equals(item.getDecision())) {
             item.setExecutionStatus("SUCCEEDED");
             item.setExecutionMessage("The student was held back for review. No new-year placement was created; assign a target section or contact the institution administrator.");
@@ -127,7 +128,7 @@ public class PromotionStudentTransactionService {
     public String undoOne(UUID tenantId, UUID runId, UUID itemId, UUID actorId) {
         PromotionRun run=runs.findByIdTenantIdAndIdPromotionRunId(tenantId,runId)
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","Promotion run not found."));
-        PromotionRunItem item=items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenantId,runId,itemId)
+        PromotionRunItem item=items.findForUpdate(tenantId,runId,itemId)
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_ITEM_NOT_FOUND","Promotion student was not found."));
         if(!run.getInstitutionId().equals(item.getInstitutionId()))
             throw new BusinessRuleViolationException("PROMOTION_ITEM_SCOPE_MISMATCH","The student decision does not belong to this institution.");
