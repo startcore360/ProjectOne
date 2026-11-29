@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS app.staff_onboarding_checklist (
     CONSTRAINT ck_staff_onboarding_checklist_owner CHECK (owner_role IN ('ADMIN', 'HR', 'STAFF')),
     CONSTRAINT ck_staff_onboarding_checklist_status CHECK (status IN ('PENDING', 'DONE', 'WAIVED')),
     CONSTRAINT ck_staff_onboarding_checklist_waived CHECK ((status = 'WAIVED') = (waived_reason IS NOT NULL)),
-    CONSTRAINT ck_staff_onboarding_checklist_completed CHECK ((status = 'DONE') = (completed_by IS NOT NULL AND completed_at IS NOT NULL)),
+    CONSTRAINT ck_staff_onboarding_checklist_completed CHECK ((completed_by IS NULL) = (completed_at IS NULL) AND ((status = 'DONE') = (completed_by IS NOT NULL))),
     CONSTRAINT ck_staff_onboarding_checklist_row_version CHECK (row_version >= 1),
     CONSTRAINT fk_staff_onboarding_checklist_tenant FOREIGN KEY (tenant_id)
         REFERENCES app.tenant_local (tenant_id) ON DELETE RESTRICT,
