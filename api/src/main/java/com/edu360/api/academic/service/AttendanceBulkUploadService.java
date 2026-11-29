@@ -199,6 +199,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_NOT_READY","This upload is not ready to apply.");
         UUID jobId=(UUID)upload.get("import_job_id");
         ImportJob job=jobs.findByIdTenantIdAndIdImportJobId(tenantId,jobId).orElseThrow(()->new ResourceNotFoundException("Attendance import job not found."));
+        if(!"VALIDATED".equals(job.getStatus())) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_NOT_VALIDATED","Validate the complete attendance file again before applying it.");
         if(job.getErrorRows()!=null && job.getErrorRows()>0) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_HAS_ERRORS","This file contains row errors. Correct them and upload a clean file before approval or application.");
         FileObject file=files.findById(new FileObjectId(tenantId,job.getSourceFileId())).orElseThrow(()->new ResourceNotFoundException("Attendance CSV source file is unavailable."));
         if(!"CLEAN".equals(file.getScanStatus())) throw new BusinessRuleViolationException("ATTENDANCE_CSV_SCAN_PENDING","The attendance file has not passed security scanning. Contact your institution administrator.");
