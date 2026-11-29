@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.math.BigDecimal;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,9 @@ import com.edu360.api.institution.StaffOnboardingChecklistService;
 import com.edu360.api.institution.StaffOnboardingResponse;
 import com.edu360.api.institution.StaffOnboardingService;
 import com.edu360.api.institution.StaffProfileRequest;
+import com.edu360.api.rbac.RoleAssignmentService;
+import com.edu360.api.rbac.ScopeType;
+import com.edu360.api.rbac.dto.AssignRoleRequest;
 import com.edu360.api.rbac.RbacPrincipal;
 
 /** Atomic staff row worker. Account, profile, role, academic allocations and checklist share one transaction. */
@@ -22,16 +26,17 @@ import com.edu360.api.rbac.RbacPrincipal;
 public class StaffBulkImportRowService {
     private final StaffOnboardingService onboarding;
     private final StaffOnboardingChecklistService checklist;
+    private final RoleAssignmentService roleAssignments;
     private final JdbcTemplate jdbc;
 
     public StaffBulkImportRowService(StaffOnboardingService onboarding,
-            StaffOnboardingChecklistService checklist, JdbcTemplate jdbc) {
-        this.onboarding = onboarding; this.checklist = checklist; this.jdbc = jdbc;
+            StaffOnboardingChecklistService checklist, RoleAssignmentService roleAssignments, JdbcTemplate jdbc) {
+        this.onboarding = onboarding; this.checklist = checklist; this.roleAssignments = roleAssignments; this.jdbc = jdbc;
     }
 
     public record Row(String fullName, String email, String mobile, String roleCode, String subjects,
             String classes, String department, LocalDate joiningDate, String employmentType,
-            String qualification, String experienceYears) {}
+            String qualification, String experienceYears, String academicYear) {}
     public record Created(UUID staffProfileId, String fullName, String email, String roleCode,
             String temporaryPassword) {}
 
@@ -68,11 +73,24 @@ public class StaffBulkImportRowService {
                     "The department name was not found uniquely. Add or correct it in Setup > Academic structure, then upload again.");
             departmentId=ids.get(0);
         }
+        boolean hod = "HEAD_OF_DEPARTMENT".equals(row.roleCode());
         StaffOnboardingResponse created = onboarding.onboard(actor, new StaffProfileRequest(
-                null, row.fullName(), null, row.email(), row.roleCode(), null, null, null, null,
+                null, row.fullName(), null, row.email(), hod ? null : row.roleCode(), null, null, null, null,
                 "ACTIVE", row.joiningDate(), null));
         UUID staffId = created.staff().id();
-        jdbc.update(\"update app.user_account set mobile=? where tenant_id=? and user_account_id=?\", row.mobile(), actor.tenantId(), created.login().userAccountId());
+        jdbc.update("update app.user_account set mobile=? where tenant_id=? and user_account_id=?",
+                normalizeMobile(row.mobile()), actor.tenantId(), created.login().userAccountId());
+        BigDecimal experience = row.experienceYears()==null || row.experienceYears().isBlank()
+                ? null : new BigDecimal(row.experienceYears().trim());
+        jdbc.update("update app.staff_profile set employment_type=?,qualification=?,experience_years=?,updated_by=? where tenant_id=? and staff_profile_id=?",
+                row.employmentType().trim().toUpperCase(java.util.Locale.ROOT),
+                row.qualification()==null || row.qualification().isBlank()?null:row.qualification().trim(),
+                experience, actor.userAccountId(), actor.tenantId(), staffId);
+        if (hod) {
+            roleAssignments.assignRole(actor, created.login().userAccountId(),
+                    new AssignRoleRequest(null, row.roleCode(), ScopeType.DEPARTMENT, institutionId,
+                            departmentId, null, null));
+        }
         UUID staffAssignmentId = jdbc.queryForObject("""
                 select staff_assignment_id from app.staff_assignment
                 where tenant_id=? and staff_profile_id=? and institution_id=? and status='ACTIVE'
