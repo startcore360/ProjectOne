@@ -153,136 +153,54 @@ public class PromotionPreviewService {
     }
 
 
-    private PromotionPreviewResponse loadSavedPreview(UUID tenantId,UUID runId,UUID institutionId) {
+    private PromotionPreviewResponse loadSavedPreview(UUID tenantId,UUID runId,UUID institutionId,UUID fromSessionId) {
         List<Map<String,Object>> saved=jdbc.query("""
-            SELECT i.promotion_run_item_id,i.enrollment_id,e.student_profile_id,e.section_id,s.section_name,
+            SELECT s.section_id,s.section_name,i.promotion_run_item_id,i.enrollment_id,e.student_profile_id,
                    p.full_name,p.student_code,i.decision,i.result_percentage,i.decision_reason,
                    i.target_section_id,i.overridden,i.execution_status,i.execution_message
-              FROM app.promotion_run_item i
-              JOIN app.student_enrollment e ON e.tenant_id=i.tenant_id AND e.enrollment_id=i.enrollment_id
-              JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
-              JOIN app.section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
-             WHERE i.tenant_id=? AND i.institution_id=? AND i.promotion_run_id=?
+              FROM app.section s
+              LEFT JOIN app.student_enrollment e ON e.tenant_id=s.tenant_id AND e.institution_id=s.institution_id
+                   AND e.section_id=s.section_id AND e.academic_session_id=?
+                   AND e.outcome IN ('IN_PROGRESS','PROMOTED','DETAINED','GRADUATED')
+              LEFT JOIN app.promotion_run_item i ON i.tenant_id=e.tenant_id AND i.enrollment_id=e.enrollment_id
+                   AND i.promotion_run_id=?
+              LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
+             WHERE s.tenant_id=? AND s.institution_id=? AND s.academic_session_id=? AND s.status='ACTIVE'
+               AND (i.promotion_run_item_id IS NOT NULL OR e.enrollment_id IS NULL)
              ORDER BY s.section_name,e.roll_number NULLS LAST,p.student_code
             """,(rs,n)->{
                 Map<String,Object> row=new LinkedHashMap<>();
+                row.put("sectionId",rs.getObject("section_id",UUID.class));row.put("sectionName",rs.getString("section_name"));
                 row.put("itemId",rs.getObject("promotion_run_item_id",UUID.class));
                 row.put("enrollmentId",rs.getObject("enrollment_id",UUID.class));
                 row.put("studentId",rs.getObject("student_profile_id",UUID.class));
-                row.put("sectionId",rs.getObject("section_id",UUID.class));
-                row.put("sectionName",rs.getString("section_name"));
                 row.put("name",rs.getString("full_name"));row.put("code",rs.getString("student_code"));
                 row.put("decision",rs.getString("decision"));row.put("percentage",rs.getBigDecimal("result_percentage"));
                 row.put("reason",rs.getString("decision_reason"));row.put("target",rs.getObject("target_section_id",UUID.class));
-                row.put("overridden",rs.getBoolean("overridden"));row.put("executionStatus",rs.getString("execution_status"));row.put("executionMessage",rs.getString("execution_message"));return row;
-            },tenantId,institutionId,runId);
+                row.put("overridden",rs.getObject("overridden")==null?false:rs.getBoolean("overridden"));
+                row.put("executionStatus",rs.getString("execution_status"));row.put("executionMessage",rs.getString("execution_message"));
+                return row;
+            },fromSessionId,runId,tenantId,institutionId,fromSessionId);
         Map<UUID,List<PromotionPreviewResponse.StudentDecision>> grouped=new LinkedHashMap<>();
         Map<UUID,String> names=new LinkedHashMap<>();
         int promote=0,detain=0,held=0,graduate=0;
         for(Map<String,Object> row:saved){
             UUID section=(UUID)row.get("sectionId");names.put(section,(String)row.get("sectionName"));
+            UUID itemId=(UUID)row.get("itemId");
+            if(itemId==null) {grouped.computeIfAbsent(section,k->new ArrayList<>());continue;}
             String decision=(String)row.get("decision");
             switch(decision){case "PROMOTE"->promote++;case "DETAIN"->detain++;case "GRADUATE"->graduate++;default->held++;}
             grouped.computeIfAbsent(section,k->new ArrayList<>()).add(new PromotionPreviewResponse.StudentDecision(
-                    (UUID)row.get("itemId"),(UUID)row.get("enrollmentId"),(UUID)row.get("studentId"),
+                    itemId,(UUID)row.get("enrollmentId"),(UUID)row.get("studentId"),
                     (String)row.get("name"),(String)row.get("code"),decision,(BigDecimal)row.get("percentage"),
-                    (String)row.get("reason"),(UUID)row.get("target"),(Boolean)row.get("overridden"),(String)row.get("executionStatus"),(String)row.get("executionMessage")));
+                    (String)row.get("reason"),(UUID)row.get("target"),(Boolean)row.get("overridden"),
+                    (String)row.get("executionStatus"),(String)row.get("executionMessage")));
         }
         List<PromotionPreviewResponse.SectionPreview> sections=new ArrayList<>();
-        grouped.forEach((id,students)->sections.add(new PromotionPreviewResponse.SectionPreview(id,names.get(id),students)));
+        names.forEach((sectionId,sectionName)->sections.add(new PromotionPreviewResponse.SectionPreview(
+                sectionId,sectionName,grouped.getOrDefault(sectionId,List.of()))));
         return new PromotionPreviewResponse(runId,sections,promote,detain,held,graduate);
     }
-
-    private BigDecimal resolvePassMark(UUID tenantId,UUID institutionId,UUID programId) {
-        List<String> rules=jdbc.query("SELECT rules::text FROM app.program_rule_set WHERE tenant_id=? AND (institution_id=? OR institution_id IS NULL) AND (program_id=? OR program_id IS NULL) AND status='ACTIVE' AND effective_from<=CURRENT_DATE ORDER BY (program_id IS NOT NULL) DESC,(institution_id IS NOT NULL) DESC,effective_from DESC,version_no DESC LIMIT 1",
-                (rs,n)->rs.getString(1),tenantId,institutionId,programId);
-        if(rules.isEmpty()) throw new BusinessRuleViolationException("PROMOTION_RULE_MISSING","No active promotion rule is configured for this institution or programme. Set the pass percentage in Program Rules, then preview again.");
-        try {
-            JsonNode node=mapper.readTree(rules.get(0));
-            for(String key:List.of("promotionPassPercentage","passPercentage","minimumPassPercentage","pass_percentage","minimum_percentage"))
-                if(node.has(key)&&node.get(key).isNumber()) {
-                    BigDecimal value=node.get(key).decimalValue();
-                    if(value.compareTo(BigDecimal.ZERO)<0||value.compareTo(new BigDecimal("100"))>0)
-                        throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The configured pass percentage must be between 0 and 100. Correct the institution's program rules and preview again.");
-                    return value;
-                }
-            throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule does not define a supported pass percentage. Update the institution or programme rule before previewing.");
-        } catch(BusinessRuleViolationException ex) {
-            throw ex;
-        } catch(Exception ex) {
-            throw new BusinessRuleViolationException("PROMOTION_RULE_INVALID","The active promotion rule could not be read. Correct the institution's program rules and preview again.");
-        }
-    }
-
-    private UUID programForSection(UUID tenantId,UUID semesterId) {
-        if(semesterId==null)return null;
-        List<UUID> ids=jdbc.query("SELECT py.program_id FROM app.semester s JOIN app.program_year py ON py.tenant_id=s.tenant_id AND py.program_year_id=s.program_year_id WHERE s.tenant_id=? AND s.semester_id=?",
-                (rs,n)->rs.getObject(1,UUID.class),tenantId,semesterId);
-        return ids.isEmpty()?null:ids.get(0);
-    }
-
-    private TargetPlacement resolveTargetPlacement(UUID tenantId,PromotionRun run,UUID classId,UUID semesterId,String sectionName,boolean passed) {
-        if(classId!=null) {
-            UUID destinationClass=classId;
-            if(passed) {
-                List<UUID> next=jdbc.query("""
-                    SELECT next.class_id FROM app.school_class current
-                    JOIN app.school_class next ON next.tenant_id=current.tenant_id AND next.institution_id=current.institution_id
-                     WHERE current.tenant_id=? AND current.institution_id=? AND current.class_id=?
-                       AND next.status='ACTIVE' AND next.display_order>current.display_order
-                     ORDER BY next.display_order LIMIT 1
-                    """,(rs,n)->rs.getObject(1,UUID.class),tenantId,run.getInstitutionId(),classId);
-                if(next.isEmpty()) return new TargetPlacement("GRADUATE",null,"The student passed the final configured school class and will become an alumnus.");
-                destinationClass=next.get(0);
-            }
-            UUID target=findSection(tenantId,run,destinationClass,null,sectionName);
-            if(target==null)return new TargetPlacement("LEFT_OUT",null,"No active section is configured for the destination class in the next academic year. Create the section and preview again.");
-            return passed?new TargetPlacement("PROMOTE",target,"Result meets the institution's promotion threshold; place the student in the next class.")
-                    :new TargetPlacement("DETAIN",target,"Result is below the institution's promotion threshold; repeat the same class.");
-        }
-        if(semesterId!=null) {
-            UUID destinationSemester=semesterId;
-            if(passed) {
-                List<UUID> next=jdbc.query("""
-                    SELECT n.semester_id FROM app.semester current
-                    JOIN app.program_year current_year ON current_year.tenant_id=current.tenant_id AND current_year.program_year_id=current.program_year_id
-                    JOIN app.semester n ON n.tenant_id=current.tenant_id
-                    JOIN app.program_year next_year ON next_year.tenant_id=n.tenant_id AND next_year.program_year_id=n.program_year_id AND next_year.program_id=current_year.program_id
-                     WHERE current.tenant_id=? AND current.institution_id=? AND current.semester_id=?
-                       AND n.semester_number=current.semester_number+1
-                     ORDER BY n.semester_number LIMIT 1
-                    """,(rs,n)->rs.getObject(1,UUID.class),tenantId,run.getInstitutionId(),semesterId);
-                if(next.isEmpty()) {
-                    Integer finalSemester=jdbc.queryForObject("""
-                        SELECT CASE WHEN s.semester_number >= p.duration_years*p.semesters_per_year THEN 1 ELSE 0 END
-                          FROM app.semester s JOIN app.program_year py ON py.tenant_id=s.tenant_id AND py.program_year_id=s.program_year_id
-                          JOIN app.program p ON p.tenant_id=py.tenant_id AND p.program_id=py.program_id
-                         WHERE s.tenant_id=? AND s.semester_id=?
-                        """,Integer.class,tenantId,semesterId);
-                    if(finalSemester!=null&&finalSemester==1)return new TargetPlacement("GRADUATE",null,"The student passed the final configured programme semester and will become an alumnus.");
-                    return new TargetPlacement("LEFT_OUT",null,"The next programme semester is not configured. Resolve the programme structure and preview again.");
-                }
-                destinationSemester=next.get(0);
-            }
-            UUID target=findSection(tenantId,run,null,destinationSemester,sectionName);
-            if(target==null)return new TargetPlacement("LEFT_OUT",null,"No active section is configured for the destination semester in the next academic year. Create the section and preview again.");
-            return passed?new TargetPlacement("PROMOTE",target,"Result meets the institution's promotion threshold; place the student in the next semester.")
-                    :new TargetPlacement("DETAIN",target,"Result is below the institution's promotion threshold; repeat the same semester.");
-        }
-        return new TargetPlacement("LEFT_OUT",null,"The current section has no class or semester mapping. Correct the section structure before applying promotion.");
-    }
-
-    private UUID findSection(UUID tenantId,PromotionRun run,UUID classId,UUID semesterId,String sectionName) {
-        List<UUID> ids=jdbc.query("""
-            SELECT section_id FROM app.section
-             WHERE tenant_id=? AND institution_id=? AND academic_session_id=?
-               AND class_id IS NOT DISTINCT FROM ? AND semester_id IS NOT DISTINCT FROM ?
-               AND status='ACTIVE'
-             ORDER BY CASE WHEN section_name=? THEN 0 ELSE 1 END,section_name,section_id LIMIT 1
-            """,(rs,n)->rs.getObject(1,UUID.class),tenantId,run.getInstitutionId(),run.getToSessionId(),classId,semesterId,sectionName);
-        return ids.isEmpty()?null:ids.get(0);
-    }
-    private record TargetPlacement(String decision,UUID targetSectionId,String reason) {}
 
     private BigDecimal resultPercentage(UUID tenantId,UUID institutionId,UUID sessionId,UUID studentId) {
         return jdbc.queryForObject("""
