@@ -19,6 +19,7 @@ import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.files.FileObject;
 import com.edu360.api.files.FileObjectId;
 import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.FileContentInspector;
 import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.identity.StudentProfile;
 import com.edu360.api.identity.StudentProfileRepository;
@@ -42,6 +43,7 @@ public class StudentDocumentService {
     private final StudentProfileRepository students;
     private final FileObjectRepository files;
     private final LocalFileStorage storage;
+    private final FileContentInspector inspector;
     private final FileScanner scanner;
     private final InstitutionRepository institutions;
     private final PermissionEvaluatorService permissions;
@@ -124,7 +126,7 @@ public class StudentDocumentService {
         authorize(actor, tenantId, student.getInstitutionId(), "USER_CREATE");
         if (file == null || file.isEmpty()) throw new BusinessRuleViolationException("DOCUMENT_FILE_REQUIRED",
                 "Choose a document file before uploading. If you need help, contact your Institution Admin.");
-        if (!ALLOWED_TYPES.contains(file.getContentType()) || file.getSize() > MAX_FILE_BYTES) {
+        if (file.getSize() > MAX_FILE_BYTES) {
             throw new BusinessRuleViolationException("DOCUMENT_FILE_INVALID",
                     "Use a PDF, JPEG or PNG file no larger than 10 MB. Choose another file and try again, or contact EDU 360 support.");
         }
@@ -142,11 +144,22 @@ public class StudentDocumentService {
         try { bytes = file.getBytes(); }
         catch (java.io.IOException ex) { throw new BusinessRuleViolationException("DOCUMENT_READ_FAILED",
                 "We could not read this file. Choose it again and retry; contact EDU 360 support if the problem continues."); }
+        String filename = safeFilename(file.getOriginalFilename());
+        String contentType;
+        try { contentType = inspector.inspect(filename, file.getContentType(), bytes); }
+        catch (IllegalArgumentException ex) {
+            throw new BusinessRuleViolationException("DOCUMENT_FILE_INVALID",
+                    "The file content does not match a permitted PDF, JPEG or PNG file. Choose a valid file and retry; contact EDU 360 support if the problem continues.");
+        }
+        if (!ALLOWED_TYPES.contains(contentType)) {
+            throw new BusinessRuleViolationException("DOCUMENT_FILE_INVALID",
+                    "Use a PDF, JPEG or PNG file no larger than 10 MB. Choose another file and try again, or contact EDU 360 support.");
+        }
         UUID fileId = UUID.randomUUID();
         String key = storage.store(tenantId, fileId, new ByteArrayInputStream(bytes));
         String scanStatus = "PENDING";
         FileScanner.Result scanResult;
-        try { scanResult = scanner.scan(key, file.getContentType(), bytes.length); }
+        try { scanResult = scanner.scan(key, contentType, bytes.length); }
         catch (RuntimeException ex) { scanResult = FileScanner.Result.NOT_CONFIGURED; }
         if (scanResult == FileScanner.Result.CLEAN) scanStatus = "CLEAN";
         else if (scanResult == FileScanner.Result.INFECTED) scanStatus = "INFECTED";
@@ -154,8 +167,8 @@ public class StudentDocumentService {
 
         FileObject fileObject = FileObject.builder().id(new FileObjectId(tenantId, fileId))
                 .institutionId(student.getInstitutionId()).purpose("STUDENT_DOCUMENT").storageKey(key)
-                .originalFilename(safeFilename(file.getOriginalFilename()))
-                .contentType(file.getContentType()).sizeBytes(bytes.length).sha256(sha256(bytes))
+                .originalFilename(filename)
+                .contentType(contentType).sizeBytes(bytes.length).sha256(sha256(bytes))
                 .scanStatus(scanStatus).status("INFECTED".equals(scanStatus) ? "QUARANTINED" : "ACTIVE").uploadedBy(actor.userAccountId())
                 .createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build();
         files.save(fileObject);
