@@ -280,7 +280,15 @@ public class ExaminationService {
         if(institutionId==null) throw new ResourceNotFoundException("Exam cycle not found.");
         authorizeAny(tenantId,actor,institutionId,"HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
         return jdbc.queryForList("""
-                SELECT h.hall_ticket_id,h.ticket_number,h.is_eligible,h.ineligible_reason,h.issued_at,
+                SELECT h.hall_ticket_id,h.ticket_number,h.is_eligible,h.ineligible_reason,
+                       CASE h.ineligible_reason
+                         WHEN 'ATTENDANCE_SHORTAGE' THEN 'Attendance is below the required threshold'
+                         WHEN 'FEE_DUES' THEN 'Outstanding fee balance'
+                         WHEN 'ATTENDANCE_DATA_UNAVAILABLE' THEN 'Attendance records could not be verified'
+                         WHEN 'FEE_BALANCE_UNAVAILABLE' THEN 'Fee balance could not be verified'
+                         WHEN 'ELIGIBLE' THEN 'Eligibility checks passed'
+                         ELSE 'Eligibility checks require review'
+                       END AS ineligible_reason_label,h.issued_at,
                        p.full_name,p.student_code,p.admission_id
                   FROM app.hall_ticket h JOIN app.student_profile p
                     ON p.tenant_id=h.tenant_id AND p.student_profile_id=h.student_profile_id
