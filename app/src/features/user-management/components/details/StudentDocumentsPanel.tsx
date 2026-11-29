@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, ErrorState, Notice, Panel, SkeletonText, TextField } from "../../../../design-system/components";
+import { Badge, Button, ErrorState, Notice, Panel, Spinner, TextField } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { studentOnboardingService, type StudentDocumentItem } from "../../api/studentOnboardingService";
 
@@ -67,7 +67,7 @@ export function StudentDocumentsPanel({ tenantId, studentId }: StudentDocumentsP
         {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
         {!loading && loadError ? <ErrorState title="Could not load student documents" message={loadError}
           action={<Button variant="secondary" onClick={() => void refresh()}>Retry</Button>} /> : null}
-        {loading ? <div role="status" aria-busy="true"><SkeletonText lines={3} /></div> : null}
+        {loading ? <div role="status" aria-busy="true"><Spinner /> Loading student documents…</div> : null}
         {!loading && !loadError && items.length === 0 ? <p className="app-empty-inline">No document checklist items are configured for this institution. Ask your Institution Admin to configure the checklist.</p> : null}
         {!loading && !loadError && items.map((item) => (
           <article key={item.id} className="app-card app-stack--sm">
