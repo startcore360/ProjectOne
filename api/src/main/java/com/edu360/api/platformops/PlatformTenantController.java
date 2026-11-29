@@ -24,6 +24,7 @@ import com.edu360.api.idempotency.PlatformIdempotentExecutor;
 import com.edu360.api.platformops.dto.CreatePlanRequest;
 import com.edu360.api.platformops.dto.PlanResponse;
 import com.edu360.api.platformops.billing.dto.TenantActivationPaymentOptionResponse;
+import com.edu360.api.platformops.dto.TenantActivationReadinessResponse;
 import com.edu360.api.platformops.dto.TenantActivationRequest;
 import com.edu360.api.platformops.dto.TenantCreateRequest;
 import com.edu360.api.platformops.dto.TenantLifecycleActionRequest;
@@ -279,6 +280,16 @@ public class PlatformTenantController {
                 PageRequest.of(Math.max(page, 0), safeSize)
         );
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/tenants/{tenantId}/activation-readiness")
+    @Operation(summary = "Check payment and statutory readiness before tenant activation (TENANT_ACTIVATE)")
+    public ResponseEntity<TenantActivationReadinessResponse> getActivationReadiness(
+            @PathVariable UUID tenantId,
+            Authentication authentication) {
+        PlatformPrincipal principal = requirePlatformPrincipal(authentication);
+        platformPermissionService.authorize(principal, "TENANT_ACTIVATE");
+        return ResponseEntity.ok(tenantManagementService.getActivationReadiness(tenantId));
     }
 
     @GetMapping("/tenants/{tenantId}/activation-payments")
