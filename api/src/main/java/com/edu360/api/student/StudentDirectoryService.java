@@ -243,9 +243,13 @@ public class StudentDirectoryService {
                      "address_line1","address_line2","city","state_region","postal_code","country_code" -> field;
                 default -> throw new BusinessRuleViolationException("RECORD_CORRECTION_FIELD_INVALID","The requested field is not in the approved correction allow-list.");
             };
+            if(value==null||value.isBlank()) throw new BusinessRuleViolationException("RECORD_CORRECTION_VALUE_REQUIRED","The approved correction has no new value.");
             Object typed=("date_of_birth".equals(column)||"admission_date".equals(column))?LocalDate.parse(value):value;
-            jdbc.getJdbcTemplate().update("UPDATE app.student_profile SET "+column+"=?,updated_by=? WHERE tenant_id=? AND student_profile_id=?",
+            int updated=jdbc.getJdbcTemplate().update("UPDATE app.student_profile SET "+column+"=?,updated_by=? WHERE tenant_id=? AND student_profile_id=?",
                     typed,actor.userAccountId(),tenantId,request.get("student_profile_id"));
+            if(updated!=1) throw new BusinessRuleViolationException("RECORD_CORRECTION_STALE","The student record could not be updated. Refresh the request and contact the records office.");
+        } catch(java.time.format.DateTimeParseException ex) {
+            throw new BusinessRuleViolationException("RECORD_CORRECTION_DATE_INVALID","Enter the approved date in YYYY-MM-DD format.");
         } catch(com.fasterxml.jackson.core.JsonProcessingException ex) {
             throw new BusinessRuleViolationException("RECORD_CORRECTION_PAYLOAD_INVALID","The approved correction details could not be read. Contact the student records office.");
         }
