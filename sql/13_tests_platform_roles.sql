@@ -27,6 +27,14 @@ SELECT public.expect_fail('DB-99', 'Addendum rule 11 a custom role can never add
   $q$INSERT INTO platform.platform_role_action (platform_role_action_id, platform_role_id, action_code, created_by) VALUES ('00000000-0000-0000-0000-00000000f302', '00000000-0000-0000-0000-00000000f101', 'PLATFORM_USER_MANAGE', '00000000-0000-0000-0000-00000000f001')$q$,
   'ck_platform_role_action_reserved');
 
+SELECT public.expect_fail('DB-102', 'A custom platform role cannot request tenant deletion',
+  $q$INSERT INTO platform.platform_role_action (platform_role_action_id, platform_role_id, action_code, created_by) VALUES ('00000000-0000-0000-0000-00000000f305', '00000000-0000-0000-0000-00000000f101', 'TENANT_DELETION_REQUEST', '00000000-0000-0000-0000-00000000f001')$q$,
+  'ck_platform_role_action_reserved');
+
+SELECT public.expect_fail('DB-103', 'A platform role template cannot delegate tenant deletion requests',
+  $q$INSERT INTO platform.platform_role_template_action (platform_role_template_action_id, platform_role_template_id, action_code, created_by) VALUES ('00000000-0000-0000-0000-00000000f304', (SELECT platform_role_template_id FROM platform.platform_role_template WHERE base_platform_role = 'BILLING_MANAGER' LIMIT 1), 'TENANT_DELETION_REQUEST', '00000000-0000-0000-0000-00000000f001')$q$,
+  'ck_platform_role_template_action_reserved');
+
 SELECT public.expect_ok('DB-100', 'TPA-02 a permission can be handed over',
   $q$INSERT INTO platform.platform_role_action (platform_role_action_id, platform_role_id, action_code, access_mode, created_by) VALUES ('00000000-0000-0000-0000-00000000f303', '00000000-0000-0000-0000-00000000f101', 'V41_TEST_ACTION', 'HANDED_OVER', '00000000-0000-0000-0000-00000000f001')$q$);
 
