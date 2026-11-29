@@ -4,14 +4,23 @@
 -- table), consistent with the base policy definitions in sql/03_bindings.sql.
 BEGIN;
 
-ALTER TABLE app.file_object DROP CONSTRAINT IF EXISTS ck_file_object_purpose;
-ALTER TABLE app.file_object ADD CONSTRAINT ck_file_object_purpose CHECK (purpose IN (
-  'MESSAGE_ATTACHMENT', 'ASSIGNMENT_SUBMISSION', 'STUDY_MATERIAL', 'STAFF_DOCUMENT',
-  'POLICY', 'DEPARTMENT_DOCUMENT', 'ACCREDITATION', 'COMPLIANCE', 'LEAVE_DOCUMENT',
-  'HALL_TICKET', 'COMMUNITY_MEDIA', 'IMPORT_SOURCE', 'EXPORT', 'PROFILE_PHOTO',
-  'BRANDING', 'ATTENDANCE_UPLOAD', 'MARKS_SOURCE', 'SYLLABUS', 'CERTIFICATE',
-  'CONSENT_FORM', 'SERVICE_RECORD', 'STUDENT_DOCUMENT'
-));
+-- Add the new purpose to the existing allow-list without dropping values installed by
+-- migrations 63, 66, 72 or 76 (for example medical exemptions, grievance evidence and selfies).
+DO $purpose$
+DECLARE v_def text;
+BEGIN
+  SELECT pg_get_constraintdef(oid) INTO v_def
+    FROM pg_constraint
+   WHERE conrelid = 'app.file_object'::regclass AND conname = 'ck_file_object_purpose';
+  IF v_def IS NULL OR position('ARRAY[' IN v_def) = 0 THEN
+    RAISE EXCEPTION 'CK_FILE_OBJECT_PURPOSE_UNEXPECTED: %', coalesce(v_def, '<missing>');
+  END IF;
+  IF position('''STUDENT_DOCUMENT''' IN v_def) = 0 THEN
+    ALTER TABLE app.file_object DROP CONSTRAINT ck_file_object_purpose;
+    EXECUTE 'ALTER TABLE app.file_object ADD CONSTRAINT ck_file_object_purpose '
+      || replace(v_def, 'ARRAY[', 'ARRAY[''STUDENT_DOCUMENT''::text, ');
+  END IF;
+END $purpose$;
 
 CREATE TABLE app.student_document_type (
   tenant_id uuid NOT NULL,
