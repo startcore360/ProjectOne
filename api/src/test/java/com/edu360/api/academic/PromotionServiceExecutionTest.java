@@ -43,7 +43,7 @@ class PromotionServiceExecutionTest {
         PromotionRunResponse result=service.executePromotionRun(tenant,principal,runId);
 
         assertEquals("PARTIAL_EXECUTED",result.status());
-        assertTrue(result.message().contains("1 student placement(s) completed; 1"));
+        assertTrue(result.message().contains("1 student decision(s) applied; 1"));
         verify(transactions).applyOne(tenant,runId,firstId,actor);
         verify(transactions).applyOne(tenant,runId,secondId,actor);
         verify(transactions).markFailed(eq(tenant),eq(runId),eq(secondId),eq(actor),contains("could not be completed"));
