@@ -31,13 +31,16 @@ public class FeeSetupService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> institutions(UUID tenantId, TenantPrincipal actor) {
-        return jdbc.queryForList("""
+        List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT institution_id AS "institutionId", institution_name AS name,
                    institution_type AS "institutionType"
               FROM app.institution
              WHERE tenant_id=:tenantId AND status='ACTIVE'
              ORDER BY institution_name
             """, Map.of("tenantId", tenantId));
+        RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
+        return rows.stream().filter(row -> permissions.can(principal, "FEE_STRUCTURE_CREATE",
+                RbacScope.institution((UUID) row.get("institutionId")), RbacTarget.NONE).allowed()).toList();
     }
 
     @Transactional(readOnly = true)
@@ -108,7 +111,7 @@ public class FeeSetupService {
     @Transactional
     public Map<String, Object> createHead(UUID tenantId, TenantPrincipal actor, FeeHeadRequest request) {
         UUID institutionId = requiredInstitution(request.institutionId());
-        authorize(actor, tenantId, institutionId);
+        authorize(actor, tenantId, institutionId, "FEE_POLICY_SET");
         String name = cleanName(request.name(), 100, "Fee head");
         String category = request.category() == null || request.category().isBlank() ? "ACADEMIC" : request.category().trim().toUpperCase();
         if (!List.of("ACADEMIC", "HOSTEL", "MESS", "TRANSPORT", "APPLICATION", "OTHER").contains(category)) {
@@ -137,14 +140,20 @@ public class FeeSetupService {
             """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("id", id)
                 .addValue("code", code).addValue("name", name).addValue("category", category)
                 .addValue("actorId", actor.userAccountId()));
-        audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(), "Fee head "" + name + "" created.");
+        List<UUID> policyIds = jdbc.query("""
+            SELECT fee_policy_id FROM app.fee_policy
+             WHERE tenant_id=:tenantId AND institution_id=:institutionId AND status='PUBLISHED'
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("institutionId", institutionId),
+            (rs, rowNum) -> rs.getObject(1, UUID.class));
+        for (UUID policyId : policyIds) addHeadRule(tenantId, policyId, id, actor.userAccountId());
+        audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(), "Fee head " + name + " created.");
         return Map.of("id", id, "name", name, "category", category);
     }
 
     @Transactional
     public Map<String, Object> createPolicy(UUID tenantId, TenantPrincipal actor, FeePolicyRequest request) {
         UUID institutionId = requiredInstitution(request.institutionId());
-        authorize(actor, tenantId, institutionId);
+        authorize(actor, tenantId, institutionId, "FEE_POLICY_SET");
         String name = cleanName(request.name(), 100, "Fee policy");
         LocalDate effectiveFrom = request.effectiveFrom() == null ? LocalDate.now() : request.effectiveFrom();
         UUID id = UUID.randomUUID();
@@ -162,14 +171,18 @@ public class FeeSetupService {
                 .addValue("name", name).addValue("institutionId", institutionId).addValue("version", next)
                 .addValue("actorId", actor.userAccountId()).addValue("note", safeNote(request.penaltyPolicyNote()))
                 .addValue("effectiveFrom", effectiveFrom));
-        audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(), "Fee policy "" + name + "" created.");
+        List<UUID> existingHeads = jdbc.query("""
+            SELECT fee_head_id FROM app.fee_head WHERE tenant_id=:tenantId AND status='ACTIVE'
+            """, Map.of("tenantId", tenantId), (rs, rowNum) -> rs.getObject(1, UUID.class));
+        for (UUID headId : existingHeads) addHeadRule(tenantId, id, headId, actor.userAccountId());
+        audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(), "Fee policy " + name + " created.");
         return Map.of("id", id, "name", name, "status", "PUBLISHED", "versionNo", next);
     }
 
     @Transactional
     public Map<String, Object> createStandardPolicy(UUID tenantId, TenantPrincipal actor, StandardPolicyRequest request) {
         UUID institutionId = requiredInstitution(request.institutionId());
-        authorize(actor, tenantId, institutionId);
+        authorize(actor, tenantId, institutionId, "FEE_POLICY_SET");
         List<Map<String, Object>> existing = policies(tenantId, institutionId);
         if (!existing.isEmpty()) {
             Map<String, Object> first = existing.get(0);
@@ -225,7 +238,7 @@ public class FeeSetupService {
     @Transactional
     public Map<String, Object> updatePolicy(UUID tenantId, TenantPrincipal actor, UUID policyId, FeePolicyRequest request) {
         UUID institutionId = requiredInstitution(request.institutionId());
-        authorize(actor, tenantId, institutionId);
+        authorize(actor, tenantId, institutionId, "FEE_POLICY_SET");
         String name = cleanName(request.name(), 100, "Fee policy");
         int changed = jdbc.update("""
             UPDATE app.fee_policy
@@ -238,7 +251,7 @@ public class FeeSetupService {
                 .addValue("effectiveFrom", request.effectiveFrom() == null ? LocalDate.now() : request.effectiveFrom())
                 .addValue("actorId", actor.userAccountId()));
         if (changed == 0) throw new ResourceNotFoundException("Fee policy not found for this institution.");
-        audit.record(AuditEventType.EDIT, null, actor.userAccountId().toString(), tenantId.toString(), "Fee policy "" + name + "" updated.");
+        audit.record(AuditEventType.EDIT, null, actor.userAccountId().toString(), tenantId.toString(), "Fee policy " + name + " updated.");
         return Map.of("id", policyId, "name", name, "status", "UPDATED");
     }
 
@@ -280,7 +293,7 @@ public class FeeSetupService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> dailyReport(UUID tenantId, TenantPrincipal actor, UUID institutionId,
             LocalDate from, LocalDate to) {
-        authorizeLedger(actor, tenantId, institutionId);
+        authorizeLedger(actor, tenantId, institutionId, "DAILY_COLLECTION_REPORT_VIEW");
         LocalDate start = from == null ? LocalDate.now().withDayOfMonth(1) : from;
         LocalDate end = to == null ? LocalDate.now() : to;
         if (end.isBefore(start)) throw new IllegalArgumentException("End date must be on or after start date.");
@@ -309,7 +322,7 @@ public class FeeSetupService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> dues(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
-        authorizeLedger(actor, tenantId, institutionId);
+        authorizeLedger(actor, tenantId, institutionId, "DUES_STATUS_VIEW");
         return jdbc.queryForList("""
             SELECT student_name AS "studentName", student_code AS "studentCode",
                    class_or_program AS "classOrProgram", program_year AS "programYear",
@@ -390,13 +403,27 @@ public class FeeSetupService {
     }
 
     private void authorize(TenantPrincipal actor, UUID tenantId, UUID institutionId) {
-        permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
-                "FEE_STRUCTURE_CREATE", RbacScope.institution(institutionId), RbacTarget.NONE);
+        authorize(actor, tenantId, institutionId, "FEE_STRUCTURE_CREATE");
     }
 
-    private void authorizeLedger(TenantPrincipal actor, UUID tenantId, UUID institutionId) {
+    private void authorize(TenantPrincipal actor, UUID tenantId, UUID institutionId, String action) {
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
-                "LEDGER_VIEW", RbacScope.institution(institutionId), RbacTarget.NONE);
+                action, RbacScope.institution(institutionId), RbacTarget.NONE);
+    }
+
+    private void authorizeLedger(TenantPrincipal actor, UUID tenantId, UUID institutionId, String action) {
+        permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
+                action, RbacScope.institution(institutionId), RbacTarget.NONE);
+    }
+
+    private void addHeadRule(UUID tenantId, UUID policyId, UUID headId, UUID actorId) {
+        jdbc.update("""
+            INSERT INTO app.fee_head_rule
+              (tenant_id, fee_head_rule_id, fee_policy_id, fee_head_id, min_amount, max_amount,
+               proration_mode, created_by, updated_by)
+            VALUES (:tenantId, :ruleId, :policyId, :headId, 0, 99999999.99, 'FULL', :actorId, :actorId)
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("ruleId", UUID.randomUUID())
+                .addValue("policyId", policyId).addValue("headId", headId).addValue("actorId", actorId));
     }
 
     private static UUID requiredInstitution(UUID id) {
