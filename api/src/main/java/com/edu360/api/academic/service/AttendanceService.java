@@ -1,11 +1,13 @@
 package com.edu360.api.academic.service;
 import java.math.BigDecimal;import java.time.LocalDate;import java.util.List;import java.util.Map;import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
 import com.edu360.api.academic.calculator.AttendancePercentageCalculator;import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac.RbacPrincipal;import com.edu360.api.rbac.RbacScope;import com.edu360.api.rbac.RbacTarget;import com.edu360.api.rbac.UserRoleAssignment;
 @Service public class AttendanceService{
  private final JdbcTemplate jdbc;private final PermissionEvaluatorService permissions;private final AttendancePercentageCalculator calculator;
+ private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
+ @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
  public AttendanceService(JdbcTemplate jdbc,PermissionEvaluatorService permissions,AttendancePercentageCalculator calculator){this.jdbc=jdbc;this.permissions=permissions;this.calculator=calculator;}
  @Transactional public Map<String,Object> createSession(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,UUID group,UUID slot,UUID allocation,LocalDate date,String kind,boolean notHeld,List<AttendanceItem> entries){
   UUID session=academicSessionForScope(tenant,institution,section,group);if(session==null)throw new ResourceNotFoundException("Active section or subject group not found.");
@@ -22,6 +24,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    INSERT INTO app.attendance_entry(tenant_id,attendance_entry_id,institution_id,attendance_session_id,enrollment_id,academic_year,
     status,recorded_via,recorded_by_user_id,created_by,updated_by) VALUES (?,?,?,?,?,?,?,'MANUAL',?,?,?)
    """,tenant,UUID.randomUUID(),institution,id,item.enrollmentId(),year,notHeld?"NOT_HELD":item.status(),actor.userAccountId(),actor.userAccountId(),actor.userAccountId());
+  if(!notHeld&&entries!=null&&!entries.isEmpty())messagePort.attendanceRecorded(tenant,institution,id,entries.stream().map(AttendanceItem::enrollmentId).filter(java.util.Objects::nonNull).distinct().toList());
   return jdbc.queryForMap("SELECT attendance_session_id,institution_id,section_id,subject_group_id,session_kind,attendance_date,academic_year,held_status,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,id);
  }
  @Transactional
@@ -48,6 +51,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
     DO UPDATE SET status=EXCLUDED.status,recorded_via='MANUAL',recorded_by_user_id=EXCLUDED.recorded_by_user_id,updated_by=EXCLUDED.updated_by
     """,tenant,UUID.randomUUID(),institution,sessionId,item.enrollmentId(),year,item.status(),actor.userAccountId(),actor.userAccountId(),actor.userAccountId());
   }
+  if("HELD".equals(held))messagePort.attendanceRecorded(tenant,institution,sessionId,entries.stream().map(AttendanceItem::enrollmentId).distinct().toList());
   return entries.size();
  }
 
