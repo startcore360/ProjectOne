@@ -44,6 +44,13 @@ public class PromotionStudentTransactionService {
         if(!"APPROVED".equals(run.getStatus()) || run.getApprovedBy()==null || run.getApprovedBy().equals(run.getCreatedBy()))
             throw new BusinessRuleViolationException("PROMOTION_APPROVAL_INVALID","A different authorised approver must approve this run before it can be applied.");
         if(!"PENDING".equals(item.getExecutionStatus())) return "This student's outcome was already processed.";
+        if("LEFT_OUT".equals(item.getDecision())) {
+            item.setExecutionStatus("SUCCEEDED");
+            item.setExecutionMessage("The student was held back for review. No new-year placement was created; assign a target section or contact the institution administrator.");
+            item.setExecutedAt(Instant.now());
+            items.save(item);
+            return item.getExecutionMessage();
+        }
         StudentEnrollment old=enrollments.findById(new StudentEnrollmentId(tenantId,item.getEnrollmentId()))
                 .orElseThrow(()->new BusinessRuleViolationException("ENROLLMENT_NOT_FOUND","The student's current enrollment could not be found."));
         if(!run.getInstitutionId().equals(old.getInstitutionId()) || !run.getFromSessionId().equals(old.getAcademicSessionId()))
@@ -124,6 +131,10 @@ public class PromotionStudentTransactionService {
             throw new BusinessRuleViolationException("PROMOTION_ITEM_NOT_UNDOABLE","This student's placement was not successfully applied or has already been reversed.");
         if(run.getUndoUntil()==null || Instant.now().isAfter(run.getUndoUntil()))
             throw new BusinessRuleViolationException("PROMOTION_UNDO_EXPIRED","The seven-day undo period has ended. Contact the institution administrator for a supported correction.");
+        if("LEFT_OUT".equals(item.getDecision())) {
+            item.setExecutionStatus("UNDONE");item.setUndoneAt(Instant.now());items.save(item);
+            return "The held-back decision was reversed. No enrollment had been changed.";
+        }
         StudentEnrollment old=enrollments.findById(new StudentEnrollmentId(tenantId,item.getEnrollmentId()))
                 .orElseThrow(()->new BusinessRuleViolationException("OLD_ENROLLMENT_NOT_FOUND","The previous enrollment is unavailable; contact the institution administrator."));
         StudentProfile student=students.findById(old.getStudentProfileId())
