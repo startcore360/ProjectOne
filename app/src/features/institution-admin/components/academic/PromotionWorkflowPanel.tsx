@@ -49,6 +49,7 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
     try {
       const result = await academicService.applyPromotionRun(tenantId, runId);
       setStatus(result.status);
+      await load();
       setMessage(result.message ?? "The promotion run was processed. Review the student outcomes below.");
     } catch (e) { setError(getApiErrorMessage(e)); }
     finally { setBusy(false); }
@@ -59,6 +60,7 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
     try {
       const result = await academicService.undoPromotionRun(tenantId, runId);
       setStatus(result.status);
+      await load();
       setMessage(result.message ?? "The eligible student placements were restored.");
     } catch (e) { setError(getApiErrorMessage(e)); }
     finally { setBusy(false); }
@@ -83,6 +85,7 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
               <strong>{student.studentName || "Student"}</strong>
               <p>{student.studentCode || "Admission number unavailable"} · Result {student.resultPercentage == null ? "Not available" : String(student.resultPercentage) + "%"}</p>
               <p>{labelFor(student.decision, institutionType)} · {student.reason}</p>
+              {student.executionStatus !== "PENDING" && <p><strong>{student.executionStatus}</strong>{student.executionMessage ? " · " + student.executionMessage : ""}</p>}
             </div>
             {status === "DRAFT" && <div className="app-form-grid">
               <SelectField id={"promotion-decision-" + student.promotionRunItemId} label="Individual decision"
