@@ -54,7 +54,85 @@ public class StaffCsvRowValidator {
         else if (!EMPLOYMENT_TYPES.contains(row.employmentType().trim().toUpperCase(Locale.ROOT)))
             add(issues, "employmentType", "INVALID_EMPLOYMENT_TYPE", "Employment type must be PERMANENT, CONTRACT, PART_TIME or VISITING.");
         if (institutionId == null) add(issues, "institutionId", "REQUIRED_FIELD", "Choose an institution before importing staff.");
+        else validateAcademicNames(row,tenantId,institutionId,college,issues);
         return new Result(roleCode, joined, List.copyOf(issues));
+    }
+
+
+    private void validateAcademicNames(Row row, java.util.UUID tenantId, java.util.UUID institutionId,
+            boolean college, List<Issue> issues) {
+        List<String> sections=new ArrayList<>();
+        for(String token:split(row.classes())) {
+            String[] parts=token.split("/",-1);
+            Integer count=0;
+            if(college&&parts.length==3) {
+                count=jdbc.queryForObject("""
+                    select count(*) from app.section sec
+                    join app.semester sm on sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id
+                    join app.program_year py on py.tenant_id=sm.tenant_id and py.program_year_id=sm.program_year_id
+                    join app.program p on p.tenant_id=py.tenant_id and p.program_id=py.program_id
+                    where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
+                      and lower(p.program_name)=lower(?) and lower(sm.label)=lower(?) and lower(sec.section_name)=lower(?)
+                    """,Integer.class,tenantId,institutionId,parts[0].trim(),parts[1].trim(),parts[2].trim());
+            } else if(!college&&parts.length==2) {
+                count=jdbc.queryForObject("""
+                    select count(*) from app.section sec join app.school_class sc
+                      on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
+                    where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
+                      and lower(sc.class_name)=lower(?) and lower(sec.section_name)=lower(?)
+                    """,Integer.class,tenantId,institutionId,parts[0].trim(),parts[1].trim());
+            } else {
+                add(issues,"classes","CLASS_FORMAT_INVALID",college
+                        ? "Use Program/Semester/Section for each college class, separated by semicolons."
+                        : "Use Class/Section for each school class, separated by semicolons.");
+                continue;
+            }
+            if(count==null||count!=1) add(issues,"classes","CLASS_OR_SECTION_NOT_FOUND",
+                    "The class, program or section '"+token+"' was not found uniquely. Add or correct it in Setup > Academic structure, then upload again.");
+            else sections.add(token);
+        }
+        List<String> subjects=split(row.subjects());
+        if(!subjects.isEmpty()&&sections.isEmpty()) add(issues,"subjects","SUBJECT_CLASS_REQUIRED",
+                "Choose at least one class or section for the listed subjects.");
+        for(String token:sections) for(String subject:subjects) {
+            String[] parts=token.split("/",-1);
+            Integer count=college?jdbc.queryForObject("""
+                    select count(*) from app.course_offering co join app.subject s
+                      on s.tenant_id=co.tenant_id and s.subject_id=co.subject_id
+                    join app.section sec on sec.tenant_id=co.tenant_id and sec.academic_session_id=co.academic_session_id
+                      and sec.semester_id=co.semester_id
+                    join app.semester sm on sm.tenant_id=sec.tenant_id and sm.semester_id=sec.semester_id
+                    join app.program_year py on py.tenant_id=sm.tenant_id and py.program_year_id=sm.program_year_id
+                    join app.program p on p.tenant_id=py.tenant_id and p.program_id=py.program_id
+                    where co.tenant_id=? and co.institution_id=? and lower(p.program_name)=lower(?)
+                      and lower(sm.label)=lower(?) and lower(sec.section_name)=lower(?)
+                      and lower(s.subject_name)=lower(?) and s.status='ACTIVE'
+                    """,Integer.class,tenantId,institutionId,parts[0].trim(),parts[1].trim(),parts[2].trim(),subject)
+                    :jdbc.queryForObject("""
+                    select count(*) from app.course_offering co join app.subject s
+                      on s.tenant_id=co.tenant_id and s.subject_id=co.subject_id
+                    join app.section sec on sec.tenant_id=co.tenant_id and sec.academic_session_id=co.academic_session_id
+                      and sec.class_id=co.class_id
+                    join app.school_class sc on sc.tenant_id=sec.tenant_id and sc.class_id=sec.class_id
+                    where co.tenant_id=? and co.institution_id=? and lower(sc.class_name)=lower(?)
+                      and lower(sec.section_name)=lower(?) and lower(s.subject_name)=lower(?) and s.status='ACTIVE'
+                    """,Integer.class,tenantId,institutionId,parts[0].trim(),parts[1].trim(),subject);
+            if(count==null||count!=1) add(issues,"subjects","SUBJECT_NOT_FOUND",
+                    "The subject '"+subject+"' was not found for '"+token+"'. Add or correct it in Setup > Academic structure, then upload again.");
+        }
+        if(!blank(row.department())) {
+            if(!college) add(issues,"department","DEPARTMENT_NOT_AVAILABLE","Departments are available only for colleges. Clear this field for a school.");
+            else {
+                Integer count=jdbc.queryForObject("select count(*) from app.department where tenant_id=? and institution_id=? and lower(department_name)=lower(?) and status='ACTIVE'",
+                        Integer.class,tenantId,institutionId,row.department().trim());
+                if(count==null||count!=1) add(issues,"department","DEPARTMENT_NOT_FOUND",
+                        "The department was not found uniquely. Add or correct it in Setup > Academic structure, then upload again.");
+            }
+        }
+    }
+    private static List<String> split(String value) {
+        if(blank(value)) return List.of();
+        return java.util.Arrays.stream(value.split(";")).map(String::trim).filter(s->!s.isBlank()).toList();
     }
 
     private String mapRole(String raw, boolean college, List<Issue> issues) {
