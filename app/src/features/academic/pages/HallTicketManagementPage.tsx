@@ -5,7 +5,7 @@ import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextField }
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 
 type Cycle = { exam_cycle_id: string; cycle_name: string; cycle_type: string; start_date: string; end_date: string; status: string };
-type Ticket = { hall_ticket_id: string; ticket_number: string; is_eligible: boolean; ineligible_reason: string; issued_at: string | null; full_name: string; student_code: string; admission_id: string };
+type Ticket = { hall_ticket_id: string; ticket_number: string; is_eligible: boolean; ineligible_reason: string; ineligible_reason_label: string; issued_at: string | null; full_name: string; student_code: string; admission_id: string };
 
 export default function HallTicketManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -129,14 +129,14 @@ export default function HallTicketManagementPage() {
       {loading ? <p role="status">Loading hall tickets…</p> : tickets.length === 0 ? <EmptyState title="No hall tickets loaded" description="Choose an exam cycle and generate or refresh its tickets." /> :
         <div className="attendance-oversight__table-wrap"><table className="eds-table">
           <thead><tr><th>Student</th><th>Admission number</th><th>Ticket</th><th>Eligibility</th><th>Reason</th></tr></thead>
-          <tbody>{tickets.map((ticket) => <tr key={ticket.hall_ticket_id}><td>{ticket.full_name}</td><td>{ticket.admission_id || ticket.student_code}</td><td>{ticket.ticket_number}</td><td>{ticket.is_eligible ? "Issued" : "Withheld"}</td><td>{ticket.ineligible_reason.replaceAll("_", " ")}</td></tr>)}</tbody>
+          <tbody>{tickets.map((ticket) => <tr key={ticket.hall_ticket_id}><td>{ticket.full_name}</td><td>{ticket.admission_id || ticket.student_code}</td><td>{ticket.ticket_number}</td><td>{ticket.is_eligible ? "Issued" : "Withheld"}</td><td>{ticket.ineligible_reason_label}</td></tr>)}</tbody>
         </table></div>}
     </Panel>
     <Panel title="Release a withheld ticket" description="Only the Principal or other role with HALL_TICKET_OVERRIDE can release a withheld ticket. A reason is mandatory.">
       {withheld.length === 0 ? <EmptyState title="No withheld tickets" description="There are no withheld tickets in the currently loaded cycle." /> : <>
         <SelectField id="hall-ticket-override-student" label="Student" value={selectedTicketId} onChange={(event) => setSelectedTicketId(event.target.value)}>
           <option value="">Choose a withheld student</option>
-          {withheld.map((ticket) => <option key={ticket.hall_ticket_id} value={ticket.hall_ticket_id}>{ticket.full_name} · {ticket.ineligible_reason.replaceAll("_", " ")}</option>)}
+          {withheld.map((ticket) => <option key={ticket.hall_ticket_id} value={ticket.hall_ticket_id}>{ticket.full_name} · {ticket.ineligible_reason_label}</option>)}
         </SelectField>
         <TextField id="hall-ticket-override-reason" label="Reason for release" required value={reason} onChange={(event) => setReason(event.target.value)} />
         <Button type="button" disabled={!selectedTicketId || !reason.trim() || busy} busy={busy} onClick={() => void override()}>Release ticket</Button>
