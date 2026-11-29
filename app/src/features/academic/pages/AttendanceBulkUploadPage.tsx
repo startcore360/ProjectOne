@@ -13,6 +13,10 @@ type UploadResult = {
   rowErrors: Array<{ row: number; field: string; message: string }>;
 };
 
+function uploadStatusLabel(status: string) {
+  return ({ STAGED: "Ready to apply", PENDING_APPROVAL: "Awaiting Principal approval", FAILED: "Needs correction", APPLIED: "Applied", REJECTED: "Rejected" } as Record<string,string>)[status] ?? status;
+}
+
 export default function AttendanceBulkUploadPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -99,7 +103,7 @@ export default function AttendanceBulkUploadPage() {
       </div>
     </Panel>
     {result && <Panel title="Validation result" description="No rows are applied while validation errors remain.">
-      <p>{result.row_count} rows checked · {result.error_count} rows with errors · Status: {result.status}</p>
+      <p>{result.row_count} rows checked · {result.error_count} rows with errors · Status: {uploadStatusLabel(result.status)}</p>
       {result.rowErrors.length > 0 ? <div role="alert"><h3>Rows to correct</h3><ul>{result.rowErrors.map((item, index) => <li key={index}>Row {item.row}: {item.message}</li>)}</ul></div>
         : <EmptyState title="No row errors" description="The file passed validation." />}
       {result.status === "STAGED" && result.error_count === 0 && <Button type="button" disabled={busy} busy={busy} onClick={() => void apply()}>Apply attendance upload</Button>}
