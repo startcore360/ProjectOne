@@ -42,6 +42,7 @@ import com.edu360.api.platform.PlanRepository;
 import com.edu360.api.platform.PlatformRole;
 import com.edu360.api.platform.PlatformUserStatus;
 import com.edu360.api.platformops.billing.Invoice;
+import com.edu360.api.platformops.billing.Invoice;
 import com.edu360.api.platformops.billing.InvoiceRepository;
 import com.edu360.api.platformops.billing.PlatformBillingController;
 import com.edu360.api.platformops.billing.PlatformBillingService;
@@ -380,13 +381,15 @@ class PlatformActionTest {
     @DisplayName("ACT-TENANT_ACTIVATE-ALLOW: Product Owner activates tenant with leave approver set")
     void actTenantActivate_allow() {
         Tenant tenant = Tenant.builder().tenantId(tenantId).tenantType("STANDALONE_SCHOOL").state(TenantState.TRIAL).build();
-        when(invoiceRepository.existsByTenantIdAndStatus(tenantId, "PAID")).thenReturn(true);
+        UUID invoiceId = UUID.randomUUID();
+        when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(Invoice.builder()
+                .invoiceId(invoiceId).tenantId(tenantId).status("PAID").build()));
         when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
         when(institutionRepository.findByIdTenantIdAndStatusIn(eq(tenantId), any())).thenReturn(List.of());
         when(tenantRepository.save(any(Tenant.class))).thenAnswer(inv -> inv.getArgument(0));
 
         ResponseEntity<TenantResponse> res = tenantController.activateTenant(
-                tenantId, new TenantActivationRequest("PAY-REF-123", "All statutory gates verified"), auth(PlatformRole.PRODUCT_OWNER)
+                tenantId, new TenantActivationRequest(invoiceId, "All statutory gates verified"), auth(PlatformRole.PRODUCT_OWNER)
         );
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(res.getBody().state()).isEqualTo(TenantState.ACTIVE);
@@ -395,7 +398,7 @@ class PlatformActionTest {
     @Test
     @DisplayName("ACT-TENANT_ACTIVATE-DENY: Platform Admin denied under D1 §11.1 (Product Owner only)")
     void actTenantActivate_deny() {
-        TenantActivationRequest req = new TenantActivationRequest("PAY-1", "ok");
+        TenantActivationRequest req = new TenantActivationRequest(UUID.randomUUID(), "ok");
         assertThatThrownBy(() -> tenantController.activateTenant(tenantId, req, auth(PlatformRole.PLATFORM_ADMIN)))
                 .isInstanceOf(UnauthorizedException.class);
     }
@@ -412,7 +415,9 @@ class PlatformActionTest {
     @DisplayName("ACT-TENANT_ACTIVATE-GUARD: Rule C7 enforces Principal leave approver before go-live")
     void actTenantActivate_guard() {
         Tenant tenant = Tenant.builder().tenantId(tenantId).tenantType("STANDALONE_SCHOOL").state(TenantState.TRIAL).build();
-        when(invoiceRepository.existsByTenantIdAndStatus(tenantId, "PAID")).thenReturn(true);
+        UUID invoiceId = UUID.randomUUID();
+        when(invoiceRepository.findById(invoiceId)).thenReturn(Optional.of(Invoice.builder()
+                .invoiceId(invoiceId).tenantId(tenantId).status("PAID").build()));
         UUID instId = UUID.randomUUID();
         Institution inst = new Institution();
         inst.setId(new InstitutionId(tenantId, instId));
@@ -423,7 +428,7 @@ class PlatformActionTest {
         when(leaveApproverSettingRepository.existsByIdTenantIdAndSubjectRoleAndInstitutionIdAndStatus(tenantId, "PRINCIPAL", instId, "ACTIVE"))
                 .thenReturn(false);
 
-        TenantActivationRequest req = new TenantActivationRequest("PAY-REF-1", "Ready");
+        TenantActivationRequest req = new TenantActivationRequest(invoiceId, "Ready");
         assertThatThrownBy(() -> tenantController.activateTenant(tenantId, req, auth(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("PRINCIPAL_LEAVE_APPROVER_MISSING");
@@ -471,7 +476,7 @@ class PlatformActionTest {
         Tenant tenant = Tenant.builder().tenantId(tenantId).state(TenantState.ARCHIVED).build();
         when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
 
-        TenantActivationRequest req = new TenantActivationRequest("ref-123", "Attempting activate archived");
+        TenantActivationRequest req = new TenantActivationRequest(UUID.randomUUID(), "Attempting activate archived");
         assertThatThrownBy(() -> tenantController.activateTenant(tenantId, req, auth(PlatformRole.PRODUCT_OWNER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("Cannot activate tenant in state ARCHIVED");
