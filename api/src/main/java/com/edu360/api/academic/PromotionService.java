@@ -24,6 +24,7 @@ import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.tenant.TenantContext;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
@@ -388,7 +389,7 @@ public class PromotionService {
         run.setStatus(failed == 0 ? "EXECUTED" : "PARTIAL_EXECUTED");
         run.setExecutedAt(Instant.now());
         run.setUndoUntil(Instant.now().plus(java.time.Duration.ofDays(7)));
-        run.setExecutionSummary("{\"succeeded\":" + succeeded + ",\"failed\":" + failed + ",\"unrecordedFailures\":" + unrecordedFailures + "}");
+        run.setExecutionSummary(Map.of("succeeded",succeeded,"failed",failed,"unrecordedFailures",unrecordedFailures));
         run.setUpdatedAt(Instant.now());
         run.setUpdatedBy(principal.userAccountId());
         run = repository.save(run);
@@ -430,7 +431,7 @@ public class PromotionService {
         }
         run.setStatus(blocked==0?"REVERTED":"PARTIAL_EXECUTED");
         if(blocked==0) run.setRevertedAt(Instant.now());
-        run.setExecutionSummary("{\"reverted\":" + reverted + ",\"blocked\":" + blocked + "}");
+        run.setExecutionSummary(Map.of("reverted",reverted,"blocked",blocked));
         run.setUpdatedAt(Instant.now()); run.setUpdatedBy(principal.userAccountId());
         run=repository.save(run);
         String message=reverted+" student placement(s) restored; "+blocked+" could not be undone. "
