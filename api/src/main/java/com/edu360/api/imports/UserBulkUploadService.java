@@ -108,7 +108,7 @@ public class UserBulkUploadService {
             sampleRows = List.of(List.of("Asha Rao", "8", "A", "", "2014-05-12", "2026-06-01", "12", "",
                     "Ramesh Rao", "Father", "9876543210", "ramesh.rao@example.com",
                     "Meera Rao", "Mother", "9876543211", "meera.rao@example.com",
-                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""));
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""));
         } else if ("STUDENT_FAMILIES_COLLEGE".equals(effectiveKind)) {
             headers = List.of("studentName", "programName", "programYear", "semester", "sectionName",
                     "academicYear", "dateOfBirth", "admissionDate", "rollNumber", "admissionNumber",
