@@ -12,6 +12,13 @@ const catalog: ActionCatalogItem[] = [
     lockedReason: null,
   },
   {
+    actionCode: "TENANT_WRITE",
+    description: "Manage institutions",
+    moduleName: "Tenant access",
+    sensitive: false,
+    lockedReason: null,
+  },
+  {
     actionCode: "SUPPORT_ACCESS_USE",
     description: "Use tenant support access",
     moduleName: "Support",
@@ -37,8 +44,8 @@ describe("PermissionPicker", () => {
     fireEvent.change(accessMode, { target: { value: "HANDED_OVER" } });
     expect(onChange).toHaveBeenCalledWith({ TENANT_READ: "HANDED_OVER" });
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Use tenant support access/ }));
-    expect(onChange).toHaveBeenCalledWith({ TENANT_READ: "SHARED", SUPPORT_ACCESS_USE: "SHARED" });
+    fireEvent.click(screen.getByRole("checkbox", { name: /Manage institutions/ }));
+    expect(onChange).toHaveBeenCalledWith({ TENANT_READ: "SHARED", TENANT_WRITE: "SHARED" });
   });
 
   it("keeps locked permissions disabled and explains why", () => {
