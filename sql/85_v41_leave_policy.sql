@@ -67,6 +67,30 @@ CREATE POLICY p_tenant ON app.staff_leave_policy
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.staff_leave_policy TO edu_app;
 GRANT SELECT ON app.staff_leave_policy TO edu_report;
 
+-- Provision the seven standard staff leave types for each existing institution.
+-- The institution creator is the existing actor stamp; no synthetic user or credential is created.
+INSERT INTO app.leave_type (
+    tenant_id, leave_type_id, institution_id, audience, leave_code, leave_name,
+    tracks_balance, is_loss_of_pay, is_default, status, created_by, updated_by
+)
+SELECT i.tenant_id, gen_random_uuid(), i.institution_id, 'STAFF', d.leave_code, d.leave_name,
+       d.tracks_balance, d.is_loss_of_pay, true, 'ACTIVE', i.created_by, i.updated_by
+  FROM app.institution i
+ CROSS JOIN (VALUES
+    ('CASUAL','Casual leave',true,false),
+    ('SICK','Sick leave',true,false),
+    ('EARNED','Earned leave',true,false),
+    ('MATERNITY','Maternity leave',true,false),
+    ('PATERNITY','Paternity leave',true,false),
+    ('COMP_OFF','Compensatory off',true,false),
+    ('LOSS_OF_PAY','Loss of pay',false,true)
+ ) AS d(leave_code,leave_name,tracks_balance,is_loss_of_pay)
+ WHERE NOT EXISTS (
+    SELECT 1 FROM app.leave_type existing
+     WHERE existing.tenant_id=i.tenant_id AND existing.institution_id=i.institution_id
+       AND existing.audience='STAFF' AND existing.leave_code=d.leave_code
+ );
+
 -- Seed only existing STAFF leave types. Defaults are deliberately conservative:
 -- April leave year; casual 1/month; sick 6/year; earned 1/month with carry-forward;
 -- maternity 180/year; paternity 15/year; comp-off and loss-of-pay start at zero.
@@ -111,5 +135,60 @@ WHERE lt.audience = 'STAFF'
   AND lt.status = 'ACTIVE'
   AND upper(lt.leave_code) IN ('CASUAL','SICK','EARNED','MATERNITY','PATERNITY','COMP_OFF','LOSS_OF_PAY')
 ON CONFLICT (tenant_id, institution_id, staff_category, leave_type_id) DO NOTHING;
+
+-- Replace the legacy hard ceiling (used_days <= credited_days) with a policy-aware
+-- guard. Negative balances are possible only when the matching institution/category policy
+-- explicitly permits them; absence of a policy always fails closed.
+ALTER TABLE app.leave_balance DROP CONSTRAINT IF EXISTS ck_leave_balance_r1;
+
+CREATE OR REPLACE FUNCTION app.fn_staff_leave_balance_policy_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+DECLARE
+    v_category text;
+    v_can_go_negative boolean;
+BEGIN
+    IF NEW.used_days <= NEW.credited_days THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT CASE
+             WHEN upper(COALESCE(p.employment_type, '')) = 'CONTRACT' THEN 'CONTRACT'
+             WHEN upper(COALESCE(sa.designation, '')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD)' THEN 'TEACHING'
+             ELSE 'NON_TEACHING'
+           END
+      INTO v_category
+      FROM app.staff_profile p
+      JOIN app.staff_assignment sa
+        ON sa.tenant_id = p.tenant_id AND sa.staff_profile_id = p.staff_profile_id
+       AND sa.institution_id = NEW.institution_id AND sa.status = 'ACTIVE'
+     WHERE p.tenant_id = NEW.tenant_id AND p.staff_profile_id = NEW.staff_profile_id
+     ORDER BY sa.effective_from DESC
+     LIMIT 1;
+
+    IF v_category IS NOT NULL THEN
+        SELECT policy.can_go_negative INTO v_can_go_negative
+          FROM app.staff_leave_policy policy
+         WHERE policy.tenant_id = NEW.tenant_id
+           AND policy.institution_id = NEW.institution_id
+           AND policy.leave_type_id = NEW.leave_type_id
+           AND policy.staff_category = v_category
+           AND policy.is_active;
+    END IF;
+
+    IF COALESCE(v_can_go_negative, false) IS NOT TRUE THEN
+        RAISE EXCEPTION 'LEAVE_BALANCE_NEGATIVE_NOT_ALLOWED: policy does not allow a negative balance'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_staff_leave_balance_policy_guard ON app.leave_balance;
+CREATE TRIGGER trg_staff_leave_balance_policy_guard
+    BEFORE INSERT OR UPDATE OF credited_days, used_days, institution_id, staff_profile_id, leave_type_id
+    ON app.leave_balance
+    FOR EACH ROW EXECUTE FUNCTION app.fn_staff_leave_balance_policy_guard();
 
 COMMIT;
