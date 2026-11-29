@@ -127,14 +127,16 @@ BEGIN
  IF EXISTS (
   SELECT 1 FROM app.timetable_slot ts
   LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
-  LEFT JOIN app.class_group_member gm ON gm.tenant_id=sec.tenant_id AND gm.institution_id=sec.institution_id
-    AND gm.academic_session_id=ts.academic_session_id AND gm.class_id=sec.class_id
+  LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
+  LEFT JOIN app.course_offering co ON co.tenant_id=sg.tenant_id AND co.institution_id=sg.institution_id AND co.course_offering_id=sg.course_offering_id
+  LEFT JOIN app.class_group_member gm ON gm.tenant_id=ts.tenant_id AND gm.institution_id=ts.institution_id
+    AND gm.academic_session_id=ts.academic_session_id AND gm.class_id=COALESCE(sec.class_id,co.class_id)
   WHERE ts.tenant_id=OLD.tenant_id AND ts.institution_id=OLD.institution_id
     AND ts.academic_session_id=st.academic_session_id AND ts.status='PUBLISHED' AND ts.period_no=OLD.period_no
     AND ((st.class_group_id IS NOT NULL AND gm.class_group_id=st.class_group_id)
       OR (st.program_id IS NOT NULL AND EXISTS (
        SELECT 1 FROM app.semester sem JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
-       WHERE sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id AND py.program_id=st.program_id
+       WHERE sem.tenant_id=ts.tenant_id AND sem.semester_id=COALESCE(sec.semester_id,co.semester_id) AND py.program_id=st.program_id
         AND (st.program_year_id IS NULL OR py.program_year_id=st.program_year_id)
         AND (st.semester_id IS NULL OR sem.semester_id=st.semester_id))))
  ) THEN RAISE EXCEPTION 'PUBLISHED_TIMETABLE_PROTECTED: published timetable slots depend on this period'; END IF;
