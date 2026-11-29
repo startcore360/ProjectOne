@@ -9,3 +9,4 @@ export * from "./details/StudentStatusPanel";
 export * from "./details/GuardianManagementPanel";
 
 export * from "./users/CreateStudentModal";
+export * from "./users/StudentFamilyImportModal";
