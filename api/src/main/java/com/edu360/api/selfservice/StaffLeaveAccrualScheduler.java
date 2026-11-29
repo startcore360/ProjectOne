@@ -31,7 +31,7 @@ public class StaffLeaveAccrualScheduler {
     }
 
     /** Runs each active tenant under its own verified routing and RLS context. */
-    @Scheduled(cron = "0 15 * * * *", zone = "Asia/Kolkata")
+    @Scheduled(cron = "0 */15 * * * *", zone = "Asia/Kolkata")
     public void creditScheduledLeave() {
         // platform.tenant is read before a tenant context is set; no app.* tenant rows are read here.
         List<Tenant> activeTenants = tenants.findAllByOrderByTenantNameAsc().stream()
