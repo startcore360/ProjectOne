@@ -111,6 +111,7 @@ public class UserBulkImportRowService {
                     true));
         }
         return student;
+    }
 
     private String normalizeRelationship(String relationship) {
         if (relationship == null || relationship.isBlank()) return "OTHER";
@@ -122,6 +123,5 @@ public class UserBulkImportRowService {
             case "LOCAL_SPONSOR" -> "LOCAL_SPONSOR";
             default -> "OTHER";
         };
-    }
     }
 }
