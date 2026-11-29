@@ -520,6 +520,7 @@ public class UserBulkUploadService {
 
         int importedCount = 0;
         int runtimeErrorCount = 0;
+        int initialErrorCount = job.getErrorRows() == null ? 0 : job.getErrorRows();
         List<SignInSheetEntry> signInSheetEntries = new ArrayList<>();
         List<StudentCredentialHandoff.StudentCredential> studentCredentials = new ArrayList<>();
 
@@ -629,7 +630,7 @@ public class UserBulkUploadService {
                 log.warn("Failed to provision imported user row {} ({})", rowNumber, errorCode);
             }
             job.setValidRows(importedCount);
-            job.setErrorRows((job.getErrorRows() == null ? 0 : job.getErrorRows()) + runtimeErrorCount);
+            job.setErrorRows(initialErrorCount + runtimeErrorCount);
             job.setUpdatedAt(Instant.now());
             job.setUpdatedBy(principal.userAccountId());
             importJobRepository.save(job);
