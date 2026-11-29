@@ -37,7 +37,7 @@ public class FeeAssignmentService {
                     "Provide 1–500 distinct enrollment IDs.");
         }
         Map<String, Object> structure = jdbc.query("""
-            SELECT institution_id, academic_session_id, program_year_id, class_id,
+            SELECT institution_id, academic_session_id, program_year_id, class_id, semester_id,
                    applies_from_date, status
               FROM app.fee_structure
              WHERE tenant_id=:tenantId AND fee_structure_id=:structureId
@@ -50,6 +50,7 @@ public class FeeAssignmentService {
                 row.put("sessionId", rs.getObject("academic_session_id", UUID.class));
                 row.put("programYearId", rs.getObject("program_year_id", UUID.class));
                 row.put("classId", rs.getObject("class_id", UUID.class));
+                row.put("semesterId", rs.getObject("semester_id", UUID.class));
                 row.put("appliesFrom", rs.getDate("applies_from_date") == null
                         ? LocalDate.now() : rs.getDate("applies_from_date").toLocalDate());
                 row.put("status", rs.getString("status"));
@@ -83,6 +84,7 @@ public class FeeAssignmentService {
                    AND s.status='ACTIVE'
                    AND (
                        (:programYearId IS NOT NULL AND sem.program_year_id=:programYearId)
+                       OR (:semesterId IS NOT NULL AND sem.semester_id=:semesterId)
                        OR (:classId IS NOT NULL AND s.class_id=:classId)
                    )
                 """, new MapSqlParameterSource().addValue("tenantId", tenantId)
@@ -90,6 +92,7 @@ public class FeeAssignmentService {
                         .addValue("sessionId", structure.get("sessionId"))
                         .addValue("effectiveFrom", structure.get("appliesFrom"))
                         .addValue("programYearId", structure.get("programYearId"))
+                        .addValue("semesterId", structure.get("semesterId"))
                         .addValue("classId", structure.get("classId")),
                     rs -> rs.next() ? rs.getObject(1, UUID.class) : null);
             if (studentProfileId == null) {

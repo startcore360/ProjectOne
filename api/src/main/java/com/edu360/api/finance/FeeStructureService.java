@@ -58,27 +58,29 @@ public class FeeStructureService {
                AND academic_session_id=:sessionId
                AND program_year_id IS NOT DISTINCT FROM :programYearId
                AND class_id IS NOT DISTINCT FROM :classId
+               AND semester_id IS NOT DISTINCT FROM :semesterId
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("institutionId", request.institutionId())
                     .addValue("sessionId", request.academicSessionId())
                     .addValue("programYearId", request.programYearId())
-                    .addValue("classId", request.classId()), Integer.class);
+                    .addValue("classId", request.classId())
+                    .addValue("semesterId", request.semesterId()), Integer.class);
 
         UUID structureId = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.fee_structure
               (tenant_id, fee_structure_id, institution_id, academic_session_id,
-               program_year_id, class_id, fee_policy_id, version_no, status,
+               program_year_id, class_id, semester_id, fee_policy_id, version_no, status,
                applies_from_date, created_by, updated_by)
             VALUES
               (:tenantId, :structureId, :institutionId, :sessionId,
-               :programYearId, :classId, :feePolicyId, :versionNo, 'DRAFT',
+               :programYearId, :classId, :semesterId, :feePolicyId, :versionNo, 'DRAFT',
                :appliesFrom, :actorId, :actorId)
             """, new MapSqlParameterSource()
                 .addValue("tenantId", tenantId).addValue("structureId", structureId)
                 .addValue("institutionId", request.institutionId()).addValue("sessionId", request.academicSessionId())
                 .addValue("programYearId", request.programYearId()).addValue("classId", request.classId())
-                .addValue("feePolicyId", request.feePolicyId()).addValue("versionNo", versionNo)
+                .addValue("semesterId", request.semesterId()).addValue("feePolicyId", request.feePolicyId()).addValue("versionNo", versionNo)
                 .addValue("appliesFrom", request.appliesFromDate()).addValue("actorId", actor.userAccountId()));
 
         for (FeeStructureLine line : request.lines()) {
@@ -119,7 +121,7 @@ public class FeeStructureService {
     public Map<String, Object> submit(UUID tenantId, TenantPrincipal actor, UUID structureId) {
         Map<String, Object> structure = jdbc.query("""
             SELECT fs.institution_id, fs.academic_session_id, fs.program_year_id, fs.class_id,
-                   fs.version_no, fs.status, fs.applies_from_date, i.institution_type
+                   fs.semester_id, fs.version_no, fs.status, fs.applies_from_date, i.institution_type
               FROM app.fee_structure fs
               JOIN app.institution i
                 ON i.tenant_id=fs.tenant_id AND i.institution_id=fs.institution_id
@@ -132,6 +134,7 @@ public class FeeStructureService {
                             "institutionId", rs.getObject("institution_id", UUID.class),
                             "institutionType", rs.getString("institution_type"),
                             "academicSessionId", rs.getObject("academic_session_id", UUID.class),
+                            "semesterId", rs.getObject("semester_id", UUID.class),
                             "versionNo", rs.getInt("version_no"),
                             "status", rs.getString("status"),
                             "appliesFromDate", rs.getDate("applies_from_date") == null
@@ -150,11 +153,15 @@ public class FeeStructureService {
                     "A revised fee structure requires an effective-from date.");
         }
 
-        String principalRole = "SCHOOL".equalsIgnoreCase((String) structure.get("institutionType"))
-                ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
+        String principalRole = findIndependentApproverRole(tenantId, institutionId,
+                actor.userAccountId(), (String) structure.get("institutionType"));
+        if (principalRole == null) {
+            throw new BusinessRuleViolationException("FEE_STRUCTURE_SECOND_APPROVER_REQUIRED",
+                    "Fees need a second person to approve. Add your Principal or Management under Users, then come back and press Submit.");
+        }
         String activeRole = TenantContext.currentActiveRoleCode();
         if (activeRole == null || activeRole.isBlank()) {
-            throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED", "Select the active Accountant role.");
+            throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED", "Select your active role before submitting fees.");
         }
         UUID approvalRequestId = UUID.randomUUID();
         Instant now = Instant.now();
@@ -196,12 +203,66 @@ public class FeeStructureService {
                 "status", "PENDING_APPROVAL", "approverRole", principalRole);
     }
 
+    public Map<String, Object> approvalReadiness(UUID tenantId, TenantPrincipal actor, UUID structureId) {
+        Map<String, Object> structure = jdbc.query("""
+            SELECT institution_id, institution_type, status
+              FROM app.fee_structure fs
+              JOIN app.institution i
+                ON i.tenant_id=fs.tenant_id AND i.institution_id=fs.institution_id
+             WHERE fs.tenant_id=:tenantId AND fs.fee_structure_id=:structureId
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("structureId", structureId), rs -> rs.next()
+                ? Map.of("institutionId", rs.getObject("institution_id", UUID.class),
+                         "institutionType", rs.getString("institution_type"),
+                         "status", rs.getString("status")) : null);
+        if (structure == null) throw new ResourceNotFoundException("Fee structure not found.");
+        UUID institutionId = (UUID) structure.get("institutionId");
+        permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
+                "FEE_STRUCTURE_CREATE", RbacScope.institution(institutionId), RbacTarget.NONE);
+        String approver = findIndependentApproverRole(tenantId, institutionId,
+                actor.userAccountId(), (String) structure.get("institutionType"));
+        return Map.of("canSubmit", approver != null,
+                "approverRole", approver == null ? "" : approver,
+                "status", structure.get("status"),
+                "message", approver == null
+                    ? "Fees need a second person to approve. Add your Principal or Management under Users, then come back and press Submit."
+                    : "A second person is available to approve this fee structure.");
+    }
+
+    private String findIndependentApproverRole(UUID tenantId, UUID institutionId,
+            UUID preparerId, String institutionType) {
+        String principalRole = "SCHOOL".equalsIgnoreCase(institutionType)
+                ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
+        return jdbc.query("""
+            SELECT rd.role_code
+              FROM app.user_role_assignment ura
+              JOIN app.role_definition rd
+                ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+              JOIN app.role_action ra
+                ON ra.tenant_id=rd.tenant_id AND ra.role_definition_id=rd.role_definition_id
+               AND ra.action_code='FEE_STRUCTURE_APPROVE'
+             WHERE ura.tenant_id=:tenantId
+               AND ura.user_account_id<>:preparerId
+               AND ura.status='ACTIVE' AND rd.status='ACTIVE'
+               AND rd.role_code IN ('MANAGEMENT', :principalRole)
+               AND (ura.effective_from IS NULL OR ura.effective_from<=now())
+               AND (ura.effective_to IS NULL OR ura.effective_to>now())
+               AND (ura.scope_type='TENANT' OR
+                    (ura.scope_type='INSTITUTION' AND ura.institution_id=:institutionId))
+             ORDER BY CASE rd.role_code WHEN 'MANAGEMENT' THEN 1 ELSE 2 END
+             LIMIT 1
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("preparerId", preparerId).addValue("principalRole", principalRole)
+                    .addValue("institutionId", institutionId), rs -> rs.next() ? rs.getString(1) : null);
+    }
+
     private static void validateSchedule(FeeStructureRequest request) {
         if (request.institutionId() == null || request.academicSessionId() == null || request.feePolicyId() == null) {
             throw new IllegalArgumentException("Institution, academic session and fee policy are required.");
         }
-        if ((request.programYearId() == null) == (request.classId() == null)) {
-            throw new IllegalArgumentException("Exactly one of programYearId or classId is required.");
+        if (Integer.valueOf((request.programYearId() == null ? 0 : 1)
+                + (request.classId() == null ? 0 : 1) + (request.semesterId() == null ? 0 : 1)) != 1) {
+            throw new IllegalArgumentException("Choose exactly one class, program year or semester.");
         }
         if (request.lines() == null || request.lines().isEmpty()
                 || request.installments() == null || request.installments().isEmpty()) {
@@ -237,6 +298,13 @@ public class FeeStructureService {
     public record FeeStructureLine(UUID feeHeadId, BigDecimal amount) {}
     public record FeeStructureInstallment(int installmentNo, LocalDate dueDate, BigDecimal amount) {}
     public record FeeStructureRequest(UUID institutionId, UUID academicSessionId, UUID programYearId,
-            UUID classId, UUID feePolicyId, LocalDate appliesFromDate,
-            List<FeeStructureLine> lines, List<FeeStructureInstallment> installments) {}
+            UUID classId, UUID semesterId, UUID feePolicyId, LocalDate appliesFromDate,
+            List<FeeStructureLine> lines, List<FeeStructureInstallment> installments) {
+        public FeeStructureRequest(UUID institutionId, UUID academicSessionId, UUID programYearId,
+                UUID classId, UUID feePolicyId, LocalDate appliesFromDate,
+                List<FeeStructureLine> lines, List<FeeStructureInstallment> installments) {
+            this(institutionId, academicSessionId, programYearId, classId, null,
+                    feePolicyId, appliesFromDate, lines, installments);
+        }
+    }
 }
