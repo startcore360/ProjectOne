@@ -245,21 +245,23 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     private Row resolveRow(UUID tenant,UUID institution,String className,String sectionName,LocalDate date,String admission,String status) {
         List<Map<String,Object>> rows=jdbc.queryForList("""
                 SELECT s.attendance_session_id,s.academic_year,s.held_status,s.marked_by_user_id,e.enrollment_id
-                  FROM app.section sec
-                  JOIN app.attendance_session s ON s.tenant_id=sec.tenant_id AND s.institution_id=sec.institution_id
-                   AND s.section_id=sec.section_id AND s.attendance_date=? AND s.submitted_at IS NULL
-                  JOIN app.student_enrollment e ON e.tenant_id=sec.tenant_id AND e.institution_id=sec.institution_id
-                   AND e.section_id=sec.section_id AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+                  FROM app.attendance_session s
+                  JOIN app.student_enrollment e ON e.tenant_id=s.tenant_id AND e.institution_id=s.institution_id
+                   AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                   JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id
                    AND p.student_profile_id=e.student_profile_id AND p.admission_id=?
+                  JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id AND sec.section_id=e.section_id
+                  LEFT JOIN app.subject_group_member gm ON gm.tenant_id=s.tenant_id AND gm.institution_id=s.institution_id
+                   AND gm.subject_group_id=s.subject_group_id AND gm.enrollment_id=e.enrollment_id
                   LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
                   LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
                   LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
                   LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
-                 WHERE sec.tenant_id=? AND sec.institution_id=?
+                 WHERE s.tenant_id=? AND s.institution_id=? AND s.attendance_date=? AND s.submitted_at IS NULL
+                   AND (s.section_id=sec.section_id OR gm.enrollment_id IS NOT NULL)
                    AND (lower(sc.class_name)=lower(?) OR lower(pr.program_name)=lower(?))
                    AND (lower(sec.section_name)=lower(?) OR lower(sem.label)=lower(?))
-                """,date,admission,tenant,institution,className,className,sectionName,sectionName);
+                """,admission,tenant,institution,date,className,className,sectionName,sectionName);
         if(rows.size()!=1) return null;
         Map<String,Object> row=rows.get(0);
         return new Row((UUID)row.get("attendance_session_id"),(UUID)row.get("enrollment_id"),
