@@ -55,6 +55,21 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   return entries.size();
  }
 
+ @Transactional public Map<String,Object> submitSession(UUID tenant,TenantPrincipal actor,UUID institution,UUID sessionId){
+  Map<String,Object> session;
+  try{session=jdbc.queryForMap("SELECT section_id,subject_group_id,submitted_at FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",tenant,institution,sessionId);}
+  catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Attendance session not found.");}
+  if(session.get("submitted_at")!=null)return jdbc.queryForMap("SELECT attendance_session_id,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,sessionId);
+  UUID section=(UUID)session.get("section_id),group=(UUID)session.get("subject_group_id");
+  UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
+  authorize(tenant,actor,"ATTENDANCE_MARK",institution,dept);
+  Boolean owner=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND marked_by_user_id=?)",Boolean.class,tenant,institution,sessionId,actor.userAccountId());
+  if(!Boolean.TRUE.equals(owner))throw new UnauthorizedException("Only the teacher who marked this session can submit it.");
+  Integer count=jdbc.queryForObject("SELECT count(*) FROM app.attendance_entry WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",Integer.class,tenant,institution,sessionId);
+  if(count==null||count==0)throw new com.edu360.api.exception.BusinessRuleViolationException("ATTENDANCE_ENTRIES_REQUIRED","Add attendance for the enrolled students before submitting the register.");
+  jdbc.update("UPDATE app.attendance_session SET submitted_at=now(),updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND submitted_at IS NULL",actor.userAccountId(),tenant,institution,sessionId);
+  return jdbc.queryForMap("SELECT attendance_session_id,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,sessionId);
+ }
  @Transactional(readOnly=true) public List<Map<String,Object>> roster(UUID tenant,TenantPrincipal actor,UUID institution,UUID section){
   return roster(tenant,actor,institution,section,LocalDate.now());
  }
