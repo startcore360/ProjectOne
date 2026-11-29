@@ -14,6 +14,7 @@ import java.util.UUID;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.time.Instant;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
