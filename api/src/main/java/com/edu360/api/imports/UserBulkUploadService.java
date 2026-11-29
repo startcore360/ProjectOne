@@ -421,7 +421,7 @@ public class UserBulkUploadService {
         verifyTenantAccess(principal, tenantId);
 
         ImportJob job = importJobRepository.findByIdTenantIdAndIdImportJobId(tenantId, importJobId)
-                .orElseThrow(() -> new ResourceNotFoundException("Import job not found: " + importJobId));
+                .orElseThrow(() -> new ResourceNotFoundException("This import could not be found in your tenant. It may have expired or you may not have access. Refresh the import list and retry, or contact your Institution Admin."));
 
         verifyJobAccess(principal, job);
 
@@ -436,7 +436,7 @@ public class UserBulkUploadService {
         verifyTenantAccess(principal, tenantId);
 
         ImportJob job = importJobRepository.findByIdTenantIdAndIdImportJobId(tenantId, importJobId)
-                .orElseThrow(() -> new ResourceNotFoundException("Import job not found: " + importJobId));
+                .orElseThrow(() -> new ResourceNotFoundException("This import could not be found in your tenant. It may have expired or you may not have access. Refresh the import list and retry, or contact your Institution Admin."));
 
         verifyJobAccess(principal, job);
 
@@ -464,7 +464,7 @@ public class UserBulkUploadService {
         verifyTenantAccess(principal, tenantId);
 
         ImportJob job = importJobRepository.findByIdTenantIdAndIdImportJobId(tenantId, importJobId)
-                .orElseThrow(() -> new ResourceNotFoundException("Import job not found: " + importJobId));
+                .orElseThrow(() -> new ResourceNotFoundException("This import could not be found in your tenant. It may have expired or you may not have access. Refresh the import list and retry, or contact your Institution Admin."));
 
         RbacScope actingScope = job.getInstitutionId() != null
                 ? RbacScope.institution(job.getInstitutionId())
@@ -482,7 +482,7 @@ public class UserBulkUploadService {
         }
 
         if (!"VALIDATED".equals(job.getStatus())) {
-            throw new BusinessRuleViolationException("IMPORT_NOT_VALIDATED", "Import job must be in VALIDATED state before starting. Current: " + job.getStatus());
+            throw new BusinessRuleViolationException("IMPORT_NOT_VALIDATED", "This import has not completed validation. Validate the CSV again, correct any reported rows, then retry; contact your Institution Admin if it remains blocked."));
         }
 
         // Rule MD-27: CLEAN_ONLY mode must have zero errors
@@ -500,7 +500,7 @@ public class UserBulkUploadService {
 
         // Read stored CSV bytes
         FileObject fileObj = fileObjectRepository.findById(new FileObjectId(tenantId, job.getSourceFileId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Source file not found for import job: " + job.getSourceFileId()));
+                .orElseThrow(() -> new ResourceNotFoundException("The CSV file for this import is no longer available. Upload the file again to create a new import, or contact EDU 360 support."));
 
         byte[] bytes = localFileStorage.read(fileObj.getStorageKey());
         String csvContent = new String(bytes, StandardCharsets.UTF_8);
