@@ -146,7 +146,7 @@ public class GuardianLinkService {
         long currentCount = linkRepository.countByIdTenantIdAndStudentProfileIdAndStatusNot(tenantId, studentProfileId, "BLOCKED");
         if (currentCount >= 3) {
             throw new BusinessRuleViolationException("MAX_GUARDIANS_EXCEEDED",
-                    "A student can have at most 3 guardians (Rule WF-21).");
+                    "A student can have at most 3 guardians (Rule WF-21). Remove an existing guardian before adding another, or contact your Institution Admin if the current links are incorrect.");
         }
 
         // Rule WF-24: Exactly one primary guardian
@@ -171,7 +171,7 @@ public class GuardianLinkService {
                 .findByIdTenantIdAndMobileAndUserType(tenantId, request.mobile().trim(), UserType.GUARDIAN)
                 .filter(a -> a.getStatus() != UserAccountStatus.DEACTIVATED)
                 .orElseThrow(() -> new BusinessRuleViolationException("GUARDIAN_ACCOUNT_NOT_FOUND",
-                        "Create the guardian login for this mobile number before linking the student."));
+                        "The guardian login for this mobile number was not found. Create the guardian login before linking the student, or contact your Institution Admin if the account should already exist."));
 
         // Matched by mobile to avoid duplicates (Rule WF-22)
         GuardianProfile profile = profileRepository.findByIdTenantIdAndMobile(tenantId, request.mobile().trim())
