@@ -34,7 +34,9 @@ ALTER TABLE app.promotion_run_item
     ADD COLUMN IF NOT EXISTS undone_at timestamptz,
     ADD COLUMN IF NOT EXISTS result_percentage numeric(6,2),
     ADD COLUMN IF NOT EXISTS decision_reason text,
-    ADD COLUMN IF NOT EXISTS overridden boolean NOT NULL DEFAULT false;
+    ADD COLUMN IF NOT EXISTS overridden boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS previous_student_status text,
+    ADD COLUMN IF NOT EXISTS previous_student_status_reason text;
 
 ALTER TABLE app.promotion_run_item
     ADD CONSTRAINT ck_promotion_run_item_execution_status
