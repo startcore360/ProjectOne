@@ -178,13 +178,12 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     expect(screen.getByRole("heading", { name: "Register institution (Draft)" })).toBeInTheDocument();
 
     // Fill form
-    fireEvent.change(screen.getByLabelText(/Institution Code \*/i), { target: { value: "NBC-03" } });
-    fireEvent.change(screen.getByLabelText(/Institution Name \*/i), {
+    fireEvent.change(screen.getByLabelText(/Short code/i), { target: { value: "NBC-03" } });
+    fireEvent.change(screen.getByLabelText(/Institution name/i), {
       target: { value: "Northbridge Institute of Technology" },
     });
-    fireEvent.change(screen.getByLabelText(/Student ID format \*/i), {
-      target: { value: "{INST}-{YYYY}-{SEQ:4}" },
-    });
+    // No pattern to type: "Short code, year and number" is already chosen and shows a real example.
+    expect((screen.getByLabelText(/Student ID style/i) as HTMLSelectElement).value).toBe("{INST}-{YYYY}-{SEQ:4}");
     fireEvent.change(screen.getByLabelText(/City/i), { target: { value: "Bengaluru" } });
 
     // Submit
@@ -221,9 +220,10 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     await waitFor(() => expect(screen.getByText("Northbridge College of Science")).toBeInTheDocument());
     fireEvent.click(screen.getAllByRole("button", { name: "ID formats" })[0]);
 
-    expect(await screen.findByDisplayValue("{INST}-{YYYY}-{SEQ:4}")).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(/Student ID format/i), { target: { value: "{INST}-{YY}-{SEQ:5}" } });
-    fireEvent.change(screen.getByLabelText(/Staff ID format/i), { target: { value: "{INST}-ST-{YY}-{SEQ:4}" } });
+    const studentStyle = await screen.findByLabelText(/Student ID style/i);
+    await waitFor(() => expect((studentStyle as HTMLSelectElement).value).toBe("{INST}-{YYYY}-{SEQ:4}"));
+    fireEvent.change(studentStyle, { target: { value: "{INST}-{YY}-{SEQ:5}" } });
+    fireEvent.change(screen.getByLabelText(/Staff ID style/i), { target: { value: "{INST}-ST-{YY}-{SEQ:4}" } });
     fireEvent.click(screen.getByRole("button", { name: "Save formats" }));
 
     await waitFor(() => {
@@ -574,10 +574,9 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
       expect(screen.getByRole("heading", { name: /Create Custom Role/i })).toBeInTheDocument();
     });
 
-    const codeInput = screen.getByLabelText(/Role Code \*/i);
-    const nameInput = screen.getByLabelText(/Role Name \*/i);
-
-    fireEvent.change(codeInput, { target: { value: "CUSTOM_LAB_COORD" } });
+    // No code to invent: it is made from the name ("Lab Coordinator" -> CUSTOM_LAB_COORDINATOR).
+    expect(screen.queryByLabelText(/Role Code/i)).not.toBeInTheDocument();
+    const nameInput = screen.getByLabelText(/Role name/i);
     fireEvent.change(nameInput, { target: { value: "Lab Coordinator" } });
 
     const submitBtn = screen.getByRole("button", { name: /^Create Role$/i });
@@ -585,14 +584,14 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
 
     await waitFor(() => {
       expect(roleAssignmentService.createCustomRole).toHaveBeenCalledWith("tenant-1", {
-        roleCode: "CUSTOM_LAB_COORD",
+        roleCode: "CUSTOM_LAB_COORDINATOR",
         roleName: "Lab Coordinator",
         roleLevel: "COLLEGE",
         customScope: "INSTITUTION",
         actionCodes: ["USER_VIEW"],
       });
       expect(
-        screen.getByText(/Custom role CUSTOM_LAB_COORD created successfully/i)
+        screen.getByText(/Custom role CUSTOM_LAB_COORDINATOR created successfully/i)
       ).toBeInTheDocument();
     });
   });

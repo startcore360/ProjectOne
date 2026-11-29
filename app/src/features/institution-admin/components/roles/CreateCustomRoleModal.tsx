@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { customRoleCodeFor } from "../../lib/roleOptions";
 import {
   roleAssignmentService,
   type RoleDefinitionItem,
@@ -19,7 +20,6 @@ export function CreateCustomRoleModal({
   onClose,
   onCreated,
 }: CreateCustomRoleModalProps) {
-  const [roleCode, setRoleCode] = useState("");
   const [roleName, setRoleName] = useState("");
   const [roleLevel, setRoleLevel] = useState("COLLEGE");
   const [customScope, setCustomScope] = useState("INSTITUTION");
@@ -28,7 +28,6 @@ export function CreateCustomRoleModal({
   const [error, setError] = useState<string | null>(null);
 
   const resetForm = () => {
-    setRoleCode("");
     setRoleName("");
     setRoleLevel("COLLEGE");
     setCustomScope("INSTITUTION");
@@ -38,8 +37,10 @@ export function CreateCustomRoleModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!roleCode.trim() || !roleName.trim()) {
-      setError("Role Code and Role Name are required.");
+    // The code is made from the name, so nobody has to invent one.
+    const roleCode = customRoleCodeFor(roleName);
+    if (!roleName.trim() || !roleCode) {
+      setError("Please give the role a name.");
       return;
     }
     setCreating(true);
@@ -90,19 +91,8 @@ export function CreateCustomRoleModal({
       <form onSubmit={handleSubmit}>
         <div style={{ marginBottom: "var(--space-3)" }}>
           <TextField
-            id="custom-role-code"
-            label="Role Code *"
-            required
-            value={roleCode}
-            onChange={(e) => setRoleCode(e.target.value.toUpperCase())}
-            placeholder="e.g. CUSTOM_LAB_COORD"
-          />
-        </div>
-
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <TextField
             id="custom-role-name"
-            label="Role Name *"
+            label="Role name"
             required
             value={roleName}
             onChange={(e) => setRoleName(e.target.value)}

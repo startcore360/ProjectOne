@@ -14,6 +14,8 @@ import {
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { t10Api, type Notice as NoticeType } from "../api/t10Api";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { RoleChecklist } from "../../institution-admin/components/RoleChecklist";
 import {
   institutionService,
   type InstitutionItem,
@@ -21,9 +23,7 @@ import {
 
 export default function NoticeBulletinPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const activeInstitution = useAppSelector(
-    (s) => s.tenantPermissions.current?.institutionId ?? ""
-  );
+  const activeInstitution = useActiveInstitutionId();
   const actions = useAppSelector(
     (s) => s.tenantPermissions.current?.allowedActions ?? []
   );
@@ -41,7 +41,7 @@ export default function NoticeBulletinPage() {
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [targetRolesText, setTargetRolesText] = useState("");
+  const [targetRoleCodes, setTargetRoleCodes] = useState<string[]>([]);
   const [targetKind, setTargetKind] = useState<"ROLE" | "INSTITUTION">("ROLE");
   const [urgent, setUrgent] = useState(false);
   const [requiresAcknowledgment, setRequiresAcknowledgment] = useState(false);
@@ -91,10 +91,7 @@ export default function NoticeBulletinPage() {
     setError("");
     setSuccessMsg("");
     try {
-      const targetRoles = targetRolesText
-        .split(",")
-        .map((role) => role.trim().toUpperCase())
-        .filter(Boolean);
+      const targetRoles = targetRoleCodes;
       await t10Api.publishNotice(tenant, {
         institutionId: effectiveInstitution,
         title: title.trim(),
@@ -107,7 +104,7 @@ export default function NoticeBulletinPage() {
       });
       setTitle("");
       setBody("");
-      setTargetRolesText("");
+      setTargetRoleCodes([]);
       setUrgent(false);
       setRequiresAcknowledgment(false);
       setSuccessMsg("Notice published successfully.");
@@ -206,12 +203,12 @@ export default function NoticeBulletinPage() {
                   { value: "INSTITUTION", label: "Entire institution" },
                 ]}
               />
-              <TextField
-                id="notice-target-roles"
-                label="Target role codes (comma-separated; blank targets all)"
-                value={targetRolesText}
-                onChange={(event) => setTargetRolesText(event.target.value)}
-                placeholder="STUDENT, CLASS_TEACHER, PRINCIPAL_COLLEGE"
+              <RoleChecklist
+                idPrefix="notice-target"
+                legend="Who should see this notice?"
+                tenantId={tenant}
+                value={targetRoleCodes}
+                onChange={setTargetRoleCodes}
               />
             </div>
             <div

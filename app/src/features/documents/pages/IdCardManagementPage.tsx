@@ -5,6 +5,9 @@ import { Panel } from "../../../design-system/components/Panel";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import PrintableIdCard from "../components/PrintableIdCard";
+import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+
 import {
   documentsApi,
   type IdCard,
@@ -26,6 +29,15 @@ export default function IdCardManagementPage() {
   const canExport = can("ID_CARD_EXPORT");
 
   const [institutionId, setInstitutionId] = useState("");
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  useEffect(() => {
+    if (!tenantId) return undefined;
+    let active = true;
+    institutionService.listInstitutions(tenantId)
+      .then((res) => { if (active) setInstitutions(res?.items ?? []); })
+      .catch(() => { /* the picker shows "No institutions yet" */ });
+    return () => { active = false; };
+  }, [tenantId]);
   const [templates, setTemplates] = useState<IdCardTemplate[]>([]);
   const [cards, setCards] = useState<IdCard[]>([]);
   const [replacements, setReplacements] = useState<IdCardReplacement[]>([]);
@@ -187,9 +199,9 @@ export default function IdCardManagementPage() {
 
       <Panel title="Institution scope" description="All card operations are restricted to the selected institution.">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-[280px] flex-1"><span className={labelClass}>Institution ID</span>
-            <input className={inputClass} value={institutionId} onChange={e => setInstitutionId(e.target.value)} placeholder="Institution UUID" />
-          </label>
+          <div className="min-w-[280px] flex-1">
+            <InstitutionPicker id="id-card-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+          </div>
           <Button onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Load records</Button>
         </div>
       </Panel>

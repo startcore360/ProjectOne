@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import {
   SelectField,
   DateField,
@@ -39,7 +40,7 @@ type TimetableSlot = {
 
 export default function AttendanceRegisterPage() {
   const tenantId = useAppSelector((s) => s.auth?.user?.tenantId);
-  const activeInstitutionId = useAppSelector((s) => s.tenantPermissions?.current?.institutionId ?? "");
+  const activeInstitutionId = useActiveInstitutionId();
 
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [sections, setSections] = useState<SectionItem[]>([]);

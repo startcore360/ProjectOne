@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import {
   t10Api, type BookCopy, type CatalogBook, type Circulation, type FinePolicy,
   type LibraryFine, type LibraryReservation,
@@ -12,7 +13,7 @@ const weekdays = [{ id: 1, label: "Mon" }, { id: 2, label: "Tue" }, { id: 3, lab
 
 export default function LibraryCatalogPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const institution = useAppSelector((s) => s.tenantPermissions.current?.institutionId ?? "");
+  const institution = useActiveInstitutionId();
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? NO_ACTIONS);
   const can = useCallback((action: string) => actions.includes(action), [actions]);
 

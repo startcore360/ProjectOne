@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateInstitutionModal } from "./CreateInstitutionModal";
 import { institutionService } from "../../api/institutionService";
@@ -30,13 +30,13 @@ describe("CreateInstitutionModal", () => {
       />
     );
 
-    const codeInput = screen.getByLabelText(/Institution Code \*/i);
+    const codeInput = screen.getByLabelText(/Short code/i);
     fireEvent.focus(codeInput);
     fireEvent.blur(codeInput);
 
     await waitFor(() => {
       expect(codeInput).toHaveAttribute("aria-invalid", "true");
-      expect(document.getElementById("inst-code-error")).toHaveTextContent("Institution Code is required.");
+      expect(document.getElementById("inst-code-error")).toHaveTextContent("Short code is required.");
     });
 
     const emailInput = screen.getByLabelText("Principal / Head Email");
@@ -49,7 +49,7 @@ describe("CreateInstitutionModal", () => {
     });
   });
 
-  it("locks the Institution Kind to School for a STANDALONE_SCHOOL tenant", async () => {
+  it("locks the institution kind to School for a STANDALONE_SCHOOL tenant", async () => {
     vi.mocked(institutionService.getHierarchy).mockResolvedValue({
       tenantId: "tenant-1",
       tenantName: "Lakeside World School",
@@ -61,16 +61,16 @@ describe("CreateInstitutionModal", () => {
       <CreateInstitutionModal tenantId="tenant-1" isOpen={true} onClose={vi.fn()} onCreated={vi.fn()} />
     );
 
-    const kindSelect = screen.getByLabelText(/Institution Kind \*/i) as HTMLSelectElement;
+    const kindSelect = screen.getByLabelText(/Institution kind/i) as HTMLSelectElement;
     await waitFor(() => {
       expect(kindSelect).toBeDisabled();
       expect(kindSelect.value).toBe("SCHOOL");
-      expect(screen.getAllByRole("option", { hidden: true }).map((o) => (o as HTMLOptionElement).value)).toEqual(["SCHOOL"]);
+      expect(within(kindSelect).getAllByRole("option", { hidden: true }).map((o) => (o as HTMLOptionElement).value)).toEqual(["SCHOOL"]);
     });
     expect(screen.getByText(/only School institutions can be created/i)).toBeInTheDocument();
   });
 
-  it("locks the Institution Kind to College for a STANDALONE_COLLEGE tenant", async () => {
+  it("locks the institution kind to College for a STANDALONE_COLLEGE tenant", async () => {
     vi.mocked(institutionService.getHierarchy).mockResolvedValue({
       tenantId: "tenant-1",
       tenantName: "Northbridge College",
@@ -82,7 +82,7 @@ describe("CreateInstitutionModal", () => {
       <CreateInstitutionModal tenantId="tenant-1" isOpen={true} onClose={vi.fn()} onCreated={vi.fn()} />
     );
 
-    const kindSelect = screen.getByLabelText(/Institution Kind \*/i) as HTMLSelectElement;
+    const kindSelect = screen.getByLabelText(/Institution kind/i) as HTMLSelectElement;
     await waitFor(() => {
       expect(kindSelect).toBeDisabled();
       expect(kindSelect.value).toBe("COLLEGE");
@@ -95,11 +95,11 @@ describe("CreateInstitutionModal", () => {
       <CreateInstitutionModal tenantId="tenant-1" isOpen={true} onClose={vi.fn()} onCreated={vi.fn()} />
     );
 
-    const kindSelect = screen.getByLabelText(/Institution Kind \*/i) as HTMLSelectElement;
+    const kindSelect = screen.getByLabelText(/Institution kind/i) as HTMLSelectElement;
     await waitFor(() => {
       expect(institutionService.getHierarchy).toHaveBeenCalledWith("tenant-1");
     });
     expect(kindSelect).not.toBeDisabled();
-    expect(screen.getAllByRole("option", { hidden: true }).map((o) => (o as HTMLOptionElement).value)).toEqual(["COLLEGE", "SCHOOL"]);
+    expect(within(kindSelect).getAllByRole("option", { hidden: true }).map((o) => (o as HTMLOptionElement).value)).toEqual(["COLLEGE", "SCHOOL"]);
   });
 });

@@ -10,6 +10,7 @@ import {
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { t10Api } from "../api/t10Api";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import {
   institutionService,
   type InstitutionItem,
@@ -20,9 +21,7 @@ type DashboardFailure = { key: string; message: string };
 
 export default function ExecutiveDashboardPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const activeInstitution = useAppSelector(
-    (s) => s.tenantPermissions.current?.institutionId ?? ""
-  );
+  const activeInstitution = useActiveInstitutionId();
 
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [selectedInstitution, setSelectedInstitution] = useState(activeInstitution);

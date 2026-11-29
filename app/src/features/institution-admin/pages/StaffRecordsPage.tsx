@@ -16,6 +16,7 @@ import {
   type StaffProfilePayload, type StaffServiceRecord,
 } from "../api/staffService";
 import { institutionService, type InstitutionItem, type DepartmentItem } from "../api/institutionService";
+import { RoleSelect } from "../components/RoleSelect";
 import { getLocalDateString } from "../../../utils/dateUtils";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
@@ -595,7 +596,7 @@ export default function StaffRecordsPage() {
               setFieldError={setCreateFieldError}
               clearFieldError={clearCreateFieldError}
             />
-            <TextField id="new-staff-code" label="Staff code (optional)" value={draft.staffCode ?? ""} onChange={(e) => setDraft({ ...draft, staffCode: e.target.value })} />
+            <TextField id="new-staff-code" label="Staff ID (optional)" value={draft.staffCode ?? ""} onChange={(e) => setDraft({ ...draft, staffCode: e.target.value })} hint="Leave empty to create it automatically when your ID style is set." />
             <TextField
               id="new-staff-official-email"
               label="Official email (login)"
@@ -619,7 +620,7 @@ export default function StaffRecordsPage() {
               setFieldError={setCreateFieldError}
               clearFieldError={clearCreateFieldError}
             />
-            <TextField id="new-staff-role" label="Initial role code (optional)" value={draft.initialRoleCode ?? ""} onChange={(e) => setDraft({ ...draft, initialRoleCode: e.target.value })} />
+            <RoleSelect id="new-staff-role" label="Role (optional)" tenantId={tenantId ?? ""} value={draft.initialRoleCode ?? ""} onChange={(roleCode) => setDraft({ ...draft, initialRoleCode: roleCode })} hint="What this person can do. You can change it later." />
             <PhoneField
               id="new-staff-mobile"
               label="Mobile number"

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, Modal, Notice, SkeletonCard, SkeletonText, TextField } from "../../../../design-system/components";
+import { Button, Modal, Notice, SkeletonCard, SkeletonText } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { IdFormatField } from "../IdFormatField";
 import { institutionService, type InstitutionItem, type InstitutionIdFormats } from "../../api/institutionService";
 
 export interface InstitutionIdFormatsModalProps {
@@ -8,14 +9,6 @@ export interface InstitutionIdFormatsModalProps {
   institution: InstitutionItem | null;
   onClose: () => void;
   onSaved: (formats: InstitutionIdFormats) => void;
-}
-
-function preview(pattern: string, institutionCode: string): string {
-  return pattern
-    .replaceAll("{INST}", institutionCode || "INST")
-    .replaceAll("{YYYY}", "2026")
-    .replaceAll("{YY}", "26")
-    .replace(/\{SEQ:(\d+)\}/g, (_match, width: string) => "1".padStart(Number(width), "0"));
 }
 
 export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSaved }: InstitutionIdFormatsModalProps) {
@@ -72,25 +65,27 @@ export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSa
           {error && <Notice tone="danger">{error}</Notice>}
           {loading ? <div role="status" aria-busy="true" aria-label="Loading ID formats"><span className="sr-only">Loading ID formats...</span><SkeletonCard><SkeletonText height="1rem" width="50%" /><SkeletonText height="1.25rem" width="85%" /><SkeletonText height="1rem" width="65%" /></SkeletonCard></div> : (
             <>
-              <TextField
+              <IdFormatField
                 id="edit-student-id-format"
-                label="Student ID format"
+                kind="student"
+                label="Student ID style"
                 required
                 disabled={Boolean(formats?.studentFormatLocked)}
                 value={studentFormat}
-                onChange={(event) => setStudentFormat(event.target.value.toUpperCase())}
-                hint={formats?.studentFormatLocked ? "Locked after the first student ID was generated." : "Use {YYYY}, {YY}, {INST}, and exactly one {SEQ:n} token (n = 3–10)."}
+                onChange={setStudentFormat}
+                institutionCode={institution.institutionCode}
+                hint={formats?.studentFormatLocked ? "Locked after the first student ID was created." : undefined}
               />
-              <p className="app-note" aria-live="polite">Preview only: {preview(studentFormat, institution.institutionCode)}</p>
-              <TextField
+              <IdFormatField
                 id="edit-staff-id-format"
-                label="Staff ID format (optional)"
+                kind="staff"
+                label="Staff ID style (optional)"
                 disabled={Boolean(formats?.staffFormatLocked)}
                 value={staffFormat}
-                onChange={(event) => setStaffFormat(event.target.value.toUpperCase())}
-                hint={formats?.staffFormatLocked ? "Locked after the first staff ID was generated." : "Leave blank when HR will enter staff codes manually."}
+                onChange={setStaffFormat}
+                institutionCode={institution.institutionCode}
+                hint={formats?.staffFormatLocked ? "Locked after the first staff ID was created." : undefined}
               />
-              {staffFormat && <p className="app-note" aria-live="polite">Preview only: {preview(staffFormat, institution.institutionCode)}</p>}
             </>
           )}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
