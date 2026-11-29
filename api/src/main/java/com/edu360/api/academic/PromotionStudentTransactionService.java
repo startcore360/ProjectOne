@@ -124,27 +124,32 @@ public class PromotionStudentTransactionService {
         StudentProfile student=students.findById(old.getStudentProfileId())
                 .filter(s->tenantId.equals(s.getTenantId()) && run.getInstitutionId().equals(s.getInstitutionId()))
                 .orElseThrow(()->new BusinessRuleViolationException("STUDENT_NOT_FOUND","The student record is unavailable; contact the institution administrator."));
+        int attendance=0;
         if(item.getNewEnrollmentId()!=null) {
-            int attendance=jdbc.queryForObject("SELECT count(*) FROM app.attendance_entry WHERE tenant_id=? AND enrollment_id=?",Integer.class,tenantId,item.getNewEnrollmentId());
-            int marks=jdbc.queryForObject("""
-                SELECT count(*) FROM app.exam_mark em
-                  JOIN app.exam_schedule es ON es.tenant_id=em.tenant_id AND es.exam_schedule_id=em.exam_schedule_id
-                  JOIN app.exam_cycle ec ON ec.tenant_id=es.tenant_id AND ec.exam_cycle_id=es.exam_cycle_id
-                 WHERE em.tenant_id=? AND em.student_profile_id=? AND ec.academic_session_id=?
-                """,Integer.class,tenantId,old.getStudentProfileId(),run.getToSessionId());
-            int invoices=jdbc.queryForObject("""
-                SELECT count(*) FROM app.student_installment si
-                  JOIN app.fee_assignment fa ON fa.tenant_id=si.tenant_id AND fa.fee_assignment_id=si.fee_assignment_id
-                 WHERE si.tenant_id=? AND fa.enrollment_id=?
-                """,Integer.class,tenantId,item.getNewEnrollmentId());
-            if(attendance>0 || marks>0 || invoices>0) {
-                StringBuilder blocked=new StringBuilder("Undo refused because new-year records already exist: ");
-                if(attendance>0) blocked.append(attendance).append(" attendance record(s); ");
-                if(marks>0) blocked.append(marks).append(" mark record(s); ");
-                if(invoices>0) blocked.append(invoices).append(" invoice installment(s); ");
-                blocked.append("reverse or correct those records through their owning modules, then contact the institution administrator.");
-                throw new BusinessRuleViolationException("PROMOTION_UNDO_BLOCKED",blocked.toString());
-            }
+            attendance=jdbc.queryForObject("SELECT count(*) FROM app.attendance_entry WHERE tenant_id=? AND enrollment_id=?",Integer.class,tenantId,item.getNewEnrollmentId());
+        }
+        int marks=jdbc.queryForObject("""
+            SELECT count(*) FROM app.exam_mark em
+              JOIN app.exam_schedule es ON es.tenant_id=em.tenant_id AND es.exam_schedule_id=em.exam_schedule_id
+              JOIN app.exam_cycle ec ON ec.tenant_id=es.tenant_id AND ec.exam_cycle_id=es.exam_cycle_id
+             WHERE em.tenant_id=? AND em.student_profile_id=? AND ec.academic_session_id=?
+            """,Integer.class,tenantId,old.getStudentProfileId(),run.getToSessionId());
+        int invoices=jdbc.queryForObject("""
+            SELECT count(*) FROM app.student_installment si
+              JOIN app.fee_assignment fa ON fa.tenant_id=si.tenant_id AND fa.fee_assignment_id=si.fee_assignment_id
+              JOIN app.student_fee_account sfa ON sfa.tenant_id=fa.tenant_id AND sfa.student_fee_account_id=fa.student_fee_account_id
+              JOIN app.fee_structure fs ON fs.tenant_id=fa.tenant_id AND fs.fee_structure_id=fa.fee_structure_id
+             WHERE si.tenant_id=? AND sfa.student_profile_id=? AND fs.academic_session_id=?
+            """,Integer.class,tenantId,old.getStudentProfileId(),run.getToSessionId());
+        if(attendance>0 || marks>0 || invoices>0) {
+            StringBuilder blocked=new StringBuilder("Undo refused because new-year records already exist: ");
+            if(attendance>0) blocked.append(attendance).append(" attendance record(s); ");
+            if(marks>0) blocked.append(marks).append(" mark record(s); ");
+            if(invoices>0) blocked.append(invoices).append(" invoice installment(s); ");
+            blocked.append("reverse or correct those records through their owning modules, then contact the institution administrator.");
+            throw new BusinessRuleViolationException("PROMOTION_UNDO_BLOCKED",blocked.toString());
+        }
+        if(item.getNewEnrollmentId()!=null) {
             StudentEnrollment next=enrollments.findById(new StudentEnrollmentId(tenantId,item.getNewEnrollmentId()))
                     .orElseThrow(()->new BusinessRuleViolationException("NEW_ENROLLMENT_NOT_FOUND","The next-year enrollment is unavailable; contact the institution administrator."));
             next.setOutcome("DROPPED"); next.setEndedOn(next.getStartedOn()); next.setUpdatedBy(actorId); enrollments.save(next);
