@@ -14,6 +14,7 @@ public interface StudentDocumentRepository extends JpaRepository<StudentDocument
             UUID tenantId, UUID institutionId, UUID studentDocumentId);
     java.util.Optional<StudentDocument> findFirstByTenantIdAndInstitutionIdAndStudentProfileIdAndStudentDocumentTypeIdOrderByCreatedAtAsc(
             UUID tenantId, UUID institutionId, UUID studentProfileId, UUID studentDocumentTypeId);
+    List<StudentDocument> findByTenantIdAndFileId(UUID tenantId, UUID fileId);
     long countByTenantIdAndInstitutionIdAndStatusNot(UUID tenantId, UUID institutionId, String status);
 
     @Query("select count(d) from StudentDocument d where d.tenantId=:tenantId and d.institutionId=:institutionId and d.status <> 'VERIFIED'")
