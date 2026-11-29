@@ -3,6 +3,9 @@ package com.edu360.api.imports;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -76,6 +79,25 @@ class UserBulkImportRowServiceTest {
 
         verify(guardianLinks, times(1)).linkGuardianForBulkImport(eq(tenant), eq(studentId), eq(actor), any(LinkGuardianRequest.class));
         verifyNoInteractions(users);
+    }
+
+    @Test void newGuardianWithoutEmailFailsTheWholeRow() {
+        when(students.create(actor, request())).thenReturn(student());
+        when(accounts.findByIdTenantIdAndMobileAndUserType(tenant, "+919876543211", UserType.GUARDIAN))
+                .thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.createStudentWithGuardians(actor, request(), List.of(
+                new UserBulkImportRowService.GuardianRow("New Guardian", "Mother", "+919876543211", null))))
+                .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class)
+                .hasMessageContaining("A new guardian needs an email address");
+        verify(guardianLinks, never()).linkGuardianForBulkImport(any(), any(), any(), any());
+    }
+
+    @Test void studentFamilyRowMethodUsesRequiresNewTransaction() throws Exception {
+        Transactional tx = UserBulkImportRowService.class
+                .getMethod("createStudentWithGuardians", TenantPrincipal.class, StudentCreateRequest.class, List.class)
+                .getAnnotation(Transactional.class);
+        org.assertj.core.api.Assertions.assertThat(tx.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
     }
 
     private StudentCreateRequest request() {
