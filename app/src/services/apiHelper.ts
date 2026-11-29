@@ -130,6 +130,7 @@ export class ApiHelper {
       if (status === 401) return "Your session has expired. Please sign in again.";
       if (status === 403) return forbiddenMessage(apiError.response?.data);
       if (apiError.response?.data?.code === "VALIDATION_FAILED" ||
+          Boolean(apiError.response?.data?.fieldErrors || apiError.response?.data?.errors) ||
           /VALIDATION_FAILED/.test(apiError.response?.data?.message ?? "") ||
           /VALIDATION_FAILED/.test(apiError.response?.data?.error ?? "")) {
         return validationFailureMessage(apiError.response?.data);
