@@ -9,6 +9,8 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.edu360.api.config.TenantPrincipal;
@@ -132,10 +134,15 @@ public class StudentDocumentService {
                 });
         if (document.getFileId() != null) {
             files.findById(new FileObjectId(tenantId, document.getFileId())).ifPresent(previous -> {
-                storage.delete(previous.getStorageKey());
+                String previousStorageKey = previous.getStorageKey();
                 previous.setStatus("DELETED");
                 previous.setUpdatedBy(actor.userAccountId());
                 files.save(previous);
+                if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override public void afterCommit() { storage.delete(previousStorageKey); }
+                    });
+                }
             });
         }
         document.setFileId(fileId);
