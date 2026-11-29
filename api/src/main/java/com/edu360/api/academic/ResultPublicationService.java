@@ -112,7 +112,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
                     .requestedByUserId(actor.userAccountId()).requesterActiveRole(role).status("PENDING").currentStepNo((short)1)
                     .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
             approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
-                    .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode("PRINCIPAL_COLLEGE").decision("PENDING")
+                    .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode("Principal").decision("PENDING")
                     .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
         }
         jdbc.update("""
