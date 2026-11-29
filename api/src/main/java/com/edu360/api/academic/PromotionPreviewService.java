@@ -40,21 +40,23 @@ public class PromotionPreviewService {
                 .orElseThrow(() -> new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND", "The promotion run was not found. Reload the academic year and contact your institution administrator if it continues."));
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "PROMOTION_RUN",
                 RbacScope.institution(run.getInstitutionId()), RbacTarget.NONE);
-        if (List.of("APPROVED","PENDING_APPROVAL","EXECUTED","PARTIAL_EXECUTED","REVERTED").contains(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
+        if (List.of("APPROVED","PENDING_APPROVAL","EXECUTED","PARTIAL_EXECUTED","REVERTED").contains(run.getStatus())) return loadSavedPreview(tenantId,runId,run.getInstitutionId(),run.getFromSessionId());
         if (!"DRAFT".equals(run.getStatus())) {
             throw new BusinessRuleViolationException("PROMOTION_PREVIEW_LOCKED", "This promotion run can no longer be previewed. Create a new draft or contact the institution administrator.");
         }
         if(items.existsByIdTenantIdAndPromotionRunId(tenantId,runId)) return loadSavedPreview(tenantId,runId,run.getInstitutionId());
         items.deleteByIdTenantIdAndPromotionRunId(tenantId, runId);
         List<Map<String,Object>> rows = jdbc.query("""
-            SELECT e.enrollment_id,e.student_profile_id,e.section_id,e.roll_number,
-                   s.section_name,s.class_id,s.semester_id,p.full_name,p.student_code
-              FROM app.student_enrollment e
-              JOIN app.section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
-              JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
-             WHERE e.tenant_id=? AND e.institution_id=? AND e.academic_session_id=?
-               AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
-               AND s.status='ACTIVE' AND p.status='ACTIVE'
+            SELECT s.section_id,s.section_name,s.class_id,s.semester_id,e.enrollment_id,e.student_profile_id,
+                   e.roll_number,p.full_name,p.student_code
+              FROM app.section s
+              LEFT JOIN app.student_enrollment e ON e.tenant_id=s.tenant_id AND e.institution_id=s.institution_id
+                   AND e.section_id=s.section_id AND e.academic_session_id=?
+                   AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+              LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.student_profile_id=e.student_profile_id
+                   AND p.status='ACTIVE'
+             WHERE s.tenant_id=? AND s.institution_id=? AND s.academic_session_id=? AND s.status='ACTIVE'
+               AND (e.enrollment_id IS NULL OR p.student_profile_id IS NOT NULL)
              ORDER BY s.section_name,e.roll_number NULLS LAST,p.student_code
             """, (rs, n) -> {
                 Map<String,Object> row=new LinkedHashMap<>();
@@ -68,12 +70,16 @@ public class PromotionPreviewService {
                 row.put("studentName",rs.getString("full_name"));
                 row.put("studentCode",rs.getString("student_code"));
                 return row;
-            }, tenantId, run.getInstitutionId(), run.getFromSessionId());
+            }, run.getFromSessionId(), tenantId, run.getInstitutionId(), run.getFromSessionId());
         Map<UUID,List<PromotionPreviewResponse.StudentDecision>> bySection=new LinkedHashMap<>();
+        Map<UUID,String> sectionNames=new LinkedHashMap<>();
         int promoted=0,detained=0,held=0,graduating=0;
         for(Map<String,Object> row:rows) {
             UUID enrollmentId=(UUID)row.get("enrollmentId");
             UUID sectionId=(UUID)row.get("sectionId");
+            sectionNames.putIfAbsent(sectionId,(String)row.get("sectionName"));
+            bySection.computeIfAbsent(sectionId,k->new ArrayList<>());
+            if(enrollmentId==null) continue;
             BigDecimal percentage=resultPercentage(tenantId,run.getInstitutionId(),run.getFromSessionId(),(UUID)row.get("studentProfileId"));
             TargetPlacement placement;
             if(percentage==null) {
@@ -105,13 +111,11 @@ public class PromotionPreviewService {
             PromotionPreviewResponse.StudentDecision student=new PromotionPreviewResponse.StudentDecision(
                     saved.getId().getPromotionRunItemId(),enrollmentId,(UUID)row.get("studentProfileId"),
                     (String)row.get("studentName"),(String)row.get("studentCode"),decision,percentage,reason,targetSection,false,"PENDING",null);
-            bySection.computeIfAbsent(sectionId,k->new ArrayList<>()).add(student);
+            bySection.get(sectionId).add(student);
         }
         List<PromotionPreviewResponse.SectionPreview> sections=new ArrayList<>();
-        bySection.forEach((sectionId,students)->{
-            String sectionName=rows.stream().filter(r->sectionId.equals(r.get("sectionId"))).map(r->(String)r.get("sectionName")).findFirst().orElse("Section");
-            sections.add(new PromotionPreviewResponse.SectionPreview(sectionId,sectionName,students));
-        });
+        sectionNames.forEach((sectionId,sectionName)->sections.add(
+                new PromotionPreviewResponse.SectionPreview(sectionId,sectionName,bySection.getOrDefault(sectionId,List.of()))));
         return new PromotionPreviewResponse(runId,sections,promoted,detained,held,graduating);
     }
 
