@@ -6,7 +6,8 @@ import { FeeHandoverPanel } from "../components/FeeHandoverPanel";
 
 type Choice = { id: string; name: string; programId?: string; programYearName?: string; versionNo?: number; effectiveFrom?: string; penaltyPolicyNote?: string };
 type Institution = { institutionId: string; name: string; institutionType: "SCHOOL" | "COLLEGE" };
-type Setup = { institution: { name: string; institutionType: "SCHOOL" | "COLLEGE" }; academicYears: Choice[]; classes?: Choice[]; programs?: Choice[]; programYears?: Choice[]; semesters?: Choice[]; feeHeads: Choice[]; feePolicies: Choice[] };
+type PolicyRule = { feePolicyId: string; feeHeadId: string; feeHeadName: string; minAmount: number | string; maxAmount: number | string; prorationMode: string };
+type Setup = { institution: { name: string; institutionType: "SCHOOL" | "COLLEGE" }; academicYears: Choice[]; classes?: Choice[]; programs?: Choice[]; programYears?: Choice[]; semesters?: Choice[]; feeHeads: Choice[]; feePolicies: Choice[]; feeHeadRules?: PolicyRule[] };
 type Structure = { feeStructureId: string; className?: string; programName?: string; programYearName?: string; semesterName?: string; academicYearName?: string; feePolicyName?: string; versionNo: number; status: string; totalAmount: number; installmentCount: number };
 type Line = { feeHeadId: string; amount: string };
 type Installment = { dueDate: string; amount: string };
@@ -35,6 +36,7 @@ export default function FeeStructureManagementPage() {
   const [policyNote, setPolicyNote] = useState("");
   const [editPolicyName, setEditPolicyName] = useState("");
   const [editPolicyNote, setEditPolicyNote] = useState("");
+  const [policyRules, setPolicyRules] = useState<PolicyRule[]>([]);
   const [showNewPolicy, setShowNewPolicy] = useState(false);
   const [preview, setPreview] = useState(false);
   const [assignmentPreviews, setAssignmentPreviews] = useState<Record<string, Preview>>({});
@@ -102,6 +104,8 @@ export default function FeeStructureManagementPage() {
     const p = setup?.feePolicies.find((item) => item.id === policyId);
     setEditPolicyName(p?.name || "");
     setEditPolicyNote(p?.penaltyPolicyNote || "");
+    setPolicyRules((setup?.feeHeadRules || []).filter((rule) => rule.feePolicyId === policyId)
+      .map((rule) => ({ ...rule, minAmount: String(rule.minAmount), maxAmount: String(rule.maxAmount) })));
   }, [policyId, setup]);
 
   async function changeInstitution(id: string) {
@@ -151,11 +155,20 @@ export default function FeeStructureManagementPage() {
 
   async function savePolicy() {
     if (!tenantId || !institutionId || !policyId || !editPolicyName.trim()) return;
+    if (policyRules.some((rule) => !Number.isFinite(Number(rule.minAmount)) || !Number.isFinite(Number(rule.maxAmount))
+      || Number(rule.minAmount) < 0 || Number(rule.maxAmount) < Number(rule.minAmount))) {
+      setError("Each fee head needs a valid minimum and a maximum not lower than the minimum. Nothing was saved.");
+      return;
+    }
     setSaving(true); setError(""); setNotice("");
     try {
       await api.put("/tenants/" + tenantId + "/fee-policies/" + policyId, {
         institutionId, name: editPolicyName.trim(), effectiveFrom: effectiveFrom || selectedPolicy?.effectiveFrom || null,
         penaltyPolicyNote: editPolicyNote || null,
+        headRules: policyRules.map((rule) => ({
+          feeHeadId: rule.feeHeadId, minAmount: Number(rule.minAmount), maxAmount: Number(rule.maxAmount),
+          prorationMode: rule.prorationMode,
+        })),
       });
       await loadOptions(institutionId, false, policyId);
       setNotice("Fee policy updated. Submitted fee structures remain frozen and unchanged.");
@@ -298,11 +311,31 @@ export default function FeeStructureManagementPage() {
             <TextField id="new-policy-note" label="Policy note (optional)" value={policyNote} onChange={(e) => setPolicyNote(e.target.value)} />
             <Button type="button" busy={saving} disabled={!policyName.trim()} onClick={() => void createPolicy()}>Create policy</Button>
           </div>}
-          {selectedPolicy && <div className="app-form-grid">
-            <TextField id="edit-policy-name" label="Policy name" value={editPolicyName} onChange={(e) => setEditPolicyName(e.target.value)} />
-            <TextField id="edit-policy-note" label="Policy note" value={editPolicyNote} onChange={(e) => setEditPolicyNote(e.target.value)} />
+          {selectedPolicy && <>
+            <div className="app-form-grid">
+              <TextField id="edit-policy-name" label="Policy name" value={editPolicyName} onChange={(e) => setEditPolicyName(e.target.value)} />
+              <TextField id="edit-policy-note" label="Policy note" value={editPolicyNote} onChange={(e) => setEditPolicyNote(e.target.value)} />
+            </div>
+            <h3>Fee head rules</h3>
+            {!policyRules.length && <p>This policy has no fee heads yet. Add a fee head above; it will be included in published policies.</p>}
+            {policyRules.length > 0 && <div className="app-table-wrap">
+              <table className="app-table">
+                <thead><tr><th>Fee head</th><th>Minimum amount</th><th>Maximum amount</th><th>Proration</th></tr></thead>
+                <tbody>{policyRules.map((rule, i) => <tr key={rule.feeHeadId}>
+                  <td>{rule.feeHeadName}</td>
+                  <td><TextField id={"policy-min-" + i} label="Minimum amount" type="number" value={String(rule.minAmount)}
+                    onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, minAmount: e.target.value } : item))} /></td>
+                  <td><TextField id={"policy-max-" + i} label="Maximum amount" type="number" value={String(rule.maxAmount)}
+                    onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, maxAmount: e.target.value } : item))} /></td>
+                  <td><SelectField id={"policy-proration-" + i} label="Proration" value={rule.prorationMode}
+                    onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, prorationMode: e.target.value } : item))}>
+                    <option value="FULL">Full</option><option value="PRO_RATA">Pro-rata</option>
+                  </SelectField></td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
             <Button type="button" variant="secondary" busy={saving} onClick={() => void savePolicy()}>Save policy changes</Button>
-          </div>}
+          </>}
         </Panel>
 
         <Panel title="Prepare a fee structure" description="Choose the academic year and school class, or college programme and program year/semester. Installments are entered as rows.">
