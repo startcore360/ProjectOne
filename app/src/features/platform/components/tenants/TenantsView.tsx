@@ -172,6 +172,7 @@ import {
   type TenantType,
   type IsolationMode,
   type FirstUserRole,
+  type TenantActivationPaymentOption,
 } from "../../api/platformTenantService";
 import { usePlatformAccess } from "../../platformAccess";
 import { CreateTenantModal, type CreateTenantDraft } from "./CreateTenantModal";
@@ -217,7 +218,10 @@ export function TenantsView() {
 
   const [showActivate, setShowActivate] = useState(false);
   const [selectedTenant, setSelectedTenant] = useState<Tenant | null>(null);
-  const [paymentRef, setPaymentRef] = useState("");
+  const [activationPayments, setActivationPayments] = useState<TenantActivationPaymentOption[]>([]);
+  const [activationPaymentsLoading, setActivationPaymentsLoading] = useState(false);
+  const [activationPaymentsError, setActivationPaymentsError] = useState("");
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
   const [activateNote, setActivateNote] = useState("");
   const [activating, setActivating] = useState(false);
   const [activateError, setActivateError] = useState("");
@@ -328,6 +332,29 @@ export function TenantsView() {
     void loadPlans();
   }, []);
 
+  useEffect(() => {
+    if (!showActivate || !selectedTenant) return;
+    let cancelled = false;
+    setActivationPayments([]);
+    setActivationPaymentsLoading(true);
+    setActivationPaymentsError("");
+    platformTenantService.listActivationPayments(selectedTenant.id)
+      .then((response) => {
+        if (!cancelled) {
+          setActivationPayments(Array.isArray(response.data) ? response.data : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActivationPaymentsError("Unable to load verified paid invoices. Close and reopen this dialog to retry.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setActivationPaymentsLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [showActivate, selectedTenant?.id]);
+
   const handleNameChange = (name: string) => {
     const slug = name
       .toLowerCase()
@@ -425,7 +452,9 @@ export function TenantsView() {
 
   const handleOpenActivate = (tenant: Tenant) => {
     setSelectedTenant(tenant);
-    setPaymentRef("");
+    setSelectedInvoiceId("");
+    setActivationPayments([]);
+    setActivationPaymentsError("");
     setActivateNote("");
     setActivateError("");
     setShowActivate(true);
@@ -434,11 +463,15 @@ export function TenantsView() {
   const handleConfirmActivate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!selectedTenant) return;
+    if (!selectedInvoiceId) {
+      setActivateError("Select a verified paid invoice before activating this tenant.");
+      return;
+    }
     setActivating(true);
     setActivateError("");
     try {
       await platformTenantService.activateTenant(selectedTenant.id, {
-        paymentReference: paymentRef.trim() || undefined,
+        invoiceId: selectedInvoiceId,
         note: activateNote.trim() || undefined,
       }, selectedTenant.rowVersion);
       setMessage(`Tenant "${selectedTenant.name}" activated successfully.`);
@@ -448,9 +481,14 @@ export function TenantsView() {
       );
       void loadTenants();
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } }; message?: string };
-      const errDetail = e.response?.data?.error || e.message || "Failed to activate tenant";
-      setActivateError(errDetail);
+      const e = err as { response?: { data?: { code?: string } } };
+      const code = e.response?.data?.code;
+      const messages: Record<string, string> = {
+        PAYMENT_REQUIRED: "Select a verified paid invoice before activating this tenant.",
+        PAYMENT_NOT_ELIGIBLE: "The selected invoice is no longer eligible for activation. Refresh the payment list and select a current paid invoice.",
+        GO_LIVE_BLOCKED: "Activation is blocked by statutory go-live requirements. Review the blocker details and complete the required institution setup before retrying.",
+      };
+      setActivateError((code && messages[code]) || "Unable to activate this tenant. Refresh the payment list and try again.");
     } finally {
       setActivating(false);
     }
@@ -827,8 +865,11 @@ export function TenantsView() {
         onClose={() => setShowActivate(false)}
         onSubmit={handleConfirmActivate}
         tenant={selectedTenant}
-        paymentRef={paymentRef}
-        setPaymentRef={setPaymentRef}
+        paymentOptions={activationPayments}
+        paymentOptionsLoading={activationPaymentsLoading}
+        paymentOptionsError={activationPaymentsError}
+        selectedInvoiceId={selectedInvoiceId}
+        setSelectedInvoiceId={setSelectedInvoiceId}
         activateNote={activateNote}
         setActivateNote={setActivateNote}
         activating={activating}
