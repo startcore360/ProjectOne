@@ -40,7 +40,7 @@ export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId
     <Button variant="secondary" onClick={()=>void saveChecklist()} busy={busy}>Save checklist</Button>
    </div>}
   <h3>Enquiry follow-up</h3>
-  {rows.length===0?<EmptyState title="No enquiries yet" description="New enquiries will appear here for the admissions team to follow up."/>:
+  {!loading&&rows.length===0?<EmptyState title="No enquiries yet" description="New enquiries will appear here for the admissions team to follow up."/>:
    rows.map(row=><article key={row.enquiry_id} className="app-list-row"><div><strong>{row.contact_name}</strong><p>{row.phone}{row.email?" · "+row.email:""} · {row.interested_program||"Programme not specified"}</p><p>{row.status}</p></div><SelectField id={"enquiry-status-"+row.enquiry_id} label="Follow-up status" value={row.status} onChange={e=>void updateStatus(row.enquiry_id,e.target.value)}><option value="NEW">New</option><option value="CONTACTED">Contacted</option><option value="APPLICATION_STARTED">Application started</option><option value="CLOSED">Closed</option></SelectField></article>)}
  </Panel>;
 }
