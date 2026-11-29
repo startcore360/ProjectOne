@@ -129,10 +129,11 @@ public class PromotionStudentTransactionService {
         StudentProfile student=students.findById(old.getStudentProfileId())
                 .filter(s->tenantId.equals(s.getTenantId()) && run.getInstitutionId().equals(s.getInstitutionId()))
                 .orElseThrow(()->new BusinessRuleViolationException("STUDENT_NOT_FOUND","The student record is unavailable; contact the institution administrator."));
-        int attendance=0;
-        if(item.getNewEnrollmentId()!=null) {
-            attendance=jdbc.queryForObject("SELECT count(*) FROM app.attendance_entry WHERE tenant_id=? AND enrollment_id=?",Integer.class,tenantId,item.getNewEnrollmentId());
-        }
+        int attendance=jdbc.queryForObject("""
+            SELECT count(*) FROM app.attendance_entry a
+              JOIN app.student_enrollment e ON e.tenant_id=a.tenant_id AND e.enrollment_id=a.enrollment_id
+             WHERE a.tenant_id=? AND e.student_profile_id=? AND e.academic_session_id=?
+            """,Integer.class,tenantId,old.getStudentProfileId(),run.getToSessionId());
         int marks=jdbc.queryForObject("""
             SELECT count(*) FROM app.exam_mark em
               JOIN app.exam_schedule es ON es.tenant_id=em.tenant_id AND es.exam_schedule_id=em.exam_schedule_id
