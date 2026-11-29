@@ -125,14 +125,22 @@ public class GuardianLinkService {
     }
 
     @Transactional
-    public GuardianLinkResponse linkGuardian(
-            UUID tenantId,
-            UUID studentProfileId,
-            TenantPrincipal principal,
-            LinkGuardianRequest request
-    ) {
+    public GuardianLinkResponse linkGuardian(UUID tenantId, UUID studentProfileId,
+            TenantPrincipal principal, LinkGuardianRequest request) {
+        return linkGuardianInternal(tenantId, studentProfileId, principal, request, "GUARDIAN_LINK");
+    }
+
+    /** Bulk student import uses its existing USER_BULK_UPLOAD grant; no new permission is introduced. */
+    @Transactional
+    public GuardianLinkResponse linkGuardianForBulkImport(UUID tenantId, UUID studentProfileId,
+            TenantPrincipal principal, LinkGuardianRequest request) {
+        return linkGuardianInternal(tenantId, studentProfileId, principal, request, "USER_BULK_UPLOAD");
+    }
+
+    private GuardianLinkResponse linkGuardianInternal(UUID tenantId, UUID studentProfileId,
+            TenantPrincipal principal, LinkGuardianRequest request, String actionCode) {
         StudentProfile student = student(tenantId, studentProfileId);
-        authorizeAtStudent(tenantId, principal, "GUARDIAN_LINK", student);
+        authorizeAtStudent(tenantId, principal, actionCode, student);
 
         // Rule WF-21: Up to 3 guardians per student
         long currentCount = linkRepository.countByIdTenantIdAndStudentProfileIdAndStatusNot(tenantId, studentProfileId, "BLOCKED");
