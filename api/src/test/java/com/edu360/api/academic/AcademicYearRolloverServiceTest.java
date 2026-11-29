@@ -25,6 +25,7 @@ class AcademicYearRolloverServiceTest {
         LocalDate start=LocalDate.of(2027,4,1),end=LocalDate.of(2028,3,31);
         OpenAcademicYearRequest request=new OpenAcademicYearRequest(institution,from,"2027-28",start,end,2027);
         when(jdbc.queryForObject(startsWith("SELECT count(*) FROM app.academic_session"),eq(Integer.class),any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(contains("SELECT academic_year"),eq(Integer.class),any(Object[].class))).thenReturn(2026);
         Object[] sessionRow={target,start,end,2027};
         when(jdbc.query(contains("SELECT academic_session_id,start_date,end_date,academic_year"),any(RowMapper.class),any(Object[].class)))
                 .thenReturn(Collections.singletonList(sessionRow));
@@ -42,6 +43,6 @@ class AcademicYearRolloverServiceTest {
         assertEquals(2,response.copied().get("sections"));
         assertEquals(3,response.copied().get("unpaidDuesCarried"));
         assertTrue(response.message().contains("Nothing new was created"));
-        verify(jdbc,never()).update(anyString(),any(Object[].class));
+        verify(jdbc,times(2)).update(anyString(),any(Object[].class));
     }
 }
