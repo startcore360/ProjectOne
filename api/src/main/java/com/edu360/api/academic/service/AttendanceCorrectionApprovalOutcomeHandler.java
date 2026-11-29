@@ -50,7 +50,7 @@ public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutco
                         ORDER BY r2.applied_at DESC,c2.created_at DESC LIMIT 1
                       ) latest ON true
                      WHERE c.tenant_id=? AND c.attendance_correction_request_id=?
-                       AND COALESCE(latest.new_status,e.status)<>c.old_status
+                       AND COALESCE(latest.new_status,e.status) IS DISTINCT FROM c.old_status
                     """,Integer.class,tenantId,approval.getSubjectId());
             if (stale != null && stale > 0) {
                 throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STALE",
