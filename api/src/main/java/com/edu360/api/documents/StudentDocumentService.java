@@ -86,7 +86,7 @@ public class StudentDocumentService {
     public StudentDocumentResponse upload(UUID tenantId, TenantPrincipal actor, UUID studentId,
             UUID documentTypeId, MultipartFile file) {
         StudentProfile student = requireStudent(tenantId, studentId);
-        authorize(actor, tenantId, student.getInstitutionId(), "USER_CREATE");
+        authorize(actor, tenantId, student.getInstitutionId(), "STUDENT_STATUS_CHANGE");
         if (file == null || file.isEmpty()) throw new BusinessRuleViolationException("DOCUMENT_FILE_REQUIRED",
                 "Choose a document file before uploading. If you need help, contact your Institution Admin.");
         if (!ALLOWED_TYPES.contains(file.getContentType()) || file.getSize() > MAX_FILE_BYTES) {
