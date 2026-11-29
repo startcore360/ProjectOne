@@ -147,7 +147,7 @@ export function ShareMenu({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, copyLabel, canNativeShare]);
+  }, [open, copyLabel]);
 
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
