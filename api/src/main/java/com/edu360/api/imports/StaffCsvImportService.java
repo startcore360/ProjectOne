@@ -82,7 +82,7 @@ public class StaffCsvImportService {
                 .createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build());
         ImportJob job=ImportJob.builder().id(new ImportJobId(tenantId,jobId)).institutionId(institutionId)
                 .importKind("STAFF").uploadedBy(actor.userAccountId()).sourceFileId(fileId).status("VALIDATING")
-                .totalRows(parsed.size()-1).validRows(0).errorRows(0).createdAt(Instant.now())
+                .totalRows((int)parsed.subList(1,parsed.size()).stream().filter(r->!r.stream().allMatch(String::isBlank)).count()).validRows(0).errorRows(0).createdAt(Instant.now())
                 .createdBy(actor.userAccountId()).updatedAt(Instant.now()).updatedBy(actor.userAccountId()).rowVersion(1).build();
         jobs.save(job);
         Set<String> seen=new HashSet<>();int valid=0,invalid=0;
