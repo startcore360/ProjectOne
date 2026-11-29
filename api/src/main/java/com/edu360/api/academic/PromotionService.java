@@ -8,6 +8,8 @@ import com.edu360.api.approval.ApprovalStepId;
 import com.edu360.api.approval.ApprovalStepRepository;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
+import com.edu360.api.institution.AcademicSession;
+import com.edu360.api.institution.AcademicSessionRepository;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.UnauthorizedException;
@@ -93,6 +95,17 @@ public class PromotionService {
         if (request.fromSessionId().equals(request.toSessionId())) {
             throw new BusinessRuleViolationException("INVALID_SESSION_RANGE",
                     "From session and To session must be distinct [Rule R1].");
+        }
+        if(academicSessionRepository!=null) {
+            AcademicSession from=academicSessionRepository.findByTenantIdAndAcademicSessionId(tenantId,request.fromSessionId())
+                    .orElseThrow(()->new BusinessRuleViolationException("SOURCE_SESSION_NOT_FOUND","The previous academic year was not found in this institution."));
+            AcademicSession to=academicSessionRepository.findByTenantIdAndAcademicSessionId(tenantId,request.toSessionId())
+                    .orElseThrow(()->new BusinessRuleViolationException("TARGET_SESSION_NOT_FOUND","The next academic year was not found in this institution."));
+            if((from.getInstitutionId()!=null&&!request.institutionId().equals(from.getInstitutionId()))
+                    ||(to.getInstitutionId()!=null&&!request.institutionId().equals(to.getInstitutionId())))
+                throw new BusinessRuleViolationException("SESSION_INSTITUTION_MISMATCH","Both academic years must belong to this institution or be tenant-wide master years.");
+            if(to.getAcademicYear()<=from.getAcademicYear()||!to.getStartDate().isAfter(from.getStartDate()))
+                throw new BusinessRuleViolationException("INVALID_SESSION_RANGE","Choose a later academic year with a later start date. Contact the institution administrator if the year is incorrect.");
         }
 
         UUID runId = UUID.randomUUID();
