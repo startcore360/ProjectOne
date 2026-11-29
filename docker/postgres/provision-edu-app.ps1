@@ -160,7 +160,8 @@ foreach ($f in @("12d_v41_platform_role_templates.sql", "14_v41_audit_foundation
                  "69_v41_fee_read_models_and_dues.sql", "70_v41_fee_concession_and_payment_idempotency.sql",
                  "71_v41_id_cards_and_certificates.sql", "72_v41_disciplinary_and_grievance_guard.sql",
                  "73_v41_notices_and_communications.sql", "74_v41_library_and_transport_schema.sql",
-                 "75_v41_landing_cms_and_enquiries.sql")) {
+                 "75_v41_landing_cms_and_enquiries.sql", "93_v41_fee_setup_and_college_semester_scope.sql",
+                 "94_v41_fee_collection_and_dues_reports.sql")) {
     Run-Sql $f
 }
 Write-Host "V4.1 migrations applied (including the term lock and permanent roll-down revocation engines)."
