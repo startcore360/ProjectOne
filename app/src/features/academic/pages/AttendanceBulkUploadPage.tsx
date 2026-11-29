@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
-import { Button, EmptyState, Notice, PageHeader, Panel, SelectField } from "../../../design-system/components";
+import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 
 type UploadResult = {
@@ -88,15 +88,13 @@ export default function AttendanceBulkUploadPage() {
     </Panel>
     <Panel title="Validate attendance CSV" description="Required columns: class, section, date, student_admission_number and status.">
       <div className="app-form">
-        <label className="app-field">
-          <span className="app-field__label">CSV file</span>
-          <input type="file" accept=".csv,text/csv" disabled={busy} onChange={async (event) => {
+        <TextField id="attendance-upload-csv" label="CSV file" type="file" accept=".csv,text/csv" disabled={busy}
+          hint={filename || "Choose the completed CSV template."}
+          onChange={async (event) => {
             const file = event.target.files?.[0];
             setFilename(file?.name ?? ""); setResult(null); setError(""); setMessage("");
             setCsvContent(file ? await file.text() : "");
           }} />
-          <span className="app-field__hint">{filename || "Choose the completed CSV template."}</span>
-        </label>
         <div className="app-inline-actions"><Button type="button" disabled={!csvContent.trim() || !institutionId || busy} busy={busy} onClick={() => void validate()}>Validate whole file</Button></div>
       </div>
     </Panel>
