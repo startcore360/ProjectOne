@@ -25,9 +25,13 @@ public class PeriodStructureService {
    group=r.classGroupId()==null?createGroup(actor,institutionId,r):r.classGroupId();
    Integer n=jdbc.queryForObject("SELECT count(*) FROM app.class_group WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND class_group_id=?",Integer.class,actor.tenantId(),institutionId,r.academicSessionId(),group);
    if(n==null||n!=1) throw new ResourceNotFoundException("The selected class group is not in this school and academic year. Reload the list and try again.");
+   Integer existing=jdbc.queryForObject("SELECT count(*) FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND class_group_id=?",Integer.class,actor.tenantId(),institutionId,r.academicSessionId(),group);
+   if(existing!=null&&existing>0)throw rule("CLASS_GROUP_SCHEDULE_EXISTS","This class group already has a period structure. Choose Edit schedule from the saved structures list instead of creating another one.");
   } else if(type.equals("COLLEGE")){
    if(r.classGroupId()!=null||r.classGroupName()!=null||r.programId()==null) throw rule("COLLEGE_SCHEDULE_SCOPE","College schedules must be assigned to a program, with an optional year or semester override.");
    validateProgram(actor,institutionId,r);
+   Integer existing=jdbc.queryForObject("SELECT count(*) FROM app.period_structure WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND program_id=? AND program_year_id IS NOT DISTINCT FROM ? AND semester_id IS NOT DISTINCT FROM ?",Integer.class,actor.tenantId(),institutionId,r.academicSessionId(),r.programId(),r.programYearId(),r.semesterId());
+   if(existing!=null&&existing>0)throw rule("PROGRAM_SCHEDULE_EXISTS","A period structure already exists for this program scope. Choose Edit schedule from the saved structures list instead of creating another one.");
   } else throw rule("INSTITUTION_TYPE_UNSUPPORTED","This institution type cannot configure period schedules.");
   UUID id=UUID.randomUUID();
   jdbc.update("INSERT INTO app.period_structure(tenant_id,period_structure_id,institution_id,academic_session_id,structure_name,institution_type,class_group_id,program_id,program_year_id,semester_id,working_days,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?,?,?,?::smallint[],?,?)",
@@ -135,6 +139,8 @@ public class PeriodStructureService {
  private String scopeLabel(UUID tenant,Map<String,Object> row){if(row.get("class_group_id")!=null)return jdbc.queryForObject("SELECT group_name FROM app.class_group WHERE tenant_id=? AND class_group_id=?",String.class,tenant,row.get("class_group_id"));return jdbc.queryForObject("SELECT program_name FROM app.program WHERE tenant_id=? AND program_id=?",String.class,tenant,row.get("program_id"));}
  private UUID createGroup(RbacPrincipal actor,UUID institution,PeriodStructureRequest r){
   if(r.classGroupName()==null||r.classGroupName().isBlank()||r.classIds()==null||r.classIds().isEmpty())throw rule("CLASS_GROUP_REQUIRED","Name the class group and select at least one class.");
+  Integer named=jdbc.queryForObject("SELECT count(*) FROM app.class_group WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND group_name=?",Integer.class,actor.tenantId(),institution,r.academicSessionId(),r.classGroupName().trim());
+  if(named!=null&&named>0)throw rule("CLASS_GROUP_NAME_EXISTS","A class group with this name already exists for the selected academic year. Choose a different name or edit its saved schedule.");
   UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.class_group(tenant_id,class_group_id,institution_id,academic_session_id,group_name,created_by,updated_by) VALUES(?,?,?,?,?,?,?)",actor.tenantId(),id,institution,r.academicSessionId(),r.classGroupName().trim(),actor.userAccountId(),actor.userAccountId());
   for(UUID c:r.classIds()){
    Integer n=jdbc.queryForObject("SELECT count(*) FROM app.school_class WHERE tenant_id=? AND institution_id=? AND class_id=? AND status='ACTIVE'",Integer.class,actor.tenantId(),institution,c);
