@@ -269,7 +269,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     private static boolean blank(List<String> row){return row.stream().allMatch(String::isBlank);}
     private static LocalDate parseDate(String value){try{return value==null?null:LocalDate.parse(value.trim());}catch(Exception ex){return null;}}
     private static String get(List<String> row,Map<String,Integer> header,String key){Integer i=header.get(key);return i==null||i>=row.size()?null:row.get(i).trim();}
-    private static Map<String,Integer> index(List<String> cells){Map<String,Integer> map=new HashMap<>();for(int i=0;i<cells.size();i++)map.put(cells.get(i).trim().toLowerCase(),i);return map;}
+    private static Map<String,Integer> index(List<String> cells){Map<String,Integer> map=new HashMap<>();for(int i=0;i<cells.size();i++){String name=cells.get(i).replace("\\uFEFF","").trim().toLowerCase(java.util.Locale.ROOT);if(map.putIfAbsent(name,i)!=null)throw new BusinessRuleViolationException("ATTENDANCE_HEADER_DUPLICATE","The CSV contains a duplicate column name. Download the current template and try again.");}return map;}
     private static String sha256(byte[] bytes){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}catch(Exception ex){throw new IllegalStateException("SHA-256 is unavailable.",ex);}}
     private static List<List<String>> parse(String csv){
         List<List<String>> rows=new ArrayList<>();List<String> row=new ArrayList<>();StringBuilder cell=new StringBuilder();boolean quoted=false;
@@ -280,6 +280,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             else if((ch=='\n'||ch=='\r')&&!quoted){if(ch=='\r'&&i+1<csv.length()&&csv.charAt(i+1)=='\n')i++;row.add(cell.toString().trim());rows.add(row);row=new ArrayList<>();cell.setLength(0);}
             else cell.append(ch);
         }
+        if(quoted) throw new BusinessRuleViolationException("ATTENDANCE_CSV_QUOTES_INVALID","A quoted CSV value is not closed. Correct the file and upload it again.");
         if(cell.length()>0||!row.isEmpty()){row.add(cell.toString().trim());rows.add(row);}return rows;
     }
 }
