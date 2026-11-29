@@ -57,15 +57,21 @@ export default function FeeStructureManagementPage() {
   const installmentTotal = useMemo(() => installments.reduce((s, i) => s + Math.round((Number(i.amount) || 0) * 100), 0) / 100, [installments]);
   const totalsMatch = feeTotal > 0 && Math.round(feeTotal * 100) === Math.round(installmentTotal * 100);
 
-  const loadOptions = useCallback(async (id: string) => {
+  const loadOptions = useCallback(async (id: string, resetSelection = false, preferredPolicyId?: string) => {
     if (!tenantId || !id) return;
     const response = await api.get<Setup>("/tenants/" + tenantId + "/fee-setup/options", { params: { institutionId: id } });
     setSetup(response.data);
-    setYearId(response.data.academicYears[0]?.id || "");
-    setClassId(""); setProgramId(""); setProgramYearId(""); setSemesterId("");
-    setPolicyId(response.data.feePolicies[0]?.id || "");
-    setLines([{ feeHeadId: response.data.feeHeads[0]?.id || "", amount: "" }]);
-    setInstallments([{ dueDate: "", amount: "" }]);
+    if (resetSelection) {
+      setYearId(response.data.academicYears[0]?.id || "");
+      setClassId(""); setProgramId(""); setProgramYearId(""); setSemesterId("");
+      const nextPolicyId = preferredPolicyId && response.data.feePolicies.some((p) => p.id === preferredPolicyId)
+        ? preferredPolicyId : response.data.feePolicies[0]?.id || "";
+      setPolicyId(nextPolicyId);
+      setLines([{ feeHeadId: response.data.feeHeads[0]?.id || "", amount: "" }]);
+      setInstallments([{ dueDate: "", amount: "" }]);
+    } else if (preferredPolicyId && response.data.feePolicies.some((p) => p.id === preferredPolicyId)) {
+      setPolicyId(preferredPolicyId);
+    }
   }, [tenantId]);
 
   const loadStructures = useCallback(async (id: string) => {
@@ -84,7 +90,7 @@ export default function FeeStructureManagementPage() {
         setInstitutions(data);
         if (data.length) {
           setInstitutionId(data[0].institutionId);
-          await Promise.all([loadOptions(data[0].institutionId), loadStructures(data[0].institutionId)]);
+          await Promise.all([loadOptions(data[0].institutionId, true), loadStructures(data[0].institutionId)]);
         }
       })
       .catch((e) => { if (active) setError(errorMessage(e, "We could not load your institutions. Check your finance access or contact your administrator.")); })
@@ -100,7 +106,7 @@ export default function FeeStructureManagementPage() {
 
   async function changeInstitution(id: string) {
     setInstitutionId(id); setSetup(null); setStructures([]); setLoading(true); setError(""); setNotice("");
-    try { await Promise.all([loadOptions(id), loadStructures(id)]); }
+    try { await Promise.all([loadOptions(id, true), loadStructures(id)]); }
     catch (e) { setError(errorMessage(e, "This institution's fee options are unavailable for your role. Contact your institution administrator.")); }
     finally { setLoading(false); }
   }
@@ -110,7 +116,7 @@ export default function FeeStructureManagementPage() {
     setSaving(true); setError(""); setNotice("");
     try {
       await api.post("/tenants/" + tenantId + "/fee-heads", { institutionId, name: headName.trim(), category: "ACADEMIC" });
-      await loadOptions(institutionId); setHeadName("");
+      await loadOptions(institutionId, false, policyId); setHeadName("");
       setNotice("Fee head created. It is now available in the fee-head dropdown.");
     } catch (e) { setError(errorMessage(e, "Fee head was not created. Check its name and access, then contact support if this continues.")); }
     finally { setSaving(false); }
@@ -121,7 +127,7 @@ export default function FeeStructureManagementPage() {
     setSaving(true); setError(""); setNotice("");
     try {
       const result = await api.post("/tenants/" + tenantId + "/fee-policies/standard", { institutionId, effectiveFrom: effectiveFrom || null });
-      await loadOptions(institutionId);
+      await loadOptions(institutionId, false, result.data.id);
       setPolicyId(result.data.id);
       setNotice(result.data.created
         ? "Standard fee policy created with Tuition, Development, Library and Examination fee heads. You can edit its name and note below."
@@ -137,7 +143,7 @@ export default function FeeStructureManagementPage() {
       const result = await api.post("/tenants/" + tenantId + "/fee-policies", {
         institutionId, name: policyName.trim(), effectiveFrom: effectiveFrom || null, penaltyPolicyNote: policyNote || null,
       });
-      await loadOptions(institutionId); setPolicyId(result.data.id); setShowNewPolicy(false); setPolicyName("");
+      await loadOptions(institutionId, false, result.data.id); setPolicyId(result.data.id); setShowNewPolicy(false); setPolicyName("");
       setNotice("Fee policy created and available by name.");
     } catch (e) { setError(errorMessage(e, "Policy was not created. Check the name and your permissions.")); }
     finally { setSaving(false); }
@@ -151,7 +157,7 @@ export default function FeeStructureManagementPage() {
         institutionId, name: editPolicyName.trim(), effectiveFrom: effectiveFrom || selectedPolicy?.effectiveFrom || null,
         penaltyPolicyNote: editPolicyNote || null,
       });
-      await loadOptions(institutionId);
+      await loadOptions(institutionId, false, policyId);
       setNotice("Fee policy updated. Submitted fee structures remain frozen and unchanged.");
     } catch (e) { setError(errorMessage(e, "Policy could not be updated. Check your access and contact your administrator if needed.")); }
     finally { setSaving(false); }
@@ -265,7 +271,7 @@ export default function FeeStructureManagementPage() {
       {tenantId && <FeeHandoverPanel tenantId={tenantId} />}
       {error && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
-      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <a href="/tenants/users" className="app-link">Open Users</a>, add an active Principal or Management approver, then return here and submit. If you cannot add users, contact your institution administrator.</Notice>}
+      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <a href="/tenants/users" className="underline font-semibold">Open Users</a>, add an active Principal or Management approver, then return here and submit. If you cannot add users, contact your institution administrator.</Notice>}
 
       <Panel title="Choose the institution" description="Only institutions available to your active role are listed.">
         {loading && <p role="status">Loading institutions and fee setup…</p>}
