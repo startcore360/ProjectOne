@@ -67,6 +67,40 @@ public class StudentDocumentService {
     }
 
     @Transactional
+    public StudentDocumentTypeResponse createChecklistType(UUID tenantId, TenantPrincipal actor,
+            UUID institutionId, String code, String name, boolean required) {
+        authorize(actor, tenantId, institutionId, "STUDENT_STATUS_CHANGE");
+        String normalizedCode = code == null ? "" : code.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!normalizedCode.matches("^[A-Z][A-Z0-9_]{1,59}$")) {
+            throw new BusinessRuleViolationException("DOCUMENT_TYPE_CODE_INVALID",
+                    "Use a checklist code with 2–60 uppercase letters, numbers or underscores, starting with a letter. Contact your Institution Admin if you need help.");
+        }
+        if (name == null || name.isBlank() || name.trim().length() > 120) {
+            throw new BusinessRuleViolationException("DOCUMENT_TYPE_NAME_INVALID",
+                    "Enter a checklist name between 1 and 120 characters, then try again. Contact your Institution Admin if you need help.");
+        }
+        if (types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(tenantId, institutionId)
+                .stream().anyMatch(t -> normalizedCode.equals(t.getDocumentCode()))) {
+            throw new BusinessRuleViolationException("DOCUMENT_TYPE_DUPLICATE",
+                    "This checklist code is already used by this institution. Choose another code or contact your Institution Admin.");
+        }
+        int order = types.findByTenantIdAndInstitutionIdAndActiveTrueOrderByDisplayOrderAsc(tenantId, institutionId)
+                .stream().mapToInt(StudentDocumentType::getDisplayOrder).max().orElse(0) + 1;
+        StudentDocumentType type = new StudentDocumentType();
+        type.setStudentDocumentTypeId(UUID.randomUUID());
+        type.setTenantId(tenantId);
+        type.setInstitutionId(institutionId);
+        type.setDocumentCode(normalizedCode);
+        type.setDocumentName(name.trim());
+        type.setRequired(required);
+        type.setActive(true);
+        type.setDisplayOrder(order);
+        type.setCreatedBy(actor.userAccountId());
+        type.setUpdatedBy(actor.userAccountId());
+        return StudentDocumentTypeResponse.from(types.save(type));
+    }
+
+    @Transactional
     public StudentDocumentTypeResponse updateChecklistType(UUID tenantId, TenantPrincipal actor,
             UUID institutionId, UUID typeId, String name, boolean required, boolean active) {
         authorize(actor, tenantId, institutionId, "STUDENT_STATUS_CHANGE");
