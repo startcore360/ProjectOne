@@ -45,7 +45,7 @@ public class FeeStructureService {
 
         String institutionType = jdbc.query("""
             SELECT institution_type FROM app.institution
-             WHERE tenant_id=:tenantId AND institution_id=:institutionId
+             WHERE tenant_id=:tenantId AND institution_id=:institutionId AND status='ACTIVE'
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("institutionId", request.institutionId()),
                 rs -> rs.next() ? rs.getString(1) : null);
@@ -55,6 +55,34 @@ public class FeeStructureService {
             throw new BusinessRuleViolationException("FEE_STRUCTURE_SCOPE_TYPE_MISMATCH",
                     "Choose a school class for a school, or a program year/semester for a college.");
         }
+
+        LocalDate sessionStart = jdbc.query("""
+            SELECT start_date FROM app.academic_session
+             WHERE tenant_id=:tenantId AND academic_session_id=:sessionId
+               AND (institution_id IS NULL OR institution_id=:institutionId)
+               AND status IN ('ACTIVE','PLANNED')
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("sessionId", request.academicSessionId())
+                    .addValue("institutionId", request.institutionId()),
+                rs -> rs.next() ? rs.getDate(1).toLocalDate() : null);
+        if (sessionStart == null) {
+            throw new BusinessRuleViolationException("FEE_ACADEMIC_YEAR_UNAVAILABLE",
+                    "Choose an active academic year available to this institution.");
+        }
+        Boolean policyAvailable = jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1 FROM app.fee_policy
+                 WHERE tenant_id=:tenantId AND institution_id=:institutionId
+                   AND fee_policy_id=:policyId AND status='PUBLISHED'
+            )
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("institutionId", request.institutionId())
+                    .addValue("policyId", request.feePolicyId()), Boolean.class);
+        if (!Boolean.TRUE.equals(policyAvailable)) {
+            throw new BusinessRuleViolationException("FEE_POLICY_UNAVAILABLE",
+                    "Choose a published fee policy for this institution.");
+        }
+        LocalDate appliesFrom = request.appliesFromDate() == null ? sessionStart : request.appliesFromDate();
 
         int versionNo = jdbc.queryForObject("""
             SELECT COALESCE(MAX(version_no),0)+1
@@ -86,7 +114,7 @@ public class FeeStructureService {
                 .addValue("institutionId", request.institutionId()).addValue("sessionId", request.academicSessionId())
                 .addValue("programYearId", request.programYearId()).addValue("classId", request.classId())
                 .addValue("semesterId", request.semesterId()).addValue("feePolicyId", request.feePolicyId()).addValue("versionNo", versionNo)
-                .addValue("appliesFrom", request.appliesFromDate()).addValue("actorId", actor.userAccountId()));
+                .addValue("appliesFrom", appliesFrom).addValue("actorId", actor.userAccountId()));
 
         for (FeeStructureLine line : request.lines()) {
             jdbc.update("""
