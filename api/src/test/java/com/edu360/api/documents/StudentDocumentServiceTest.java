@@ -126,7 +126,10 @@ class StudentDocumentServiceTest {
     }
 
     private StudentProfile student() {
-        return new StudentProfile(studentId, tenant, institution, null, "ADM-01", "ACTIVE");
+        StudentProfile profile = new StudentProfile();
+        profile.setStudentProfileId(studentId); profile.setTenantId(tenant); profile.setInstitutionId(institution);
+        profile.setStudentCode("ADM-01"); profile.setStatus("ACTIVE");
+        return profile;
     }
     private StudentDocumentType type() {
         StudentDocumentType value = new StudentDocumentType();
