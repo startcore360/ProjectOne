@@ -11,6 +11,9 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.time.Instant;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -175,6 +178,131 @@ public class ExaminationService {
                 """, decision, comment, moderatedMarks, "APPROVED".equals(decision) ? "APPROVED" : "REJECTED",
                 actor.userAccountId(), tenantId, markId);
         return mark(tenantId, markId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String,Object> hallTicketPolicy(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
+        authorize(tenantId,actor,"HALL_TICKET_CHECKS_SET",institutionId);
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT attendance_check_enabled,fee_check_enabled,row_version FROM app.hall_ticket_check_policy WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
+        return rows.isEmpty()?Map.of("attendance_check_enabled",true,"fee_check_enabled",true,"row_version",0):rows.get(0);
+    }
+
+    @Transactional
+    public Map<String,Object> updateHallTicketPolicy(UUID tenantId,TenantPrincipal actor,UUID institutionId,
+            boolean attendanceEnabled,boolean feeEnabled) {
+        authorize(tenantId,actor,"HALL_TICKET_CHECKS_SET",institutionId);
+        jdbc.update("""
+                INSERT INTO app.hall_ticket_check_policy
+                (tenant_id,hall_ticket_check_policy_id,institution_id,attendance_check_enabled,fee_check_enabled,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?)
+                ON CONFLICT (tenant_id,institution_id)
+                DO UPDATE SET attendance_check_enabled=EXCLUDED.attendance_check_enabled,
+                              fee_check_enabled=EXCLUDED.fee_check_enabled,updated_by=EXCLUDED.updated_by,
+                              row_version=app.hall_ticket_check_policy.row_version+1
+                """,tenantId,UUID.randomUUID(),institutionId,attendanceEnabled,feeEnabled,actor.userAccountId(),actor.userAccountId());
+        return hallTicketPolicy(tenantId,actor,institutionId);
+    }
+
+    @Transactional
+    public Map<String,Object> generateHallTickets(UUID tenantId,TenantPrincipal actor,UUID cycleId) {
+        UUID institutionId=jdbc.query("SELECT institution_id FROM app.exam_cycle WHERE tenant_id=? AND exam_cycle_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,cycleId);
+        if(institutionId==null) throw new ResourceNotFoundException("Exam cycle not found.");
+        authorize(tenantId,actor,"HALL_TICKET_GENERATE",institutionId);
+        Map<String,Object> cycle=jdbc.queryForMap("SELECT academic_session_id,semester_id FROM app.exam_cycle WHERE tenant_id=? AND exam_cycle_id=?",tenantId,cycleId);
+        Map<String,Object> policy=jdbc.queryForMap("""
+                SELECT COALESCE((SELECT attendance_check_enabled FROM app.hall_ticket_check_policy WHERE tenant_id=? AND institution_id=?),true) attendance_check_enabled,
+                       COALESCE((SELECT fee_check_enabled FROM app.hall_ticket_check_policy WHERE tenant_id=? AND institution_id=?),true) fee_check_enabled
+                """,tenantId,institutionId,tenantId,institutionId);
+        List<Map<String,Object>> students=jdbc.queryForList("""
+                SELECT DISTINCT p.student_profile_id,p.student_code
+                  FROM app.student_enrollment e
+                  JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
+                  JOIN app.section s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id AND s.section_id=e.section_id
+                 WHERE e.tenant_id=? AND e.institution_id=? AND e.academic_session_id=?
+                   AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL AND p.status='ACTIVE'
+                   AND (?::uuid IS NULL OR s.semester_id=?::uuid)
+                 ORDER BY p.student_code
+                """,tenantId,institutionId,cycle.get("academic_session_id"),cycle.get("semester_id"),cycle.get("semester_id"));
+        int issued=0,withheld=0;
+        for(Map<String,Object> student:students) {
+            UUID studentId=(UUID)student.get("student_profile_id");
+            Boolean exists=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM app.hall_ticket WHERE tenant_id=? AND exam_cycle_id=? AND student_profile_id=?)",Boolean.class,tenantId,cycleId,studentId);
+            if(Boolean.TRUE.equals(exists)) continue;
+            boolean eligible=true; String reason="ELIGIBLE";
+            if(Boolean.TRUE.equals(policy.get("attendance_check_enabled"))) {
+                try {
+                    Map<String,Object> attendance=jdbc.queryForMap("SELECT eligible FROM app.fn_attendance_exam_eligibility(?,?,(SELECT enrollment_id FROM app.student_enrollment WHERE tenant_id=? AND institution_id=? AND student_profile_id=? AND academic_session_id=? AND outcome='IN_PROGRESS' LIMIT 1))",
+                            tenantId,institutionId,tenantId,institutionId,studentId,cycle.get("academic_session_id"));
+                    if(!Boolean.TRUE.equals(attendance.get("eligible"))) {eligible=false;reason="ATTENDANCE_SHORTAGE";}
+                } catch(Exception ex) { eligible=false;reason="ATTENDANCE_DATA_UNAVAILABLE"; }
+            }
+            if(eligible && Boolean.TRUE.equals(policy.get("fee_check_enabled"))) {
+                Boolean feeFunction=jdbc.queryForObject("SELECT to_regprocedure('app.fn_fee_balance(uuid,uuid)') IS NOT NULL",Boolean.class);
+                if(!Boolean.TRUE.equals(feeFunction)) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                else {
+                    try {
+                        BigDecimal balance=jdbc.queryForObject("SELECT app.fn_fee_balance(?,?)",BigDecimal.class,tenantId,studentId);
+                        if(balance==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                        else if(balance.signum()>0) {eligible=false;reason="FEE_DUES";}
+                    } catch(Exception ex) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                }
+            }
+            UUID ticketId=UUID.randomUUID();
+            String hash=sha256(tenantId+":"+cycleId+":"+studentId+":"+UUID.randomUUID());
+            String number="HT-"+UUID.randomUUID().toString().replace("-","").substring(0,16).toUpperCase();
+            jdbc.update("""
+                    INSERT INTO app.hall_ticket
+                    (tenant_id,hall_ticket_id,exam_cycle_id,student_profile_id,ticket_number,is_eligible,ineligible_reason,qr_code_hash,issued_at,created_by)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                    """,tenantId,ticketId,cycleId,studentId,number,eligible,reason,hash,eligible?Instant.now():null,actor.userAccountId());
+            if(eligible) issued++; else withheld++;
+        }
+        return Map.of("generated",issued+withheld,"issued",issued,"withheld",withheld);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String,Object>> hallTickets(UUID tenantId,TenantPrincipal actor,UUID cycleId) {
+        UUID institutionId=jdbc.query("SELECT institution_id FROM app.exam_cycle WHERE tenant_id=? AND exam_cycle_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,cycleId);
+        if(institutionId==null) throw new ResourceNotFoundException("Exam cycle not found.");
+        authorize(tenantId,actor,"HALL_TICKET_GENERATE",institutionId);
+        return jdbc.queryForList("""
+                SELECT h.hall_ticket_id,h.ticket_number,h.is_eligible,h.ineligible_reason,h.issued_at,
+                       p.full_name,p.student_code,p.admission_id
+                  FROM app.hall_ticket h JOIN app.student_profile p
+                    ON p.tenant_id=h.tenant_id AND p.student_profile_id=h.student_profile_id
+                 WHERE h.tenant_id=? AND h.exam_cycle_id=?
+                 ORDER BY p.full_name,p.student_code
+                """,tenantId,cycleId);
+    }
+
+    @Transactional
+    public Map<String,Object> overrideHallTicket(UUID tenantId,TenantPrincipal actor,UUID ticketId,String reason) {
+        if(reason==null||reason.isBlank()) throw new BusinessRuleViolationException("HALL_TICKET_OVERRIDE_REASON_REQUIRED","Enter a reason before releasing this withheld hall ticket.");
+        Map<String,Object> ticket;
+        try { ticket=jdbc.queryForMap("""
+                SELECT h.is_eligible,h.exam_cycle_id,ec.institution_id
+                  FROM app.hall_ticket h JOIN app.exam_cycle ec
+                    ON ec.tenant_id=h.tenant_id AND ec.exam_cycle_id=h.exam_cycle_id
+                 WHERE h.tenant_id=? AND h.hall_ticket_id=?
+                """,tenantId,ticketId); }
+        catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Hall ticket not found.");}
+        UUID institutionId=(UUID)ticket.get("institution_id");
+        authorize(tenantId,actor,"HALL_TICKET_OVERRIDE",institutionId);
+        if(Boolean.TRUE.equals(ticket.get("is_eligible"))) throw new BusinessRuleViolationException("HALL_TICKET_ALREADY_ELIGIBLE","This hall ticket is already released.");
+        jdbc.update("UPDATE app.hall_ticket SET is_eligible=true,ineligible_reason='ELIGIBLE',issued_at=now() WHERE tenant_id=? AND hall_ticket_id=? AND is_eligible=false",tenantId,ticketId);
+        jdbc.update("""
+                INSERT INTO app.hall_ticket_override
+                (tenant_id,hall_ticket_override_id,institution_id,hall_ticket_id,reason,overridden_by_user_id,created_by)
+                VALUES (?,?,?,?,?,?,?)
+                """,tenantId,UUID.randomUUID(),institutionId,ticketId,reason.trim(),actor.userAccountId(),actor.userAccountId());
+        return jdbc.queryForMap("SELECT hall_ticket_id,ticket_number,is_eligible,ineligible_reason,issued_at FROM app.hall_ticket WHERE tenant_id=? AND hall_ticket_id=?",tenantId,ticketId);
+    }
+
+    private static String sha256(String value) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+        catch(Exception ex) { throw new IllegalStateException("Secure ticket fingerprint could not be generated.",ex); }
     }
 
     private Map<String, Object> mark(UUID tenantId, UUID markId) {
