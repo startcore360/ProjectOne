@@ -122,7 +122,7 @@ public class UserBulkUploadService {
                     "2007-05-12", "2026-06-01", "12", "", "Ramesh Rao", "Father",
                     "9876543210", "ramesh.rao@example.com", "Meera Rao", "Mother",
                     "9876543211", "meera.rao@example.com",
-                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""));
+                    "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""));
         } else if ("STUDENTS".equals(effectiveKind)) {
             headers = List.of("fullName", "userType", "institutionId", "sectionId", "academicSessionId",
                     "admissionDate", "dateOfBirth", "rollNumber", "createLogin");
