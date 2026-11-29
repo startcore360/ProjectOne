@@ -16,7 +16,7 @@ class PlatformActionPolicyTest {
     @Test
     void reservedActionsCanNeverBeGiven() {
         for (String action : List.of("TENANT_EXPORT_APPROVE", "TENANT_DELETION_APPROVE", "RETENTION_CHANGE_APPROVE",
-                "APPROVAL_DELEGATE", "PLATFORM_USER_MANAGE", "TENANT_DELETION_CONFIRM")) {
+                "APPROVAL_DELEGATE", "PLATFORM_USER_MANAGE", "TENANT_DELETION_CONFIRM", "TENANT_DELETION_REQUEST")) {
             assertThat(PlatformActionPolicy.reservedReason(action)).isPresent();
             assertThatThrownBy(() -> PlatformActionPolicy.validate(List.of(action), PlatformRole.PLATFORM_ADMIN))
                     .isInstanceOf(BusinessRuleViolationException.class);
