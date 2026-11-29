@@ -55,7 +55,7 @@ function renderPage() {
     id: "applicant-1",
     displayName: "Applicant",
     tenantId: "tenant-1",
-    userType: "STAFF",
+    userType: "APPLICANT",
     platformRole: null,
     roleCode: "APPLICANT",
     roleName: "Applicant",
