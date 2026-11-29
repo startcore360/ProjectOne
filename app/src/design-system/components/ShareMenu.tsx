@@ -113,6 +113,11 @@ export function ShareMenu({
 
   useLayoutEffect(() => {
     if (!open) return;
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
     const updatePosition = () => {
       const trigger = rootRef.current?.querySelector("button");
       const menu = menuRef.current;
@@ -260,6 +265,22 @@ export function ShareMenu({
           ref={menuRef}
           role="menu"
           aria-label={`${label} destinations`}
+          onKeyDown={(event) => {
+            const items = Array.from(
+              menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+            );
+            if (items.length === 0) return;
+            const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+            let nextIndex: number | null = null;
+            if (event.key === "ArrowDown") nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+            else if (event.key === "ArrowUp") nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
+            else if (event.key === "Home") nextIndex = 0;
+            else if (event.key === "End") nextIndex = items.length - 1;
+            if (nextIndex !== null) {
+              event.preventDefault();
+              items[nextIndex].focus();
+            }
+          }}
           style={{
             ...menuPosition,
             minWidth: "200px",
