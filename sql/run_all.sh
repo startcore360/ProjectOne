@@ -251,6 +251,7 @@ $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/81t_v41_student_onboarding.sq
 run edu360_v4_rb 82_v41_student_documents.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/82t_v41_student_documents_test.sql" > /dev/null
 for f in $V41; do run edu360_v4_rb $f > /dev/null; done                      # second apply: idempotent
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/73t_tests_notices_and_communications.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/74t_tests_library_and_transport_schema.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/76t_tests_staff_attendance_checkin.sql" > /dev/null
