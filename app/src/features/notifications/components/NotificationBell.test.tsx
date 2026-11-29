@@ -113,7 +113,8 @@ describe("NotificationBell", () => {
   it("shows the empty state", async () => {
     renderBell();
     fireEvent.click(await screen.findByRole("button", { name: "Notifications" }));
-    expect(await screen.findByText("You have no notifications.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No notifications yet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh notifications" })).toBeInTheDocument();
   });
 
   it("shows an error state when loading fails", async () => {
@@ -121,7 +122,9 @@ describe("NotificationBell", () => {
     vi.mocked(notificationsApi.summary).mockRejectedValue(new Error("boom"));
     renderBell();
     fireEvent.click(await screen.findByRole("button", { name: "Notifications" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load notifications.");
+    expect(await screen.findByRole("heading", { name: "Notifications are unavailable" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load notifications.");
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 
   it("closes on the backdrop and the close button, and returns focus to the bell", async () => {
