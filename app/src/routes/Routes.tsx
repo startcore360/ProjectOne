@@ -87,6 +87,7 @@ const SectionDetailPage = lazy(() => import("../features/institution-admin/pages
 const AcademicSessionDetailPage = lazy(() => import("../features/institution-admin/pages/AcademicSessionDetailPage"));
 const AssignmentManagementPage = lazy(() => import("../features/academic/pages/AssignmentManagementPage"));
 const ExamSchedulePage = lazy(() => import("../features/academic/pages/ExamSchedulePage"));
+const HallTicketManagementPage = lazy(() => import("../features/academic/pages/HallTicketManagementPage"));
 const TimetableGridView = lazy(() => import("../features/academic/pages/TimetableGridView"));
 const TimetableGridPage = lazy(() => import("../features/academic/pages/TimetableGridPage"));
 const DailyAttendanceSheetPage = lazy(() => import("../features/academic/pages/DailyAttendanceSheetPage"));
@@ -226,6 +227,7 @@ export default function AppRoutes() {
               <Route path="/university/setup/academic-governance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicGovernance}><AcademicGovernancePage /></ActionGate>} />
               <Route path="/academic/assignments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.assignments}><AssignmentManagementPage /></ActionGate>} />
               <Route path="/academic/exams" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.exams}><ExamSchedulePage /></ActionGate>} />
+              <Route path="/academic/hall-tickets" element={<ActionGate anyOf={["HALL_TICKET_GENERATE", "HALL_TICKET_OVERRIDE", "HALL_TICKET_CHECKS_SET"]}><HallTicketManagementPage /></ActionGate>} />
               <Route path="/academic/timetable" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.timetable}><TimetableGridView /></ActionGate>} />
               <Route path="/academic/timetable/grid" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.timetable}><TimetableGridPage /></ActionGate>} />
               <Route path="/academic/attendance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.attendance}><AttendanceRegisterPage /></ActionGate>} />
