@@ -28,9 +28,9 @@ class StaffCsvImportServiceTest {
         var template=service.template(new RbacPrincipal(UUID.randomUUID(),UUID.randomUUID()),UUID.randomUUID());
         assertThat(template.importKind()).isEqualTo("STAFF");
         assertThat(template.headers()).containsExactly("fullName","email","mobile","role","subjects","classes",
-                "department","joiningDate","employmentType","qualification","experienceYears");
+                "department","joiningDate","employmentType","qualification","experienceYears","academicYear");
         assertThat(template.filename()).contains("school");
-        assertThat(template.csvTemplate()).contains("Class Teacher");
+        assertThat(template.csvTemplate()).contains("Class 8/A").contains("academicYear");
     }
 
     @Test void collegeTemplateOffersHodAndCollegeFormat() {
@@ -42,6 +42,6 @@ class StaffCsvImportServiceTest {
                 mock(StaffBulkImportExecutor.class),jdbc);
         var template=service.template(new RbacPrincipal(UUID.randomUUID(),UUID.randomUUID()),UUID.randomUUID());
         assertThat(template.filename()).contains("college");
-        assertThat(template.csvTemplate()).contains("HOD");
+        assertThat(template.csvTemplate()).contains("HOD").contains("BSc Computer Science/Semester 1/A").contains("academicYear");
     }
 }
