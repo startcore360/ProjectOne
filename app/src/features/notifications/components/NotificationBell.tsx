@@ -72,9 +72,10 @@ export const NotificationBell = memo(function NotificationBell() {
 
   return (
     <>
-      <button
+      <Button
         ref={buttonRef}
         type="button"
+        variant="tertiary"
         className="app-icon-button notif-bell__button"
         aria-label={label}
         aria-haspopup="dialog"
@@ -84,7 +85,7 @@ export const NotificationBell = memo(function NotificationBell() {
       >
         <Icon name="bell" size={20} strokeWidth={1.75} />
         {badgeCount > 0 && <span className="notif-bell__badge" aria-hidden="true">{badgeCount > 99 ? "99+" : badgeCount}</span>}
-      </button>
+      </Button>
       {open && createPortal(
         <div className="notif-bell__backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <section id={panelId} ref={panelRef} tabIndex={-1} className="notif-bell__panel" role="dialog" aria-modal="true" aria-label="Notifications">
@@ -92,10 +93,10 @@ export const NotificationBell = memo(function NotificationBell() {
             <header className="notif-bell__head">
               <div><h2>Notifications</h2>{pendingApprovalCount > 0 && <p className="notif-bell__state" role="status">{pendingApprovalCount} approval{pendingApprovalCount === 1 ? "" : "s"} awaiting your decision</p>}</div>
               <div className="notif-bell__head-actions">
-                {hasUnread && <button type="button" className="notif-bell__link" onClick={() => void markAllRead()}>Mark all read</button>}
-                <button type="button" className="app-icon-button notif-bell__close" onClick={close} aria-label="Close notifications">
+                {hasUnread && <Button type="button" variant="tertiary" size="sm" className="notif-bell__link" onClick={() => void markAllRead()}>Mark all read</Button>}
+                <Button type="button" variant="tertiary" size="sm" className="app-icon-button notif-bell__close" onClick={close} aria-label="Close notifications">
                   <Icon name="x" size={16} />
-                </button>
+                </Button>
               </div>
             </header>
             <div className="notif-bell__body">
@@ -143,9 +144,9 @@ export const NotificationBell = memo(function NotificationBell() {
                           </small>
                         </div>
                         {unread && (
-                          <button type="button" className="notif-bell__link" aria-label={`Mark "${n.title}" as read`} onClick={() => void markRead(n.notificationId)}>
+                          <Button type="button" variant="tertiary" size="sm" className="notif-bell__link" aria-label={`Mark "${n.title}" as read`} onClick={() => void markRead(n.notificationId)}>
                             Mark read
-                          </button>
+                          </Button>
                         )}
                       </li>
                     );
