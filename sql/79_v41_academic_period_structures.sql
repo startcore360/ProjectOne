@@ -112,8 +112,10 @@ CREATE TRIGGER trg_period_structure_days_guard BEFORE INSERT OR UPDATE OF workin
 CREATE OR REPLACE FUNCTION app.fn_period_slot_overlap_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF EXISTS (SELECT 1 FROM app.period_slot p WHERE p.tenant_id=NEW.tenant_id AND p.period_structure_id=NEW.period_structure_id
-   AND p.period_slot_id<>NEW.period_slot_id AND NEW.start_time<p.end_time AND p.start_time<NEW.end_time) THEN
-  RAISE EXCEPTION 'PERIOD_SLOT_OVERLAP: slots in a period structure cannot overlap';
+   AND p.period_slot_id<>NEW.period_slot_id
+   AND ((p.slot_order<NEW.slot_order AND p.end_time>NEW.start_time)
+     OR (p.slot_order>NEW.slot_order AND p.start_time<NEW.end_time))) THEN
+  RAISE EXCEPTION 'PERIOD_SLOT_ORDER_INVALID: slots must follow their order and cannot overlap';
  END IF;
  RETURN NEW;
 END $$;
