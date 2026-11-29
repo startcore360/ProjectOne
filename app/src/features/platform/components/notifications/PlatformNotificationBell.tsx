@@ -123,7 +123,7 @@ export function PlatformNotificationBell() {
               {error && (
                 <ErrorState
                   title="Notifications are unavailable"
-                  message={`We couldn't update your notifications. ${error} Try again. If the problem continues, contact your platform administrator.`}
+                  message={`${error} The notification service may be temporarily unavailable. Refresh and try again. If the problem continues, contact your platform administrator.`}
                   action={<Button type="button" variant="secondary" onClick={() => void refresh()}>Retry</Button>}
                 />
               )}
