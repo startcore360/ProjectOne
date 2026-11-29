@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Button, Notice, SkeletonCard, SkeletonText } from "../../../design-system/components";
+import { Button, EmptyState, ErrorState, SkeletonCard, SkeletonText } from "../../../design-system/components";
 import { sessionsService, type SessionResponse } from "../../sessions/api/sessionsService";
 
 // AUTH_DEVICES_MANAGE (Scope: Self) - a summary only. Signing devices out stays on the full
@@ -60,12 +60,19 @@ export function ProfileDevicesTab() {
       )}
 
       {error && (
-        <Notice tone="danger">
-          Could not load your devices.{" "}
-          <button type="button" className="eds-link-button" onClick={retry}>Try again</button>
-        </Notice>
+        <ErrorState
+          title="Your devices could not be loaded"
+          message="We couldn't retrieve your signed-in devices. The session list may be temporarily unavailable. Try again; if the problem continues, contact EDU 360 support."
+          action={<Button type="button" variant="secondary" onClick={retry}>Try again</Button>}
+        />
       )}
-      {sessions?.length === 0 && <p className="app-profile-empty-state">No active devices were found.</p>}
+      {sessions?.length === 0 && (
+        <EmptyState
+          title="No active devices"
+          description="No active sign-ins were found for your account. Refresh the list to check again, or contact EDU 360 support if you expected to see a device."
+          action={<Button type="button" variant="secondary" onClick={retry}>Refresh devices</Button>}
+        />
+      )}
     </section>
   );
 }
