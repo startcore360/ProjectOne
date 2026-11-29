@@ -32,6 +32,17 @@ public class StudentDetailsService {
                 .stream().map(StudentDirectoryResponse::from).toList();
     }
 
+    @Transactional(readOnly = true)
+    public StudentDirectoryResponse byUserAccount(UUID tenantId, UUID userAccountId, TenantPrincipal actor) {
+        if (actor == null || !tenantId.equals(actor.tenantId())) {
+            throw new ResourceNotFoundException("Student record not found in this tenant.");
+        }
+        StudentProfile student = students.findByTenantIdAndUserAccountId(tenantId, userAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException("No student profile is linked to this user account. Check the account and contact your Institution Admin if it should be linked."));
+        authorize(tenantId, student.getInstitutionId(), actor);
+        return StudentDirectoryResponse.from(student);
+    }
+
     @Transactional
     public StudentSensitiveDetailsResponse sensitiveDetails(UUID tenantId, UUID studentId, TenantPrincipal actor) {
         StudentProfile student = students.findById(studentId).filter(s -> tenantId.equals(s.getTenantId()))
