@@ -3,7 +3,10 @@ package com.edu360.api.academic.service;
 import com.edu360.api.approval.ApprovalOutcomeHandler;
 import com.edu360.api.approval.ApprovalRequest;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutcomeHandler {
     private final JdbcTemplate jdbc;
+    private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
+
+    @Autowired(required=false)
+    public void setMessagePort(AttendanceMessagePort port) { this.messagePort=port==null?AttendanceMessagePort.NO_OP:port; }
 
     public AttendanceCorrectionApprovalOutcomeHandler(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -56,6 +63,21 @@ public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutco
                     """,actorUserId,tenantId,approval.getSubjectId());
             if(changed!=1) throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STALE",
                     "This attendance correction is no longer awaiting approval.");
+            List<Map<String,Object>> affected=jdbc.queryForList("""
+                    SELECT DISTINCT acr.institution_id,acr.attendance_session_id,ae.enrollment_id
+                    FROM app.attendance_correction_request acr
+                    JOIN app.attendance_correction c ON c.tenant_id=acr.tenant_id
+                      AND c.attendance_correction_request_id=acr.attendance_correction_request_id
+                    JOIN app.attendance_entry ae ON ae.tenant_id=c.tenant_id AND ae.institution_id=c.institution_id
+                      AND ae.attendance_entry_id=c.attendance_entry_id AND ae.academic_year=c.academic_year
+                    WHERE acr.tenant_id=? AND acr.attendance_correction_request_id=?
+                    """,tenantId,approval.getSubjectId());
+            if(!affected.isEmpty()) {
+                UUID institutionId=(UUID)affected.get(0).get("institution_id");
+                UUID sessionId=(UUID)affected.get(0).get("attendance_session_id");
+                List<UUID> enrollmentIds=affected.stream().map(row->(UUID)row.get("enrollment_id")).distinct().toList();
+                messagePort.attendanceRecorded(tenantId,institutionId,sessionId,enrollmentIds);
+            }
         } else {
             jdbc.update("""
                     UPDATE app.attendance_correction_request
