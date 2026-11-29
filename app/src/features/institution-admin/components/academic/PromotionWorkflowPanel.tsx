@@ -28,6 +28,7 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
     finally { setLoading(false); }
   }, [tenantId, runId]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setStatus(initialStatus); }, [initialStatus]);
 
   const saveOverride = async (student: PromotionStudentDecision) => {
     const reason = (reasons[student.promotionRunItemId] ?? "").trim();
