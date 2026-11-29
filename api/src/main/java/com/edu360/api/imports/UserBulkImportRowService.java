@@ -101,7 +101,7 @@ public class UserBulkImportRowService {
                         .findByIdTenantIdAndIdInstitutionId(tenantId, request.institutionId())
                         .map(i -> i.getInstitutionType()).orElse("SCHOOL");
                 String parentRole = "COLLEGE".equalsIgnoreCase(institutionType) ? "PARENT_COLLEGE" : "PARENT_SCHOOL";
-                userAccounts.createUser(new RbacPrincipal(tenantId, actor.userAccountId()), new CreateUserRequest(
+                userAccounts.createUserForBulkImport(new RbacPrincipal(tenantId, actor.userAccountId()), new CreateUserRequest(
                         UserType.GUARDIAN, guardian.fullName(), guardian.email(), guardian.mobile(), null,
                         parentRole, ScopeType.INSTITUTION, request.institutionId(), null));
             }
