@@ -30,6 +30,13 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'C14-101: override table RLS is not enabled';
     END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_trigger
+         WHERE tgrelid='app.hall_ticket_override'::regclass
+           AND tgname='trg_hall_ticket_override_immutable' AND NOT tgisinternal
+    ) THEN
+        RAISE EXCEPTION 'C14-101: override audit immutability trigger is missing';
+    END IF;
 END $$;
 
 ROLLBACK;
