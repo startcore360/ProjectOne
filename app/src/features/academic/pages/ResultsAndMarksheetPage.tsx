@@ -9,10 +9,16 @@ type Publication = { result_publication_id: string; exam_id: string; exam_name: 
 type Marksheet = { full_name: string; admission_id: string; student_code: string; exam_name: string; total_marks: number; max_total_marks: number; percentage: number; overall_outcome: string; semester_gpa: number | null; cgpa: number | null; status: string; scheme_name: string; lines: Array<{ subject_name: string; marks_obtained: number | null; grade_label: string | null; grade_points: number | null; credits: number | null; is_pass: boolean | null; special_code: string | null }> };
 
 function publicationStatusLabel(status: string) {
-  return status === "PUBLISHED" ? "Published" : status === "WITHDRAWN" ? "Withdrawn" : status === "REQUESTED" ? "Awaiting approval" : status;
+  return ({ PUBLISHED: "Published", WITHDRAWN: "Withdrawn", REQUESTED: "Awaiting approval", APPROVED: "Approved", CALCULATED: "Calculated" } as Record<string,string>)[status] ?? "Status unavailable";
 }
 function outcomeLabel(outcome: string) {
-  return outcome === "PASS" ? "Pass" : outcome === "FAIL" ? "Not passed" : outcome.replaceAll("_", " ").toLowerCase();
+  return ({ PASS: "Pass", FAIL: "Not passed", WITHHELD: "Withheld", ABSENT: "Absent" } as Record<string,string>)[outcome] ?? "Outcome unavailable";
+}
+function examTypeLabel(type: string) {
+  return ({ TERM: "Term examination", SEMESTER: "Semester examination", MIDTERM: "Mid-term examination", FINAL: "Final examination", INTERNAL: "Internal assessment" } as Record<string,string>)[type] ?? "Examination";
+}
+function specialCodeLabel(code: string | null) {
+  return ({ AB: "Absent", MP: "Malpractice review", WH: "Withheld", MEDICAL_ABSENT: "Medical absence" } as Record<string,string>)[code ?? ""] ?? "—";
 }
 
 export default function ResultsAndMarksheetPage() {
@@ -121,7 +127,7 @@ export default function ResultsAndMarksheetPage() {
       <div className="app-form-grid">
         <SelectField id="marksheet-exam" label="Exam" required value={examId} onChange={(event) => setExamId(event.target.value)} disabled={!institutionId}>
           <option value="">Choose an exam</option>
-          {exams.map((exam) => <option key={exam.exam_id} value={exam.exam_id}>{exam.exam_name} · {exam.exam_type}</option>)}
+          {exams.map((exam) => <option key={exam.exam_id} value={exam.exam_id}>{exam.exam_name} · {examTypeLabel(exam.exam_type)}</option>)}
         </SelectField>
         <TextField id="marksheet-admission" label="Student admission number" required value={admissionNumber} onChange={(event) => setAdmissionNumber(event.target.value)} />
       </div>
@@ -134,7 +140,7 @@ export default function ResultsAndMarksheetPage() {
         <Button type="button" variant="secondary" onClick={() => void downloadMarksheetPdf()}>Download PDF marksheet</Button>
         <div className="attendance-oversight__table-wrap"><table className="eds-table">
           <thead><tr><th>Subject</th><th>Marks</th><th>Grade band</th><th>Grade points</th><th>Result</th></tr></thead>
-          <tbody>{marksheet.lines.map((line, index) => <tr key={index}><td>{line.subject_name}</td><td>{line.marks_obtained ?? line.special_code ?? "—"}</td><td>{line.grade_label ?? "—"}</td><td>{line.grade_points ?? "—"}</td><td>{line.is_pass === null ? "Pending" : line.is_pass ? "Pass" : "Not passed"}</td></tr>)}</tbody>
+          <tbody>{marksheet.lines.map((line, index) => <tr key={index}><td>{line.subject_name}</td><td>{line.marks_obtained ?? specialCodeLabel(line.special_code)}</td><td>{line.grade_label ?? "—"}</td><td>{line.grade_points ?? "—"}</td><td>{line.is_pass === null ? "Pending" : line.is_pass ? "Pass" : "Not passed"}</td></tr>)}</tbody>
         </table></div>
       </div>}
     </Panel>
