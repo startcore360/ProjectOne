@@ -81,17 +81,18 @@ public class PromotionPreviewService {
             sectionNames.putIfAbsent(sectionId,(String)row.get("sectionName"));
             bySection.computeIfAbsent(sectionId,k->new ArrayList<>());
             if(enrollmentId==null||row.get("studentProfileId")==null) continue;
-            BigDecimal percentage=resultPercentage(tenantId,run.getInstitutionId(),run.getFromSessionId(),(UUID)row.get("studentProfileId"));
+            ResultOutcome result=resultOutcome(tenantId,run.getInstitutionId(),run.getFromSessionId(),enrollmentId);
+            BigDecimal percentage=result==null?null:result.percentage();
             TargetPlacement placement;
-            if(percentage==null) {
+            if(result==null||percentage==null||!List.of("PASS","FAIL").contains(result.outcome())) {
                 TargetPlacement hold=resolveTargetPlacement(tenantId,run,(UUID)row.get("classId"),(UUID)row.get("semesterId"),(String)row.get("sectionName"),false);
-                placement="DETAIN".equals(hold.decision())
-                        ?new TargetPlacement("DETAIN",hold.targetSectionId(),"No approved final result is recorded. Hold the student in the same class or semester until results are approved.")
-                        :hold;
+                String reason=result==null?"No published final result is recorded. Hold the student in the same class or semester until results are published."
+                        :"The latest published result is "+result.outcome().toLowerCase()+". Hold the student in the same class or semester until the result is resolved.";
+                placement="DETAIN".equals(hold.decision())?new TargetPlacement("DETAIN",hold.targetSectionId(),reason):hold;
             } else {
-                UUID programId=programForSection(tenantId,(UUID)row.get("semesterId"));
+                UUID programId=programForSection(tenantId,run.getInstitutionId(),(UUID)row.get("semesterId"));
                 BigDecimal studentPassMark=resolvePassMark(tenantId,run.getInstitutionId(),programId);
-                boolean passed=percentage.compareTo(studentPassMark)>=0;
+                boolean passed="PASS".equals(result.outcome())&&percentage.compareTo(studentPassMark)>=0;
                 placement=resolveTargetPlacement(tenantId,run,(UUID)row.get("classId"),(UUID)row.get("semesterId"),(String)row.get("sectionName"),passed);
             }
             UUID targetSection=placement.targetSectionId();
