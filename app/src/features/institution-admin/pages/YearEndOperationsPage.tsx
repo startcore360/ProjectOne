@@ -21,6 +21,7 @@ export default function YearEndOperationsPage(){
  const approve=async()=>{if(!tenantId||!run)return;setBusy(true);setError("");try{const updated=await academicService.decidePromotionRun(tenantId,run.promotionRunId,{decision:"APPROVED"});setRun(updated);setMessage("The promotion run was approved. The requester cannot approve their own run.");}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
  return <div className="app-page">
   <PageHeader title="Year-end promotion and academic year" description="Open the next academic year, preview each student's outcome, obtain independent approval, apply placements, and undo within seven days when no new-year records exist."/>
+  {loading&&<Notice tone="info">Loading institutions and academic years…</Notice>}
   {error&&<Notice tone="danger">{error} If access is denied, contact the institution administrator.</Notice>}
   {message&&<Notice tone="success">{message}</Notice>}
   <Panel title="Select institution and academic year">
