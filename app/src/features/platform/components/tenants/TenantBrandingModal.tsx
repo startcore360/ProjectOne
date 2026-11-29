@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, EmptyState, ErrorState, Modal, Notice, SkeletonCard, SkeletonText, TextField } from "../../../../design-system/components";
 import api from "../../../../services/axios";
 import { readErrorMessage } from "../common/types";
@@ -30,6 +30,7 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
   const [removeLogo, setRemoveLogo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -149,11 +150,20 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
                 </Button>
               )}
             </div>
-            <label htmlFor="branding-logo" style={{ display: "block", marginTop: "var(--space-2)" }}>
-              Upload a new logo (PNG or SVG, up to 512 KB)
-            </label>
-            <input id="branding-logo" type="file" accept="image/png,image/svg+xml"
-              onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+            <input
+              ref={logoInputRef}
+              id="branding-logo"
+              type="file"
+              accept="image/png,image/svg+xml"
+              tabIndex={-1}
+              aria-hidden="true"
+              className="app-file-input"
+              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            />
+            <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => logoInputRef.current?.click()}>
+              Choose logo
+            </Button>
+            <p className="app-field-hint">PNG or SVG, up to 512 KB.</p>
             {fileError && <Notice tone="danger">{fileError}</Notice>}
           </div>
           <div className="app-form-grid">
