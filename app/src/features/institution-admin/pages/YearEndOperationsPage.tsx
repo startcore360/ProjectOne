@@ -43,6 +43,8 @@ export default function YearEndOperationsPage(){
     </div>
     <PromotionWorkflowPanel tenantId={tenantId??""} runId={run.promotionRunId} institutionType={institution?.institutionType??"SCHOOL"} initialStatus={run.status}/>
   </Panel>}
-  {!institutionsLoading&&institutions.length===0&&<EmptyState title="No institutions available" description="No active school or college is available in your account. Ask the tenant administrator to activate an institution or grant you access."/>}\n  {institution&&!loading&&sessions.length===0&&<EmptyState title="No academic years found" description="This institution has no available academic years. Ask the institution administrator to configure the current academic year before opening the next one."/>}\n  {!institution&&institutions.length>0&&<EmptyState title="Choose an institution" description="Select a school or college to open the next academic year and manage year-end student placements."/>}
+  {!institutionsLoading&&institutions.length===0&&<EmptyState title="No institutions available" description="No active school or college is available in your account. Ask the tenant administrator to activate an institution or grant you access."/>}
+  {institution&&!loading&&sessions.length===0&&<EmptyState title="No academic years found" description="This institution has no available academic years. Ask the institution administrator to configure the current academic year before opening the next one."/>}
+  {!institution&&institutions.length>0&&<EmptyState title="Choose an institution" description="Select a school or college to open the next academic year and manage year-end student placements."/>}
  </div>;
 }
