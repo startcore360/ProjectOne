@@ -105,7 +105,7 @@ export default function PromotionWorkflowPanel({ tenantId, runId, institutionTyp
           </article>)}
         </section>)}
       <div className="app-inline-actions">
-        <Button variant="secondary" onClick={()=>void load()} busy={loading || busy}>Refresh preview</Button>
+        <Button variant="secondary" onClick={()=>void load()} busy={loading || busy}>Reload saved preview</Button>
         {status === "APPROVED" && <Button onClick={()=>void apply()} busy={busy}>Apply promotion run</Button>}
         {(status === "EXECUTED" || status === "PARTIAL_EXECUTED") && <Button variant="danger" onClick={()=>void undo()} busy={busy}>Undo within seven days</Button>}
       </div>
