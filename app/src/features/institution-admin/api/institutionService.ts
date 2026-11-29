@@ -4,95 +4,9 @@ export type InstitutionType = "COLLEGE" | "SCHOOL";
 export type InstitutionStatus = "DRAFT" | "ACTIVE" | "BLOCKED" | "ARCHIVED";
 
 export type InstitutionItem = {
-  tenantId: string;
-  institutionId: string;
-  institutionType: InstitutionType;
-  institutionCode: string;
-  institutionName: string;
-  status: InstitutionStatus;
-  externalUniversityMode: boolean;
-  underUniversity: boolean;
-  addressLine?: string;
-  city?: string;
-  stateName?: string;
-  postalCode?: string;
-  principalInviteEmail?: string;
-  activatedAt?: string;
-  createdAt: string;
-  updatedAt: string;
-  rowVersion: number;
-
-  async listPeriodStructures(tenantId: string, institutionId: string): Promise<PeriodStructureItem[]> {
-    const res = await api.get<PeriodStructureItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`);
-    return res.data;
-  },
-  async createPeriodStructure(tenantId: string, institutionId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
-    const res = await api.post<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`, payload);
-    return res.data;
-  },
-  async updatePeriodStructure(tenantId: string, institutionId: string, structureId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
-    const res = await api.put<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/${structureId}`, payload);
-    return res.data;
-  },
-  async getPeriodTemplate(tenantId: string, institutionId: string, template: string): Promise<PeriodStructureSlot[]> {
-    const res = await api.get<Array<PeriodStructureSlot & { startTime: string; endTime: string }>>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/templates/${template}`);
-    return res.data;
-  },
-  async previewPeriodStructureCopy(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
-    const res = await api.get<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy-preview`, { params: { targetAcademicSessionId } });
-    return res.data;
-  },
-  async copyPreviousYearPeriodStructures(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
-    const res = await api.post<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy`, null, { params: { targetAcademicSessionId } });
-    return res.data;
-  },
-  async listRooms(tenantId: string, institutionId: string): Promise<RoomItem[]> {
-    const res = await api.get<RoomItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`);
-    return res.data;
-  },
-  async createRoom(tenantId: string, institutionId: string, payload: { name: string; kind: RoomItem["kind"]; capacity?: number | null }): Promise<RoomItem> {
-    const res = await api.post<RoomItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`, payload);
-    return res.data;
-  },
-  async setRoomStatus(tenantId: string, institutionId: string, roomId: string, status: RoomItem["status"]): Promise<void> {
-    await api.patch(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms/${roomId}/status`, { status });
-  },
-
-  async listPeriodStructures(tenantId: string, institutionId: string): Promise<PeriodStructureItem[]> {
-    const res = await api.get<PeriodStructureItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`);
-    return res.data;
-  },
-  async createPeriodStructure(tenantId: string, institutionId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
-    const res = await api.post<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`, payload);
-    return res.data;
-  },
-  async updatePeriodStructure(tenantId: string, institutionId: string, structureId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
-    const res = await api.put<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/${structureId}`, payload);
-    return res.data;
-  },
-  async getPeriodTemplate(tenantId: string, institutionId: string, template: string): Promise<PeriodStructureSlot[]> {
-    const res = await api.get<Array<PeriodStructureSlot & { startTime: string; endTime: string }>>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/templates/${template}`);
-    return res.data;
-  },
-  async previewPeriodStructureCopy(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
-    const res = await api.get<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy-preview`, { params: { targetAcademicSessionId } });
-    return res.data;
-  },
-  async copyPreviousYearPeriodStructures(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
-    const res = await api.post<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy`, null, { params: { targetAcademicSessionId } });
-    return res.data;
-  },
-  async listRooms(tenantId: string, institutionId: string): Promise<RoomItem[]> {
-    const res = await api.get<RoomItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`);
-    return res.data;
-  },
-  async createRoom(tenantId: string, institutionId: string, payload: { name: string; kind: RoomItem["kind"]; capacity?: number | null }): Promise<RoomItem> {
-    const res = await api.post<RoomItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`, payload);
-    return res.data;
-  },
-  async setRoomStatus(tenantId: string, institutionId: string, roomId: string, status: RoomItem["status"]): Promise<void> {
-    await api.patch(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms/${roomId}/status`, { status });
-  },
+  tenantId: string; institutionId: string; institutionType: InstitutionType; institutionCode: string; institutionName: string;
+  status: InstitutionStatus; externalUniversityMode: boolean; underUniversity: boolean; addressLine?: string; city?: string;
+  stateName?: string; postalCode?: string; principalInviteEmail?: string; activatedAt?: string; createdAt: string; updatedAt: string; rowVersion: number;
 };
 
 export type InstitutionIdFormats = {
@@ -209,6 +123,7 @@ export type SubjectItem = {
   subjectName: string;
   credits: number;
   isElective: boolean;
+  category: "COMPULSORY" | "OPTIONAL" | "LANGUAGE";
   status: string;
 };
 
@@ -633,4 +548,33 @@ export const institutionService = {
     );
     return res.data;
   },
+
+  async listPeriodStructures(tenantId: string, institutionId: string): Promise<PeriodStructureItem[]> {
+    const res = await api.get<PeriodStructureItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`); return res.data;
+  },
+  async createPeriodStructure(tenantId: string, institutionId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
+    const res = await api.post<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`, payload); return res.data;
+  },
+  async updatePeriodStructure(tenantId: string, institutionId: string, structureId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
+    const res = await api.put<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/${structureId}`, payload); return res.data;
+  },
+  async getPeriodTemplate(tenantId: string, institutionId: string, template: string): Promise<PeriodStructureSlot[]> {
+    const res = await api.get<PeriodStructureSlot[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/templates/${template}`); return res.data;
+  },
+  async previewPeriodStructureCopy(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
+    const res = await api.get<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy-preview`, { params: { targetAcademicSessionId } }); return res.data;
+  },
+  async copyPreviousYearPeriodStructures(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
+    const res = await api.post<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy`, null, { params: { targetAcademicSessionId } }); return res.data;
+  },
+  async listRooms(tenantId: string, institutionId: string): Promise<RoomItem[]> {
+    const res = await api.get<RoomItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`); return res.data;
+  },
+  async createRoom(tenantId: string, institutionId: string, payload: { name: string; kind: RoomItem["kind"]; capacity?: number | null }): Promise<RoomItem> {
+    const res = await api.post<RoomItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`, payload); return res.data;
+  },
+  async setRoomStatus(tenantId: string, institutionId: string, roomId: string, status: RoomItem["status"]): Promise<void> {
+    await api.patch(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms/${roomId}/status`, { status });
+  },
+
 };
