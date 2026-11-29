@@ -90,6 +90,7 @@ const TimetableGridPage = lazy(() => import("../features/academic/pages/Timetabl
 const DailyAttendanceSheetPage = lazy(() => import("../features/academic/pages/DailyAttendanceSheetPage"));
 const AttendanceOversightPage = lazy(() => import("../features/academic/pages/AttendanceOversightPage"));
 const AttendanceRegisterPage = lazy(() => import("../features/academic/pages/AttendanceRegisterPage"));
+const AttendanceCorrectionRequestPage = lazy(() => import("../features/academic/pages/AttendanceCorrectionRequestPage"));
 const StudentMedicalExemptionPage = lazy(() => import("../features/academic/pages/StudentMedicalExemptionPage"));
 const MedicalExemptionReviewPage = lazy(() => import("../features/academic/pages/MedicalExemptionReviewPage"));
 const MarksEntrySheetPage = lazy(() => import("../features/academic/pages/MarksEntrySheetPage"));
@@ -222,6 +223,7 @@ export default function AppRoutes() {
               <Route path="/academic/timetable" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.timetable}><TimetableGridView /></ActionGate>} />
               <Route path="/academic/timetable/grid" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.timetable}><TimetableGridPage /></ActionGate>} />
               <Route path="/academic/attendance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.attendance}><AttendanceRegisterPage /></ActionGate>} />
+              <Route path="/academic/attendance/corrections" element={<ActionGate anyOf={["ATTENDANCE_CORRECTION_REQUEST"]}><AttendanceCorrectionRequestPage /></ActionGate>} />
               <Route path="/academic/attendance/daily" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.attendance}><DailyAttendanceSheetPage /></ActionGate>} />
               <Route path="/academic/attendance/oversight" element={<ActionGate anyOf={["ATTENDANCE_CORRECTION_APPROVE"]}><AttendanceOversightPage /></ActionGate>} />
               <Route path="/student/medical-exemptions" element={<ActionGate anyOf={["STUDENT_LEAVE_APPLY"]}><StudentMedicalExemptionPage /></ActionGate>} />
