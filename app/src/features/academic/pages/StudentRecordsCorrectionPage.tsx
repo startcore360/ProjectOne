@@ -8,6 +8,8 @@ type Student = { studentProfileId: string; fullName: string; admissionId: string
 type Note = { student_note_id: string; note_type: string; body: string; added_by_user_id: string; created_at: string; corrects_note_id: string | null };
 type Correction = { certificate_request_id: string; details: string; correction_payload: unknown; full_name: string; admission_id: string; student_code: string };
 
+function noteTypeLabel(type: string) { return type === "DISCIPLINE" ? "Discipline note" : type === "HEALTH" ? "Health note" : "Student note"; }
+
 export default function StudentRecordsCorrectionPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -110,7 +112,7 @@ export default function StudentRecordsCorrectionPage() {
       {loading ? <p role="status">Loading student notes…</p> : notes.length === 0 ? <EmptyState title="No notes loaded" description="Choose a student and load the notes visible to your active role." /> : <>
         <SelectField id="original-note" label="Original note" value={noteId} onChange={(event) => setNoteId(event.target.value)}>
           <option value="">Choose a note to correct</option>
-          {notes.map((note) => <option key={note.student_note_id} value={note.student_note_id}>{note.note_type} · {new Date(note.created_at).toLocaleDateString()} · {note.body.slice(0,70)}</option>)}
+          {notes.map((note) => <option key={note.student_note_id} value={note.student_note_id}>{noteTypeLabel(note.note_type)} · {new Date(note.created_at).toLocaleDateString()} · {note.body.slice(0,70)}</option>)}
         </SelectField>
         {noteId && <p>{notes.find((note) => note.student_note_id === noteId)?.body}</p>}
         <TextAreaField id="note-correction-body" label="Correction note" required value={correctionBody} onChange={(event) => setCorrectionBody(event.target.value)} rows={4} />
