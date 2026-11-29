@@ -379,6 +379,7 @@ public class PromotionService {
                 principal.userAccountId().toString(), tenantId.toString(),
                 "Promotion run " + runId + " applied; success=" + succeeded + ", failed=" + failed);
         return PromotionRunResponse.from(run, summary);
+    }
 
     @Transactional
     public PromotionRunResponse undoPromotionRun(UUID tenantId, TenantPrincipal principal, UUID runId) {
@@ -416,6 +417,5 @@ public class PromotionService {
         auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED,null,principal.userAccountId().toString(),
                 tenantId.toString(),"Promotion run "+runId+" undo attempted; reverted="+reverted+", blocked="+blocked);
         return PromotionRunResponse.from(run,message);
-    }
     }
 }
