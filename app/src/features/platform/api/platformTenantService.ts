@@ -95,6 +95,7 @@ export type TenantActivationPaymentOption = {
 
 export type TenantActivationBlocker = {
   code: string;
+  severity: string;
   title: string;
   description: string;
   requiredRole: string;
