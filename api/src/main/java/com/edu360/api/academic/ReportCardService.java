@@ -70,18 +70,18 @@ public class ReportCardService {
             String message = ex.getMostSpecificCause() == null ? ex.getMessage() : ex.getMostSpecificCause().getMessage();
             if (message != null && message.contains("PUBLISH_GATE_BLOCKED_FEE_BALANCE_UNAVAILABLE")) {
                 throw new BusinessRuleViolationException("PUBLISH_GATE_BLOCKED_FEE_BALANCE_UNAVAILABLE",
-                        "Publication is blocked until the fee-balance integration is available.");
+                        "We could not confirm the student's fee balance, so the result was not published. Try again when fee records are available, or contact the finance office.");
             }
             if (message != null && message.contains("PUBLISH_GATE_BLOCKED_FEE_DUES")) {
                 throw new BusinessRuleViolationException("PUBLISH_GATE_BLOCKED_FEE_DUES",
-                        "Publication is blocked because outstanding fee dues remain.");
+                        "The result was not published because fees are still due. Contact the finance office to confirm payment.");
             }
             if (message != null && message.contains("PUBLISH_GATE_BLOCKED_MODERATION")) {
                 throw new BusinessRuleViolationException("PUBLISH_GATE_BLOCKED_MODERATION",
-                        "Publication is blocked until every examination mark is approved.");
+                        "The result was not published because some marks still need approval. Ask the examination office to complete moderation.");
             }
             if (message != null && message.contains("TERM_LOCKED")) {
-                throw new BusinessRuleViolationException("TERM_LOCKED", "The academic term is locked.");
+                throw new BusinessRuleViolationException("TERM_LOCKED", "The academic term is locked. Ask the Registrar or academic administrator to review the lock.");
             }
             throw ex;
         }
