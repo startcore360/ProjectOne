@@ -37,9 +37,6 @@ ALTER TABLE app.promotion_run_item
     ADD COLUMN IF NOT EXISTS previous_ended_on date,
     ADD COLUMN IF NOT EXISTS new_enrollment_id uuid,
     ADD COLUMN IF NOT EXISTS undone_at timestamptz,
-    ADD COLUMN IF NOT EXISTS result_percentage numeric(6,2),
-    ADD COLUMN IF NOT EXISTS decision_reason text,
-    ADD COLUMN IF NOT EXISTS overridden boolean NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS previous_student_status text,
     ADD COLUMN IF NOT EXISTS previous_student_status_reason text;
 
@@ -57,12 +54,6 @@ ALTER TABLE app.promotion_run_item
     ADD CONSTRAINT ck_promotion_run_item_target_section
     CHECK ((decision IN ('PROMOTE','DETAIN') AND target_section_id IS NOT NULL)
         OR (decision IN ('GRADUATE','LEFT_OUT') AND target_section_id IS NULL)),
-    ADD CONSTRAINT ck_promotion_run_item_decision_reason
-    CHECK (decision_reason IS NULL OR char_length(decision_reason) BETWEEN 1 AND 500),
-    ADD CONSTRAINT ck_promotion_run_item_result_percentage
-    CHECK (result_percentage IS NULL OR result_percentage BETWEEN 0 AND 100),
-    ADD CONSTRAINT ck_promotion_run_item_override_reason
-    CHECK (NOT overridden OR (decision_reason IS NOT NULL AND char_length(btrim(decision_reason)) > 0)),
     ADD CONSTRAINT ck_promotion_run_item_previous_outcome
     CHECK (previous_outcome IS NULL OR previous_outcome IN
            ('IN_PROGRESS','PROMOTED','DETAINED','WITHDRAWN','TRANSFERRED','DROPPED','GRADUATED'));
