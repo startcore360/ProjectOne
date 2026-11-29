@@ -49,7 +49,7 @@ public class StaffLeavePolicyController {
         return ResponseEntity.ok(policies.savePolicy(tenantId, principal.userAccountId(), institutionId, request));
     }
 
-    @GetMapping("/carry-forward-preview")
+    @PostMapping("/carry-forward-preview")
     public ResponseEntity<LeaveCarryForwardPreviewResponse> previewCarryForward(
             @PathVariable UUID tenantId,
             @PathVariable UUID institutionId,
