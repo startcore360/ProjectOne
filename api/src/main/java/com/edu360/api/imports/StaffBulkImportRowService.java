@@ -44,6 +44,8 @@ public class StaffBulkImportRowService {
                 Boolean.class, actor.tenantId(), institutionId);
         if ("HEAD_OF_DEPARTMENT".equals(row.roleCode()) && !college)
             throw new BusinessRuleViolationException("HOD_COLLEGE_ONLY", "HOD can only be assigned in a college. Change the role or choose a college.");
+        if ("HEAD_OF_DEPARTMENT".equals(row.roleCode()) && (row.department()==null || row.department().isBlank()))
+            throw new BusinessRuleViolationException("HOD_DEPARTMENT_REQUIRED", "Choose the department for this HOD in the CSV row.");
         if (("SCHOOL_PRINCIPAL".equals(row.roleCode()) || "PRINCIPAL_COLLEGE".equals(row.roleCode()))
                 && Boolean.TRUE.equals(jdbc.queryForObject("""
                     select exists(select 1 from app.user_role_assignment ura
@@ -74,6 +76,10 @@ public class StaffBulkImportRowService {
                 """, UUID.class, actor.tenantId(), staffId, institutionId);
         if (departmentId != null) jdbc.update("update app.staff_assignment set department_id=?, updated_by=? where tenant_id=? and staff_assignment_id=?",
                 departmentId, actor.userAccountId(), actor.tenantId(), staffAssignmentId);
+        if ("HEAD_OF_DEPARTMENT".equals(row.roleCode())) jdbc.update("""
+                update app.department set hod_staff_assignment_id=?,updated_by=?
+                where tenant_id=? and institution_id=? and department_id=?
+                """, staffAssignmentId, actor.userAccountId(), actor.tenantId(), institutionId, departmentId);
 
         List<UUID> sections = resolveSections(actor.tenantId(), institutionId, row.classes());
         if ("CLASS_TEACHER".equals(row.roleCode())) {
@@ -85,6 +91,8 @@ public class StaffBulkImportRowService {
                     row.joiningDate(), actor.userAccountId(), actor.userAccountId());
         }
         List<String> subjects = split(row.subjects());
+        if (!subjects.isEmpty() && sections.isEmpty()) throw new BusinessRuleViolationException("SUBJECT_CLASS_REQUIRED",
+                "Choose at least one class or section for the listed subjects. Add the class or section in this row and upload again.");
         for (UUID sectionId : sections) for (String subject : subjects) {
             List<UUID> offerings = jdbc.query("""
                     select co.course_offering_id from app.course_offering co
@@ -127,6 +135,10 @@ public class StaffBulkImportRowService {
             resolved.add(ids.get(0));
         }
         return List.copyOf(resolved);
+    }
+    private static String normalizeMobile(String value) {
+        String cleaned=value.trim().replaceAll("[\\\\s()-]","");
+        return cleaned.matches("^[6-9][0-9]{9}$") ? "+91"+cleaned : cleaned;
     }
     private static List<String> split(String value) {
         if (value == null || value.isBlank()) return List.of();
