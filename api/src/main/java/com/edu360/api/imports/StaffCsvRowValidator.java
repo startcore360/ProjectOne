@@ -3,6 +3,7 @@ package com.edu360.api.imports;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -24,7 +25,13 @@ public class StaffCsvRowValidator {
     public StaffCsvRowValidator(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public record Row(String fullName, String email, String mobile, String role, String subjects, String classes,
-            String department, String joiningDate, String employmentType, String qualification, String experienceYears) {}
+            String department, String joiningDate, String employmentType, String qualification, String experienceYears,
+            String academicYear) {
+        public Row(String fullName, String email, String mobile, String role, String subjects, String classes,
+                String department, String joiningDate, String employmentType, String qualification, String experienceYears) {
+            this(fullName,email,mobile,role,subjects,classes,department,joiningDate,employmentType,qualification,experienceYears,null);
+        }
+    }
     public record Issue(String field, String code, String message) {}
     public record Result(String roleCode, LocalDate joinedOn, List<Issue> issues) {
         public boolean valid() { return issues.isEmpty(); }
@@ -53,6 +60,15 @@ public class StaffCsvRowValidator {
         if (blank(row.employmentType())) add(issues, "employmentType", "REQUIRED_FIELD", "Choose PERMANENT, CONTRACT, PART_TIME or VISITING.");
         else if (!EMPLOYMENT_TYPES.contains(row.employmentType().trim().toUpperCase(Locale.ROOT)))
             add(issues, "employmentType", "INVALID_EMPLOYMENT_TYPE", "Employment type must be PERMANENT, CONTRACT, PART_TIME or VISITING.");
+        if (!blank(row.experienceYears())) {
+            try {
+                BigDecimal years = new BigDecimal(row.experienceYears().trim());
+                if (years.signum() < 0 || years.scale() > 1 || years.precision() > 4)
+                    add(issues, "experienceYears", "INVALID_EXPERIENCE_YEARS", "Experience years must be between 0 and 999.9, with at most one decimal place.");
+            } catch (NumberFormatException ex) {
+                add(issues, "experienceYears", "INVALID_EXPERIENCE_YEARS", "Enter experience years as a number, for example 5 or 5.5.");
+            }
+        }
         if (institutionId == null) add(issues, "institutionId", "REQUIRED_FIELD", "Choose an institution before importing staff.");
         else validateAcademicNames(row,tenantId,institutionId,college,issues);
         return new Result(roleCode, joined, List.copyOf(issues));
