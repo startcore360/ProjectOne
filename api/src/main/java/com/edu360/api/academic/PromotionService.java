@@ -375,5 +375,40 @@ public class PromotionService {
                 principal.userAccountId().toString(), tenantId.toString(),
                 "Promotion run " + runId + " applied; success=" + succeeded + ", failed=" + failed);
         return PromotionRunResponse.from(run, summary);
+
+    @Transactional
+    public PromotionRunResponse undoPromotionRun(UUID tenantId, TenantPrincipal principal, UUID runId) {
+        PromotionRun run=repository.findByIdTenantIdAndIdPromotionRunId(tenantId,runId)
+                .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","Promotion run not found."));
+        permissionEvaluatorService.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),
+                "PROMOTION_RUN",RbacScope.institution(run.getInstitutionId()),RbacTarget.NONE);
+        if(promotionItems==null || studentTransactions==null)
+            throw new BusinessRuleViolationException("PROMOTION_UNDO_UNAVAILABLE","Undo processing is not configured. Contact the application administrator.");
+        if(run.getUndoUntil()==null || Instant.now().isAfter(run.getUndoUntil()))
+            throw new BusinessRuleViolationException("PROMOTION_UNDO_EXPIRED","The seven-day undo period has ended. Contact the institution administrator for a supported correction.");
+        if(!"EXECUTED".equals(run.getStatus()) && !"PARTIAL_EXECUTED".equals(run.getStatus()))
+            throw new BusinessRuleViolationException("PROMOTION_NOT_UNDOABLE","Only an applied promotion run can be undone.");
+        List<PromotionRunItem> applied=promotionItems.findByIdTenantIdAndPromotionRunIdOrderByCreatedAt(tenantId,runId)
+                .stream().filter(item->"SUCCEEDED".equals(item.getExecutionStatus())).toList();
+        int reverted=0,blocked=0;
+        for(PromotionRunItem item:applied) {
+            try {
+                studentTransactions.undoOne(tenantId,runId,item.getId().getPromotionRunItemId(),principal.userAccountId());
+                reverted++;
+            } catch(RuntimeException failure) {
+                blocked++;
+            }
+        }
+        run.setStatus(blocked==0?"REVERTED":"PARTIAL_EXECUTED");
+        if(blocked==0) run.setRevertedAt(Instant.now());
+        run.setExecutionSummary("{\"reverted\":" + reverted + ",\"blocked\":" + blocked + "}");
+        run.setUpdatedAt(Instant.now()); run.setUpdatedBy(principal.userAccountId());
+        run=repository.save(run);
+        String message=reverted+" student placement(s) restored; "+blocked+" could not be undone. "
+                +(blocked==0?"The previous academic-year placements are restored.":"Open each blocked student's message, remove attendance, marks or invoice records through the owning module where policy allows, and contact the institution administrator.");
+        auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED,null,principal.userAccountId().toString(),
+                tenantId.toString(),"Promotion run "+runId+" undo attempted; reverted="+reverted+", blocked="+blocked);
+        return PromotionRunResponse.from(run,message);
+    }
     }
 }
