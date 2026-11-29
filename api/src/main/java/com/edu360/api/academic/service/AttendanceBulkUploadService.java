@@ -76,6 +76,9 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     @Transactional
     public Map<String,Object> validate(UUID tenantId, TenantPrincipal actor, UUID institutionId, String csvContent) {
         authorize(tenantId, actor, institutionId, "ATTENDANCE_BULK_UPLOAD");
+        String activeRole=TenantContext.currentActiveRoleCode();
+        if(activeRole==null||activeRole.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before uploading attendance.");
+        boolean adminUpload=Set.of("COLLEGE_ADMIN","SCHOOL_ADMIN").contains(activeRole);
         if(csvContent==null||csvContent.isBlank()) throw new BusinessRuleViolationException("ATTENDANCE_CSV_REQUIRED","Choose an attendance CSV file before checking it.");
         List<List<String>> parsed=parse(csvContent);
         if(parsed.size()<2) throw new BusinessRuleViolationException("ATTENDANCE_CSV_EMPTY","The file must include the template header and at least one student row.");
@@ -107,9 +110,6 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 .totalRows(total).validRows(0).errorRows(0).createdAt(Instant.now()).createdBy(actor.userAccountId())
                 .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).rowVersion(1).build();
         jobs.save(job);
-        String activeRole=TenantContext.currentActiveRoleCode();
-        if(activeRole==null||activeRole.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before uploading attendance.");
-        boolean adminUpload=Set.of("COLLEGE_ADMIN","SCHOOL_ADMIN").contains(activeRole);
         String uploaderKind=adminUpload?"ADMIN":"ASSIGNED_TEACHER";
         Set<String> seen=new HashSet<>(); int valid=0, invalid=0;
         for(int i=1;i<parsed.size();i++) {
