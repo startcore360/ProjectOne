@@ -32,7 +32,6 @@ import com.edu360.api.files.FileObjectRepository;
 import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.identity.StudentCreateRequest;
-import com.edu360.api.identity.StudentProfileResponse;
 import com.edu360.api.identity.UserAccountRepository;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.imports.dto.ImportJobResponse;
@@ -551,11 +550,7 @@ public class UserBulkUploadService {
                             rollValue == null || rollValue.isBlank() ? null : rollValue.trim());
                     TenantPrincipal importActor = new TenantPrincipal(principal.tenantId(),
                             principal.userAccountId(), UserType.STAFF, "Bulk student import", false);
-                    StudentProfileResponse createdStudent = rowService.createStudent(importActor, studentRequest);
-                    if (createdStudent.temporaryPassword() != null && !createdStudent.temporaryPassword().isBlank()) {
-                        signInSheetEntries.add(new SignInSheetEntry(createdStudent.fullName(), "STUDENT",
-                                createdStudent.studentCode(), createdStudent.temporaryPassword()));
-                    }
+                    rowService.createStudent(importActor, studentRequest);
                 } else {
                     UserType userType = ("FACULTY".equals(normalizedUserType) || "TEACHER".equals(normalizedUserType))
                             ? UserType.STAFF : UserType.valueOf(normalizedUserType);

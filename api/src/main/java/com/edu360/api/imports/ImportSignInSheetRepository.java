@@ -15,4 +15,14 @@ public interface ImportSignInSheetRepository extends JpaRepository<ImportSignInS
  WHERE tenant_id=:tenantId AND import_job_id=:importJobId AND requesting_user_id=:requestingUserId AND status='AVAILABLE' AND expires_at<=now()
  """,nativeQuery=true)
  int expireAvailable(@Param("tenantId") UUID tenantId,@Param("importJobId") UUID importJobId,@Param("requestingUserId") UUID requestingUserId);
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE app.import_sign_in_sheet
+               SET status = 'EXPIRED', downloaded_at = NULL, updated_by = :requestingUserId
+             WHERE tenant_id = :tenantId AND import_job_id = :importJobId
+               AND requesting_user_id = :requestingUserId AND status = 'DOWNLOADED'
+            """, nativeQuery = true)
+    int expireAfterCacheMiss(@Param("tenantId") UUID tenantId,
+            @Param("importJobId") UUID importJobId,
+            @Param("requestingUserId") UUID requestingUserId);
 }

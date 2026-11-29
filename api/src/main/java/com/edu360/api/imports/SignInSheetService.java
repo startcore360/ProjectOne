@@ -30,7 +30,9 @@ public class SignInSheetService {
   if("EXPIRED".equals(row.getStatus())||!row.getExpiresAt().isAfter(Instant.now())){sheets.expireAvailable(tenantId,jobId,principal.userAccountId());throw expired();}
   int claimed=sheets.claimForDownload(tenantId,jobId,principal.userAccountId());
   if(claimed!=1){ImportSignInSheet latest=sheets.findByIdTenantIdAndIdImportJobId(tenantId,jobId).orElseThrow(this::expired);if("DOWNLOADED".equals(latest.getStatus()))throw alreadyDownloaded();throw expired();}
-  return store.consume(new InMemorySignInSheetStore.Key(tenantId,jobId,principal.userAccountId()),Instant.now()).orElseThrow(this::expired);
+  var pdf=store.consume(new InMemorySignInSheetStore.Key(tenantId,jobId,principal.userAccountId()),Instant.now());
+  if(pdf.isEmpty()){sheets.expireAfterCacheMiss(tenantId,jobId,principal.userAccountId());throw expired();}
+  return pdf.get();
  }
  private ApiException alreadyDownloaded(){return new ApiException(HttpStatus.CONFLICT,"SIGN_IN_SHEET_ALREADY_DOWNLOADED","This sheet was already downloaded. Reset passwords from Users if you lost it. Sign-in sheets can be downloaded only once; reset each person's password and hand it to them securely, or contact your Admin for help.");}
  private ApiException expired(){return new ApiException(HttpStatus.GONE,"SIGN_IN_SHEET_EXPIRED","The sign-in sheet is no longer available. Use Reset password for each person from Users. The temporary PDF expired or was lost when the server restarted; it cannot be rebuilt from stored data. Contact EDU 360 support if you need help.");}
