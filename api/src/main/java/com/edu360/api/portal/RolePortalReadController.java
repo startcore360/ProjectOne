@@ -56,8 +56,8 @@ public class RolePortalReadController {
               FROM app.student_enrollment e
               JOIN app.timetable_slot ts ON ts.tenant_id=e.tenant_id AND (ts.section_id=e.section_id OR (ts.subject_group_id IS NOT NULL AND EXISTS (SELECT 1 FROM app.subject_group_member gm WHERE gm.tenant_id=e.tenant_id AND gm.institution_id=e.institution_id AND gm.enrollment_id=e.enrollment_id AND gm.subject_group_id=ts.subject_group_id)))
               JOIN app.subject_allocation a ON a.tenant_id=ts.tenant_id AND a.subject_allocation_id=ts.subject_allocation_id AND a.institution_id=ts.institution_id AND a.status='ACTIVE'
-              JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id AND co.institution_id=ts.institution_id
-              JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id AND subj.institution_id=co.institution_id
+              JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.institution_id=a.institution_id AND co.course_offering_id=a.course_offering_id AND co.institution_id=ts.institution_id
+              JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.institution_id=co.institution_id AND subj.subject_id=co.subject_id AND subj.institution_id=co.institution_id
               LEFT JOIN app.substitute_assignment sub ON sub.tenant_id=a.tenant_id
                    AND sub.institution_id=ts.institution_id AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND ts.institution_id=e.institution_id
@@ -190,7 +190,7 @@ public class RolePortalReadController {
               LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
               LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
               LEFT JOIN app.attendance_session ses ON ses.tenant_id=ts.tenant_id
-                   AND ses.timetable_slot_id=ts.timetable_slot_id AND ses.attendance_date=CURRENT_DATE
+                   AND ses.institution_id=ts.institution_id AND ses.timetable_slot_id=ts.timetable_slot_id AND ses.attendance_date=CURRENT_DATE
              WHERE (
                 (EXISTS (SELECT 1 FROM app.subject_allocation al
                          WHERE al.tenant_id=ts.tenant_id AND al.institution_id=ts.institution_id AND al.subject_allocation_id=ts.subject_allocation_id AND al.institution_id=ts.institution_id
@@ -303,7 +303,7 @@ public class RolePortalReadController {
                    r.overall_outcome,r.semester_gpa,r.cgpa,r.calculated_at
               FROM app.student_enrollment en
               JOIN app.result r ON r.tenant_id=en.tenant_id AND r.enrollment_id=en.enrollment_id
-              JOIN app.exam e ON e.tenant_id=r.tenant_id AND e.exam_id=r.exam_id
+              JOIN app.exam e ON e.tenant_id=r.tenant_id AND e.institution_id=r.institution_id AND e.exam_id=r.exam_id
               JOIN app.result_publication pub ON pub.tenant_id=r.tenant_id AND pub.exam_id=r.exam_id
                    AND pub.institution_id=r.institution_id AND pub.status='PUBLISHED'
                    AND (pub.section_id IS NULL OR pub.section_id=en.section_id)
