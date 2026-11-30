@@ -1,0 +1,68 @@
+-- C18 / 109 SQL contract tests. Authored for sql/run_all.sh; intentionally not executed here.
+DO $$
+DECLARE t text; r record;
+BEGIN
+ FOREACH t IN ARRAY ARRAY['community_post','community_post_attachment','community_photo_consent_event',
+  'community_post_student_tag','community_post_reaction','community_comment','community_post_report',
+  'community_word_filter','community_moderation_log','community_moderation_queue'] LOOP
+  IF to_regclass('app.'||t) IS NULL THEN RAISE EXCEPTION 'C18_109_MISSING_TABLE: %',t; END IF;
+  IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=to_regclass('app.'||t)) THEN
+   RAISE EXCEPTION 'C18_109_RLS_NOT_FORCED: %',t;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_tenant') THEN
+   RAISE EXCEPTION 'C18_109_TENANT_POLICY_MISSING: %',t;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_institution') THEN
+   RAISE EXCEPTION 'C18_109_INSTITUTION_POLICY_MISSING: %',t;
+  END IF;
+ END LOOP;
+
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_photo_consent_event'::regclass
+   AND tgname='trg_community_photo_consent_append_only' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_CONSENT_NOT_APPEND_ONLY';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_moderation_log'::regclass
+   AND tgname='trg_community_moderation_log_append_only' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_MODERATION_LOG_NOT_APPEND_ONLY';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post_attachment'::regclass
+   AND tgname='trg_community_attachment_scan_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_CLEAN_SCAN_GUARD_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post_student_tag'::regclass
+   AND tgname='trg_community_tag_consent_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_PHOTO_CONSENT_GUARD_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
+   AND tgname='trg_community_comment_rate_limit' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_COMMENT_RATE_LIMIT_MISSING';
+ END IF;
+ IF has_table_privilege('edu_app','app.community_comment','DELETE') THEN
+  RAISE EXCEPTION 'C18_109_COMMENT_DELETE_GRANTED: hidden comments must remain stored';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
+   AND table_name='community_comment' AND column_name='hidden_by_user_id')
+  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
+   AND table_name='community_comment' AND column_name='hide_reason') THEN
+  RAISE EXCEPTION 'C18_109_HIDDEN_COMMENT_EVIDENCE_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
+   AND table_name='community_post' AND column_name='audience_target_id') THEN
+  RAISE EXCEPTION 'C18_109_AUDIENCE_SCOPE_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_post'::regclass
+   AND conname='ck_community_post_approver_not_author') THEN
+  RAISE EXCEPTION 'C18_109_SELF_APPROVAL_GUARD_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
+   AND tgname='trg_community_post_word_filter' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
+   AND tgname='trg_community_comment_word_filter' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_WORD_FILTER_QUEUE_HOOK_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_post_attachment'::regclass
+   AND contype='f' AND confrelid='app.file_object'::regclass) THEN
+  RAISE EXCEPTION 'C18_109_FILE_OBJECT_LINK_MISSING';
+ END IF;
+ RAISE NOTICE 'C18_109 contract checks passed';
+END $$;
