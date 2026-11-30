@@ -351,7 +351,7 @@ export default function PayrollPage() {
       const link = document.createElement("a");
       link.href = url; link.download = `payroll-bank-${month}.csv`; link.click();
       URL.revokeObjectURL(url);
-      setFeedback({ tone: "success", message: "Bank CSV export downloaded. Each staff record was added to the salary-access audit." });
+      setFeedback({ tone: "success", message: "Bank CSV export downloaded. Every included full account number was audited; staff with missing approved bank details were left out of the file." });
     } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
     finally { setWorking(false); }
   };
