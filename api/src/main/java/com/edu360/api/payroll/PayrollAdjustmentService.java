@@ -37,6 +37,7 @@ public class PayrollAdjustmentService {
             throw new IllegalArgumentException("Choose a bonus, advance recovery or arrears adjustment.");
         }
         BigDecimal amount=command.amount().setScale(0,RoundingMode.HALF_UP);
+        if(amount.signum()<=0) throw new IllegalArgumentException("The adjustment must be at least one rupee.");
         Line line=jdbc.query("""
                 SELECT l.payroll_line_id,l.payroll_run_id,l.gross_amount,l.earnings,l.deductions,l.net_amount,r.status
                   FROM app.payroll_line l JOIN app.payroll_run r
@@ -52,13 +53,13 @@ public class PayrollAdjustmentService {
                 "The staff payroll line could not be found in this institution.");
         if(!"DRAFT".equals(line.status())) throw new BusinessRuleViolationException("PAYROLL_MONTH_LOCKED",
                 "Adjustments can be changed only while payroll is a draft. Request an audited unlock after it is locked.");
-        BigDecimal gross=line.gross(),earnings=line.earnings(),deductions=line.deductions(),net=line.net();
+        BigDecimal gross=line.gross(),net=line.net();
         switch(kind) {
-            case "BONUS","ARREARS" -> { gross=gross.add(amount); earnings=earnings.add(amount); net=net.add(amount); }
+            case "BONUS","ARREARS" -> { gross=gross.add(amount); net=net.add(amount); }
             case "ADVANCE_RECOVERY" -> {
                 if(amount.compareTo(net)>0) throw new BusinessRuleViolationException("ADJUSTMENT_EXCEEDS_NET_PAY",
                         "The advance recovery is greater than the staff member's remaining take-home pay. Review the amount.");
-                deductions=deductions.add(amount); net=net.subtract(amount);
+                net=net.subtract(amount);
             }
             default -> throw new IllegalArgumentException("Unsupported payroll adjustment.");
         }
@@ -69,9 +70,9 @@ public class PayrollAdjustmentService {
                 """,tenantId,UUID.randomUUID(),lineId,institutionId,kind,amount,command.reason().trim(),principal.userAccountId());
         jdbc.update("""
                 UPDATE app.payroll_line
-                   SET gross_amount=?,earnings=?,deductions=?,net_amount=?
+                   SET gross_amount=?,net_amount=?
                  WHERE tenant_id=? AND payroll_line_id=?
-                """,gross,earnings,deductions,net,tenantId,lineId);
+                """,gross,net,tenantId,lineId);
         return new AdjustmentResult(lineId,kind,amount,
                 "The adjustment has been added to this draft and will appear on the payslip.");
     }
