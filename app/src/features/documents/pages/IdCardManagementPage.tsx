@@ -40,6 +40,11 @@ export default function IdCardManagementPage() {
       .catch(() => { /* the picker shows "No institutions yet" */ });
     return () => { active = false; };
   }, [tenantId]);
+  const isCollege = institutions.find((item) => item.institutionId === institutionId)?.institutionType === "COLLEGE";
+  useEffect(() => {
+    if (isCollege && ["CLASS", "SECTION"].includes(batchScopeType)) setBatchScopeType("PROGRAM");
+    if (!isCollege && ["PROGRAM", "SEMESTER"].includes(batchScopeType)) setBatchScopeType("CLASS");
+  }, [isCollege, batchScopeType]);
   const [templates, setTemplates] = useState<IdCardTemplate[]>([]);
   const [cards, setCards] = useState<IdCard[]>([]);
   const [replacements, setReplacements] = useState<IdCardReplacement[]>([]);
@@ -258,7 +263,7 @@ export default function IdCardManagementPage() {
       {canIssue && <Panel title="Batch issue student cards" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
         <form className="grid gap-3 md:grid-cols-2" onSubmit={issueBatch}>
           <label><span className={labelClass}>Academic scope</span><select className={inputClass} value={batchScopeType} onChange={e => setBatchScopeType(e.target.value as typeof batchScopeType)}>
-            <option value="CLASS">Class</option><option value="SECTION">Section</option><option value="PROGRAM">Program</option><option value="SEMESTER">Semester</option>
+            {!isCollege && <><option value="CLASS">Class</option><option value="SECTION">Section</option></>}{isCollege && <><option value="PROGRAM">Program</option><option value="SEMESTER">Semester</option></>}
           </select></label>
           <label><span className={labelClass}>Choose group</span><select className={inputClass} required value={batchScopeId} onChange={e => setBatchScopeId(e.target.value)}>
             <option value="">Select an academic group</option>{batchScopeOptions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
