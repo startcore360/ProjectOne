@@ -718,6 +718,8 @@ public class IdCardService {
         if(photo==null) photo=fileObjects.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
                 tenantId,card.userId(),"PROFILE_PHOTO","ACTIVE","CLEAN").orElse(null);
         if(photo==null||!"ACTIVE".equals(photo.getStatus())||!"CLEAN".equals(photo.getScanStatus())
+                || !"PROFILE_PHOTO".equals(photo.getPurpose())
+                || (photo.getInstitutionId()!=null&&!card.institutionId().equals(photo.getInstitutionId()))
                 || !java.util.Set.of("image/jpeg","image/png").contains(photo.getContentType())) return null;
         byte[] bytes=fileStorage.read(photo.getStorageKey());
         return "data:"+photo.getContentType()+";base64,"+Base64.getEncoder().encodeToString(bytes);
