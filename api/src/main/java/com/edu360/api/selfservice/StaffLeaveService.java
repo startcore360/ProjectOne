@@ -317,9 +317,11 @@ public class StaffLeaveService {
                 || !institutionId.equals(type.get("institution_id"))) {
             throw new BusinessRuleViolationException("INVALID_STAFF_LEAVE_TYPE", "Select an active staff leave type for your institution.");
         }
-        String staffCategory = "CONTRACT".equalsIgnoreCase(staff.getEmploymentType()) ? "CONTRACT"
-                : isTeaching(assignment.getDesignation(), null)
-                    ? "TEACHING" : "NON_TEACHING";
+        String staffCategory = staff.getStaffCategory();
+        if (staffCategory == null || staffCategory.isBlank()) {
+            throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
+                    "Set the staff category first on the staff profile before applying for leave. Ask your institution Admin to update it.");
+        }
         Map<String, Object> policy;
         try {
             policy = jdbc.queryForMap("""
@@ -442,8 +444,8 @@ public class StaffLeaveService {
         UUID requestId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         String activeRole = TenantContext.currentActiveRoleCode();
-        String process = resolveProcessCode(tenantId, assignment, activeRole);
-        List<StepSpec> steps = buildApprovalSteps(tenantId, staff, assignment, institutionId);
+        String process = resolveProcessCode(tenantId, assignment, activeRole, staffCategory);
+        List<StepSpec> steps = buildApprovalSteps(tenantId, staff, assignment, institutionId, staffCategory);
         boolean blocked = steps.isEmpty();
         if (activeRole == null || activeRole.isBlank()) {
             throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED", "Choose an active role before submitting leave.");
@@ -626,23 +628,20 @@ public class StaffLeaveService {
 
     private Map<String, Object> staffPolicy(UUID tenantId, UUID institutionId,
             UUID staffProfileId, UUID leaveTypeId) {
+        String staffCategory = jdbc.queryForObject("""
+                SELECT staff_category FROM app.staff_profile
+                 WHERE tenant_id=? AND staff_profile_id=?
+                """, String.class, tenantId, staffProfileId);
+        if (staffCategory == null || staffCategory.isBlank()) {
+            throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
+                    "Set the staff category first on the staff profile before using this leave policy. Ask your institution Admin to update it.");
+        }
         return jdbc.queryForMap("""
-                SELECT p.can_go_negative,p.leave_year_start_month
-                  FROM app.staff_leave_policy p
-                  JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
-                   AND sp.staff_profile_id=?
-                  JOIN LATERAL (
-                      SELECT sa.designation FROM app.staff_assignment sa
-                       WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
-                         AND sa.institution_id=p.institution_id AND sa.status='ACTIVE'
-                       ORDER BY sa.effective_from DESC LIMIT 1
-                  ) sa ON true
-                 WHERE p.tenant_id=? AND p.institution_id=? AND p.leave_type_id=? AND p.is_active
-                   AND p.staff_category=
-                     CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
-                          ELSE 'NON_TEACHING' END
-                """, staffProfileId, tenantId, institutionId, leaveTypeId);
+                SELECT can_go_negative,leave_year_start_month
+                  FROM app.staff_leave_policy
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                   AND staff_category=? AND is_active
+                """, tenantId, institutionId, leaveTypeId, staffCategory);
     }
 
     private int policyLeaveYear(UUID tenantId, UUID institutionId, UUID staffProfileId,
@@ -695,7 +694,7 @@ public class StaffLeaveService {
                 .findFirst().orElseThrow(() -> new BusinessRuleViolationException("STAFF_ASSIGNMENT_AMBIGUOUS", "A single active staff institution assignment is required."));
     }
 
-    private List<StepSpec> buildApprovalSteps(UUID tenantId, StaffProfile staff, StaffAssignment assignment, UUID institutionId) {
+    private List<StepSpec> buildApprovalSteps(UUID tenantId, StaffProfile staff, StaffAssignment assignment, UUID institutionId, String staffCategory) {
         String role = TenantContext.currentActiveRoleCode();
         if ("PRINCIPAL_COLLEGE".equalsIgnoreCase(role) || "SCHOOL_PRINCIPAL".equalsIgnoreCase(role)) {
             LeaveApproverSetting setting = approverSettings
@@ -722,7 +721,7 @@ public class StaffLeaveService {
         }
         List<StepSpec> chain = new ArrayList<>();
         boolean universityStaff = assignment.getInstitutionId() == null || isUniversityStaffRole(role);
-        boolean teaching = isTeaching(assignment.getDesignation(), role);
+        boolean teaching = "TEACHING".equals(staffCategory);
         if (universityStaff) {
             chain.add(new StepSpec("UNIVERSITY_HR_MANAGER", null));
         } else if (!school && !teaching) {
@@ -749,7 +748,7 @@ public class StaffLeaveService {
         return chain;
     }
 
-    private String resolveProcessCode(UUID tenantId, StaffAssignment assignment, String role) {
+    private String resolveProcessCode(UUID tenantId, StaffAssignment assignment, String role, String staffCategory) {
         if ("PRINCIPAL_COLLEGE".equalsIgnoreCase(role) || "SCHOOL_PRINCIPAL".equalsIgnoreCase(role)) return "PRINCIPAL_LEAVE";
         if ("VICE_CHANCELLOR".equalsIgnoreCase(role)) return "VC_LEAVE";
         if ("REGISTRAR".equalsIgnoreCase(role)) return "REGISTRAR_LEAVE";
@@ -761,13 +760,11 @@ public class StaffLeaveService {
         boolean school = institution.getInstitutionType() != null
                 && institution.getInstitutionType().toUpperCase().contains("SCHOOL");
         if (school) {
-            return isTeaching(assignment.getDesignation(), role) ? "TEACHER_LEAVE_SCHOOL" : "SCHOOL_STAFF_LEAVE";
+            return "TEACHING".equals(staffCategory) ? "TEACHER_LEAVE_SCHOOL" : "SCHOOL_STAFF_LEAVE";
         }
-        if (isTeaching(assignment.getDesignation(), role)) return "FACULTY_LEAVE_COLLEGE";
-        String designation = assignment.getDesignation() == null ? "" : assignment.getDesignation().toUpperCase();
+        if ("TEACHING".equals(staffCategory)) return "FACULTY_LEAVE_COLLEGE";
         String activeRole = role == null ? "" : role.toUpperCase();
-        if (designation.contains("ADMIN") || designation.contains("ACCOUNTANT")
-                || activeRole.contains("ADMIN") || activeRole.contains("ACCOUNTANT")) {
+        if (activeRole.contains("ADMIN") || activeRole.contains("ACCOUNTANT")) {
             return "ADMIN_ACCOUNTANT_LEAVE_COLLEGE";
         }
         return "NON_TEACHING_LEAVE_COLLEGE";
@@ -778,13 +775,6 @@ public class StaffLeaveService {
         String value = role.toUpperCase();
         return value.equals("UNIVERSITY_HR_MANAGER") || value.equals("FINANCE_DIRECTOR")
                 || value.equals("CONTROLLER_OF_EXAMINATIONS");
-    }
-
-    private static boolean isTeaching(String designation, String activeRole) {
-        String value = ((designation == null ? "" : designation) + " " + (activeRole == null ? "" : activeRole)).toUpperCase();
-        return value.contains("FACULTY") || value.contains("PROFESSOR") || value.contains("TEACHER")
-                || value.contains("LECTURER") || value.contains("HOD") || value.contains("HEAD_OF_DEPARTMENT")
-                || value.contains("HEAD OF DEPARTMENT");
     }
 
     private BigDecimal workingDays(UUID tenantId, UUID institutionId, LocalDate start, LocalDate end,
