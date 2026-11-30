@@ -63,7 +63,9 @@ CREATE TABLE app.payroll_payslip (
  FOREIGN KEY(tenant_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,payroll_run_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,institution_id,payroll_line_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT
+ FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT,
+ UNIQUE(tenant_id,file_object_id),
+ FOREIGN KEY(tenant_id,file_object_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT
 );
 CREATE OR REPLACE FUNCTION app.fn_payroll_line_lock_guard() RETURNS trigger LANGUAGE plpgsql AS $
 DECLARE v_tenant uuid; v_run uuid; v_line uuid; v_status text;
