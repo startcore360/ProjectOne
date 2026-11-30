@@ -24,10 +24,15 @@ import jakarta.validation.constraints.NotNull;
 public class PayrollController {
     private final PayrollOrchestrationService payroll;
     private final PayrollWorkflowService workflow;
+    private final PayrollPayslipService payslips;
+    private final PayrollSensitiveAccessService sensitiveAccess;
 
-    public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow) {
+    public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow,
+            PayrollPayslipService payslips, PayrollSensitiveAccessService sensitiveAccess) {
         this.payroll = payroll;
         this.workflow = workflow;
+        this.payslips = payslips;
+        this.sensitiveAccess = sensitiveAccess;
     }
 
     @PostMapping("/drafts")
@@ -77,6 +82,52 @@ public class PayrollController {
             Authentication authentication) {
         return ResponseEntity.status(201).body(workflow.requestUnlock(tenantId,
                 principal(tenantId, authentication), institutionId, runId, request));
+    }
+
+    @GetMapping("/salary-assignments/{staffProfileId}")
+    public ResponseEntity<java.util.List<PayrollSensitiveAccessService.SalaryAssignmentView>> salaryAssignments(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID staffProfileId, Authentication authentication) {
+        return ResponseEntity.ok(sensitiveAccess.salaryAssignments(tenantId,
+                principal(tenantId, authentication), institutionId, staffProfileId));
+    }
+
+    @PostMapping("/drafts/{runId}/payslips")
+    public ResponseEntity<PayrollPayslipService.PayslipGenerationResult> generatePayslips(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, Authentication authentication) {
+        return ResponseEntity.status(201).body(payslips.generate(tenantId,
+                principal(tenantId, authentication), institutionId, runId));
+    }
+
+    @GetMapping("/drafts/{runId}/payslips")
+    public ResponseEntity<java.util.List<PayrollSensitiveAccessService.PayslipView>> adminPayslips(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, Authentication authentication) {
+        return ResponseEntity.ok(sensitiveAccess.adminPayslips(tenantId,
+                principal(tenantId, authentication), institutionId, runId));
+    }
+
+    @GetMapping("/drafts/{runId}/my-payslip")
+    public ResponseEntity<PayrollSensitiveAccessService.PayslipView> ownPayslip(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, Authentication authentication) {
+        return ResponseEntity.ok(sensitiveAccess.ownPayslip(tenantId,
+                principal(tenantId, authentication), institutionId, runId));
+    }
+
+    @GetMapping(value = "/drafts/{runId}/bank-export", produces = "text/csv")
+    public ResponseEntity<byte[]> bankExport(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, Authentication authentication) {
+        PayrollSensitiveAccessService.BankExport export = sensitiveAccess.bankCsv(tenantId,
+                principal(tenantId, authentication), institutionId, runId);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment()
+                                .filename(export.filename(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .body(export.csv().getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private static TenantPrincipal principal(UUID tenantId, Authentication authentication) {
