@@ -245,6 +245,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   };
 
   const isLeadershipDashboard = ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code);
+  const isEmptyInstitution = summary?.totalStudents === 0 && summary.totalStaff === 0;
 
   return (
     <div className="app-dashboard app-page">
@@ -314,7 +315,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
               ))}
             </div>
           )}
-          {summary && summary.totalStudents === 0 && summary.totalStaff === 0 && (
+          {isEmptyInstitution && (
             <EmptyState title="No institution activity yet" description="Complete the setup guide above to start adding students, staff and academic activity." />
           )}
           {summary && liveMetrics.length === 0 && role.code !== "UNIVERSITY_ADMIN" && (
