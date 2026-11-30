@@ -1,7 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer,{setUser} from "../../../store/slices/authSlice";
 import tenantPermissionsReducer,{setTenantPermissions} from "../../../store/slices/tenantPermissionsSlice";
@@ -48,6 +48,37 @@ describe("MyPayslipsPage",()=>{
     vi.mocked(payrollService.myPayslips).mockRejectedValue(new Error("The payslip service is unavailable."));
     renderPage();
     expect(await screen.findByText("Payslip could not be opened")).toBeInTheDocument();
+  });
+
+  it("shows the staff member's own payout account and records the My bank account section",async()=>{
+    vi.mocked(payrollService.myBankAccounts).mockResolvedValue([{
+      institutionId:"inst-1",institutionName:"Example School",accountHolderName:"Staff member",
+      bankName:"Example Bank",accountNumber:"123456789012",ifscCode:"ABCD0123456",
+      effectiveFrom:"2026-01-01",status:"AVAILABLE",changePending:false,
+    }]);
+    renderPage();
+    expect(await screen.findByText("My bank account")).toBeInTheDocument();
+    expect(await screen.findByText("123456789012")).toBeInTheDocument();
+    expect(screen.getByText("Example Bank")).toBeInTheDocument();
+  });
+
+  it("shows missing bank details and submits a change request for approval",async()=>{
+    vi.mocked(payrollService.myBankAccounts).mockResolvedValue([{
+      institutionId:"inst-1",institutionName:"Example School",accountHolderName:null,
+      bankName:null,accountNumber:null,ifscCode:null,effectiveFrom:null,status:"MISSING",changePending:false,
+    }]);
+    vi.mocked(payrollService.requestBankAccountChange).mockResolvedValue({approvalStatus:"PENDING",message:"Sent"});
+    renderPage();
+    expect(await screen.findByText(/No approved payout account is on file/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Account holder name/i),{target:{value:"Staff member"}});
+    fireEvent.change(screen.getByLabelText(/Bank name/i),{target:{value:"Example Bank"}});
+    fireEvent.change(screen.getByLabelText(/Account number/i),{target:{value:"123456789012"}});
+    fireEvent.change(screen.getByLabelText(/IFSC code/i),{target:{value:"ABCD0123456"}});
+    fireEvent.click(screen.getByRole("button",{name:"Send for approval"}));
+    expect(await screen.findByText(/sent for approval/i)).toBeInTheDocument();
+    expect(payrollService.requestBankAccountChange).toHaveBeenCalledWith("tenant-1","inst-1",expect.objectContaining({
+      accountNumber:"123456789012",ifscCode:"ABCD0123456",
+    }));
   });
 
   it("denies a role without self-service permission",async()=>{
