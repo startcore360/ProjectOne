@@ -12,6 +12,7 @@ describe("RolePortalFeed", () => {
     vi.mocked(api.get).mockResolvedValueOnce({ data: [{ title: "Math homework", dueAt: "2026-11-30T10:00:00Z" }] } as never);
     render(<RolePortalFeed title="Homework due" endpoint="/one" emptyTitle="No homework due today" emptyMessage="Contact your Class Teacher." description="HOMEWORK" />);
     expect(screen.getByRole("status")).toHaveTextContent(/Loading homework due/i);
+    expect(screen.getByText(/READ ONLY/i)).toBeInTheDocument();
     expect(await screen.findByText("Math homework")).toBeInTheDocument();
 
     vi.mocked(api.get).mockResolvedValueOnce({ data: [] } as never);
