@@ -1,19 +1,66 @@
 -- C18 / 110 rollback. Run only after event services and notification dispatch have stopped.
 BEGIN;
-DELETE FROM app.academic_calendar_event cal USING app.community_event e
- WHERE cal.tenant_id=e.tenant_id AND cal.academic_calendar_event_id=e.calendar_event_id;
+CREATE TEMP TABLE c18_rollback_events ON COMMIT DROP AS
+ SELECT tenant_id,community_event_id,calendar_event_id,approval_request_id
+ FROM app.event WHERE audience_kind IS NOT NULL;
 DROP TABLE IF EXISTS app.community_event_gallery_student_tag;
 DROP TABLE IF EXISTS app.community_event_gallery_item;
 DROP TABLE IF EXISTS app.community_event_attendance;
 DROP TABLE IF EXISTS app.community_event_notification;
 DROP TABLE IF EXISTS app.community_event_rsvp;
-DROP TABLE IF EXISTS app.community_event;
+
+DROP TRIGGER IF EXISTS trg_community_event_moderation_log ON app.event;
+DROP TRIGGER IF EXISTS trg_community_event_calendar_guard ON app.event;
+DROP TRIGGER IF EXISTS trg_community_event_alias_guard ON app.event;
+
+DELETE FROM app.event e USING c18_rollback_events x
+ WHERE e.tenant_id=x.tenant_id AND e.community_event_id=x.community_event_id;
+DELETE FROM app.academic_calendar_event cal USING c18_rollback_events x
+ WHERE cal.tenant_id=x.tenant_id AND cal.academic_calendar_event_id=x.calendar_event_id;
+DELETE FROM app.approval_step s USING c18_rollback_events x
+ WHERE s.tenant_id=x.tenant_id AND s.approval_request_id=x.approval_request_id;
+DELETE FROM app.approval_request r USING c18_rollback_events x
+ WHERE r.tenant_id=x.tenant_id AND r.approval_request_id=x.approval_request_id;
+
 DROP FUNCTION IF EXISTS app.fn_community_event_moderation_log();
+DROP FUNCTION IF EXISTS app.fn_community_event_alias_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_photo_consent_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_gallery_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_calendar_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_promote_waitlist();
 DROP FUNCTION IF EXISTS app.fn_community_event_rsvp_capacity();
+
+DROP INDEX IF EXISTS app.ix_community_event_list;
+DROP INDEX IF EXISTS app.ix_community_event_audience;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_duration;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_calendar_link;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_approval_reason;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_approver_not_proposer;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_approval_pair;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_form;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_fee;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_capacity;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_audience_target;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_audience;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS fk_community_event_calendar;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS fk_community_event_approver;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS uq_community_event_institution;
+ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_event_status;
+ALTER TABLE app.event ADD CONSTRAINT ck_event_status
+ CHECK(status IN('PROPOSED','APPROVED','REJECTED','CANCELLED'));
+ALTER TABLE app.event
+ DROP COLUMN IF EXISTS completed_at,
+ DROP COLUMN IF EXISTS calendar_event_id,
+ DROP COLUMN IF EXISTS approval_reason,
+ DROP COLUMN IF EXISTS approved_at,
+ DROP COLUMN IF EXISTS approved_by_user_id,
+ DROP COLUMN IF EXISTS registration_form,
+ DROP COLUMN IF EXISTS fee_amount,
+ DROP COLUMN IF EXISTS capacity,
+ DROP COLUMN IF EXISTS audience_target_id,
+ DROP COLUMN IF EXISTS audience_kind,
+ DROP COLUMN IF EXISTS place,
+ DROP COLUMN IF EXISTS community_event_id;
 
 ALTER TABLE app.academic_calendar_event DROP CONSTRAINT IF EXISTS ck_academic_calendar_event_r3;
 ALTER TABLE app.academic_calendar_event ADD CONSTRAINT ck_academic_calendar_event_r3
