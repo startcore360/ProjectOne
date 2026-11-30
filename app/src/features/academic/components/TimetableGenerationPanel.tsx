@@ -2,10 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
-import type { SubjectAllocationItem } from "../../institution-admin/api/academicService";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
 
-type AllocationOption = SubjectAllocationItem & { label:string };
+type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;status:string;label:string};
 type TeacherOption = {staff_profile_id:string;full_name:string;staff_assignment_id:string;designation:string};
 type Requirement = {requirement_id:string;subject_allocation_id:string;periods_per_week:number;max_per_day:number|null;needs_double_period:boolean;preferred_part_of_day:string;required_room_kind:string|null;subject_name:string;teacher_name:string;section_name:string|null;group_name:string|null};
 type Availability = {teacher_availability_id:string;staff_profile_id:string;full_name:string;working_days:number[]|string;unavailable_slots:Array<{dayOfWeek:number;periodNo:number}>|string;max_periods_per_day:number;max_periods_per_week:number};
@@ -25,7 +24,7 @@ function reportValue(value:Report|string):Report{if(typeof value!=="string")retu
 export function TimetableGenerationPanel(props:{tenantId:string;institutionId:string;academicSessionId:string;allocations:AllocationOption[];sections:SectionItem[];onRefresh:()=>void}){
  const {tenantId,institutionId,academicSessionId,allocations,sections,onRefresh}=props;
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[feedback,setFeedback]=useState("");
- const [requirements,setRequirements]=useState<Requirement[]>([]),[availability,setAvailability]=useState<Availability[]>([]),[pins,setPins]=useState<Pin[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]);
+ const [requirements,setRequirements]=useState<Requirement[]>([]),[availability,setAvailability]=useState<Availability[]>([]),[pins,setPins]=useState<Pin[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]),[generationAllocations,setGenerationAllocations]=useState<AllocationOption[]>([]);
  const [allocationId,setAllocationId]=useState(""),[periods,setPeriods]=useState("4"),[maxPerDay,setMaxPerDay]=useState("2"),[doublePeriod,setDoublePeriod]=useState(false),[preferred,setPreferred]=useState("ANY"),[roomKind,setRoomKind]=useState("");
  const [teacherId,setTeacherId]=useState(""),[workingDays,setWorkingDays]=useState<number[]>([1,2,3,4,5]),[maxDaily,setMaxDaily]=useState("6"),[maxWeekly,setMaxWeekly]=useState("30"),[unavailable,setUnavailable]=useState<Unavailable[]>([]),[unavailableDay,setUnavailableDay]=useState("1"),[unavailablePeriod,setUnavailablePeriod]=useState("1");
  const [pinSection,setPinSection]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
@@ -33,18 +32,20 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
  const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(localDate());
  const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false),[substituteSearched,setSubstituteSearched]=useState(false);
- const activeAllocations=useMemo(()=>allocations.filter(a=>a.status==="ACTIVE"),[allocations]);
+ const allocationOptions=generationAllocations.length>0?generationAllocations:allocations;
+ const activeAllocations=useMemo(()=>allocationOptions.filter(a=>a.status==="ACTIVE"),[allocationOptions]);
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
 
  const reload=useCallback(async()=>{
-  const [r,a,p,t]=await Promise.all([
+  const [r,a,p,t,g]=await Promise.all([
    api.get<Requirement[]>(apiPath(tenantId)+"/requirements",{params:{institutionId,academicSessionId}}),
    api.get<Availability[]>(apiPath(tenantId)+"/teacher-availability",{params:{institutionId,academicSessionId}}),
    api.get<Pin[]>(apiPath(tenantId)+"/pins",{params:{institutionId,academicSessionId}}),
    api.get<TeacherOption[]>(apiPath(tenantId)+"/teachers",{params:{institutionId,academicSessionId}}),
+   api.get<AllocationOption[]>(apiPath(tenantId)+"/allocations",{params:{institutionId,academicSessionId}}),
   ]);
-  setRequirements(r.data);setAvailability(a.data);setPins(p.data);setTeachers(t.data);
+  setRequirements(r.data);setAvailability(a.data);setPins(p.data);setTeachers(t.data);setGenerationAllocations(g.data);
  },[tenantId,institutionId,academicSessionId]);
  useEffect(()=>{
   let active=true;setLoading(true);setError("");
