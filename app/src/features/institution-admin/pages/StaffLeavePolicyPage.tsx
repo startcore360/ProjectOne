@@ -259,6 +259,9 @@ export default function StaffLeavePolicyPage() {
         description="Set leave entitlements for teaching, non-teaching and contract staff. School and college teams use the same policy controls." />
       {success && <Notice tone="success" inline>{success}</Notice>}
       {error && <Notice tone="danger" inline>{error}</Notice>}
+      <Notice tone="info" inline>
+        Leave policies use the explicit staff leave category saved on each staff profile. If a request or accrual says “Set the staff category first”, open Staff Records and set Teaching, Non-teaching or Contract for that staff member. Do not infer the category from a designation.
+      </Notice>
       <Panel title="Manage leave types" description="Add custom staff leave types, rename them or deactivate them. Deactivation stops new requests but never deletes past leave or balances.">
         <div className="app-grid app-grid--2">
           <TextField id="new-leave-code" label="New leave code" value={typeCode}
