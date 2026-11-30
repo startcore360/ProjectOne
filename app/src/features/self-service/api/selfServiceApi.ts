@@ -21,6 +21,13 @@ export interface StaffLeaveTypeItem {
   isLossOfPay: boolean;
 }
 
+export interface StaffLeaveDocumentUpload {
+  fileId: string;
+  originalFilename: string;
+  scanStatus: "PENDING" | "CLEAN" | "INFECTED" | "SCAN_FAILED" | string;
+  status: string;
+}
+
 export interface LeaveRequestCreateInput {
   leaveTypeId: string;
   startDate: string;
@@ -73,6 +80,13 @@ export const selfServiceApi = {
   },
   submitLeaveRequest: async (tenantId: string, request: LeaveRequestCreateInput): Promise<void> => {
     await api.post(`/tenants/${tenantId}/me/leave-requests`, request);
+  },
+  uploadLeaveDocument: async (tenantId: string, file: File): Promise<StaffLeaveDocumentUpload> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("purpose", "LEAVE_DOCUMENT");
+    const response = await api.post<StaffLeaveDocumentUpload>(`/api/tenants/${tenantId}/files`, form);
+    return response.data;
   },
   getLeaveBalances: async (tenantId: string): Promise<LeaveBalanceItem[]> => {
     const res = await api.get<LeaveBalanceItem[]>(`/tenants/${tenantId}/me/leave-balances`);
