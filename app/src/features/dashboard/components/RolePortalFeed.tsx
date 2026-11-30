@@ -51,8 +51,8 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
       {!loading && !error && rows.length>0 && (
         <ul className="app-dashboard__feed-list">
           {rows.map((row,index)=>{
-            const titleText=displayValue(row.title ?? row.examName ?? row.subjectName ?? row.sectionName ?? row.receiptLabel ?? row.item_key ?? "Item");
-            const detail=Object.entries(row).filter(([key,value])=>!["item_key","slot_key","result_id","assignment_id","student_installment_id","receipt_id","timetable_slot_id"].includes(key) && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
+            const titleText=displayValue(row.title ?? row.examName ?? row.subjectName ?? row.sectionName ?? row.receiptLabel ?? "Portal item");
+            const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id)$/i.test(key) && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
             return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}</li>;
           })}
         </ul>
