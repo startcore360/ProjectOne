@@ -27,6 +27,14 @@ CREATE TABLE IF NOT EXISTS app.staff_attendance_rule (
  CONSTRAINT ck_staff_attendance_rule_dates CHECK (effective_to IS NULL OR effective_to>=effective_from),
  CONSTRAINT ck_staff_attendance_rule_version CHECK (row_version>=1)
 );
+ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS shift_start_time time;
+ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS shift_end_time time;
+ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS timezone text;
+ALTER TABLE app.staff_attendance_rule ADD CONSTRAINT ck_staff_attendance_rule_shift
+ CHECK ((shift_start_time IS NULL AND shift_end_time IS NULL) OR
+        (shift_start_time IS NOT NULL AND shift_end_time IS NOT NULL AND shift_end_time>shift_start_time));
+ALTER TABLE app.staff_attendance_rule ADD CONSTRAINT ck_staff_attendance_rule_timezone
+ CHECK (timezone IS NULL OR char_length(timezone) BETWEEN 1 AND 80);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_attendance_rule_current ON app.staff_attendance_rule(tenant_id,institution_id)
  WHERE effective_to IS NULL;
 
