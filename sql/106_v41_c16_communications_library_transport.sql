@@ -13,14 +13,19 @@ ALTER TABLE app.notice_bulletin
  ADD COLUMN IF NOT EXISTS approved_by_user_id uuid,
  ADD COLUMN IF NOT EXISTS approved_at timestamptz,
  ADD COLUMN IF NOT EXISTS approved_reason text;
+ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_audience_kind;
 ALTER TABLE app.notice_bulletin ADD CONSTRAINT ck_notice_audience_kind
  CHECK(audience_kind IN ('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS'));
+ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_approval_pair;
 ALTER TABLE app.notice_bulletin ADD CONSTRAINT ck_notice_approval_pair
  CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL));
+ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_approval_reason;
 ALTER TABLE app.notice_bulletin ADD CONSTRAINT ck_notice_approval_reason
  CHECK(approved_reason IS NULL OR char_length(approved_reason) BETWEEN 1 AND 1000);
 
 ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS notice_target_target_kind_check;
+ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_kind;
+ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_kind;
 ALTER TABLE app.notice_target ADD CONSTRAINT ck_notice_target_kind
  CHECK(target_kind IN ('ROLE','DEPARTMENT','CLASS','SECTION','PROGRAM','SEMESTER','INSTITUTION','STAFF','PARENTS'));
 
@@ -34,16 +39,19 @@ ALTER TABLE app.message_dispatch
  ADD COLUMN IF NOT EXISTS provider_state text NOT NULL DEFAULT 'NOT_CONFIGURED',
  ADD COLUMN IF NOT EXISTS provider_name text,
  ADD COLUMN IF NOT EXISTS failure_code text;
+ALTER TABLE app.message_dispatch DROP CONSTRAINT IF EXISTS ck_message_dispatch_recipient_group;
 ALTER TABLE app.message_dispatch ADD CONSTRAINT ck_message_dispatch_recipient_group
  CHECK(recipient_group IN ('INDIVIDUAL','PARENT','STAFF','PARENT_GROUP','STAFF_GROUP'));
+ALTER TABLE app.message_dispatch DROP CONSTRAINT IF EXISTS ck_message_dispatch_provider_state;
 ALTER TABLE app.message_dispatch ADD CONSTRAINT ck_message_dispatch_provider_state
  CHECK(provider_state IN ('NOT_CONFIGURED','PENDING','ACCEPTED','DELIVERED','FAILED'));
 ALTER TABLE app.message_template
  ADD COLUMN IF NOT EXISTS supported_variables jsonb NOT NULL DEFAULT '["child_name","class_name","program_name","semester_name"]'::jsonb;
+ALTER TABLE app.message_template DROP CONSTRAINT IF EXISTS ck_message_template_variables;
 ALTER TABLE app.message_template ADD CONSTRAINT ck_message_template_variables
  CHECK(jsonb_typeof(supported_variables)='array');
 
-CREATE TABLE app.communication_opt_out (
+CREATE TABLE IF NOT EXISTS app.communication_opt_out (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  user_id uuid NOT NULL, channel text NOT NULL, purpose text NOT NULL DEFAULT 'GENERAL',
  opted_out boolean NOT NULL DEFAULT true, changed_at timestamptz NOT NULL DEFAULT now(),
@@ -56,6 +64,8 @@ CREATE INDEX ix_communication_opt_out_user
  ON app.communication_opt_out(tenant_id,institution_id,user_id,opted_out);
 ALTER TABLE app.communication_opt_out ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.communication_opt_out FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.communication_opt_out;
+DROP POLICY IF EXISTS p_institution ON app.communication_opt_out;
 CREATE POLICY p_tenant ON app.communication_opt_out
  USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
  WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
@@ -68,7 +78,7 @@ GRANT SELECT,INSERT,UPDATE ON app.communication_opt_out TO edu_app;
 GRANT SELECT ON app.communication_opt_out TO edu_report;
 
 -- Fine policy is explicitly per borrower class; the old institution default remains a fallback.
-CREATE TABLE app.library_member_fine_policy (
+CREATE TABLE IF NOT EXISTS app.library_member_fine_policy (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  member_type text NOT NULL, grace_period_days integer NOT NULL DEFAULT 0,
  daily_amount numeric(12,2) NOT NULL, maximum_amount numeric(12,2) NOT NULL,
@@ -113,7 +123,7 @@ CREATE OR REPLACE VIEW app.v_student_library_dues_flag WITH (security_invoker=tr
  GROUP BY c.tenant_id,c.institution_id,c.borrower_user_id;
 GRANT SELECT ON app.v_student_library_dues_flag TO edu_app,edu_report;
 
-CREATE TABLE app.library_fine_waiver (
+CREATE TABLE IF NOT EXISTS app.library_fine_waiver (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  fine_id uuid NOT NULL, requested_by_user_id uuid NOT NULL, reason text NOT NULL,
  requested_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'PENDING',
@@ -126,6 +136,7 @@ CREATE TABLE app.library_fine_waiver (
  CHECK(decided_by_user_id IS NULL OR decided_by_user_id<>requested_by_user_id)
 );
 ALTER TABLE app.book_circulation ADD COLUMN IF NOT EXISTS renewal_count integer NOT NULL DEFAULT 0;
+ALTER TABLE app.book_circulation DROP CONSTRAINT IF EXISTS ck_book_circulation_renewal_count;
 ALTER TABLE app.book_circulation ADD CONSTRAINT ck_book_circulation_renewal_count CHECK(renewal_count>=0);
 CREATE INDEX ix_book_circulation_overdue
  ON app.book_circulation(tenant_id,institution_id,due_date) WHERE returned_at IS NULL;
@@ -145,6 +156,8 @@ BEGIN
  FOREACH t IN ARRAY ARRAY['library_member_fine_policy','library_fine_waiver'] LOOP
   EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
   EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
+  EXECUTE format('DROP POLICY IF EXISTS p_tenant ON app.%I',t);
+  EXECUTE format('DROP POLICY IF EXISTS p_institution ON app.%I',t);
   EXECUTE format('CREATE POLICY p_tenant ON app.%I USING (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid)',t);
   EXECUTE format('CREATE POLICY p_institution ON app.%I AS RESTRICTIVE USING (current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[])) WITH CHECK (current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[]))',t);
   EXECUTE format('GRANT SELECT,INSERT,UPDATE ON app.%I TO edu_app',t);
@@ -159,12 +172,15 @@ ALTER TABLE app.transport_route ADD COLUMN IF NOT EXISTS fee_structure_reference
 ALTER TABLE app.transport_allocation ADD COLUMN IF NOT EXISTS pickup_stop_id uuid;
 ALTER TABLE app.transport_allocation ADD COLUMN IF NOT EXISTS drop_stop_id uuid;
 UPDATE app.transport_allocation SET pickup_stop_id=stop_id WHERE pickup_stop_id IS NULL;
+ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS fk_allocation_pickup_stop_scope;
 ALTER TABLE app.transport_allocation ADD CONSTRAINT fk_allocation_pickup_stop_scope
  FOREIGN KEY(tenant_id,institution_id,pickup_stop_id)
  REFERENCES app.route_stop(tenant_id,institution_id,id);
+ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS fk_allocation_drop_stop_scope;
 ALTER TABLE app.transport_allocation ADD CONSTRAINT fk_allocation_drop_stop_scope
  FOREIGN KEY(tenant_id,institution_id,drop_stop_id)
  REFERENCES app.route_stop(tenant_id,institution_id,id);
+ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS ck_allocation_pickup_stop_matches;
 ALTER TABLE app.transport_allocation ADD CONSTRAINT ck_allocation_pickup_stop_matches
  CHECK(pickup_stop_id=stop_id);
 CREATE INDEX ix_transport_manifest
