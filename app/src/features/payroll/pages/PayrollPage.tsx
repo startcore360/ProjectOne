@@ -370,15 +370,10 @@ export default function PayrollPage() {
           <Notice tone="info" inline>
             All salary access is audited. Staff can open only their own payslip. Platform support roles cannot view tenant salary data.
           </Notice>
-          <Tabs ariaLabel="Salary and payroll sections" activeId={tab} onChange={(id) => setTab(id as TabId)}
-            items={[
-              { id: "salary", label: "Salary setup" },
-              { id: "run", label: "Payroll run" },
-              { id: "payslips", label: "Payslips" },
-              { id: "bank", label: "Bank export" },
-            ]} />
+          <Tabs ariaLabel="Salary and payroll sections" activeId={activeTab} onChange={(id) => setTab(id as TabId)}
+            items={tabItems} />
 
-          {tab === "salary" && (
+          {activeTab === "salary" && (
             <div className="payroll-stack">
               <div className="payroll-two-column">
                 <Panel title="Salary components" description="Create earnings and deductions as fixed amounts or percentages of basic salary.">
@@ -483,7 +478,7 @@ export default function PayrollPage() {
             </div>
           )}
 
-          {tab === "run" && (
+          {activeTab === "run" && (
             <div className="payroll-stack">
               <Panel title="Monthly payroll preview" description="Create one draft per institution and month. Repeating this action returns the same draft instead of creating another run.">
                 <div className="payroll-run-controls">
@@ -553,7 +548,7 @@ export default function PayrollPage() {
             </div>
           )}
 
-          {tab === "payslips" && (
+          {activeTab === "payslips" && (
             <Panel title="Payslips" description="Generate PDFs after locking payroll. Staff members can see only their own payslip in Self-service.">
               {preview && (preview.status === "LOCKED" || preview.status === "PAID") && <Button onClick={generatePayslips} busy={working}>Generate missing payslips</Button>}
               {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Payslips are not ready" description="Lock an approved payroll month before generating payslip PDFs." /> :
@@ -564,7 +559,7 @@ export default function PayrollPage() {
             </Panel>
           )}
 
-          {tab === "bank" && (
+          {activeTab === "bank" && (
             <Panel title="Bank export" description="Export whole-rupee net payments for a locked month. Every staff row is audited.">
               {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Bank export is not ready" description="Lock the payroll month before exporting bank payments." /> :
                 <div className="payroll-bank-export">
