@@ -14,7 +14,8 @@ const formatDate = (value?: string | null) => value ? new Date(value).toLocaleSt
 const readable = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase());
 
 export default function CommunityPage() {
-  const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");\n  const signedInUserId = useAppSelector((s) => s.auth.user?.id ?? "");
+  const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
+  const signedInUserId = useAppSelector((s) => s.auth.user?.id ?? "");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? []);
   const activeRole = useAppSelector((s) => s.tenantPermissions.current?.activeRoleCode ?? "");
   const institution = useActiveInstitutionId();
@@ -43,13 +44,25 @@ export default function CommunityPage() {
   const [eventStarts, setEventStarts] = useState("");
   const [eventEnds, setEventEnds] = useState("");
   const [eventAudience, setEventAudience] = useState("");
-  const [eventCapacity, setEventCapacity] = useState("");\n  const [eventFee, setEventFee] = useState("");\n  const [attendees, setAttendees] = useState<Array<{user_account_id:string;display_name:string;status:string}>>([]);\n  const [selectedAttendee, setSelectedAttendee] = useState("");\n  const [attendanceStatus, setAttendanceStatus] = useState("PRESENT");\n  const [galleryFile, setGalleryFile] = useState<File | null>(null);\n  const [galleryCaption, setGalleryCaption] = useState("");\n  const [galleryConsent, setGalleryConsent] = useState(false);
-  const [wordFilter, setWordFilter] = useState("");\n  const [pinReason, setPinReason] = useState("");\n  const [moderationReason, setModerationReason] = useState("");\n  const [postComments, setPostComments] = useState<Record<string, Array<{comment_text:string;created_at:string}>>>({});\n  const [expandedPost, setExpandedPost] = useState("");
+  const [eventCapacity, setEventCapacity] = useState("");
+  const [eventFee, setEventFee] = useState("");
+  const [attendees, setAttendees] = useState<Array<{user_account_id:string;display_name:string;status:string}>>([]);
+  const [selectedAttendee, setSelectedAttendee] = useState("");
+  const [attendanceStatus, setAttendanceStatus] = useState("PRESENT");
+  const [galleryFile, setGalleryFile] = useState<File | null>(null);
+  const [galleryCaption, setGalleryCaption] = useState("");
+  const [galleryConsent, setGalleryConsent] = useState(false);
+  const [wordFilter, setWordFilter] = useState("");
+  const [pinReason, setPinReason] = useState("");
+  const [moderationReason, setModerationReason] = useState("");
+  const [postComments, setPostComments] = useState<Record<string, Array<{comment_text:string;created_at:string}>>>({});
+  const [expandedPost, setExpandedPost] = useState("");
 
   const canDirect = actions.includes("COMMUNITY_POST_DIRECT");
   const canSubmit = actions.includes("COMMUNITY_POST_SUBMIT");
   const canComment = actions.includes("COMMUNITY_LIKE_COMMENT");
-  const canModerate = actions.includes("COMMUNITY_COMMENT_HIDE");\n  const canApprovePost = actions.includes("COMMUNITY_POST_APPROVE");
+  const canModerate = actions.includes("COMMUNITY_COMMENT_HIDE");
+  const canApprovePost = actions.includes("COMMUNITY_POST_APPROVE");
   const canProposeEvent = actions.includes("EVENT_PROPOSE");
   const canApproveEvent = actions.includes("EVENT_APPROVE");
   const canRsvp = actions.includes("EVENT_RSVP");
@@ -115,7 +128,13 @@ export default function CommunityPage() {
     } finally {setBusy(false);}
   };
 
-  const showComments = async (post:CommunityPost) => {\n    if(!tenant||!institution)return;\n    if(expandedPost===post.community_post_id){setExpandedPost("");return;}\n    try{const rows=await communityApi.comments(tenant,institution,post.community_post_id);setPostComments((old)=>({...old,[post.community_post_id]:rows}));setExpandedPost(post.community_post_id);}\n    catch{setError("Comments could not be loaded for this post. Refresh and retry; contact your institution Admin if it continues.");}\n  };\n  const like = async (post:CommunityPost) => {
+  const showComments = async (post:CommunityPost) => {
+    if(!tenant||!institution)return;
+    if(expandedPost===post.community_post_id){setExpandedPost("");return;}
+    try{const rows=await communityApi.comments(tenant,institution,post.community_post_id);setPostComments((old)=>({...old,[post.community_post_id]:rows}));setExpandedPost(post.community_post_id);}
+    catch{setError("Comments could not be loaded for this post. Refresh and retry; contact your institution Admin if it continues.");}
+  };
+  const like = async (post:CommunityPost) => {
     if(!tenant||!institution)return;setBusy(true);setError("");setSuccess("");
     try{await communityApi.like(tenant,institution,post.community_post_id);await load();}
     catch{setError("Your reaction could not be saved. Refresh and retry; contact your institution Admin if it continues.");}
@@ -235,7 +254,8 @@ export default function CommunityPage() {
           <TextField id="event-start" label="Starts" type="datetime-local" value={eventStarts} onChange={(e)=>setEventStarts(e.target.value)} />
           <TextField id="event-end" label="Ends" type="datetime-local" value={eventEnds} onChange={(e)=>setEventEnds(e.target.value)} />
           <SelectField id="event-audience" label="Audience" value={eventAudience} onChange={(e)=>setEventAudience(e.target.value)} options={audienceOptions} />
-          <TextField id="event-capacity" label="Seat limit (optional)" type="number" min="1" value={eventCapacity} onChange={(e)=>setEventCapacity(e.target.value)} />\n          <TextField id="event-fee" label="Optional event fee" type="number" min="0" step="0.01" value={eventFee} onChange={(e)=>setEventFee(e.target.value)} hint="Fee collection depends on the C8 integration port." />
+          <TextField id="event-capacity" label="Seat limit (optional)" type="number" min="1" value={eventCapacity} onChange={(e)=>setEventCapacity(e.target.value)} />
+          <TextField id="event-fee" label="Optional event fee" type="number" min="0" step="0.01" value={eventFee} onChange={(e)=>setEventFee(e.target.value)} hint="Fee collection depends on the C8 integration port." />
           <Button onClick={()=>void proposeEvent()} busy={busy}>Submit event proposal</Button>
         </Panel>}
         {canApproveEvent&&<Notice tone="info" inline>Event proposals are reviewed in the <Link to="/approvals">existing approval inbox</Link>. An approved event is added to the academic calendar.</Notice>}
