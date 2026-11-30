@@ -26,6 +26,16 @@ public class SalaryTemplateService {
         access.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),institutionId,
                 "STAFF_RECORD_MANAGE","SALARY_STRUCTURE_EDIT",RbacTarget.NONE);
         validate(command);
+        for(TemplateComponent component:command.components()) {
+            String basis=jdbc.query("""
+                    SELECT calculation_basis FROM app.salary_component
+                     WHERE tenant_id=? AND institution_id=? AND salary_component_id=? AND is_active=true
+                    """,rs->rs.next()?rs.getString(1):null,tenantId,institutionId,component.componentId());
+            if(basis==null || ("FIXED".equals(basis) && component.amount()==null)
+                    || ("PERCENTAGE_OF_BASIC".equals(basis) && component.percentage()==null)) {
+                throw new IllegalArgumentException("A selected component no longer matches its configured calculation rule. Refresh the component list.");
+            }
+        }
         UUID templateId=UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO app.salary_template
