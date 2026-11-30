@@ -66,6 +66,7 @@ describe("RoleWorkspace", () => {
   it("shows the six priority School Admin metrics and clickable lists", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({
       data: {
+        institutionId: "institution-1",
         totalStudents: 80, totalStaff: 14,
         metrics: {
           pendingAdmissions: { status: "SUCCESS", value: 3 },
@@ -89,8 +90,9 @@ describe("RoleWorkspace", () => {
     });
     expect(screen.getByRole("link", { name: /Pending admissions: 3/ })).toHaveAttribute("href", "/admissions/scrutiny");
     expect(screen.getByRole("link", { name: /Documents pending: 5/ })).toHaveAttribute("href", "/admissions/scrutiny");
-    expect(screen.getByRole("link", { name: /Staff attendance today/ })).toHaveAttribute("href", "/university/institutions");
+    expect(screen.getByRole("link", { name: /Staff attendance today/ })).toHaveAttribute("href", "/university/institutions/institution-1/staff-attendance/register");
     expect(screen.getByRole("link", { name: /Student attendance today/ })).toHaveAttribute("href", "/academic/attendance");
+    expect(screen.queryByText("institution-1")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Students: 80/ })).toHaveAttribute("href", "/tenants/students");
     expect(screen.getByRole("link", { name: /Overdue fees/ })).toHaveAttribute("href", "/finance/invoices");
     expect(screen.getByRole("link", { name: /Pending approvals: 2/ })).toHaveAttribute("href", "/approvals");
@@ -204,7 +206,7 @@ describe("RoleWorkspace", () => {
   });
 
   it("loads principal oversight metrics and role panels", async () => {
-    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { metrics: {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { institutionId: "institution-1", metrics: {
       studentAttendanceToday: { status: "SUCCESS", value: { present: 48, absent: 4, onLeave: 1, marked: 53 } },
       resultsAwaitingApproval: { status: "SUCCESS", value: 6 },
       staffOnLeave: { status: "SUCCESS", value: 2 },
@@ -217,6 +219,8 @@ describe("RoleWorkspace", () => {
     expect(screen.getByText("Academic pulse")).toBeInTheDocument();
     expect(screen.getByText("College oversight")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Staff on leave: 2/ })).toHaveAttribute("href", "/university/institutions/institution-1/leave-calendar");
+    expect(screen.getByRole("link", { name: /Substitutes needed today: 1/ })).toHaveAttribute("href", "/university/institutions/institution-1/staff-attendance/register");
   });
 
   it("loads the active institution's figures for a College Admin in a university group", async () => {
