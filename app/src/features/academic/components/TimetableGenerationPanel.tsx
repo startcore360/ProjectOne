@@ -31,6 +31,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [pinTargetType,setPinTargetType]=useState("SECTION"),[pinTargetId,setPinTargetId]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
  const [validFrom,setValidFrom]=useState(localDate()),[validTo,setValidTo]=useState(""),[seed,setSeed]=useState("41027"),[scopeType,setScopeType]=useState("ALL"),[scopeId,setScopeId]=useState("");
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
+ const [currentStep,setCurrentStep]=useState(1);
  const [swapFirst,setSwapFirst]=useState(""),[swapSecond,setSwapSecond]=useState("");
  const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(localDate());
  const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false),[substituteSearched,setSubstituteSearched]=useState(false);
@@ -107,7 +108,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   e.preventDefault();setBusy(true);setError("");setFeedback("");setRun(null);
   try{const res=await api.post<Run>(apiPath(tenantId)+"/runs",{institutionId,academicSessionId,validFrom,
    validTo:validTo||null,seed:Number(seed),scopeType,scopeId:scopeType==="ALL"?null:scopeId});
-   setRun(res.data);setFeedback("Draft generated. Existing published timetable periods have not been changed.");onRefresh();}
+   setRun(res.data);setFeedback("Draft generated. Existing published timetable periods have not been changed.");onRefresh();setCurrentStep(6);}
   catch(ex){setError(err(ex,"Unable to generate the timetable draft."));}finally{setBusy(false);}
  }
  async function swapPeriods(e:FormEvent){
@@ -131,6 +132,12 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  return <Panel title="Automatic timetable draft" description="Set weekly teaching demand, teacher availability and fixed periods. Generate a reproducible draft, review every unplaced period, then confirm publication.">
   {loading&&<p role="status" aria-busy="true">Loading timetable generation setup…</p>}
   {error&&<Notice tone="danger">{error}</Notice>}{feedback&&<Notice tone="info">{feedback}</Notice>}
+  <div className="app-inline-actions" aria-label="Timetable setup progress">
+   <strong>Step {currentStep} of 6</strong>
+   <Button type="button" variant="secondary" disabled={currentStep===1} onClick={()=>setCurrentStep(step=>Math.max(1,step-1))}>Back</Button>
+   {currentStep<6&&<Button type="button" onClick={()=>setCurrentStep(step=>Math.min(6,step+1))}>Continue</Button>}
+  </div>
+{currentStep===1&&(
   <Panel title="1. Weekly subject requirements" description="Use only active subject and teacher allocations already assigned to this institution.">
    <form onSubmit={saveRequirement} className="app-form">
     <div className="app-form-grid">
@@ -153,6 +160,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     {requirements.map(r=><tr key={r.requirement_id}><td><strong>{r.subject_name}</strong><br/>{r.section_name??r.group_name??"Class or elective group"}</td><td>{r.teacher_name}</td><td>{r.periods_per_week}</td><td>{r.max_per_day??"No limit"}</td><td>{r.needs_double_period?"Double blocks":"Single periods"} · {r.preferred_part_of_day.toLowerCase()}</td><td>{r.required_room_kind??"No special room"}</td></tr>)}
    </DataTable>
   </Panel>
+ )}
+{currentStep===2&&(
   <Panel title="2. Teacher availability" description="Working days, unavailable periods and daily/weekly load limits constrain weekly scheduling. Approved leave and daily attendance are checked for substitute suggestions.">
    <form onSubmit={saveAvailability} className="app-form">
     <SelectField id="c7-teacher" label="Assigned teacher" required value={teacherId} onChange={e=>setTeacherId(e.target.value)}>
@@ -173,6 +182,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     </>}
    </form>
   </Panel>
+ )}
+{currentStep===3&&(
   <Panel title="3. Fixed periods and blocked time" description="Pin an allocated lesson or block a class period for assembly, sports or another fixed event.">
    <form onSubmit={addPin} className="app-form">
     <div className="app-form-grid">
@@ -195,6 +206,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     {pins.map(p=><tr key={p.timetable_pin_id}><td>{p.target_name}</td><td>{DAYS[p.day_of_week-1]}</td><td>{p.period_no}</td><td>{p.pin_label}</td><td><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void removePin(p.timetable_pin_id)}>Remove</Button></td></tr>)}
    </DataTable>
   </Panel>
+ )}
+{currentStep===4&&(
   <Panel title="4. Substitute planning" description="Suggestions use existing same-subject allocations, C5 approved leave, C13 daily attendance, teacher availability and current timetable load.">
    <form onSubmit={findSubstitutes} className="app-form">
     <div className="app-form-grid">
@@ -213,7 +226,9 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
    </DataTable>}
    {!substituteLoading&&substituteResults.length===0&&<EmptyState title={substituteSearched?"No available substitutes found":"No substitute search yet"} icon="users" description={substituteSearched?"No same-subject teacher is free for this period after checking attendance, approved leave and workload.":"Choose an allocated subject and period to check available teachers."}/>}
   </Panel>
+ )}
 
+{currentStep===5&&(
   <Panel title="5. Generate a draft" description="Choose the timetable dates, a fixed seed and the section or teacher scope. Generation never changes the published timetable.">
    <form onSubmit={generate} className="app-form">
     <div className="app-form-grid">
@@ -229,6 +244,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     <div className="app-inline-actions"><Button type="submit" busy={busy} disabled={busy||!validFrom||!seed||(scopeType!=="ALL"&&!scopeId)}>Generate draft timetable</Button></div>
    </form>
   </Panel>
+ )}
+{currentStep===6&&(
   <Panel title="6. Review, adjust and publish" description="Review the generated periods by class, teacher or room in the timetable grid above. Resolve every unplaced period, then publish only after explicit Admin confirmation.">
    {run&&report?<>
     <Notice tone="info">{report.summary??"Draft generated. Review its placement report."}</Notice>
@@ -259,6 +276,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
      <Button onClick={()=>setConfirmPublish(true)} disabled={busy||!report.feasible||run.unplaced_period_count>0||run.status!=="DRAFT"}>Confirm and publish timetable</Button></div>
    </>:<EmptyState title="No generated draft yet" icon="calendar" description="Save weekly requirements and teacher availability, then generate a draft to review placed and unplaced periods."/>}
   </Panel>
+ )}
   <Modal isOpen={confirmPublish} onClose={()=>setConfirmPublish(false)} kicker="ADMIN CONFIRMATION" title="Publish this timetable?" titleId="c7-confirm-publish" size="md"
    description="Only the selected replacement scope will be superseded. Other classes and teachers remain unchanged."
    footer={<><Button variant="secondary" onClick={()=>setConfirmPublish(false)} disabled={busy}>Cancel</Button><Button onClick={()=>void publish()} busy={busy} disabled={busy}>Confirm publication</Button></>}>
