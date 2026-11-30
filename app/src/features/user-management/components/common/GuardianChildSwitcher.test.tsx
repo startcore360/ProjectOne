@@ -82,6 +82,9 @@ describe("GuardianChildSwitcher", () => {
       if (url.endsWith("/guardian/children")) return Promise.resolve({ data: [
         { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE" },
       ] });
+      if (url.endsWith("/fees")) return Promise.resolve({ data: [
+        { item_key:"fee-key",installment_no:1,billed_amount:500,status:"UNPAID" },
+      ] });
       if (url.endsWith("/receipts")) return Promise.resolve({ data: [
         { item_key:"receipt-key",payment_key:"payment-123",receipt_label:"RCPT-2026-1",amount:500,status:"ISSUED" },
       ] });
