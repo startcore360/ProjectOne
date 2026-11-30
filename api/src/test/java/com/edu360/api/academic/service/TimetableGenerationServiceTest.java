@@ -5,7 +5,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.edu360.api.attendance.SubstitutePlanningAttendanceReadPort;
-import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.selfservice.StaffLeaveReadPort;
@@ -25,9 +24,7 @@ class TimetableGenerationServiceTest {
         UUID institution = UUID.randomUUID();
         UUID run = UUID.randomUUID();
         UUID slot = UUID.randomUUID();
-        TenantPrincipal actor = mock(TenantPrincipal.class);
-
-        assertThatThrownBy(() -> service.swapDraftSlots(tenant, actor, institution, run, slot, slot))
+        assertThatThrownBy(() -> service.swapDraftSlots(tenant, null, institution, run, slot, slot))
                 .isInstanceOf(BusinessRuleViolationException.class);
         verifyNoInteractions(jdbc);
     }
