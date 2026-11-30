@@ -170,7 +170,7 @@ class RolePortalReadControllerTest {
                 .thenThrow(new ResourceNotFoundException("Linked child not found."));
         ResourceNotFoundException refused = assertThrows(ResourceNotFoundException.class,
                 () -> controller.guardianResults(tenant,child,guardianAuth));
-        assertEquals("Linked child not found.", refused.getMessage());
+        assertEquals("This child is not linked to your guardian account.", refused.getMessage());
         verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
         verify(jdbc,never()).queryForList(any(String.class),any(Object[].class));
         verify(permissions,never()).authorize(any(),any(),any(),any());
