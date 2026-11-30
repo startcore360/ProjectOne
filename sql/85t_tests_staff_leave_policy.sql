@@ -55,8 +55,26 @@ BEGIN
                    AND policyname='p_institution' AND permissive='RESTRICTIVE') THEN
         RAISE EXCEPTION 'staff_leave_policy institution RLS is missing';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_leave_balance_staff_type_year') THEN
-        RAISE EXCEPTION 'staff leave balance uniqueness key is missing';
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_leave_balance_staff_type_year_active') THEN
+        RAISE EXCEPTION 'active leave balance uniqueness key is missing';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                    WHERE table_schema='app' AND table_name='leave_balance' AND column_name='balance_state') THEN
+        RAISE EXCEPTION 'leave balance reconciliation state is missing';
+    END IF;
+    IF to_regclass('app.leave_balance_duplicate_report') IS NULL
+       OR NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname='fn_reconcile_leave_balance_duplicates') THEN
+        RAISE EXCEPTION 'leave balance duplicate report or reconciliation function is missing';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='leave_balance_duplicate_report'
+                   AND policyname='p_institution' AND permissive='RESTRICTIVE') THEN
+        RAISE EXCEPTION 'duplicate report institution RLS is missing';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM app.leave_balance WHERE balance_state='ACTIVE'
+         GROUP BY tenant_id,staff_profile_id,leave_type_id,leave_year HAVING count(*)>1
+    ) THEN
+        RAISE EXCEPTION 'duplicate active leave balance keys remain after migration';
     END IF;
 END $$;
 
@@ -87,3 +105,87 @@ BEGIN
         RAISE EXCEPTION 'standard staff leave policy rows were not seeded for all staff categories';
     END IF;
 END $$;
+
+-- Exercise both reconciliation branches with isolated fixture rows. The transaction
+-- restores the partial unique index and leaves no test balances or report records.
+BEGIN;
+DO $$
+DECLARE
+    v_tenant uuid := gen_random_uuid();
+    v_institution uuid := gen_random_uuid();
+    v_staff uuid := gen_random_uuid();
+    v_leave_type uuid := gen_random_uuid();
+    v_actor uuid := gen_random_uuid();
+    v_active_count integer;
+    v_merged_count integer;
+    v_review_count integer;
+    v_report_count integer;
+    v_credit numeric(5,1);
+    v_used numeric(5,1);
+BEGIN
+    INSERT INTO app.tenant_local (tenant_id,tenant_type) VALUES (v_tenant,'STANDALONE_SCHOOL');
+    PERFORM set_config('app.tenant_id',v_tenant::text,true);
+    PERFORM set_config('app.institution_scope','ALL',true);
+    PERFORM set_config('app.institution_ids',v_institution::text,true);
+
+    INSERT INTO app.institution
+      (tenant_id,institution_id,institution_type,institution_code,institution_name,status,created_by,updated_by)
+    VALUES (v_tenant,v_institution,'SCHOOL','C5_DUP_TEST','C5 Duplicate Test','DRAFT',v_actor,v_actor);
+    INSERT INTO app.staff_profile
+      (tenant_id,staff_profile_id,staff_code,full_name,employment_status,created_by,updated_by)
+    VALUES (v_tenant,v_staff,'C5-' || left(replace(v_staff::text,'-',''),20),'C5 Duplicate Test Staff','ACTIVE',v_actor,v_actor);
+    INSERT INTO app.leave_type
+      (tenant_id,leave_type_id,institution_id,audience,leave_code,leave_name,tracks_balance,
+       is_loss_of_pay,is_default,status,created_by,updated_by)
+    VALUES (v_tenant,v_leave_type,v_institution,'STAFF','C5_DUP_TEST','C5 Duplicate Test',true,
+            false,false,'ACTIVE',v_actor,v_actor);
+
+    EXECUTE 'DROP INDEX app.uq_leave_balance_staff_type_year_active';
+
+    INSERT INTO app.leave_balance
+      (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
+       credited_days,used_days,credited_by,created_by,updated_by)
+    VALUES
+      (v_tenant,gen_random_uuid(),v_institution,v_staff,v_leave_type,2199,2.0,1.0,v_actor,v_actor,v_actor),
+      (v_tenant,gen_random_uuid(),v_institution,v_staff,v_leave_type,2199,3.0,1.0,v_actor,v_actor,v_actor),
+      (v_tenant,gen_random_uuid(),v_institution,v_staff,v_leave_type,2198,9000.0,0.0,v_actor,v_actor,v_actor),
+      (v_tenant,gen_random_uuid(),v_institution,v_staff,v_leave_type,2198,9000.0,0.0,v_actor,v_actor,v_actor);
+
+    PERFORM app.fn_reconcile_leave_balance_duplicates();
+
+    SELECT count(*),coalesce(sum(credited_days),0),coalesce(sum(used_days),0)
+      INTO v_active_count,v_credit,v_used
+      FROM app.leave_balance
+     WHERE tenant_id=v_tenant AND staff_profile_id=v_staff AND leave_type_id=v_leave_type
+       AND leave_year=2199 AND balance_state='ACTIVE';
+    SELECT count(*) INTO v_merged_count
+      FROM app.leave_balance
+     WHERE tenant_id=v_tenant AND staff_profile_id=v_staff AND leave_type_id=v_leave_type
+       AND leave_year=2199 AND balance_state='MERGED';
+    SELECT count(*) INTO v_review_count
+      FROM app.leave_balance
+     WHERE tenant_id=v_tenant AND staff_profile_id=v_staff AND leave_type_id=v_leave_type
+       AND leave_year=2198 AND balance_state='REVIEW_REQUIRED';
+    SELECT count(*) INTO v_report_count
+      FROM app.leave_balance_duplicate_report
+     WHERE tenant_id=v_tenant AND staff_profile_id=v_staff AND leave_type_id=v_leave_type;
+
+    IF v_active_count<>1 OR v_credit<>5.0 OR v_used<>2.0 OR v_merged_count<>1 THEN
+        RAISE EXCEPTION 'safe duplicate group was not merged by summing credited and used days';
+    END IF;
+    IF v_review_count<>2 THEN
+        RAISE EXCEPTION 'ambiguous/overflow duplicate rows were not retained for review';
+    END IF;
+    IF v_report_count<>4 THEN
+        RAISE EXCEPTION 'duplicate report did not preserve every source balance row';
+    END IF;
+    IF (SELECT count(*) FROM app.leave_balance
+         WHERE tenant_id=v_tenant AND staff_profile_id=v_staff AND leave_type_id=v_leave_type)<>4 THEN
+        RAISE EXCEPTION 'source balance rows were deleted instead of retained and classified';
+    END IF;
+
+    EXECUTE 'CREATE UNIQUE INDEX uq_leave_balance_staff_type_year_active
+             ON app.leave_balance (tenant_id,staff_profile_id,leave_type_id,leave_year)
+             WHERE balance_state=''ACTIVE''';
+END $$;
+ROLLBACK;
