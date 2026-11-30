@@ -26,7 +26,7 @@ const run:PayrollRunPreview={
   lines:[{payrollLineId:"line-1",staffProfileId:"staff-1",staffName:"Staff member",
     presentDays:20,halfDays:1,paidLeaveDays:1,lossOfPayDays:1,workingDays:22,
     basic:30000,earnings:5000,deductions:1000,lossOfPay:1000,gross:35000,net:33000,
-    plainBreakdown:"Pay is based on attendance and approved leave.",runCreatorPayee:false,adjustments:[]}],
+    plainBreakdown:"Pay is based on attendance and approved leave.",runCreatorPayee:false,currentViewerPayee:false,adjustments:[]}],
 };
 
 function renderPayroll(actions:string[]=["STAFF_RECORD_MANAGE","STAFF_RECORD_VIEW","SALARY_STRUCTURE_EDIT","SALARY_INDIVIDUAL_VIEW","PAYROLL_GENERATE","PAYROLL_VERIFY"]){
