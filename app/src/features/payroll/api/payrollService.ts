@@ -107,6 +107,14 @@ export const payrollService = {
     const response = await api.get<Payslip[]>(`/api/tenants/${tenantId}/self-service/payslips`);
     return response.data;
   },
+  async downloadMyPayslip(tenantId: string, payslipId: string) {
+    const response = await api.get<Blob>(`/api/tenants/${tenantId}/self-service/payslips/${payslipId}/file`, { responseType: "blob" });
+    return response.data;
+  },
+  async downloadAdminPayslip(tenantId: string, institutionId: string, runId: string, payslipId: string) {
+    const response = await api.get<Blob>(`${base(tenantId, institutionId)}/drafts/${runId}/payslips/${payslipId}/file`, { responseType: "blob" });
+    return response.data;
+  },
   async bankExport(tenantId: string, institutionId: string, runId: string) {
     const response = await api.get<Blob>(`${base(tenantId, institutionId)}/drafts/${runId}/bank-export`, { responseType: "blob" });
     return response.data;
