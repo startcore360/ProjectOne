@@ -59,7 +59,7 @@ import com.edu360.api.tenant.TenantContext;
  * uses GUARDIAN_LINK, held by the College Admin and the School Admin.
  */
 @Service
-public class GuardianLinkService {
+public class GuardianLinkService implements GuardianChildReadGuard {
 
     private static final Logger log = LoggerFactory.getLogger(GuardianLinkService.class);
 
@@ -109,6 +109,28 @@ public class GuardianLinkService {
                     tenantId, link.getGuardianProfileId()).orElse(null);
             return GuardianLinkResponse.from(link, profile);
         }).toList();
+    }
+
+    /**
+     * Re-check the current ACTIVE guardian link for every child-specific read. The browser may
+     * submit a student profile reference as a selector, but that reference grants no authority.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public StudentProfile requireActiveGuardianChild(
+            UUID tenantId, TenantPrincipal principal, UUID requestedStudentProfileId) {
+        if (principal == null || principal.userType() != UserType.GUARDIAN) {
+            throw new UnauthorizedException("Guardian account required to view a linked child.");
+        }
+        if (!tenantId.equals(principal.tenantId())) {
+            throw new UnauthorizedException("Tenant mismatch between path and authenticated guardian.");
+        }
+        return studentProfileRepository.findActiveChildrenByGuardianUser(tenantId, principal.userAccountId())
+                .stream()
+                .filter(child -> requestedStudentProfileId != null
+                        && requestedStudentProfileId.equals(child.getStudentProfileId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Linked child not found."));
     }
 
     /** Return only children connected to the authenticated guardian by an ACTIVE link. */
