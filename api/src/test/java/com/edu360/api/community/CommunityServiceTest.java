@@ -40,12 +40,13 @@ class CommunityServiceTest {
 
     @Test
     void pinUsesTheApprovedPostApprovalActionMapping(){
-        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID();
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID(),author=UUID.randomUUID();
+        doReturn(author).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
         service().pin(new RbacPrincipal(tenant,user),institution,post,true,"Important notice");
 
         verify(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_POST_APPROVE",
-                RbacScope.institution(institution),RbacTarget.of(post));
+                RbacScope.institution(institution),RbacTarget.of(author));
     }
 
     @Test
