@@ -23,7 +23,7 @@ export interface RoleWorkspaceProps {
 }
 
 type InstitutionSummary = { total: number; active: number };
-type LiveMetric = { key: string; label: string; value: string; context: string; icon: IconName; href: string; status: DashboardMetricResult["status"] };
+type LiveMetric = { key: string; label: string; value: string; context: string; icon: IconName; href: string; status: DashboardMetricResult["status"]; trend?: Array<{ month?: string; amount?: number }> };
 
 // Summary metrics are evaluated under the authenticated tenant and active institution scope.
 const SCOPED_SUMMARY_ROLES = new Set([
@@ -166,7 +166,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       { key: "revenueTrend", label: "Six-month revenue", icon: "chart" as IconName, href: "/finance/invoices" },
     ] : [];
 
-  const formatMetric = (key: string, value: unknown): { value: string; context: string } => {
+  const formatMetric = (key: string, value: unknown): { value: string; context: string; trend?: Array<{ month?: string; amount?: number }> } => {
     if (key === "staffAttendanceToday" || key === "studentAttendanceToday") {
       const v = (value ?? {}) as Record<string, number>;
       const present = Number(v.present ?? 0);
@@ -185,7 +185,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       const rows = value as Array<{ month?: string; amount?: number }>;
       const total = rows.reduce((sum, item) => sum + Number(item.amount ?? 0), 0);
       const latest = rows[rows.length - 1];
-      return { value: rupees(total), context: "Six months · latest " + (latest?.month ?? "month") + ": " + rupees(Number(latest?.amount ?? 0)) };
+      return { value: rupees(total), context: "Six months · latest " + (latest?.month ?? "month") + ": " + rupees(Number(latest?.amount ?? 0)), trend: rows };
     }
     if (key === "feesCollectedThisMonth") return { value: rupees(Number(value ?? 0)), context: "Collected in the current month" };
     return { value: String(value ?? 0), context: "Current institution total" };
@@ -296,8 +296,17 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
             <div className="kpi-grid">
               {liveMetrics.map((metric) => (
                 <article key={metric.key} className="app-dashboard__metric">
-                  <Link to={metric.href} className="app-dashboard__metric-link" aria-label={`${metric.label}: ${metric.value}. Open ${metric.label} list`}>
+                  <Link to={metric.href} className="app-dashboard__metric-link" aria-label={metric.label + ": " + metric.value + ". Open " + metric.label + " list"}>
                     <Kpi label={metric.label} value={metric.value} context={metric.context} icon={metric.icon} showSparkline={false} />
+                    {metric.trend && metric.trend.length > 0 && (
+                      <div className="app-dashboard__revenue-trend" role="img" aria-label={"Six-month revenue trend: " + metric.trend.map((point) => point.month + " " + rupees(Number(point.amount ?? 0))).join(", ")}>
+                        {metric.trend.map((point) => {
+                          const max = Math.max(1, ...metric.trend!.map((item) => Number(item.amount ?? 0)));
+                          const height = Math.max(6, (Number(point.amount ?? 0) / max) * 100);
+                          return <span key={point.month} title={String(point.month) + ": " + rupees(Number(point.amount ?? 0))} style={{ height: String(height) + "%", background: "var(--color-primary)", flex: 1, borderRadius: "var(--radius-xs)" }} />;
+                        })}
+                      </div>
+                    )}
                   </Link>
                   {metric.status === "ERROR" && <Button size="sm" variant="secondary" onClick={() => void retryMetric(metric.key)}>Try again</Button>}
                   {metric.status === "LOADING" && <span className="app-dashboard__data-status">Loading…</span>}
