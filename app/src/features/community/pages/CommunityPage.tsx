@@ -50,6 +50,7 @@ export default function CommunityPage() {
   const [eventAudience, setEventAudience] = useState("");
   const [eventCapacity, setEventCapacity] = useState("");
   const [eventFee, setEventFee] = useState("");
+  const [eventRegistrationForm, setEventRegistrationForm] = useState("");
   const [attendees, setAttendees] = useState<Array<{user_account_id:string;display_name:string;status:string}>>([]);
   const [selectedAttendee, setSelectedAttendee] = useState("");
   const [attendanceStatus, setAttendanceStatus] = useState("PRESENT");
@@ -178,7 +179,12 @@ export default function CommunityPage() {
   const proposeEvent = async () => {
     if(!tenant||!institution||!eventTitle.trim()||!eventPlace.trim()||!eventStarts||!eventEnds||!eventAudience){setError("Complete the event title, date and time, place and audience.");return;}
     if(new Date(eventEnds)<=new Date(eventStarts)){setError("The event end time must be after its start time.");return;}
-    setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:eventFee?Number(eventFee):null,registrationForm:null});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setEventFee("");setSuccess("Your event proposal was sent to the existing approval inbox. It will appear in the calendar after approval.");await load();}
+    let registrationForm:Record<string,unknown>|null=null;
+    if(eventRegistrationForm.trim()){
+      try{const parsed=JSON.parse(eventRegistrationForm);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("object required");registrationForm=parsed as Record<string,unknown>;}
+      catch{setError("The registration form must be valid JSON in an object format. Correct it before submitting.");return;}
+    }
+    setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:eventFee?Number(eventFee):null,registrationForm});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setEventFee("");setEventRegistrationForm("");setSuccess("Your event proposal was sent to the existing approval inbox. It will appear in the calendar after approval.");await load();}
     catch{setError("The event proposal could not be submitted. Check the details and approval permissions; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const rsvp = async (event:CommunityEvent) => {
@@ -335,6 +341,7 @@ export default function CommunityPage() {
           <SelectField id="event-audience" label="Audience" value={eventAudience} onChange={(e)=>setEventAudience(e.target.value)} options={audienceOptions} />
           <TextField id="event-capacity" label="Seat limit (optional)" type="number" min="1" value={eventCapacity} onChange={(e)=>setEventCapacity(e.target.value)} />
           <TextField id="event-fee" label="Optional event fee" type="number" min="0" step="0.01" value={eventFee} onChange={(e)=>setEventFee(e.target.value)} hint="Fee collection depends on the C8 integration port." />
+          <TextAreaField id="event-registration-form" label="Registration form (optional JSON)" value={eventRegistrationForm} onChange={(e)=>setEventRegistrationForm(e.target.value)} rows={3} maxLength={10000} hint="Use a JSON object for any additional registration questions."/>
           <Button onClick={()=>void proposeEvent()} busy={busy}>Submit event proposal</Button>
         </Panel>}
         {canApproveEvent&&<Notice tone="info" inline>Event proposals are reviewed in the <Link to="/approvals">existing approval inbox</Link>. An approved event is added to the academic calendar.</Notice>}
