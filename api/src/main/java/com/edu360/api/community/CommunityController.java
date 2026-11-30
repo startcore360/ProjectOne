@@ -131,6 +131,11 @@ public class CommunityController {
         service.rejectModeratedPost(principal(tenantId,auth),institutionId,postId,body.reason());return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/moderation/hidden-comments")
+    public List<Map<String,Object>> hiddenComments(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth){
+        return service.hiddenComments(principal(tenantId,auth),institutionId);
+    }
+
     @GetMapping("/moderation")
     public List<Map<String,Object>> moderation(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth){
         return service.moderationQueue(principal(tenantId,auth),institutionId);
