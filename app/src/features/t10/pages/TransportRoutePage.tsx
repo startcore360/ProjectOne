@@ -65,7 +65,7 @@ export default function TransportRoutePage() {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!tenant) return;
-    userManagementService.listUsers(tenant, { scopeType: "TENANT" })
+    userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((result) => setPassengers(result.data?.users ?? []))
       .catch(() => setPassengers([]));
   }, [tenant]);
