@@ -204,6 +204,44 @@ public class StaffPayoutBankAccountService {
         return rows;
     }
 
+    /** Bank export checklist is scoped to the exact locked payroll run, including former staff on its lines. */
+    @Transactional(readOnly=true)
+    public List<AdminBankAccountView> adminAccountsForRun(UUID tenantId,TenantPrincipal principal,
+            UUID institutionId,UUID runId) {
+        RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
+        List<AdminBankAccountView> rows=jdbc.query("""
+                SELECT sp.staff_profile_id,sp.staff_code,sp.full_name,b.account_holder_name,b.bank_name,
+                       b.ifsc_code,right(b.account_number,4) AS account_last4,b.effective_from
+                  FROM app.payroll_line l
+                  JOIN app.payroll_run r ON r.tenant_id=l.tenant_id AND r.institution_id=l.institution_id
+                   AND r.payroll_run_id=l.payroll_run_id
+                  JOIN app.staff_profile sp ON sp.tenant_id=l.tenant_id AND sp.staff_profile_id=l.staff_profile_id
+                  LEFT JOIN LATERAL (
+                    SELECT b.* FROM app.staff_payout_bank_revision b
+                    JOIN app.staff_payout_bank_decision d
+                      ON d.tenant_id=b.tenant_id AND d.institution_id=b.institution_id
+                     AND d.staff_payout_bank_revision_id=b.staff_payout_bank_revision_id
+                     AND d.approval_request_id=b.approval_request_id AND d.decision='APPROVED'
+                    WHERE b.tenant_id=l.tenant_id AND b.institution_id=l.institution_id
+                      AND b.staff_profile_id=l.staff_profile_id
+                      AND b.effective_from<=(r.payroll_month + interval '1 month - 1 day')::date
+                    ORDER BY b.effective_from DESC,b.revision_no DESC LIMIT 1
+                  ) b ON true
+                 WHERE l.tenant_id=? AND l.institution_id=? AND l.payroll_run_id=?
+                 ORDER BY sp.staff_code
+                """,(rs,row)->{
+                    String lastFour=rs.getString("account_last4");
+                    return new AdminBankAccountView(rs.getObject("staff_profile_id",UUID.class),
+                        rs.getString("staff_code"),rs.getString("full_name"),rs.getString("account_holder_name"),
+                        rs.getString("bank_name"),lastFour==null?null:"•••• "+lastFour,
+                        rs.getString("ifsc_code"),
+                        rs.getDate("effective_from")==null?null:rs.getDate("effective_from").toLocalDate(),
+                        lastFour==null?"MISSING":"AVAILABLE");
+                },tenantId,institutionId,runId);
+        for(AdminBankAccountView row:rows) access.authorizeSalaryView(caller,institutionId,row.staffProfileId());
+        return rows;
+    }
+
     private static void validate(BankChangeCommand command) {
         if(command==null || command.accountHolderName()==null || command.accountHolderName().trim().length()<2
                 || command.accountHolderName().trim().length()>160 || command.bankName()==null
