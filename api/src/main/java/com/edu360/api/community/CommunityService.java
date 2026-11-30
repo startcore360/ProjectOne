@@ -379,7 +379,7 @@ public class CommunityService {
         if(!existing.isEmpty()&&!"CANCELLED".equals(existing.get(0))) return existing.get(0);
         UUID rsvp=UUID.randomUUID();
         jdbc.update("insert into app.event_rsvp(tenant_id,event_rsvp_id,institution_id,event_id,user_account_id,status,created_by,updated_by) values(?,?,?,?,?,'WAITLISTED',?,?) on conflict(tenant_id,community_event_id,user_id) do update set status='WAITLISTED',waitlist_position=null,cancelled_at=null,updated_at=now(),updated_by=excluded.updated_by",
-                p.tenantId(),rsvp,institution,event,p.userAccountId());
+                p.tenantId(),rsvp,institution,event,p.userAccountId(),p.userAccountId(),p.userAccountId());
         return jdbc.queryForObject("select status from app.event_rsvp where tenant_id=? and community_event_id=? and user_id=?",String.class,p.tenantId(),event,p.userAccountId());
     }
 
@@ -392,8 +392,8 @@ public class CommunityService {
     public void cancelRsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience. Next: choose an event in your permitted calendar. Contact your institution Admin if the event should be visible.");
-        int n=jdbc.update("update app.event_rsvp set status='CANCELLED',waitlist_position=NULL,cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
-                Instant.now(),Instant.now(),p.tenantId(),institution,event,p.userAccountId());
+        int n=jdbc.update("update app.event_rsvp set status='CANCELLED',waitlist_position=NULL,cancelled_at=?,updated_at=?,updated_by=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
+                Instant.now(),Instant.now(),p.userAccountId(),p.tenantId(),institution,event,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("Your registration was not cancelled because no active RSVP was found. Next: refresh the event details and check your registration status. Contact your institution Admin if it is still shown as active.");
         if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED");
     }
