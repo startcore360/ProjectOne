@@ -4,11 +4,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.ResponseEntity;\nimport org.springframework.http.MediaType;\nimport org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import com.edu360.api.config.PrincipalExtractor;
+import com.edu360.api.config.PrincipalExtractor;\nimport com.edu360.api.config.TenantPrincipal;\nimport com.edu360.api.files.FileService;\nimport com.edu360.api.files.FileUploadResponse;
 import com.edu360.api.rbac.RbacPrincipal;
 
 import jakarta.validation.Valid;
@@ -41,6 +41,18 @@ public class CommunityController {
 
     private RbacPrincipal principal(UUID tenantId,Authentication auth){
         return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId,auth,"Community access");
+    }
+
+    @PostMapping(value="/files",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<FileUploadResponse> uploadCommunityFile(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId,@RequestPart("file") MultipartFile file,Authentication auth){
+        if(auth==null||!(auth.getPrincipal() instanceof TenantPrincipal tenantPrincipal)
+                ||!tenantId.equals(tenantPrincipal.tenantId())){
+            throw new com.edu360.api.exception.UnauthorizedException("A verified tenant sign-in is required to upload Community media. Sign in again or contact your Admin.");
+        }
+        RbacPrincipal caller=principal(tenantId,auth);
+        audiences.resolve(caller,institutionId);
+        return ResponseEntity.ok(files.upload(tenantPrincipal,file,"COMMUNITY_MEDIA",institutionId));
     }
 
     @GetMapping("/audiences")
