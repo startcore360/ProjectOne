@@ -13,7 +13,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Institution-local EOD materializer. Inserts once per tenant/staff/day; existing results are
@@ -24,14 +26,21 @@ public class StaffAttendanceEndOfDayJob {
     private static final Logger log = LoggerFactory.getLogger(StaffAttendanceEndOfDayJob.class);
     private final JdbcTemplate jdbc;
     private final StaffAttendancePolicyService policies;
+    private final TransactionTemplate transactions;
 
-    public StaffAttendanceEndOfDayJob(JdbcTemplate jdbc, StaffAttendancePolicyService policies) {
+    @Autowired
+    public StaffAttendanceEndOfDayJob(JdbcTemplate jdbc, StaffAttendancePolicyService policies,
+            PlatformTransactionManager transactionManager) {
         this.jdbc = jdbc; this.policies = policies;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    StaffAttendanceEndOfDayJob(JdbcTemplate jdbc, StaffAttendancePolicyService policies) {
+        this.jdbc = jdbc; this.policies = policies; this.transactions = null;
     }
 
     /** Poll frequently so institutions in different time zones are evaluated on their own day. */
     @Scheduled(cron = "0 */5 * * * *")
-    @Transactional
     public void runInstitutionLocalDays() {
         List<InstitutionZone> institutions = jdbc.query("""
             SELECT tenant_id,institution_id,timezone
@@ -44,8 +53,8 @@ public class StaffAttendanceEndOfDayJob {
             try {
                 ZoneId zone = ZoneId.of(institution.timezone());
                 LocalDate localDay = LocalDate.now(zone);
-                int[] result = materializeInstitutionDay(institution, localDay, Instant.now(), zone);
-                created += result[0]; finalized += result[1]; skipped += result[2];
+                int[] result = transactions.execute(status -> materializeInstitutionDay(institution, localDay, Instant.now(), zone));
+                if (result != null) { created += result[0]; finalized += result[1]; skipped += result[2]; }
             } catch (RuntimeException ex) {
                 failed++;
                 log.warn("C13 EOD institution processing failed; tenant/institution counts only. reason={}",
@@ -56,7 +65,6 @@ public class StaffAttendanceEndOfDayJob {
                 institutions.size(), created, finalized, skipped, failed);
     }
 
-    @Transactional
     public int[] materializeInstitutionDay(InstitutionZone institution, LocalDate day, Instant now, ZoneId zone) {
         List<UUID> staffIds = jdbc.query("""
             SELECT DISTINCT profile.user_account_id
