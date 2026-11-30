@@ -64,11 +64,11 @@ export default function TransportRoutePage() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!tenant) return;
+    if (!tenant || !institution) return;
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((result) => setPassengers(result.data?.users ?? []))
       .catch(() => setPassengers([]));
-  }, [tenant]);
+  }, [tenant, institution]);
   useEffect(() => { void loadStops(selectedRoute); }, [selectedRoute, loadStops]);
 
   async function submit(event: FormEvent, task: () => Promise<unknown>, success: string) {
