@@ -469,7 +469,8 @@ public class TimetableGenerationService {
         Map<UUID, TimetableConstraintSolver.TeacherLimit> limits = teacherLimits(tenantId, input.institutionId(),
                 input.academicSessionId(), input.validFrom(), effectiveThrough, teacherWorkingDays);
         List<TimetableConstraintSolver.Room> rooms = jdbc.query("""
-            SELECT room_id,kind FROM app.room WHERE tenant_id=? AND institution_id=? AND status='ACTIVE' ORDER BY room_id
+            SELECT room_id,kind FROM app.room WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'
+               AND name IS NOT NULL AND kind IS NOT NULL ORDER BY room_id
             """, (rs, n) -> new TimetableConstraintSolver.Room(rs.getObject("room_id", UUID.class), rs.getString("kind")),
                 tenantId, input.institutionId());
         List<TimetableConstraintSolver.Pin> pins = loadPinsForSolver(
