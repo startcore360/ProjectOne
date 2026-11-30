@@ -58,8 +58,9 @@ public class GrievanceCaseController {
             @RequestParam UUID institutionId, Authentication auth) {
         int escalated = grievances.escalateOverdue(principal(auth, tenantId), institutionId);
         return java.util.Map.of("escalatedCount", escalated,
-                "message", escalated == 0 ? "No overdue grievance cases needed escalation."
-                        : escalated + " overdue grievance case(s) were escalated and recorded in the case timeline.");
+                "message", escalated == 0
+                        ? "No overdue grievance cases needed escalation; open cases remain within the institution response period. Continue reviewing the queue, or contact your Admin if a case appears overdue."
+                        : escalated + " overdue grievance case(s) were escalated because the configured response period elapsed. Each escalation is recorded in the case timeline. Review the assigned cases and contact your Admin if ownership needs to change.");
     }
 
     @GetMapping("/cases/{caseId}")
