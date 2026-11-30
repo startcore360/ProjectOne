@@ -148,7 +148,7 @@ public class CommunityAudienceResolver {
                         if (department != null) result.add(new Audience(id, "DEPARTMENT", department));
                     }}, principal.tenantId(), principal.userAccountId(), id);
 
-            jdbc.query("select distinct s.section_id,s.class_id,s.semester_id,py.program_id " +
+            jdbc.query("select distinct s.section_id,s.class_id,s.semester_id,py.program_id,pr.department_id " +
                     "from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id " +
                     "and gl.guardian_profile_id=gp.guardian_profile_id " +
                     "join app.student_profile sp on sp.tenant_id=gl.tenant_id and sp.student_profile_id=gl.student_profile_id " +
