@@ -395,7 +395,7 @@ public class OwnerSummaryService {
             steps.add(new SetupStep("semester", "Semester", flag("semester", "SELECT count(*) FROM app.semester WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the semesters used by each program."));
             steps.add(new SetupStep("subjects", "Courses", subjects, structurePath, "Add the courses taught in each program and semester."));
         } else {
-            steps.add(new SetupStep("classes", "Class and Section", activeSections != null ? activeSections > 0 : flag("sections", "SELECT count(*) FROM app.section WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add classes and their sections."));
+            steps.add(new SetupStep("classes", "Class and Section", flag("sections", "SELECT count(*) FROM app.section WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add classes and their sections."));
             steps.add(new SetupStep("subjects", "Subjects", subjects, structurePath, "Add the subjects taught in each class."));
         }
         steps.add(new SetupStep("staff", college ? "Faculty added" : "Staff added", staff != null && staff > 0, "/university/staff", "Add staff and complete their profiles."));
