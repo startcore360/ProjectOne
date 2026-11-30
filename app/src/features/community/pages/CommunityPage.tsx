@@ -16,7 +16,7 @@ const readable = (value: string) => value.replaceAll("_", " ").toLowerCase().rep
 export default function CommunityPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? []);
-  const activeRole = useAppSelector((s) => s.tenantPermissions.current?.roleCode ?? "");
+  const activeRole = useAppSelector((s) => s.tenantPermissions.current?.activeRoleCode ?? "");
   const institution = useActiveInstitutionId();
   const [institutionType, setInstitutionType] = useState<"SCHOOL" | "COLLEGE">("COLLEGE");
   const [audiences, setAudiences] = useState<Audience[]>([]);
