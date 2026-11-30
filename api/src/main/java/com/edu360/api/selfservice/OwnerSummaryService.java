@@ -133,11 +133,11 @@ public class OwnerSummaryService {
                     ? "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'"
                     : "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p));
             case "pendingAdmissions" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId), p));
-            case "documentsPending" -> gated(rbac, "STUDENT_DOCUMENT_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId), p));
+            case "documentsPending" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId), p));
             case "staffAttendanceToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAttendanceCounts(tenantId, institutionId));
             case "studentAttendanceToday" -> gated(rbac, "ATTENDANCE_VIEW", institutionId, () -> studentAttendance(p, institutionId));
             case "pendingApprovals" -> gated(rbac, "APPROVALS_INBOX", institutionId, () -> pendingApprovals(tenantId, caller));
-            case "resultsAwaitingApproval" -> gated(rbac, "RESULT_PUBLISH", institutionId, () -> count("SELECT count(*) FROM app.approval_request WHERE tenant_id=:tenantId AND status='PENDING' AND process_code ILIKE '%RESULT%'" + institutionFilter("institution_id", institutionId), p));
+            case "resultsAwaitingApproval" -> gated(rbac, "RESULT_PUBLISH", institutionId, () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId), p));
             case "staffOnLeave" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> staffAway(tenantId, institutionId, "ON_LEAVE"));
             case "substitutesNeededToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAway(tenantId, institutionId, null));
             case "feesCollectedThisMonth" -> feeGated(rbac, institutionId, () -> collectedThisMonth(p));
