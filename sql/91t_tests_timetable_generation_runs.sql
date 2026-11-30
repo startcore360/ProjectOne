@@ -7,6 +7,16 @@ BEGIN
     OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.timetable_generation_run'::regclass AND conname='fk_timetable_generation_run_department') THEN
   RAISE EXCEPTION 'C7_91_DEPARTMENT_SCOPE: department-scoped generation runs must retain their authority scope';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.timetable_generation_run'::regclass
+                AND conname='ck_timetable_generation_run_scope'
+                AND pg_get_constraintdef(oid) LIKE '%DEPARTMENT%') THEN
+  RAISE EXCEPTION 'C7_91_DEPARTMENT_SCOPE_CHECK: department regeneration scope must be valid';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.timetable_generation_run'::regclass
+                AND conname='ck_timetable_generation_run_status'
+                AND pg_get_constraintdef(oid) LIKE '%SUPERSEDED%') THEN
+  RAISE EXCEPTION 'C7_91_RUN_HISTORY: superseded generation runs must be represented';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='timetable_generation_run' AND column_name='valid_from')
     OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.timetable_generation_run'::regclass AND conname='ck_timetable_generation_run_dates') THEN
   RAISE EXCEPTION 'C7_91_VALIDITY: generation validity window must be retained for publication revalidation';
