@@ -25,10 +25,8 @@ export interface RoleWorkspaceProps {
 type InstitutionSummary = { total: number; active: number };
 type LiveMetric = { key: string; label: string; value: string; context: string; icon: IconName; href: string; status: DashboardMetricResult["status"] };
 
-// The dashboard summary endpoint is explicitly tenant-wide. It is accurate for the
-// single-institution School and College tenants, but must not be used for a university
-// group with several institutions (see DashboardSummaryController).
-const SINGLE_INSTITUTION_SUMMARY_ROLES = new Set([
+// Summary metrics are evaluated under the authenticated tenant and active institution scope.
+const SCOPED_SUMMARY_ROLES = new Set([
   "SCHOOL_ADMIN",
   "COLLEGE_ADMIN",
   "SCHOOL_PRINCIPAL",
@@ -57,11 +55,17 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const refresh = useCallback(() => setRefreshVersion((version) => version + 1), []);
 
   useEffect(() => {
-    if (!role || !tenantId) return undefined;
-    const shouldLoadTenantSummary = SINGLE_INSTITUTION_SUMMARY_ROLES.has(role.code)
+    if (!role || !tenantId) {
+      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoading(false);
+      return undefined;
+    }
+    const shouldLoadTenantSummary = SCOPED_SUMMARY_ROLES.has(role.code)
         || role.code === "MANAGEMENT";
     const shouldLoadInstitutions = role.code === "UNIVERSITY_ADMIN";
-    if (!shouldLoadTenantSummary && !shouldLoadInstitutions) return undefined;
+    if (!shouldLoadTenantSummary && !shouldLoadInstitutions) {
+      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoading(false);
+      return undefined;
+    }
 
     let active = true;
     setLoading(true);
@@ -192,6 +196,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         { key: "all-colleges", label: "All colleges", value: String(institutionSummary.total), context: "Tenant-wide institution total", icon: "building", href: "/university/institutions", status: "SUCCESS" },
         { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions", status: "SUCCESS" },
       ]
+    : role.code === "UNIVERSITY_ADMIN" ? []
     : metricSpecs.length > 0 ? metricSpecs.flatMap((spec) => {
         const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ?? summary?.metrics?.[spec.key] ??
           (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
@@ -279,7 +284,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
               <Button size="sm" variant="secondary" onClick={refresh}>Try again</Button>
             </div>
           )}
-          {liveMetrics.length > 0 && !loadError && (
+          {liveMetrics.length > 0 && !loading && !loadError && (
             <div className="kpi-grid">
               {liveMetrics.map((metric) => (
                 <article key={metric.key} className="app-dashboard__metric">
@@ -291,6 +296,9 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
                 </article>
               ))}
             </div>
+          )}
+          {summary && summary.totalStudents === 0 && summary.totalStaff === 0 && (
+            <EmptyState title="No institution activity yet" description="Complete the setup guide above to start adding students, staff and academic activity." />
           )}
           {summary && liveMetrics.length === 0 && role.code !== "UNIVERSITY_ADMIN" && (
             <EmptyState title="No dashboard metrics available" description="Your role does not currently have access to dashboard figures. Contact your Admin if you need access." />
