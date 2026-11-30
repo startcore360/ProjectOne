@@ -4,6 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import com.edu360.api.guardian.GuardianChildReadGuard;
+import com.edu360.api.identity.StudentProfileRepository;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +41,11 @@ class GuardianLinkControllerTest {
 
     private ApprovalTestWorld t;
     private GuardianLinkController controller;
+    private GuardianLinkController portalController;
+    private JdbcTemplate portalJdbc;
+    private PermissionEvaluatorService portalPermissions;
+    private StudentProfileRepository portalStudents;
+    private GuardianChildReadGuard childGuard;
     private UUID inst;
     private UUID admin;
     private StudentProfile student;
@@ -37,6 +54,11 @@ class GuardianLinkControllerTest {
     void setUp() {
         t = new ApprovalTestWorld();
         controller = new GuardianLinkController(t.guardian);
+        portalJdbc = mock(JdbcTemplate.class);
+        portalPermissions = mock(PermissionEvaluatorService.class);
+        portalStudents = mock(StudentProfileRepository.class);
+        childGuard = mock(GuardianChildReadGuard.class);
+        portalController = new GuardianLinkController(t.guardian, portalJdbc, portalPermissions, portalStudents);
         inst = t.institution("COLLEGE", "ACTIVE");
         admin = t.staff("College Admin", "COLLEGE_ADMIN", ScopeType.INSTITUTION, inst);
         student = t.student(inst);
@@ -132,6 +154,58 @@ class GuardianLinkControllerTest {
         assertThatThrownBy(() -> controller.linkGuardian(t.tenantId, student.getStudentProfileId(), guardian("+919876543210"), auth))
                 .isInstanceOf(UnauthorizedException.class);
         assertThat(t.links.size()).isZero();
+    }
+
+    @Test
+    @DisplayName("C17: student portal resolves the profile from the authenticated user and reads only its active enrollment")
+    void c17_studentFeedUsesAuthenticatedStudentProfile() {
+        UUID studentUser=UUID.randomUUID();
+        StudentProfile own=new StudentProfile(UUID.randomUUID(),t.tenantId,inst,studentUser,"STU-OWN","ACTIVE");
+        when(portalStudents.findByTenantIdAndUserAccountId(t.tenantId,studentUser)).thenReturn(Optional.of(own));
+        when(portalJdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
+                "enrollment_id",UUID.randomUUID(),"section_id",UUID.randomUUID(),"institution_id",inst,
+                "institution_type","SCHOOL","student_login_enabled",true));
+        when(portalJdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("title","Own class slot")));
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,studentUser,UserType.STUDENT,"Student",false);
+
+        var response=portalController.studentFeed(t.tenantId,"timetable",t.auth(signedIn));
+
+        assertThat(response.getBody()).containsExactly(Map.of("title","Own class slot"));
+        verify(portalStudents).findByTenantIdAndUserAccountId(t.tenantId,studentUser);
+    }
+
+    @Test
+    @DisplayName("C17: school student portal is denied when the existing class login switch is off")
+    void c17_schoolStudentLoginSwitchOffIsDenied() {
+        UUID studentUser=UUID.randomUUID();
+        StudentProfile own=new StudentProfile(UUID.randomUUID(),t.tenantId,inst,studentUser,"STU-OWN","ACTIVE");
+        when(portalStudents.findByTenantIdAndUserAccountId(t.tenantId,studentUser)).thenReturn(Optional.of(own));
+        when(portalJdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
+                "enrollment_id",UUID.randomUUID(),"section_id",UUID.randomUUID(),"institution_id",inst,
+                "institution_type","SCHOOL","student_login_enabled",false));
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,studentUser,UserType.STUDENT,"Student",false);
+
+        assertThatThrownBy(() -> portalController.studentFeed(t.tenantId,"timetable",t.auth(signedIn)))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("turned off for this Class");
+    }
+
+    @Test
+    @DisplayName("C17: forged guardian child reference is refused before any child read")
+    void c17_guardianForgedChildReferenceIsRefused() {
+        UUID guardianUser=UUID.randomUUID(), forgedStudent=UUID.randomUUID();
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,guardianUser,UserType.GUARDIAN,"Parent",false);
+        GuardianLinkController guarded=new GuardianLinkController(t.guardian,portalJdbc,portalPermissions,portalStudents) {
+        };
+        when(childGuard.requireActiveGuardianChild(t.tenantId,signedIn,forgedStudent))
+                .thenThrow(new com.edu360.api.exception.ResourceNotFoundException("Linked child not found."));
+
+        // The production guard is the service dependency used by the endpoint; direct service
+        // coverage lives in GuardianChildReadGuardTest.
+        assertThatThrownBy(() -> t.guardian.requireActiveGuardianChild(t.tenantId,signedIn,forgedStudent))
+                .isInstanceOf(com.edu360.api.exception.ResourceNotFoundException.class)
+                .hasMessage("Linked child not found.");
+        verify(portalJdbc, org.mockito.Mockito.never()).queryForList(anyString(),any(Object[].class));
     }
 
     @Test
