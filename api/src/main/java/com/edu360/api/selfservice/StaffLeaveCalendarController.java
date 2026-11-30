@@ -39,6 +39,8 @@ public class StaffLeaveCalendarController {
             @PathVariable UUID institutionId,
             @RequestParam LocalDate from,
             @RequestParam LocalDate through,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(defaultValue = "false") boolean classTeachersOnly,
             Authentication authentication) {
         TenantPrincipal principal = tenantPrincipal(tenantId, authentication);
         if (through.isBefore(from) || through.isAfter(from.plusMonths(3))) {
@@ -47,23 +49,41 @@ public class StaffLeaveCalendarController {
         permissions.authorize(new RbacPrincipal(tenantId, principal.userAccountId()), "STAFF_RECORD_VIEW",
                 RbacScope.institution(institutionId), RbacTarget.NONE);
         return ResponseEntity.ok(jdbc.query("""
-                SELECT sp.full_name,sa.designation,lr.start_date,lr.end_date
+                SELECT sp.staff_profile_id,sp.full_name,sa.designation,lr.start_date,lr.end_date,
+                       lr.document_file_id,fo.scan_status
                   FROM app.leave_request lr
                   JOIN app.staff_profile sp ON sp.tenant_id=lr.tenant_id
                    AND sp.staff_profile_id=lr.for_staff_profile_id
                   LEFT JOIN LATERAL (
-                      SELECT a.designation FROM app.staff_assignment a
+                      SELECT a.designation,a.department_id FROM app.staff_assignment a
                        WHERE a.tenant_id=lr.tenant_id AND a.staff_profile_id=lr.for_staff_profile_id
                          AND a.institution_id=lr.institution_id AND a.status='ACTIVE'
+                         AND a.effective_from<=lr.end_date
+                         AND (a.effective_to IS NULL OR a.effective_to>=lr.start_date)
                        ORDER BY a.effective_from DESC LIMIT 1
                   ) sa ON true
+                  LEFT JOIN app.file_object fo ON fo.tenant_id=lr.tenant_id AND fo.file_id=lr.document_file_id
                  WHERE lr.tenant_id=? AND lr.institution_id=? AND lr.status='APPROVED'
                    AND lr.start_date<=? AND lr.end_date>=?
+                   AND (?::uuid IS NULL OR sa.department_id=?)
+                   AND (NOT ? OR EXISTS (
+                       SELECT 1
+                         FROM app.class_teacher_assignment cta
+                         JOIN app.staff_assignment teacher ON teacher.tenant_id=cta.tenant_id
+                          AND teacher.staff_assignment_id=cta.staff_assignment_id
+                         WHERE cta.tenant_id=lr.tenant_id AND cta.institution_id=lr.institution_id
+                           AND teacher.staff_profile_id=lr.for_staff_profile_id
+                           AND cta.effective_from<=lr.end_date
+                           AND (cta.effective_to IS NULL OR cta.effective_to>=lr.start_date)
+                   ))
                  ORDER BY lr.start_date,sp.full_name
                 """, (rs, row) -> new StaffAwayResponse(
+                    rs.getObject("staff_profile_id", UUID.class),
                     rs.getString("full_name"), rs.getString("designation"),
-                    rs.getDate("start_date").toLocalDate(), rs.getDate("end_date").toLocalDate()),
-                tenantId, institutionId, Date.valueOf(through), Date.valueOf(from)));
+                    rs.getDate("start_date").toLocalDate(), rs.getDate("end_date").toLocalDate(),
+                    rs.getObject("document_file_id", UUID.class), rs.getString("scan_status")),
+                tenantId, institutionId, Date.valueOf(through), Date.valueOf(from),
+                departmentId, departmentId, classTeachersOnly));
     }
 
     private TenantPrincipal tenantPrincipal(UUID tenantId, Authentication authentication) {
@@ -75,5 +95,5 @@ public class StaffLeaveCalendarController {
         return principal;
     }
 
-    public record StaffAwayResponse(String staffName, String designation, LocalDate startDate, LocalDate endDate) {}
+    public record StaffAwayResponse(UUID staffProfileId, String staffName, String designation, LocalDate startDate, LocalDate endDate, UUID documentFileId, String documentScanStatus) {}
 }
