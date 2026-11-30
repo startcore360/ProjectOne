@@ -16,6 +16,7 @@ import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.identity.UserAccountService;
 import com.edu360.api.institution.SectionRepository;
+import com.edu360.api.tenant.TenantContext;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,7 +40,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class DashboardSummaryController {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record DashboardSummary(long activeUsers, long activeSections, Long totalStudents, Long totalStaff,
+    public record DashboardSummary(Long activeUsers, Long activeSections, Long totalStudents, Long totalStaff,
             OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup,
             Map<String, OwnerSummaryService.MetricResult> metrics) {
         public DashboardSummary(long activeUsers, long activeSections) {
@@ -74,8 +75,9 @@ public class DashboardSummaryController {
                 || !tenantId.equals(principal.tenantId())) {
             throw new UnauthorizedException("The dashboard summary is available only to signed-in users of this tenant.");
         }
-        long activeUsers = userAccountService.currentUserLimit(tenantId).active();
-        long activeSections = sectionRepository.countByTenantIdAndStatus(tenantId, "ACTIVE");
+        boolean institutionScoped = "LIST".equals(TenantContext.currentInstitutionScope());
+        Long activeUsers = institutionScoped ? null : userAccountService.currentUserLimit(tenantId).active();
+        Long activeSections = institutionScoped ? null : sectionRepository.countByTenantIdAndStatus(tenantId, "ACTIVE");
         if (ownerSummary == null) {
             return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections));
         }
