@@ -113,6 +113,27 @@ public class CommunityAudienceResolver {
                         }
                     }, principal.tenantId(), id, principal.userAccountId());
 
+            jdbc.query("select distinct s.section_id,s.class_id,s.semester_id,py.program_id from app.staff_profile sf " +
+                    "join app.staff_assignment sa on sa.tenant_id=sf.tenant_id and sa.staff_profile_id=sf.staff_profile_id " +
+                    "join (select tenant_id,staff_assignment_id,section_id from app.class_teacher_assignment where effective_from<=current_date and (effective_to is null or effective_to>=current_date) " +
+                    "union select tenant_id,staff_assignment_id,section_id from app.mentor_assignment where effective_from<=current_date and (effective_to is null or effective_to>=current_date) " +
+                    "union select tenant_id,staff_assignment_id,section_id from app.subject_allocation where status='ACTIVE' and section_id is not null) scope_section " +
+                    "on scope_section.tenant_id=sa.tenant_id and scope_section.staff_assignment_id=sa.staff_assignment_id " +
+                    "join app.section s on s.tenant_id=scope_section.tenant_id and s.section_id=scope_section.section_id " +
+                    "left join app.semester sem on sem.tenant_id=s.tenant_id and sem.semester_id=s.semester_id " +
+                    "left join app.program_year py on py.tenant_id=sem.tenant_id and py.program_year_id=sem.program_year_id " +
+                    "where sf.tenant_id=? and sf.user_account_id=? and sf.employment_status='ACTIVE' and sa.status='ACTIVE' " +
+                    "and (sa.effective_to is null or sa.effective_to>=current_date) and sa.institution_id=? and s.status='ACTIVE'",
+                    rs -> { while (rs.next()) {
+                        UUID section=rs.getObject("section_id",UUID.class);
+                        UUID clazz=rs.getObject("class_id",UUID.class);
+                        UUID semester=rs.getObject("semester_id",UUID.class);
+                        UUID program=rs.getObject("program_id",UUID.class);
+                        result.add(new Audience(id,"SECTION",section));
+                        if(clazz!=null) result.add(new Audience(id,"CLASS",clazz));
+                        if(semester!=null){result.add(new Audience(id,"SEMESTER",semester));if(program!=null)result.add(new Audience(id,"PROGRAM",program));}
+                    }},principal.tenantId(),principal.userAccountId(),id);
+
             jdbc.query("select distinct sa.department_id from app.staff_profile sf " +
                     "join app.staff_assignment sa on sa.tenant_id=sf.tenant_id and sa.staff_profile_id=sf.staff_profile_id " +
                     "where sf.tenant_id=? and sf.user_account_id=? and sf.employment_status='ACTIVE' " +
