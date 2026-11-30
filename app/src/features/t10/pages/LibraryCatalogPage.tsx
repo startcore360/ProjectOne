@@ -144,16 +144,16 @@ export default function LibraryCatalogPage() {
 
     {(can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE")) && <section className="app-panel">
       <h2>Catalog</h2>
-      <label>Search title or ISBN <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search books" /></label>
+      <label>Search title or ISBN <input className="app-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search books" /></label>
       {can("CATALOG_MANAGE") && <form className="form-grid" onSubmit={(e) => submit(e, () => t10Api.addBook(tenant, {
         institutionId: institution, title, author, isbn, category, copies: Number(copyCount),
       }), "Book and copies added to the catalog.")}>
         <h3>Add a book</h3>
-        <label>Title <input required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label>Author <input value={author} onChange={(e) => setAuthor(e.target.value)} /></label>
-        <label>ISBN <input value={isbn} onChange={(e) => setIsbn(e.target.value)} /></label>
-        <label>Category <input value={category} onChange={(e) => setCategory(e.target.value)} /></label>
-        <label>Number of copies <input required type="number" min="0" max="500" value={copyCount} onChange={(e) => setCopyCount(e.target.value)} /></label>
+        <label>Title <input className="app-input" required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+        <label>Author <input className="app-input" value={author} onChange={(e) => setAuthor(e.target.value)} /></label>
+        <label>ISBN <input className="app-input" value={isbn} onChange={(e) => setIsbn(e.target.value)} /></label>
+        <label>Category <input className="app-input" value={category} onChange={(e) => setCategory(e.target.value)} /></label>
+        <label>Number of copies <input className="app-input" required type="number" min="0" max="500" value={copyCount} onChange={(e) => setCopyCount(e.target.value)} /></label>
         <button disabled={busy || !title.trim()} type="submit">Add catalog item</button>
       </form>}
       <div className="app-table-wrap"><table><thead><tr><th>Title</th><th>Author</th><th>ISBN</th><th>Available</th><th>Total</th></tr></thead>
@@ -162,14 +162,14 @@ export default function LibraryCatalogPage() {
       {!loading && books.length === 0 && <p>No catalog matches. Add a book if you have catalog permissions.</p>}
       {can("CATALOG_MANAGE") && <section className="app-subpanel">
         <h3>Manage individual copies</h3>
-        <label>Catalog item <select value={manageBookId} onChange={(e) => setManageBookId(e.target.value)}>
+        <label>Catalog item <select className="app-input" value={manageBookId} onChange={(e) => setManageBookId(e.target.value)}>
           <option value="">Select a book</option>{books.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}
         </select></label>
         <form className="form-grid" onSubmit={(e) => submit(e, async () => {
           await t10Api.addCopy(tenant, manageBookId, { institutionId: institution, accessionNumber });
           setAccessionNumber(""); await loadManagedCopies();
         }, "Book copy added.")}>
-          <label>Accession number <input required maxLength={80} value={accessionNumber} onChange={(e) => setAccessionNumber(e.target.value)} /></label>
+          <label>Accession number <input className="app-input" required maxLength={80} value={accessionNumber} onChange={(e) => setAccessionNumber(e.target.value)} /></label>
           <button type="submit" disabled={busy || !manageBookId || !accessionNumber.trim()}>Add copy</button>
         </form>
         {managedCopies.length === 0 ? <p>No individual copies recorded for this item.</p> :
@@ -189,14 +189,14 @@ export default function LibraryCatalogPage() {
         institutionId: institution, bookId: issueBookId, copyId: issueCopyId,
         borrowerUserId: borrowerId, dueDate,
       }), "Book copy issued.")}>
-        <label>Book <select required value={issueBookId} onChange={(e) => setIssueBookId(e.target.value)}>
+        <label>Book <select className="app-input" required value={issueBookId} onChange={(e) => setIssueBookId(e.target.value)}>
           <option value="">Select a book</option>{books.filter((b) => b.available_copies > 0).map((b) => <option key={b.id} value={b.id}>{b.title} ({b.available_copies} available)</option>)}
         </select></label>
-        <label>Available copy <select required value={issueCopyId} onChange={(e) => setIssueCopyId(e.target.value)}>
+        <label>Available copy <select className="app-input" required value={issueCopyId} onChange={(e) => setIssueCopyId(e.target.value)}>
           <option value="">Select copy</option>{copies.map((copy) => <option key={copy.id} value={copy.id}>{copy.accession_number}</option>)}
         </select></label>
-        <label>Borrower <select required value={borrowerId} onChange={(e) => setBorrowerId(e.target.value)}><option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}</select></label>
-        <label>Due date <input required type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
+        <label>Borrower <select className="app-input" required value={borrowerId} onChange={(e) => setBorrowerId(e.target.value)}><option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}</select></label>
+        <label>Due date <input className="app-input" required type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
         <button type="submit" disabled={busy || !issueCopyId}>Issue book</button>
       </form>
     </section>}
@@ -218,7 +218,7 @@ export default function LibraryCatalogPage() {
         <tbody>{overdue.map((item) => <tr key={item.circulation_id}>
           <td>{item.title}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td>
           <td>{item.calendar_days_overdue}</td><td>INR {Number(item.accrued_fine).toFixed(2)}</td>
-          <td><input aria-label={"New due date for " + item.title} type="date" value={renewalDueDates[item.circulation_id] ?? ""} onChange={(e) => setRenewalDueDates((current) => ({ ...current, [item.circulation_id]: e.target.value }))} />
+          <td><input className="app-input" aria-label={"New due date for " + item.title} type="date" value={renewalDueDates[item.circulation_id] ?? ""} onChange={(e) => setRenewalDueDates((current) => ({ ...current, [item.circulation_id]: e.target.value }))} />
             <button type="button" disabled={busy || !renewalDueDates[item.circulation_id]} onClick={() => {
               setBusy(true); setError(""); setNotice("");
               void t10Api.renewBook(tenant,institution,item.circulation_id,renewalDueDates[item.circulation_id])
@@ -235,10 +235,10 @@ export default function LibraryCatalogPage() {
       <form className="form-grid" onSubmit={(e) => submit(e, () => t10Api.reserveBook(tenant, {
         institutionId: institution, bookId: reserveBookId, borrowerUserId: reserveBorrowerId,
       }), "Reservation added to the queue.")}>
-        <label>Book <select required value={reserveBookId} onChange={(e) => setReserveBookId(e.target.value)}>
+        <label>Book <select className="app-input" required value={reserveBookId} onChange={(e) => setReserveBookId(e.target.value)}>
           <option value="">Select a book</option>{books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
         </select></label>
-        <label>Borrower <select required value={reserveBorrowerId} onChange={(e) => setReserveBorrowerId(e.target.value)}><option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}</select></label>
+        <label>Borrower <select className="app-input" required value={reserveBorrowerId} onChange={(e) => setReserveBorrowerId(e.target.value)}><option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}</select></label>
         <button type="submit" disabled={busy}>Reserve book</button>
       </form>
       <ul>{reservations.map((r) => <li key={r.id}>{r.title} — queue #{r.queue_position} — {borrowerName(r.borrower_user_id)}</li>)}</ul>
@@ -255,10 +255,10 @@ export default function LibraryCatalogPage() {
           .finally(() => setBusy(false));
       }}>
         <h3>{item.member_type === "STUDENT" ? "Students" : "Staff"}</h3>
-        <label>Grace days <input type="number" min="0" required value={item.grace_period_days} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, grace_period_days: Number(e.target.value) } : p))} /></label>
-        <label>Daily fine (INR) <input type="number" min="0" step="0.01" required value={item.daily_amount} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, daily_amount: Number(e.target.value) } : p))} /></label>
-        <label>Maximum fine (INR) <input type="number" min="0" step="0.01" required value={item.maximum_amount} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, maximum_amount: Number(e.target.value) } : p))} /></label>
-        <label>Maximum renewals <input type="number" min="0" required value={item.max_renewals} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, max_renewals: Number(e.target.value) } : p))} /></label>
+        <label>Grace days <input className="app-input" type="number" min="0" required value={item.grace_period_days} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, grace_period_days: Number(e.target.value) } : p))} /></label>
+        <label>Daily fine (INR) <input className="app-input" type="number" min="0" step="0.01" required value={item.daily_amount} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, daily_amount: Number(e.target.value) } : p))} /></label>
+        <label>Maximum fine (INR) <input className="app-input" type="number" min="0" step="0.01" required value={item.maximum_amount} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, maximum_amount: Number(e.target.value) } : p))} /></label>
+        <label>Maximum renewals <input className="app-input" type="number" min="0" required value={item.max_renewals} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, max_renewals: Number(e.target.value) } : p))} /></label>
         <button type="submit" disabled={busy}>Save {item.member_type.toLowerCase()} rules</button>
       </form>)}
       {memberPolicies.length === 0 && !loading && <p>No member-type fine rules are configured yet. Ask your Admin to review library settings.</p>}
@@ -271,14 +271,14 @@ export default function LibraryCatalogPage() {
         institutionId: institution, gracePeriodDays: Number(grace), calculationMode: "FLAT_DAILY_AMOUNT",
         dailyAmount: Number(dailyAmount), dayBasis, fineCap: Number(cap), workingDays,
       }), "Fine policy saved.")}>
-        <label>Grace period (days) <input required type="number" min="0" value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
-        <label>Daily fine amount (INR) <input required type="number" min="0" step="0.01" value={dailyAmount} onChange={(e) => setDailyAmount(e.target.value)} /></label>
-        <label>Day basis <select value={dayBasis} onChange={(e) => setDayBasis(e.target.value as "CALENDAR_DAYS" | "WORKING_DAYS")}>
+        <label>Grace period (days) <input className="app-input" required type="number" min="0" value={grace} onChange={(e) => setGrace(e.target.value)} /></label>
+        <label>Daily fine amount (INR) <input className="app-input" required type="number" min="0" step="0.01" value={dailyAmount} onChange={(e) => setDailyAmount(e.target.value)} /></label>
+        <label>Day basis <select className="app-input" value={dayBasis} onChange={(e) => setDayBasis(e.target.value as "CALENDAR_DAYS" | "WORKING_DAYS")}>
           <option value="CALENDAR_DAYS">Calendar days</option><option value="WORKING_DAYS">Selected working days</option>
         </select></label>
-        <label>Fine cap (INR) <input required type="number" min="0" step="0.01" value={cap} onChange={(e) => setCap(e.target.value)} /></label>
+        <label>Fine cap (INR) <input className="app-input" required type="number" min="0" step="0.01" value={cap} onChange={(e) => setCap(e.target.value)} /></label>
         {dayBasis === "WORKING_DAYS" && <fieldset><legend>Working days</legend>{weekdays.map((day) => <label key={day.id}>
-          <input type="checkbox" checked={workingDays.includes(day.id)} onChange={(e) => setWorkingDays((current) =>
+          <input className="app-input" type="checkbox" checked={workingDays.includes(day.id)} onChange={(e) => setWorkingDays((current) =>
             e.target.checked ? [...current, day.id].sort() : current.filter((d) => d !== day.id))} /> {day.label}
         </label>)}</fieldset>}
         <button type="submit" disabled={busy || (dayBasis === "WORKING_DAYS" && workingDays.length === 0)}>Save fine policy</button>
@@ -295,7 +295,7 @@ export default function LibraryCatalogPage() {
               .catch(() => setError("The fine payment could not be recorded. Check the fine status and contact your Library Admin if it continues.")).finally(() => setBusy(false));
           }}>Collect full fine</button>}
           {can("CONCESSION_REQUEST") && <div className="app-stack">
-            <input aria-label={"Reason for waiver for " + fine.title} value={waiverReasons[fine.id] ?? ""} maxLength={1000}
+            <input className="app-input" aria-label={"Reason for waiver for " + fine.title} value={waiverReasons[fine.id] ?? ""} maxLength={1000}
               onChange={(event) => setWaiverReasons((current) => ({ ...current, [fine.id]: event.target.value }))} placeholder="Reason for waiver" />
             <button type="button" disabled={busy || !waiverReasons[fine.id]?.trim()} onClick={() => {
               setBusy(true); setError(""); setNotice("");
