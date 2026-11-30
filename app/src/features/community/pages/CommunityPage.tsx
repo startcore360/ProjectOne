@@ -394,12 +394,12 @@ export default function CommunityPage() {
               <strong>{monthLabel}</strong>
               <Button size="sm" variant="secondary" onClick={()=>setCalendarMonth(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1))}>Next month</Button>
             </div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,minWidth:520,overflowX:"auto"}}>
+            <div style={{overflowX:"auto"}}><div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,minWidth:520}}>
               {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day)=><strong key={day} style={{textAlign:"center",padding:6}}>{day}</strong>)}
               {calendarCells.map((day,index)=><div key={index} style={{minHeight:78,border:"1px solid var(--eds-border, #ddd)",borderRadius:8,padding:5,background:day<1||day>daysInMonth?"var(--eds-surface-muted, transparent)":"transparent"}}>
                 {day>0&&day<=daysInMonth&&<><strong>{day}</strong>{events.filter((event)=>{const date=new Date(event.starts_at);return date.getFullYear()===calendarMonth.getFullYear()&&date.getMonth()===calendarMonth.getMonth()&&date.getDate()===day;}).map((event)=><Button key={event.community_event_id} size="sm" variant="tertiary" block onClick={()=>setSelectedEvent(event.community_event_id)}>{event.title}</Button>)}</>}
               </div>)}
-            </div>
+            </div></div>
           </Panel>}
         {currentEvent&&<Panel title="Event details" description="Registration, attendance and post-event gallery">
           <p>{currentEvent.title}</p><p>{currentEvent.description}</p><p>{formatDate(currentEvent.starts_at)} · {currentEvent.place}</p>
