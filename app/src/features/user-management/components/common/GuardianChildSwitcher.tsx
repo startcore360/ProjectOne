@@ -128,9 +128,9 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
             <Badge tone="success">{selected.status === "ACTIVE" ? "Active" : selected.status}</Badge>
           </div>
           <div className="app-content-grid">
-            <RolePortalFeed title="Attendance" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/attendance`} emptyTitle="No attendance recorded" emptyMessage="No held attendance sessions are recorded for this child's current enrollment. Contact the ${staffLabel} if this seems incorrect." description="LINKED CHILD · TERM TO DATE" />
-            <RolePortalFeed title="Published results" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/results`} emptyTitle="No published results yet" emptyMessage="Results appear only after the institution publishes them. Contact the ${staffLabel} for an update." description="PUBLISHED RESULTS ONLY" />
-            <Panel title="Class notices" description={`PUBLISHED TO PARENTS OF THIS ${classLabel.toUpperCase()}`}>
+            <RolePortalFeed title="Attendance" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/attendance`} emptyTitle="No attendance recorded" emptyMessage={`No held attendance sessions are recorded for this child's current enrollment. Contact the ${staffLabel} if this seems incorrect.`} description="LINKED CHILD · TERM TO DATE" />
+            <RolePortalFeed title="Published results" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/results`} emptyTitle="No published results yet" emptyMessage={`Results appear only after the institution publishes them. Contact the ${staffLabel} for an update.`} description="PUBLISHED RESULTS ONLY" />
+            <Panel title={selectedIsCollege ? "Program notices" : "Class notices"} description={`PUBLISHED TO PARENTS OF THIS ${classLabel.toUpperCase()}`}>
               <Notice tone="info">
                 The action catalogue does not define a parent/student notice-read permission. Notices are withheld until an authorised read action is available. Contact the institution Admin for urgent information.
               </Notice>
