@@ -418,7 +418,7 @@ public class StaffLeaveService {
             if (!amounts.isEmpty()) available = amounts.get(0);
         }
         if (request.designatedDelegateStaffProfileId() != null) {
-            if (!isTeaching(assignment.getDesignation(), TenantContext.currentActiveRoleCode())) {
+            if (!"TEACHING".equals(staffCategory)) {
                 throw new BusinessRuleViolationException("LEAVE_COVER_TEACHING_ONLY", "A designated substitute is available only for teaching staff leave.");
             }
             if (request.designatedDelegateStaffProfileId().equals(staffId)) {
