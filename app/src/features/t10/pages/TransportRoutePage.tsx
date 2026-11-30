@@ -124,21 +124,21 @@ export default function TransportRoutePage() {
           feeAmount: Number(stop.feeAmount), order: stop.order, feeStructureReference: stop.feeStructureReference || undefined,
         })),
       }), "Transport route created.")}>
-        <label>Route name <input required value={routeName} onChange={(e) => setRouteName(e.target.value)} /></label>
-        <label>Vehicle registration <input required value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} /></label>
-        <label>Driver name <input required value={driverName} onChange={(e) => setDriverName(e.target.value)} /></label>
-        <label>Driver phone <input value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} /></label>
-        <label>Seat capacity <input required type="number" min="1" max="500" value={capacity} onChange={(e) => setCapacity(e.target.value)} /></label>
-        <label>Transport fee-head code (optional) <input value={feeCode} onChange={(e) => setFeeCode(e.target.value.toUpperCase())} placeholder="Active TRANSPORT fee head" /></label>
+        <label>Route name <input className="app-input" required value={routeName} onChange={(e) => setRouteName(e.target.value)} /></label>
+        <label>Vehicle registration <input className="app-input" required value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} /></label>
+        <label>Driver name <input className="app-input" required value={driverName} onChange={(e) => setDriverName(e.target.value)} /></label>
+        <label>Driver phone <input className="app-input" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} /></label>
+        <label>Seat capacity <input className="app-input" required type="number" min="1" max="500" value={capacity} onChange={(e) => setCapacity(e.target.value)} /></label>
+        <label>Transport fee-head code (optional) <input className="app-input" value={feeCode} onChange={(e) => setFeeCode(e.target.value.toUpperCase())} placeholder="Active TRANSPORT fee head" /></label>
         <h3>Route stops</h3>
         {stopDrafts.map((stop, index) => <fieldset key={index}>
           <legend>Stop {index + 1}</legend>
-          <label>Stop name <input required value={stop.name} onChange={(e) => updateStop(index, "name", e.target.value)} /></label>
-          <label>Pickup time <input type="time" value={stop.pickupTime} onChange={(e) => updateStop(index, "pickupTime", e.target.value)} /></label>
-          <label>Drop time <input type="time" value={stop.dropTime} onChange={(e) => updateStop(index, "dropTime", e.target.value)} /></label>
-          <label>Stop fee (INR) <input required type="number" min="0" step="0.01" value={stop.feeAmount} onChange={(e) => updateStop(index, "feeAmount", e.target.value)} /></label>
-          <label>C8 fee structure reference (optional) <input value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} /></label>
-          <label>Order <input required type="number" min="0" value={stop.order} onChange={(e) => updateStop(index, "order", e.target.value)} /></label>
+          <label>Stop name <input className="app-input" required value={stop.name} onChange={(e) => updateStop(index, "name", e.target.value)} /></label>
+          <label>Pickup time <input className="app-input" type="time" value={stop.pickupTime} onChange={(e) => updateStop(index, "pickupTime", e.target.value)} /></label>
+          <label>Drop time <input className="app-input" type="time" value={stop.dropTime} onChange={(e) => updateStop(index, "dropTime", e.target.value)} /></label>
+          <label>Stop fee (INR) <input className="app-input" required type="number" min="0" step="0.01" value={stop.feeAmount} onChange={(e) => updateStop(index, "feeAmount", e.target.value)} /></label>
+          <label>C8 fee structure reference (optional) <input className="app-input" value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} /></label>
+          <label>Order <input className="app-input" required type="number" min="0" value={stop.order} onChange={(e) => updateStop(index, "order", e.target.value)} /></label>
           {stopDrafts.length > 1 && <button type="button" onClick={() => setStopDrafts((current) => current.filter((_, i) => i !== index))}>Remove stop</button>}
         </fieldset>)}
         <button type="button" onClick={() => setStopDrafts((current) => [...current, emptyStop(current.length)])}>Add another stop</button>
@@ -151,16 +151,16 @@ export default function TransportRoutePage() {
       <form className="form-grid" onSubmit={(e) => submit(e, () => t10Api.allocate(tenant, {
         institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, passengerUserId: passengerId,
       }), "Passenger allocated to the route.")}>
-        <label>Route <select required value={selectedRoute} onChange={(e) => setSelectedRoute(e.target.value)}>
+        <label>Route <select className="app-input" required value={selectedRoute} onChange={(e) => setSelectedRoute(e.target.value)}>
           <option value="">Select route</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.route_name} ({route.allocated_seats}/{route.total_capacity})</option>)}
         </select></label>
-        <label>Pickup stop <select required value={selectedStop} onChange={(e) => setSelectedStop(e.target.value)}>
+        <label>Pickup stop <select className="app-input" required value={selectedStop} onChange={(e) => setSelectedStop(e.target.value)}>
           <option value="">Select pickup stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name} — INR {Number(stop.fee_amount).toFixed(2)}</option>)}
         </select></label>
-        <label>Drop stop <select required value={selectedDropStop} onChange={(e) => setSelectedDropStop(e.target.value)}>
+        <label>Drop stop <select className="app-input" required value={selectedDropStop} onChange={(e) => setSelectedDropStop(e.target.value)}>
           <option value="">Select drop stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name}</option>)}
         </select></label>
-        <label>Passenger <select required value={passengerId} onChange={(e) => setPassengerId(e.target.value)}>
+        <label>Passenger <select className="app-input" required value={passengerId} onChange={(e) => setPassengerId(e.target.value)}>
           <option value="">Select a student or staff member</option>{passengers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}
         </select></label>
         <button type="submit" disabled={busy || !selectedRoute || !selectedStop || !selectedDropStop || !passengerId.trim()}>Allocate seat</button>
