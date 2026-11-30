@@ -134,6 +134,10 @@ export const payrollService = {
     const response = await api.get<AdminBankAccount[]>(`${base(tenantId,institutionId)}/bank-accounts`);
     return response.data;
   },
+  async bankAccountsForRun(tenantId: string,institutionId: string,runId: string) {
+    const response = await api.get<AdminBankAccount[]>(`${base(tenantId,institutionId)}/drafts/${runId}/bank-accounts`);
+    return response.data;
+  },
   async myBankAccounts(tenantId: string) {
     const response = await api.get<OwnBankAccount[]>(`/api/tenants/${tenantId}/self-service/payslips/bank-account`);
     return response.data;
