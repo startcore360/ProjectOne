@@ -301,7 +301,8 @@ public class TimetableGenerationService {
         LocalDate effectiveThrough = input.validTo() == null ? sessionEnd : input.validTo();
 
         List<AllocationData> allocations = activeAllocations(tenantId, input.institutionId(),
-                input.academicSessionId(), requestedSection, requestedTeacher, departmentFilter);
+                input.academicSessionId(), requestedSection, requestedTeacher, departmentFilter,
+                input.validFrom(), effectiveThrough);
         if (allocations.isEmpty()) {
             throw rule("TIMETABLE_NO_ACTIVE_ALLOCATIONS", "No active teacher and subject allocations were found for this academic session. Assign teachers to subjects first, then generate the timetable.");
         }
@@ -629,9 +630,9 @@ public class TimetableGenerationService {
     }
 
     private List<AllocationData> activeAllocations(UUID tenantId, UUID institutionId, UUID sessionId,
-            UUID sectionScope, UUID teacherScope, UUID departmentScope) {
+            UUID sectionScope, UUID teacherScope, UUID departmentScope, LocalDate validFrom, LocalDate validThrough) {
         String departmentFilter = departmentScope == null ? "" : " AND pr.department_id=?";
-        List<Object> args = new ArrayList<>(List.of(tenantId, institutionId, sessionId));
+        List<Object> args = new ArrayList<>(List.of(tenantId, institutionId, sessionId, validFrom, validThrough));
         if (sectionScope != null) args.add(sectionScope);
         if (teacherScope != null) args.add(teacherScope);
         if (departmentScope != null) args.add(departmentScope);
