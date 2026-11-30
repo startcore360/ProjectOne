@@ -9,7 +9,14 @@ const steps = [
   { key: "semester", label: "Semester", done: false, path: "/university/setup/structure", hint: "Create a semester." },
   { key: "subjects", label: "Subjects", done: false, path: "/university/setup/structure", hint: "Create courses." },
   { key: "staff", label: "Staff", done: false, path: "/university/staff", hint: "Add faculty." },
+  { key: "staff_category", label: "Staff category", done: false, path: "/university/staff", hint: "Classify staff." },
+  { key: "principal_approver", label: "Principal approver", done: false, path: "/university/institutions", hint: "Assign the approver." },
+  { key: "attendance_location", label: "Attendance location", done: false, path: "/university/institutions/inst-1/staff-attendance/rules", hint: "Set attendance location." },
+  { key: "leave_policy", label: "Leave policy", done: false, path: "/university/institutions/inst-1/leave-policy", hint: "Set leave policy." },
+  { key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Set fee structure." },
   { key: "students", label: "Students and guardians", done: false, path: "/tenants/students", hint: "Upload one file." },
+  { key: "timetable", label: "Timetable", done: false, path: "/academic/timetable", hint: "Create timetable." },
+  { key: "notice", label: "First notice", done: false, path: "/notices", hint: "Publish a notice." },
   { key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Set the fee structure." },
 ];
 
@@ -27,10 +34,10 @@ function renderCard(list = steps, institutionType: "SCHOOL" | "COLLEGE" = "SCHOO
 describe("SetupGuideCard", () => {
   it("shows progress and points at the first open step", () => {
     renderCard();
-    expect(screen.getByText(/1 of 6 steps done/i)).toBeInTheDocument();
+    expect(screen.getByText(/1 of 13 steps done/i)).toBeInTheDocument();
     expect(screen.getByText("Done")).toBeInTheDocument();
     expect(screen.getByText("Next")).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: /setup progress/i })).toHaveAttribute("aria-valuenow", "17");
+    expect(screen.getByRole("progressbar", { name: /setup progress/i })).toHaveAttribute("aria-valuenow", "8");
     expect(screen.getAllByRole("button", { name: "Do this next" })).toHaveLength(1);
     expect(screen.getByText("Upload one file.")).toBeInTheDocument();
   });
@@ -46,8 +53,20 @@ describe("SetupGuideCard", () => {
     expect(screen.getByText("Get your college ready")).toBeInTheDocument();
     expect(screen.getByText("Program")).toBeInTheDocument();
     expect(screen.getByText("Semester")).toBeInTheDocument();
-    expect(screen.getByText("Courses")).toBeInTheDocument();
-    expect(screen.getByText("Faculty")).toBeInTheDocument();
+    expect(screen.getByText("Course")).toBeInTheDocument();
+    expect(screen.getByText("Faculty added")).toBeInTheDocument();
+    expect(screen.getByText("Staff category set")).toBeInTheDocument();
+    expect(screen.getByText("Principal’s approver assigned")).toBeInTheDocument();
+    expect(screen.getByText("Attendance location set")).toBeInTheDocument();
+    expect(screen.getByText("Leave policy set")).toBeInTheDocument();
+    expect(screen.getByText("First fee structure")).toBeInTheDocument();
+  });
+
+  it("uses school Class and Section, Subject and Staff wording", () => {
+    renderCard();
+    expect(screen.getByText("Class and Section")).toBeInTheDocument();
+    expect(screen.getByText("Subject")).toBeInTheDocument();
+    expect(screen.getByText("Staff added")).toBeInTheDocument();
   });
 
   it("disappears when every step is done", () => {
