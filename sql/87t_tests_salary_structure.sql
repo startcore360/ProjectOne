@@ -41,8 +41,8 @@ BEGIN
   INSERT INTO app.staff_profile(tenant_id,staff_profile_id,user_account_id,staff_code,full_name,created_by,updated_by)
     VALUES(t,s,u,'C6-SQL-STAFF','C6 SQL fixture',u,u);
   INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
-    subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
-    VALUES(t,a,i,'SALARY_CHANGE_SCHOOL','SALARY_CHANGE_REQUEST',r,u,'SCHOOL_ADMIN','PENDING',u,u);
+    subject_id,requested_by_user_id,requester_active_role,status,final_decided_at,created_by,updated_by)
+    VALUES(t,a,i,'SALARY_CHANGE_SCHOOL','SALARY_CHANGE_REQUEST',r,u,'SCHOOL_ADMIN','APPROVED',now(),u,u);
   INSERT INTO app.staff_salary_assignment(tenant_id,staff_salary_assignment_id,institution_id,staff_profile_id,
     revision_no,effective_from,basic_amount,approval_request_id,change_reason,created_by)
     VALUES(t,r,i,s,1,DATE '2026-01-01',1000,a,'C6 SQL immutable fixture',u);
@@ -50,11 +50,11 @@ BEGIN
     staff_salary_assignment_id,approval_request_id,decision,decision_note,decided_by)
     VALUES(t,'11111111-1111-4111-8111-111111111117',i,r,a,'APPROVED','C6 SQL fixture decision',u);
   INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
-    subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
+    subject_id,requested_by_user_id,requester_active_role,status,final_decided_at,created_by,updated_by)
     VALUES(t,'11111111-1111-4111-8111-111111111118',i,'SALARY_CHANGE_SCHOOL','SALARY_CHANGE_REQUEST',
-      '11111111-1111-4111-8111-111111111119',u,'SCHOOL_ADMIN','PENDING',u,u),
+      '11111111-1111-4111-8111-111111111119',u,'SCHOOL_ADMIN','PENDING',NULL,u,u),
           (t,'11111111-1111-4111-8111-111111111120',i,'SALARY_CHANGE_SCHOOL','SALARY_CHANGE_REQUEST',
-      '11111111-1111-4111-8111-111111111121',u,'SCHOOL_ADMIN','PENDING',u,u);
+      '11111111-1111-4111-8111-111111111121',u,'SCHOOL_ADMIN','REJECTED',now(),u,u);
   INSERT INTO app.staff_salary_assignment(tenant_id,staff_salary_assignment_id,institution_id,staff_profile_id,
     revision_no,effective_from,basic_amount,approval_request_id,change_reason,created_by)
     VALUES(t,'11111111-1111-4111-8111-111111111119',i,s,2,DATE '2026-02-01',1500,
