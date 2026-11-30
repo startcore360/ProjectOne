@@ -21,7 +21,8 @@ describe("RolePortalFeed", () => {
 
   it("isolates a failing tile and retries only that endpoint", async () => {
     vi.mocked(api.get).mockRejectedValueOnce({ response: { status: 503 } })
-      .mockResolvedValueOnce({ data: [{ title: "Published result" }] } as never);
+      .mockResolvedValueOnce({ data: [{ title: "Published result" }] } as never)
+      .mockResolvedValueOnce({ data: [] } as never);
     render(<>
       <RolePortalFeed title="Homework due" endpoint="/homework" emptyTitle="No homework due today" emptyMessage="None." description="HOMEWORK" />
       <RolePortalFeed title="Results" endpoint="/results" emptyTitle="No published results" emptyMessage="None." description="RESULTS" />
