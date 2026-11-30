@@ -56,7 +56,7 @@ export default function CommunityPage() {
   const [attendees, setAttendees] = useState<Array<{user_account_id:string;display_name:string;status:string}>>([]);
   const [selectedAttendee, setSelectedAttendee] = useState("");
   const [attendanceStatus, setAttendanceStatus] = useState("PRESENT");
-  const [galleryItems, setGalleryItems] = useState<Array<{gallery_item_id:string;file_id:string;caption:string;original_filename:string;content_type:string}>>([]);
+  const [galleryItems, setGalleryItems] = useState<Array<{gallery_item_id:string;file_id:string;caption:string;original_filename:string;content_type:string;previewUrl:string|null}>>([]);
   const [galleryFile, setGalleryFile] = useState<File | null>(null);
   const [galleryCaption, setGalleryCaption] = useState("");
   const [galleryConsent, setGalleryConsent] = useState(false);
@@ -202,10 +202,18 @@ export default function CommunityPage() {
   useEffect(()=>{
     let active=true;
     if(!tenant||!institution||!currentEvent||currentEvent.status!=="COMPLETED"){setGalleryItems([]);return ()=>{active=false;};}
+    const previewUrls:string[]=[];
     communityApi.gallery(tenant,institution,currentEvent.community_event_id)
-      .then((rows)=>{if(active)setGalleryItems(rows);})
+      .then(async(rows)=>{
+        const enriched=await Promise.all(rows.map(async(item)=>{
+          if(!item.content_type?.startsWith("image/"))return {...item,previewUrl:null};
+          const url=URL.createObjectURL(await communityApi.download(tenant,item.file_id));previewUrls.push(url);
+          return {...item,previewUrl:url};
+        }));
+        if(active)setGalleryItems(enriched);else previewUrls.forEach((url)=>URL.revokeObjectURL(url));
+      })
       .catch(()=>{if(active)setError("The event gallery could not be loaded. Refresh and retry; contact your institution Admin if it continues.");});
-    return ()=>{active=false;};
+    return ()=>{active=false;previewUrls.forEach((url)=>URL.revokeObjectURL(url));};
   },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status]);
 
   const saveAttendance = async () => {
@@ -407,9 +415,10 @@ export default function CommunityPage() {
           </div>}
           {currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
             <strong>Post-event gallery</strong>
-            {galleryItems.length===0?<p>No approved gallery photos are available for this event yet.</p>:galleryItems.map((item)=><div key={item.gallery_item_id} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+            {galleryItems.length===0?<p>No approved gallery photos are available for this event yet.</p>:galleryItems.map((item)=><div key={item.gallery_item_id} style={{display:"grid",gap:6}}>
+              {item.previewUrl&&<img src={item.previewUrl} alt={item.caption||"Approved event gallery photo"} style={{width:"100%",maxWidth:260,maxHeight:180,objectFit:"cover",borderRadius:8}}/>}
               <span>{item.caption||item.original_filename||"Event photo"}</span>
-              <Button size="sm" variant="tertiary" onClick={()=>void downloadAttachment(item.file_id,item.original_filename)}>View photo</Button>
+              <Button size="sm" variant="tertiary" onClick={()=>void downloadAttachment(item.file_id,item.original_filename)}>Download photo</Button>
             </div>)}
           </div>}
           {currentEventManager&&currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
