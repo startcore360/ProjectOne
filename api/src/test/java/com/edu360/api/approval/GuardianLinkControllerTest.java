@@ -62,7 +62,7 @@ class GuardianLinkControllerTest {
         TenantPrincipal guardian = new TenantPrincipal(t.tenantId, UUID.randomUUID(), UserType.GUARDIAN, "Parent", false);
         var response = controller.listActiveChildren(t.tenantId, t.auth(guardian));
         assertThat(response.getBody()).containsExactly(new GuardianChildResponse(
-                child.getStudentProfileId(), inst, "COLLEGE", "STU-001", "Aarav Rao", "ACTIVE"));
+                child.getStudentProfileId(), inst, "COLLEGE", "STU-001", "Aarav Rao", "ACTIVE", false));
     }
 
     @Test
