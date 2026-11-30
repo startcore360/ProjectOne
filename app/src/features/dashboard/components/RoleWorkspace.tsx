@@ -175,7 +175,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       { key: "overdueFees", label: "Overdue fees", icon: "clock" as IconName, href: "/finance/invoices" },
       { key: "staffOnLeave", label: "Staff on leave", icon: "users" as IconName, href: "/university/institutions" },
       { key: "pendingApprovals", label: "Pending approvals", icon: "file-text" as IconName, href: "/approvals" },
-      { key: "substitutesNeededToday", label: "Substitutes needed today", icon: "calendar" as IconName, href: "/university/institutions" },
+      { key: "substitutesNeededToday", label: "Substitutes needed today", icon: "calendar" as IconName, href: "/academic/timetable" },
     ] : ADMIN_ROLES.has(role.code) ? [
       { key: "students", label: "Students", icon: "users" as IconName, href: "/tenants/students" },
       { key: "staff", label: role.code === "COLLEGE_ADMIN" ? "Faculty and staff" : "Staff", icon: "users" as IconName, href: "/university/staff" },
