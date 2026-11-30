@@ -38,7 +38,7 @@ export default function MyPayslipsPage() {
   };
 
   if(permissionLoading||loading&&!rows.length)return <SkeletonPage title="Loading your payslips" tableRows={4}/>;
-  if(!allowed)return <div className="app-page"><PageHeader title="My payslips" description="Your private salary documents."/><PermissionDeniedState details={{message:"Your active staff role does not have self-service access. Contact your institution Admin."}} variant="page"/></div>;
+  if(!allowed)return <div className="app-page"><PageHeader title="My payslips" description="Your private salary documents."/><PermissionDeniedState details={{reasonCode:null,actionCode:null,actionDescription:null,heldBy:[],message:"Your active staff role does not have self-service access. Contact your institution Admin."}} variant="page"/></div>;
   if(!tenantId)return <div className="app-page"><ErrorState title="Institution session unavailable" message="Sign in with your institution account to view your payslips."/></div>;
 
   return <div className="app-page">
