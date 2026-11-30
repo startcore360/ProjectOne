@@ -129,13 +129,14 @@ public class RolePortalReadController {
                    AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
             ), own_slots AS (
                 SELECT ts.timetable_slot_id AS slot_key,ts.institution_id,ts.day_of_week,ts.period_no,
-                       ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,COALESCE(sc.class_name,sem.label) AS class_or_program,sec.section_name,subj.subject_name,false AS substituted
+                       ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,ts.subject_group_id,COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name,subj.subject_name,false AS substituted
                   FROM own_staff os
                   JOIN app.subject_allocation al ON al.tenant_id=? AND al.staff_assignment_id=os.staff_assignment_id AND al.status='ACTIVE'
                   JOIN app.timetable_slot ts ON ts.tenant_id=al.tenant_id AND ts.subject_allocation_id=al.subject_allocation_id
-                  JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
-                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
-                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
                   JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id
                   JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id
                  WHERE ts.status='PUBLISHED' AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
@@ -145,14 +146,15 @@ public class RolePortalReadController {
                           AND CURRENT_DATE BETWEEN active_sub.start_date AND active_sub.end_date)
             ), substitute_slots AS (
                 SELECT ts.timetable_slot_id AS slot_key,ts.institution_id,ts.day_of_week,ts.period_no,
-                       ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,COALESCE(sc.class_name,sem.label) AS class_or_program,sec.section_name,subj.subject_name,true AS substituted
+                       ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,ts.subject_group_id,COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name,subj.subject_name,true AS substituted
                   FROM own_staff os
                   JOIN app.substitute_assignment sub ON sub.tenant_id=? AND sub.substitute_staff_assignment_id=os.staff_assignment_id
                        AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
                   JOIN app.timetable_slot ts ON ts.tenant_id=sub.tenant_id AND ts.subject_allocation_id=sub.subject_allocation_id
-                  JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
-                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
-                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
                   JOIN app.subject_allocation al ON al.tenant_id=sub.tenant_id AND al.subject_allocation_id=sub.subject_allocation_id
                   JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id
                   JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id
@@ -207,20 +209,21 @@ public class RolePortalReadController {
         TenantPrincipal p=principal(auth,tenantId); List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"ASSIGNMENT_EVALUATE");
         return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
             SELECT a.assignment_id AS item_key,a.institution_id,a.section_id,a.title,a.due_at,
-                   COALESCE(sc.class_name,sem.label) AS class_or_program,sec.section_name,
+                   COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name,
                    COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED') AS awaiting_check
               FROM app.staff_profile sp
               JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
               JOIN app.subject_allocation al ON al.tenant_id=sa.tenant_id AND al.staff_assignment_id=sa.staff_assignment_id
               JOIN app.assignment a ON a.tenant_id=al.tenant_id AND a.course_offering_id=al.course_offering_id
-              JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.section_id=a.section_id
-              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
-              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.institution_id=a.institution_id AND sec.section_id=a.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.subject_group sg ON sg.tenant_id=a.tenant_id AND sg.institution_id=a.institution_id AND sg.subject_group_id=a.subject_group_id
               LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.assignment_id=a.assignment_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
                AND al.status='ACTIVE' AND a.status='PUBLISHED'
-             GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at,sc.class_name,sem.label,sec.section_name
+             GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at,sc.class_name,sem.label,sg.group_name,sec.section_name
             HAVING COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED')>0
              ORDER BY a.due_at
             """,tenantId,p.userAccountId()),authorizedInstitutions));
@@ -231,7 +234,7 @@ public class RolePortalReadController {
         TenantPrincipal p=principal(auth,tenantId); List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"MARKS_ENTER");
         return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
             SELECT DISTINCT ms.marks_submission_id AS item_key,ms.institution_id,e.exam_name,
-                   COALESCE(sc.class_name,sem.label) AS class_or_program,sec.section_name,ms.status
+                   COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name,ms.status
               FROM app.staff_profile sp
               JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
               JOIN app.subject_allocation al ON al.tenant_id=sa.tenant_id AND al.staff_assignment_id=sa.staff_assignment_id
