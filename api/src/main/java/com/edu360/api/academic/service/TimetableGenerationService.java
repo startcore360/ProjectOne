@@ -442,6 +442,27 @@ public class TimetableGenerationService {
             default -> "";
         };
         String departmentFilter = departmentId == null ? "" : " AND pr.department_id=?";
+        String missingSql = """
+            SELECT count(*) FROM app.subject_allocation sa
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
+               AND co.course_offering_id=sa.course_offering_id
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+              LEFT JOIN app.subject_weekly_requirement r ON r.tenant_id=sa.tenant_id AND r.institution_id=sa.institution_id
+               AND r.academic_session_id=co.academic_session_id AND r.subject_allocation_id=sa.subject_allocation_id
+             WHERE sa.tenant_id=? AND sa.institution_id=? AND co.academic_session_id=?
+               AND sa.status='ACTIVE' AND st.status='ACTIVE'
+            """ + scopeFilter + departmentFilter;
+        List<Object> missingArgs = new ArrayList<>(List.of(tenantId, institutionId, sessionId));
+        if ("SECTION".equals(scopeType)) missingArgs.add(sectionId);
+        if ("TEACHER".equals(scopeType)) missingArgs.add(teacherId);
+        if (departmentId != null) missingArgs.add(departmentId);
+        Integer missingRequirements = jdbc.queryForObject(missingSql, Integer.class, missingArgs.toArray());
+        if (missingRequirements != null && missingRequirements > 0) {
+            throw rule("TIMETABLE_REQUIREMENT_MISSING", "An active teacher and subject allocation has no weekly period requirement. Save the missing requirement and generate a new draft.");
+        }
         String sql = """
             SELECT count(*) FROM (
              SELECT r.subject_allocation_id,r.periods_per_week,count(ts.timetable_slot_id) AS placed
