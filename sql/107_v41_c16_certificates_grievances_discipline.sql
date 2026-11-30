@@ -4,6 +4,11 @@ BEGIN;
 
 -- C8 fee-ledger integration seam: only an existing C8 installment is linked; this migration
 -- never inserts, updates or deletes app.ledger_entry (the canonical append-only fee ledger).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_transport_allocation_scope_c16 ON app.transport_allocation(tenant_id,institution_id,id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_student_installment_scope_c16 ON app.student_installment(tenant_id,institution_id,student_installment_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_certificate_request_scope_c16 ON app.certificate_request(tenant_id,institution_id,certificate_request_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_disciplinary_incident_scope_c16 ON app.disciplinary_incident(tenant_id,institution_id,disciplinary_incident_id);
+
 CREATE TABLE app.transport_fee_link (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  transport_allocation_id uuid NOT NULL, student_profile_id uuid NOT NULL,
@@ -65,8 +70,8 @@ CREATE TABLE app.certificate_no_dues_override_audit (
  certificate_request_id uuid NOT NULL, student_id uuid NOT NULL,
  overridden_by_user_id uuid NOT NULL, override_reason text NOT NULL,
  dues_snapshot jsonb NOT NULL, overridden_at timestamptz NOT NULL DEFAULT now(),
- CONSTRAINT fk_certificate_no_dues_audit_request FOREIGN KEY(tenant_id,certificate_request_id)
-  REFERENCES app.certificate_request(tenant_id,certificate_request_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_certificate_no_dues_audit_request FOREIGN KEY(tenant_id,institution_id,certificate_request_id)
+  REFERENCES app.certificate_request(tenant_id,institution_id,certificate_request_id) ON DELETE RESTRICT,
  CHECK(char_length(override_reason) BETWEEN 1 AND 1000),
  CHECK(jsonb_typeof(dues_snapshot)='array')
 );
@@ -151,8 +156,8 @@ CREATE TABLE app.disciplinary_status_timeline (
  id uuid PRIMARY KEY,tenant_id uuid NOT NULL,institution_id uuid NOT NULL,
  disciplinary_incident_id uuid NOT NULL,from_status text,to_status text NOT NULL,
  changed_by_user_id uuid NOT NULL,change_reason text NOT NULL,changed_at timestamptz NOT NULL DEFAULT now(),
- CONSTRAINT fk_disc_timeline_incident FOREIGN KEY(tenant_id,disciplinary_incident_id)
-  REFERENCES app.disciplinary_incident(tenant_id,disciplinary_incident_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_disc_timeline_incident FOREIGN KEY(tenant_id,institution_id,disciplinary_incident_id)
+  REFERENCES app.disciplinary_incident(tenant_id,institution_id,disciplinary_incident_id) ON DELETE RESTRICT,
  CHECK(to_status IN ('RECORDED','UNDER_REVIEW','CLOSED')),
  CHECK(from_status IS NULL OR from_status IN ('RECORDED','UNDER_REVIEW','CLOSED')),
  CHECK(char_length(change_reason) BETWEEN 1 AND 2000)
@@ -179,7 +184,7 @@ BEGIN
     changed_by_user_id,change_reason)
   VALUES(gen_random_uuid(),NEW.tenant_id,NEW.institution_id,NEW.disciplinary_incident_id,
     OLD.status,NEW.status,NEW.updated_by,
-    COALESCE(NULLIF(NEW.action_taken,''),'Status updated'));
+    left(COALESCE(NULLIF(NEW.action_taken,''),'Status updated'),2000));
  END IF;
  RETURN NEW;
 END $$;
