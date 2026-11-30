@@ -158,7 +158,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
   const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
     PRINCIPAL_ROLES.has(role.code) || role.code === "MANAGEMENT" ? [
-      { key: "studentAttendanceToday", label: "Attendance today", icon: "users" as IconName, href: "/academic/attendance" },
+      { key: "studentAttendanceToday", label: "Today’s attendance and absences", icon: "users" as IconName, href: "/academic/attendance" },
       { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text" as IconName, href: "/academic/report-cards" },
       { key: "overdueFees", label: "Overdue fees", icon: "clock" as IconName, href: "/finance/invoices" },
       { key: "staffOnLeave", label: "Staff on leave", icon: "users" as IconName, href: "/university/institutions" },
@@ -294,8 +294,9 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
       )}
 
+      {!TEACHING_ROLES.has(role.code) && (
       <Panel
-        title={content.title}
+        title={TEACHING_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code) ? "Today" : content.title}
         description={isLeadershipDashboard ? "LIVE OVERVIEW · Metrics available within your role and institution scope" : "AT A GLANCE · Key metrics for this role"}
       >
         <div className="app-panel__body">
@@ -354,6 +355,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
           )}
         </div>
       </Panel>
+      )}
 
       {summary?.setup && !(summary.totalStudents === 0 && summary.totalStaff === 0) && (
         <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
