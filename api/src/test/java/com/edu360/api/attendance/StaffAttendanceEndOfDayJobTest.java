@@ -56,6 +56,17 @@ class StaffAttendanceEndOfDayJobTest {
     }
 
     @Test
+    void repeatedPastDateCalculationProducesTheSameFinalResult() {
+        Instant pastDayEnd = SHIFT_END;
+        Instant priorCheckIn = DAY.atTime(8,20).atZone(ZONE).toInstant();
+        var first = StaffAttendanceEndOfDayJob.calculateFinalStatus(POLICY,DAY,pastDayEnd,ZONE,
+                priorCheckIn,false,false,false);
+        var retry = StaffAttendanceEndOfDayJob.calculateFinalStatus(POLICY,DAY,pastDayEnd,ZONE,
+                priorCheckIn,false,false,false);
+        assertThat(retry).isEqualTo(first);
+    }
+
+    @Test
     void lateBoundaryAndAlternateSaturdayRuleAreDeterministic() {
         Instant exactLateBoundary = DAY.atTime(8,15).atZone(ZONE).toInstant();
         Instant afterLateBoundary = DAY.atTime(8,16).atZone(ZONE).toInstant();
