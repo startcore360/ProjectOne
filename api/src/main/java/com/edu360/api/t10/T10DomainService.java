@@ -615,6 +615,7 @@ public class T10DomainService {
               JOIN app.book_circulation c ON c.id=f.circulation_id AND c.tenant_id=f.tenant_id
               JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
              WHERE f.tenant_id=? AND f.institution_id=? AND f.status='OUTSTANDING'
+               AND (f.amount-f.amount_paid-f.waived_amount)>0
              ORDER BY f.assessed_at DESC
              LIMIT 200
             """,tenant,institution);
