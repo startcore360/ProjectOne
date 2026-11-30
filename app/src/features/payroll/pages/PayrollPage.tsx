@@ -130,8 +130,12 @@ export default function PayrollPage() {
       const result = await payrollService.preview(tenantId, institutionId, month);
       setPreview(result);
       if (result.status === "LOCKED" || result.status === "PAID") {
-        const rows = await payrollService.adminPayslips(tenantId, institutionId, result.payrollRunId);
+        const [rows,bankRows] = await Promise.all([
+          payrollService.adminPayslips(tenantId,institutionId,result.payrollRunId),
+          payrollService.bankAccountsForRun(tenantId,institutionId,result.payrollRunId),
+        ]);
         setPayslips(rows);
+        setBankAccounts(bankRows);
       }
     } catch (err) {
       setPreview(null);
