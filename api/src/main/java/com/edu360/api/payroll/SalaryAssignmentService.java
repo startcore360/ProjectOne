@@ -25,12 +25,12 @@ import com.edu360.api.tenant.TenantContext;
 @Service
 public class SalaryAssignmentService {
     private final JdbcTemplate jdbc;
-    private final PermissionEvaluatorService permissions;
+    private final PayrollOwnerAccessGuard access;
     private ApprovalCountPublisher approvalCounts;
 
-    public SalaryAssignmentService(JdbcTemplate jdbc, PermissionEvaluatorService permissions) {
+    public SalaryAssignmentService(JdbcTemplate jdbc, PayrollOwnerAccessGuard access) {
         this.jdbc = jdbc;
-        this.permissions = permissions;
+        this.access = access;
     }
 
     @Autowired(required = false)
@@ -46,13 +46,8 @@ public class SalaryAssignmentService {
         if (activeRole == null || activeRole.isBlank()) {
             throw new UnauthorizedException("Choose your active institution role before submitting a salary change.");
         }
-        if (permissions.isOwnerPost(caller)) {
-            permissions.authorize(caller, "STAFF_RECORD_MANAGE",
-                    RbacScope.institution(command.institutionId()), RbacTarget.of(principal.userAccountId()));
-        } else {
-            permissions.authorize(caller, "SALARY_STRUCTURE_EDIT",
-                    RbacScope.institution(command.institutionId()), RbacTarget.of(command.staffProfileId()));
-        }
+        access.authorize(caller, command.institutionId(), "STAFF_RECORD_MANAGE",
+                "SALARY_STRUCTURE_EDIT", RbacTarget.of(command.staffProfileId()));
         validate(command);
 
         String institutionType = jdbc.query("""
