@@ -1,0 +1,289 @@
+package com.edu360.api.community;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.edu360.api.audit.AuditEntry;
+import com.edu360.api.audit.AuditEventType;
+import com.edu360.api.audit.AuditLogService;
+import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.institution.AcademicCalendarEvent;
+import com.edu360.api.institution.AcademicCalendarEventRepository;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.tenant.TenantContext;
+
+/** Transactional C18 community and event use cases. Every audience decision is server-resolved. */
+@Service
+public class CommunityService {
+    public record PostCommand(UUID institutionId, String text, String audienceKind, UUID audienceTargetId,
+            List<UUID> fileIds, List<UUID> studentTags, boolean direct, boolean photoConsentDeclaration) {}
+    public record EventCommand(UUID institutionId, String title, String description, Instant startsAt,
+            Instant endsAt, String place, String audienceKind, UUID audienceTargetId,
+            Integer capacity, java.math.BigDecimal feeAmount, Map<String,Object> registrationForm) {}
+
+    private final JdbcTemplate jdbc;
+    private final CommunityAudienceResolver audiences;
+    private final PermissionEvaluatorService permissions;
+    private final AuditLogService audit;
+    private final AcademicCalendarEventRepository calendar;
+
+    public CommunityService(JdbcTemplate jdbc, CommunityAudienceResolver audiences,
+            PermissionEvaluatorService permissions, AuditLogService audit,
+            AcademicCalendarEventRepository calendar) {
+        this.jdbc=jdbc; this.audiences=audiences; this.permissions=permissions; this.audit=audit; this.calendar=calendar;
+    }
+
+    private void authorize(RbacPrincipal p, UUID institution, String action, UUID record) {
+        permissions.authorize(p, action, RbacScope.institution(institution),
+                record == null ? RbacTarget.NONE : RbacTarget.of(record));
+    }
+
+    private void requireInstitution(RbacPrincipal p, UUID institution) {
+        if (institution == null || !p.tenantId().equals(TenantContext.currentTenantId())
+                || (!TenantContext.currentInstitutionIds().contains(institution)
+                    && !"ALL".equalsIgnoreCase(TenantContext.currentInstitutionScope()))) {
+            throw new ResourceNotFoundException("The requested institution is unavailable in your current access scope.");
+        }
+        Integer count=jdbc.queryForObject("select count(*) from app.institution where tenant_id=? and institution_id=? and status='ACTIVE'",
+                Integer.class,p.tenantId(),institution);
+        if(count==null||count==0) throw new ResourceNotFoundException("The institution is unavailable.");
+    }
+
+    private void requireAudience(UUID tenant, UUID institution, String kind, UUID target) {
+        Set<String> allowed=Set.of("INSTITUTION","CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER","STAFF","PARENTS");
+        if(kind==null||!allowed.contains(kind)||(("INSTITUTION".equals(kind)||"STAFF".equals(kind)||"PARENTS".equals(kind))!=(target==null)))
+            throw new IllegalArgumentException("Choose a valid audience for this institution.");
+        if(target!=null){
+            String table=switch(kind){case "CLASS"->"school_class";case "SECTION"->"section";case "DEPARTMENT"->"department";case "PROGRAM"->"program";case "SEMESTER"->"semester";default->null;};
+            if(table==null) throw new IllegalArgumentException("Choose a valid audience.");
+            Integer count=jdbc.queryForObject("select count(*) from app."+table+" where tenant_id=? and institution_id=? and "+kind.toLowerCase()+"_id=?",
+                    Integer.class,tenant,institution,target);
+            if(count==null||count==0) throw new ResourceNotFoundException("The selected audience is not part of this institution.");
+        }
+    }
+
+    @Transactional
+    public Map<String,Object> createPost(RbacPrincipal p, PostCommand command) {
+        requireInstitution(p,command.institutionId());
+        String action=command.direct()?"COMMUNITY_POST_DIRECT":"COMMUNITY_POST_SUBMIT";
+        authorize(p,command.institutionId(),action,null);
+        requireAudience(p.tenantId(),command.institutionId(),command.audienceKind(),command.audienceTargetId());
+        if(command.text()==null||command.text().isBlank()||command.text().length()>10000)
+            throw new IllegalArgumentException("Add post text before continuing (up to 10,000 characters).");
+        if(command.fileIds()!=null&&!command.fileIds().isEmpty()&&!command.photoConsentDeclaration())
+            throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","Confirm that every child in the photos has consent or none is identifiable. Remove the photos or confirm before posting.");
+        UUID id=UUID.randomUUID(); Instant now=Instant.now();
+        String status=command.direct()?"PUBLISHED":"PENDING_APPROVAL";
+        jdbc.update("insert into app.community_post(tenant_id,community_post_id,institution_id,author_user_id,post_text,status,audience_kind,audience_target_id,submitted_at,published_at,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?)",
+                p.tenantId(),id,command.institutionId(),p.userAccountId(),command.text().trim(),status,command.audienceKind(),command.audienceTargetId(),
+                command.direct()?null:now,command.direct()?now:null,p.userAccountId(),p.userAccountId());
+        if(command.photoConsentDeclaration()){
+            audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_PHOTO_DECLARATION",id,command.institutionId(),
+                    null,Map.of("confirmed",true,"file_count",command.fileIds()==null?0:command.fileIds().size(),
+                    "actor",p.userAccountId().toString(),"recorded_at",now.toString()),1,"P","SUCCESS"));
+        }
+        if(command.fileIds()!=null) for(UUID file:command.fileIds()){
+            if(file==null) throw new IllegalArgumentException("Choose a valid attachment.");
+            jdbc.update("insert into app.community_post_attachment(tenant_id,community_post_attachment_id,community_post_id,institution_id,file_id,created_by) values(?,?,?,?,?,?)",
+                    p.tenantId(),UUID.randomUUID(),id,command.institutionId(),file,p.userAccountId());
+        }
+        if(command.studentTags()!=null) for(UUID student:command.studentTags()){
+            jdbc.update("insert into app.community_post_student_tag(tenant_id,community_post_student_tag_id,community_post_id,institution_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
+                    p.tenantId(),UUID.randomUUID(),id,command.institutionId(),student,p.userAccountId());
+        }
+        if(!command.direct()) createApproval(p,command.institutionId(),"COMMUNITY_POST","COMMUNITY_POST",id);
+        return Map.of("postId",id,"status",status,"message",command.direct()?"Your post is published. People in the selected audience can now see it.":"Your post was submitted for approval. It will appear to the selected audience after an approver reviews it.");
+    }
+
+    private UUID createApproval(RbacPrincipal p, UUID institution, String process, String subjectType, UUID subject) {
+        String role=TenantContext.currentActiveRoleCode();
+        if(role==null||role.isBlank()) throw new UnauthorizedException("Choose an active role before submitting for approval. Contact your Admin if you need help.");
+        List<Map<String,Object>> steps=jdbc.queryForList("select step_no,action_code,approver_rule from ref.approval_chain_step where process_code=? order by step_no",process);
+        if(steps.isEmpty()) throw new BusinessRuleViolationException("APPROVAL_CHAIN_UNAVAILABLE","The approval route is not configured. Contact your Admin; the item has not been submitted.");
+        UUID request=UUID.randomUUID(); Instant now=Instant.now();
+        jdbc.update("insert into app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,requested_by_user_id,requester_active_role,status,current_step_no,created_by,updated_by) values(?,?,?,?,?,?,?,?, 'PENDING',1,?,?)",
+                p.tenantId(),request,institution,process,subjectType,subject,p.userAccountId(),role,p.userAccountId(),p.userAccountId());
+        for(Map<String,Object> step:steps){
+            String approver=String.valueOf(step.get("approver_rule"));
+            String approverRole=approver.toUpperCase().contains("PRINCIPAL")?(TenantContext.currentActiveRoleCode()!=null&&TenantContext.currentActiveRoleCode().contains("SCHOOL")?"SCHOOL_PRINCIPAL":"PRINCIPAL_COLLEGE"):approver.replaceAll("[^A-Za-z0-9_ ]","");
+            jdbc.update("insert into app.approval_step(tenant_id,approval_step_id,approval_request_id,step_no,approver_role_code,decision,created_by,updated_by) values(?,?,?,?,?,'PENDING',?,?)",
+                    p.tenantId(),UUID.randomUUID(),request,((Number)step.get("step_no")).shortValue(),approverRole,p.userAccountId(),p.userAccountId());
+        }
+        return request;
+    }
+
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> feed(RbacPrincipal p, UUID institution) {
+        requireInstitution(p,institution);
+        List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("select p.community_post_id,p.author_user_id,p.post_text,p.status,p.audience_kind,p.audience_target_id,p.published_at,p.created_at,p.is_pinned,"+
+                "(select count(*) from app.community_post_reaction r where r.tenant_id=p.tenant_id and r.community_post_id=p.community_post_id) as likes,"+
+                "(select count(*) from app.community_comment c where c.tenant_id=p.tenant_id and c.community_post_id=p.community_post_id and c.status='VISIBLE') as comments "+
+                "from app.community_post p where p.tenant_id=? and p.institution_id=? and p.status='PUBLISHED' order by p.is_pinned desc,p.published_at desc limit 200",p.tenantId(),institution);
+        return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))
+                && java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
+    }
+
+    @Transactional
+    public void pin(RbacPrincipal p, UUID institution, UUID post, boolean pinned, String reason) {
+        authorize(p,institution,"COMMUNITY_POST_APPROVE",post);
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Add a reason for this pin change.");
+        int changed=jdbc.update("update app.community_post set is_pinned=?,pinned_by_user_id=?,pinned_at=?,pin_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",
+                pinned,pinned?p.userAccountId():null,pinned?Instant.now():null,pinned?reason:null,p.userAccountId(),p.tenantId(),institution,post);
+        if(changed==0) throw new ResourceNotFoundException("The published post could not be found.");
+    }
+
+    @Transactional
+    public void like(RbacPrincipal p, UUID institution, UUID post) {
+        authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        jdbc.update("insert into app.community_post_reaction(tenant_id,community_post_reaction_id,community_post_id,institution_id,user_id,created_by) values(?,?,?,?,?,?) on conflict(tenant_id,community_post_id,user_id) do nothing",
+                p.tenantId(),UUID.randomUUID(),post,institution,p.userAccountId(),p.userAccountId());
+    }
+
+    @Transactional
+    public UUID comment(RbacPrincipal p, UUID institution, UUID post, String text) {
+        authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        if(text==null||text.isBlank()||text.length()>3000) throw new IllegalArgumentException("Write a comment of up to 3,000 characters.");
+        UUID id=UUID.randomUUID();
+        jdbc.update("insert into app.community_comment(tenant_id,community_comment_id,community_post_id,institution_id,author_user_id,comment_text,created_by,updated_by) values(?,?,?,?,?,?,?,?)",
+                p.tenantId(),id,post,institution,p.userAccountId(),text.trim(),p.userAccountId(),p.userAccountId());
+        return id;
+    }
+
+    private boolean visiblePost(RbacPrincipal p,UUID institution,UUID post){
+        Map<String,Object> row=jdbc.queryForMap("select audience_kind,audience_target_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",p.tenantId(),institution,post);
+        return audiences.resolve(p,institution).stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")));
+    }
+
+    @Transactional
+    public void hideComment(RbacPrincipal p,UUID institution,UUID comment,String reason,boolean hidden){
+        authorize(p,institution,"COMMUNITY_COMMENT_HIDE",comment);
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Add a moderation reason before changing comment visibility.");
+        int changed=jdbc.update("update app.community_comment set status=?,hidden_by_user_id=?,hidden_at=?,hide_reason=?,moderation_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_comment_id=?",
+                hidden?"HIDDEN":"VISIBLE",hidden?p.userAccountId():null,hidden?Instant.now():null,hidden?reason:null,reason,p.userAccountId(),p.tenantId(),institution,comment);
+        if(changed==0) throw new ResourceNotFoundException("The comment could not be found.");
+    }
+
+    @Transactional
+    public UUID report(RbacPrincipal p,UUID institution,UUID post,String reason){
+        authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Choose a reason for reporting this post.");
+        UUID id=UUID.randomUUID();
+        jdbc.update("insert into app.community_post_report(tenant_id,community_post_report_id,community_post_id,institution_id,reported_by_user_id,report_reason) values(?,?,?,?,?,?)",
+                p.tenantId(),id,post,institution,p.userAccountId(),reason.trim());
+        return id;
+    }
+
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> moderationQueue(RbacPrincipal p,UUID institution){
+        authorize(p,institution,"COMMUNITY_COMMENT_HIDE",null);
+        return jdbc.queryForList("select object_type,object_id,flag_reason,status,created_at from app.community_moderation_queue where tenant_id=? and institution_id=? and status='OPEN' order by created_at",
+                p.tenantId(),institution);
+    }
+
+    @Transactional
+    public void setWordFilter(RbacPrincipal p,UUID institution,String word,boolean active){
+        authorize(p,institution,"COMMUNITY_COMMENT_HIDE",null);
+        if(word==null||word.trim().length()<2||word.trim().length()>100) throw new IllegalArgumentException("Enter a filter term between 2 and 100 characters.");
+        jdbc.update("insert into app.community_word_filter(tenant_id,institution_id,word_filter_id,match_text,is_active,created_by,updated_by) values(?,?,?,?,?,?,?) on conflict(tenant_id,institution_id,match_text) do update set is_active=excluded.is_active,updated_at=now(),updated_by=excluded.updated_by",
+                p.tenantId(),institution,UUID.randomUUID(),word.trim(),active,p.userAccountId(),p.userAccountId());
+    }
+
+    @Transactional
+    public UUID proposeEvent(RbacPrincipal p,EventCommand c){
+        requireInstitution(p,c.institutionId()); authorize(p,c.institutionId(),"EVENT_PROPOSE",null);
+        requireAudience(p.tenantId(),c.institutionId(),c.audienceKind(),c.audienceTargetId());
+        if(c.title()==null||c.title().isBlank()||c.startsAt()==null||c.endsAt()==null||!c.endsAt().isAfter(c.startsAt())||c.place()==null||c.place().isBlank())
+            throw new IllegalArgumentException("Enter an event title, valid start and end times, and a place.");
+        UUID id=UUID.randomUUID();
+        jdbc.update("insert into app.community_event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_APPROVAL',?,?)",
+                p.tenantId(),id,c.institutionId(),p.userAccountId(),c.title().trim(),c.description()==null?"":c.description(),c.startsAt(),c.endsAt(),c.place().trim(),c.audienceKind(),c.audienceTargetId(),c.capacity(),c.feeAmount(),c.registrationForm()==null?null:new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(c.registrationForm()).toString(),p.userAccountId(),p.userAccountId());
+        createApproval(p,c.institutionId(),"EVENT","COMMUNITY_EVENT",id);
+        return id;
+    }
+
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> events(RbacPrincipal p,UUID institution){
+        requireInstitution(p,institution); List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status in('APPROVED','PENDING_APPROVAL') order by starts_at",p.tenantId(),institution);
+        return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
+    }
+
+    @Transactional
+    public String rsvp(RbacPrincipal p,UUID institution,UUID event){
+        authorize(p,institution,"EVENT_RSVP",event);
+        if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience.");
+        UUID rsvp=UUID.randomUUID();
+        jdbc.update("insert into app.community_event_rsvp(tenant_id,community_event_rsvp_id,institution_id,community_event_id,user_id) values(?,?,?,?,?) on conflict(tenant_id,community_event_id,user_id) do update set status='WAITLISTED',waitlist_position=null,cancelled_at=null",
+                p.tenantId(),rsvp,institution,event,p.userAccountId());
+        return jdbc.queryForObject("select status from app.community_event_rsvp where tenant_id=? and community_event_id=? and user_id=?",String.class,p.tenantId(),event,p.userAccountId());
+    }
+
+    private boolean canSeeEvent(RbacPrincipal p,UUID institution,UUID event){
+        Map<String,Object> row=jdbc.queryForMap("select audience_kind,audience_target_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=? and status='APPROVED'",p.tenantId(),institution,event);
+        return audiences.resolve(p,institution).stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")));
+    }
+
+    @Transactional
+    public void cancelRsvp(RbacPrincipal p,UUID institution,UUID event){
+        authorize(p,institution,"EVENT_RSVP",event);
+        int n=jdbc.update("update app.community_event_rsvp set status='CANCELLED',cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
+                Instant.now(),Instant.now(),p.tenantId(),institution,event,p.userAccountId());
+        if(n==0) throw new ResourceNotFoundException("Your active registration could not be found.");
+    }
+
+    @Transactional
+    public void markAttendance(RbacPrincipal p,UUID institution,UUID event,UUID attendee,String status){
+        authorizeEventManager(p,institution,event);
+        if(!Set.of("PRESENT","ABSENT","EXCUSED").contains(status)) throw new IllegalArgumentException("Choose a valid attendance status.");
+        jdbc.update("insert into app.community_event_attendance(tenant_id,attendance_id,institution_id,community_event_id,user_id,attendance_status,marked_by_user_id) values(?,?,?,?,?,?,?) on conflict(tenant_id,community_event_id,user_id) do update set attendance_status=excluded.attendance_status,marked_by_user_id=excluded.marked_by_user_id,marked_at=now()",
+                p.tenantId(),UUID.randomUUID(),institution,event,attendee,status,p.userAccountId());
+    }
+
+    @Transactional
+    public UUID addGalleryItem(RbacPrincipal p,UUID institution,UUID event,UUID file,String caption){
+        authorizeEventManager(p,institution,event);
+        UUID id=UUID.randomUUID();
+        jdbc.update("insert into app.community_event_gallery_item(tenant_id,gallery_item_id,institution_id,community_event_id,file_id,caption,created_by) values(?,?,?,?,?,?,?)",
+                p.tenantId(),id,institution,event,file,caption,p.userAccountId());
+        return id;
+    }
+
+    @Transactional
+    public void tagGalleryStudent(RbacPrincipal p,UUID institution,UUID galleryItem,UUID student){
+        Map<String,Object> row=jdbc.queryForMap("select community_event_id from app.community_event_gallery_item where tenant_id=? and institution_id=? and gallery_item_id=?",p.tenantId(),institution,galleryItem);
+        authorizeEventManager(p,institution,(UUID)row.get("community_event_id"));
+        jdbc.update("insert into app.community_event_gallery_student_tag(tenant_id,gallery_student_tag_id,institution_id,gallery_item_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
+                p.tenantId(),UUID.randomUUID(),institution,galleryItem,student,p.userAccountId());
+    }
+
+    private void authorizeEventManager(RbacPrincipal p,UUID institution,UUID event){
+        boolean allowed=permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.of(event)).allowed()
+                ||permissions.can(p,"EVENT_APPROVE",RbacScope.institution(institution),RbacTarget.of(event)).allowed();
+        if(!allowed) throw new UnauthorizedException("Only the event organiser or an event approver can manage attendance and gallery items. Contact your Admin if access is needed.");
+    }
+
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> upcoming(RbacPrincipal p,UUID institution,int limit){
+        return events(p,institution).stream().filter(e->((Instant)e.get("starts_at")).isAfter(Instant.now())).limit(Math.max(1,Math.min(limit,10))).toList();
+    }
+}
