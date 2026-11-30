@@ -17,7 +17,7 @@ export default function TransportRoutePage() {
   const [routes, setRoutes] = useState<TransportRoute[]>([]);
   const [allocations, setAllocations] = useState<TransportAllocation[]>([]);
   const [passengers, setPassengers] = useState<UserSummary[]>([]);
-  const [manifest, setManifest] = useState<Array<{ stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null }>>([]);
+  const [manifest, setManifest] = useState<Array<{ stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; driver_name: string; vehicle_number: string }>>([]);
   const [manifestRoute, setManifestRoute] = useState("");
   const [stops, setStops] = useState<RouteStop[]>([]);
   const [selectedRoute, setSelectedRoute] = useState("");
@@ -166,7 +166,7 @@ export default function TransportRoutePage() {
 
     {manifest.length > 0 && <section className="app-panel">
       <h2>Driver manifest — {manifestRoute}</h2>
-      <p>Use this route-ordered manifest for the driver's pickup and drop-off run.</p>
+      <p>Driver: {manifest[0]?.driver_name ?? "Unassigned"} · Vehicle: {manifest[0]?.vehicle_number ?? "Unassigned"}. Use this route-ordered manifest for pickup and drop-off.</p>
       <div className="app-table-wrap"><table><thead><tr><th>Stop</th><th>Pickup</th><th>Drop</th><th>Passenger</th></tr></thead>
         <tbody>{manifest.map((item, index) => <tr key={`${item.stop_order}-${item.passenger_user_id ?? index}`}>
           <td>{item.stop_order + 1}. {item.stop_name}</td><td>{item.pickup_time ?? "—"}</td><td>{item.drop_time ?? "—"}</td>
