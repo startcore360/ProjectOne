@@ -8,6 +8,7 @@ import com.edu360.api.selfservice.dto.LeaveBalanceCreditRequest;
 import com.edu360.api.selfservice.dto.StaffLeaveBalanceResponse;
 import com.edu360.api.selfservice.dto.StaffLeaveTypeResponse;
 import com.edu360.api.selfservice.dto.StaffLeaveTypeSetRequest;
+import com.edu360.api.selfservice.dto.StaffLeaveTypeRenameRequest;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,6 +45,27 @@ public class StaffLeaveController {
         TenantPrincipal principal = principal(authentication, tenantId);
         return ResponseEntity.status(201).body(staffLeaveService.createLeaveType(
                 tenantId, principal.userAccountId(), institutionId, request));
+    }
+
+    @PutMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/leave-types/{leaveTypeId}",
+                 "/api/tenants/{tenantId}/institutions/{institutionId}/leave-types/{leaveTypeId}"})
+    public ResponseEntity<StaffLeaveTypeResponse> renameInstitutionLeaveType(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, @PathVariable UUID leaveTypeId,
+            @RequestBody StaffLeaveTypeRenameRequest request, Authentication authentication) {
+        TenantPrincipal principal = principal(authentication, tenantId);
+        return ResponseEntity.ok(staffLeaveService.renameLeaveType(
+                tenantId, principal.userAccountId(), institutionId, leaveTypeId,
+                request == null ? null : request.leaveName()));
+    }
+
+    @PatchMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/leave-types/{leaveTypeId}/deactivation",
+                   "/api/tenants/{tenantId}/institutions/{institutionId}/leave-types/{leaveTypeId}/deactivation"})
+    public ResponseEntity<StaffLeaveTypeResponse> deactivateInstitutionLeaveType(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, @PathVariable UUID leaveTypeId,
+            Authentication authentication) {
+        TenantPrincipal principal = principal(authentication, tenantId);
+        return ResponseEntity.ok(staffLeaveService.deactivateLeaveType(
+                tenantId, principal.userAccountId(), institutionId, leaveTypeId));
     }
 
     @GetMapping({"/v1/tenants/{tenantId}/staff/{staffProfileId}/leave-balances",
