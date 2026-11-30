@@ -328,10 +328,6 @@ run edu360_v4_rb 109_v41_c18_community_posts.sql > /dev/null
 run edu360_v4_rb 110_v41_c18_community_events.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/109t_tests_c18_community_posts.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/110t_tests_c18_community_events.sql" > /dev/null
-run edu360_v4_rb 109_v41_c18_community_posts.sql > /dev/null
-run edu360_v4_rb 110_v41_c18_community_events.sql > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/109t_tests_c18_community_posts.sql" > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/110t_tests_c18_community_events.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/106t_tests_c16_communications_library_transport.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/107t_tests_c16_certificates_grievances_discipline.sql" > /dev/null
 run edu360_v4_rb 81_v41_student_onboarding.sql > /dev/null
@@ -341,6 +337,10 @@ $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/82t_v41_student_documents_tes
 for f in $V41; do run edu360_v4_rb $f > /dev/null; done                      # second apply: idempotent
 run edu360_v4_rb 106_v41_c16_communications_library_transport.sql > /dev/null
 run edu360_v4_rb 107_v41_c16_certificates_grievances_discipline.sql > /dev/null
+run edu360_v4_rb 109_v41_c18_community_posts.sql > /dev/null
+run edu360_v4_rb 110_v41_c18_community_events.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/109t_tests_c18_community_posts.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/110t_tests_c18_community_events.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/104t_tests_academic_year_rollover.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/105t_tests_admission_enquiries_and_checklist.sql" > /dev/null
