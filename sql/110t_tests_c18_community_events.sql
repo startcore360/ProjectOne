@@ -52,6 +52,10 @@ BEGIN
  IF to_regprocedure('app.fn_community_has_photo_consent(uuid,uuid,uuid,text)') IS NULL THEN
   RAISE EXCEPTION 'C18_110_INSTITUTION_SCOPED_GALLERY_CONSENT_MISSING';
  END IF;
+ SELECT pg_get_functiondef('app.fn_community_event_calendar_guard()'::regprocedure) INTO v_definition;
+ IF position('COMPLETED' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_COMPLETED_EVENT_CALENDAR_GUARD_MUST_ALLOW_COMPLETION';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
   AND tgname='trg_community_event_calendar_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_CALENDAR_APPROVAL_GUARD_MISSING';
