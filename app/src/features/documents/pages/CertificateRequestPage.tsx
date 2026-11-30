@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Button from "../../../design-system/components/Button";
+import api from "../../../services/axios";
 import PageHeader from "../../../design-system/components/PageHeader";
 import { Panel } from "../../../design-system/components/Panel";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
@@ -23,6 +24,10 @@ export default function CertificateRequestPage() {
   const canOverride = can("NO_DUES_OVERRIDE"), canRevoke = can("CERTIFICATE_REVOKE");
   const canDepartmentClearance = can("DEPARTMENT_EQUIPMENT_CLEARANCE_MANAGE");
   const [institutionId,setInstitutionId]=useState(""),[studentId,setStudentId]=useState("");
+  const [yearEndStudentId,setYearEndStudentId]=useState("");
+  const [yearEndDetails,setYearEndDetails]=useState("End-of-year transfer");
+  const [yearEndOverrideReason,setYearEndOverrideReason]=useState("");
+  const [withdrawalReasons,setWithdrawalReasons]=useState<Record<string,string>>({});
   // Chosen by name, never typed: the institution list and, for the clearance form, that institution's departments.
   const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
   const [departments,setDepartments]=useState<DepartmentItem[]>([]);
@@ -76,6 +81,29 @@ export default function CertificateRequestPage() {
     try{const r=await documentsApi.requestCertificate(tenantId,{studentId,templateId,reason});setNotice(r.status==="NO_DUES_PENDING"?"Request saved; unresolved or unavailable clearance integrations block issuance.":"Certificate request submitted.");setReason("");await load();}
     catch(e){setError(messageOf(e,"Unable to submit certificate request."));}finally{setBusy(false);}
   }
+  async function requestYearEndTransfer(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();if(!tenantId)return;setBusy(true);setError("");setNotice("");
+    try{
+      const response=await api.post<{status:string;message?:string}>(`/tenants/${tenantId}/students/${yearEndStudentId}/year-end-transfer-certificate`,{
+        details:yearEndDetails.trim(),noDuesOverrideReason:yearEndOverrideReason.trim()||null,
+      });
+      setNotice(response.data.message??(response.data.status==="NO_DUES_PENDING"?"Transfer certificate is on hold until No-Dues is cleared or the existing override is recorded.":"Transfer-certificate request added to Certificates."));
+      setYearEndDetails("End-of-year transfer");setYearEndOverrideReason("");await load();
+    }catch(e){setError(messageOf(e,"Unable to request the year-end transfer certificate."));}
+    finally{setBusy(false);}
+  }
+  async function applyYearEndWithdrawal(r:CertificateRequest){
+    if(!tenantId)return;const why=(withdrawalReasons[r.certificateRequestId]??"").trim();
+    if(!why){setError("Enter a year-end withdrawal reason before applying the change.");return;}
+    setBusy(true);setError("");setNotice("");
+    try{
+      const response=await api.post<{message?:string}>(`/tenants/${tenantId}/certificate-requests/${r.certificateRequestId}/year-end-withdrawal`,{reason:why});
+      setNotice(response.data.message??"Year-end withdrawal applied. The issued transfer certificate remains in Certificates.");
+      await load();
+    }catch(e){setError(messageOf(e,"Unable to apply the year-end withdrawal. Check No-Dues and certificate issuance."));}
+    finally{setBusy(false);}
+  }
+
   async function approve(r:CertificateRequest){
     if(!tenantId)return;setBusy(true);setError("");setNotice("");
     try{const result=await documentsApi.approveCertificate(tenantId,r.certificateRequestId);setNotice(result.status==="NO_DUES_PENDING"?"Approval blocked by unresolved No-Dues items.":"Certificate request approved.");await load();}
@@ -148,6 +176,14 @@ export default function CertificateRequestPage() {
         <div><Button type="submit" busy={busy} disabled={!institutionId||!departmentId||!clearanceStudentId}>Save departmental clearance</Button></div>
       </form>
     </Panel>}
+    {canRequest&&<Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the existing approval and issuance workflow. Outstanding dues block issue unless the existing No-Dues override is recorded with a reason.">
+      <form className="app-form-grid" onSubmit={requestYearEndTransfer}>
+        <StudentPicker id="year-end-transfer-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={yearEndStudentId} onChange={setYearEndStudentId}/>
+        <label className="md:col-span-2"><span className={labelClass}>Transfer or withdrawal details</span><textarea className={inputClass} required maxLength={1000} value={yearEndDetails} onChange={e=>setYearEndDetails(e.target.value)}/></label>
+        {canOverride&&<label className="md:col-span-2"><span className={labelClass}>Existing No-Dues override reason (only if dues are outstanding)</span><textarea className={inputClass} maxLength={1000} value={yearEndOverrideReason} onChange={e=>setYearEndOverrideReason(e.target.value)}/></label>}
+        <div><Button type="submit" busy={busy} disabled={!institutionId||!yearEndStudentId||!yearEndDetails.trim()}>Request transfer certificate</Button></div>
+      </form>
+    </Panel>}
     {canRequest&&<Panel title="Request a certificate" description="Every certificate request is blocked until Fees, Library and every active Department confirm No-Dues; clearance is rechecked at approval and issue. The Principal can apply the documented override with a reason.">
       <form className="app-form-grid" onSubmit={submit}>
         <StudentPicker id="request-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={studentId} onChange={(id)=>setStudentId(id)}/>
@@ -160,11 +196,12 @@ export default function CertificateRequestPage() {
         let blockers:Array<{source?:string;code?:string;description?:string}>=[];
         try{blockers=JSON.parse(r.duesJson) as typeof blockers;}catch{/* show request status only */}
         return <article key={r.certificateRequestId} className="rounded-lg border border-slate-200 p-3"><div className="flex flex-wrap items-start justify-between gap-3">
-          <div><p className="font-semibold">{r.certificateRequestId}</p><p className="text-sm text-slate-600">{r.reason}</p><p className="mt-1 text-xs font-semibold uppercase">{r.status}</p>{r.rejectionReason&&<p className="mt-1 text-sm text-red-700">Rejection reason: {r.rejectionReason}</p>}</div>
+          <div><p className="font-semibold">{templates.find(t=>t.certificateTemplateId===r.templateId)?.name??"Certificate request"}</p><p className="text-sm text-slate-600">{r.reason}</p><p className="mt-1 text-xs font-semibold uppercase">{r.status}</p>{r.rejectionReason&&<p className="mt-1 text-sm text-red-700">Rejection reason: {r.rejectionReason}</p>}</div>
           <div className="flex flex-wrap gap-2">{canApprove&&["REQUESTED","NO_DUES_PENDING"].includes(r.status)&&<Button size="sm" onClick={()=>void approve(r)} busy={busy}>Approve</Button>}
             {canApprove&&["REQUESTED","NO_DUES_PENDING","APPROVED"].includes(r.status)&&<Button size="sm" variant="danger" onClick={()=>void reject(r)} busy={busy}>Reject</Button>}
             {canOverride&&r.status==="NO_DUES_PENDING"&&<Button size="sm" variant="secondary" onClick={()=>void override(r)} busy={busy}>Override No-Dues</Button>}
-            {canPrepare&&r.status==="APPROVED"&&<Button size="sm" onClick={()=>void prepare(r)} busy={busy}>Prepare / issue</Button>}</div></div>
+            {canPrepare&&r.status==="APPROVED"&&<Button size="sm" onClick={()=>void prepare(r)} busy={busy}>Prepare / issue</Button>}
+            {canPrepare&&r.status==="ISSUED"&&templates.find(t=>t.certificateTemplateId===r.templateId)?.type==="TRANSFER_CERTIFICATE"&&<div className="flex flex-wrap items-end gap-2"><label className="min-w-[220px]"><span className={labelClass}>Year-end withdrawal reason</span><input className={inputClass} value={withdrawalReasons[r.certificateRequestId]??""} onChange={e=>setWithdrawalReasons(v=>({...v,[r.certificateRequestId]:e.target.value}))}/></label><Button size="sm" variant="danger" onClick={()=>void applyYearEndWithdrawal(r)} busy={busy}>Apply year-end withdrawal</Button></div>}</div></div>
           {blockers.length>0&&<ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-800">{blockers.map((x,i)=><li key={i}>{x.source}: {x.description} ({x.code})</li>)}</ul>}
         </article>;
       })}{requests.length===0&&<p className="text-sm text-slate-500">No requests loaded.</p>}</div>
