@@ -191,7 +191,7 @@ public class CommunityService {
         return jdbc.queryForList("select p.community_post_id,p.author_user_id,p.post_text,p.status,p.audience_kind,p.audience_target_id,p.published_at,p.created_at,p.is_pinned,"+
                 "(select count(*) from app.community_post_reaction r where r.tenant_id=p.tenant_id and r.community_post_id=p.community_post_id) as likes,"+
                 "(select count(*) from app.community_comment c where c.tenant_id=p.tenant_id and c.community_post_id=p.community_post_id and c.status='VISIBLE') as comments, "+
-                "coalesce((select jsonb_agg(jsonb_build_object('file_id',a.file_id,'original_filename',f.original_filename,'content_type',f.content_type)) from app.community_post_attachment a join app.file_object f on f.tenant_id=a.tenant_id and f.file_id=a.file_id where a.tenant_id=p.tenant_id and a.community_post_id=p.community_post_id and not exists(select 1 from app.community_post_student_tag t where t.tenant_id=p.tenant_id and t.community_post_id=p.community_post_id and not app.fn_community_has_photo_consent(t.tenant_id,p.institution_id,t.student_profile_id,'COMMUNITY'))),'[]'::jsonb) as attachments "+
+                "coalesce((select jsonb_agg(jsonb_build_object('file_id',a.file_id,'original_filename',f.original_filename,'content_type',f.content_type)) from app.community_post_attachment a join app.file_object f on f.tenant_id=a.tenant_id and f.file_id=a.file_id where a.tenant_id=p.tenant_id and a.community_post_id=p.community_post_id and f.scan_status='CLEAN' and f.status='ACTIVE' and not exists(select 1 from app.community_post_student_tag t where t.tenant_id=p.tenant_id and t.community_post_id=p.community_post_id and not app.fn_community_has_photo_consent(t.tenant_id,p.institution_id,t.student_profile_id,'COMMUNITY'))),'[]'::jsonb) as attachments "+
                 "from app.community_post p where p.tenant_id=? and p.institution_id=? and p.status='PUBLISHED' and ("+predicate+") "+
                 "order by p.is_pinned desc,p.published_at desc limit ?",parameters.toArray());
     }
@@ -426,7 +426,7 @@ public class CommunityService {
         return jdbc.queryForList("select g.gallery_item_id,g.file_id,g.caption,f.original_filename,f.content_type from app.community_event_gallery_item g "+
                 "join app.file_object f on f.tenant_id=g.tenant_id and f.file_id=g.file_id "+
                 "join app.community_event e on e.tenant_id=g.tenant_id and e.community_event_id=g.community_event_id "+
-                "where g.tenant_id=? and g.institution_id=? and g.community_event_id=? and e.status='COMPLETED' "+
+                "where g.tenant_id=? and g.institution_id=? and g.community_event_id=? and e.status='COMPLETED' and f.scan_status='CLEAN' and f.status='ACTIVE' "+
                 "and not exists(select 1 from app.community_event_gallery_student_tag t where t.tenant_id=g.tenant_id and t.gallery_item_id=g.gallery_item_id "+
                 "and not app.fn_community_has_photo_consent(t.tenant_id,g.institution_id,t.student_profile_id,'EVENT_GALLERY')) order by g.created_at",
                 p.tenantId(),institution,event);
