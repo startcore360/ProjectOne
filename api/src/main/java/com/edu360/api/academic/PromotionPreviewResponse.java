@@ -11,7 +11,8 @@ public record PromotionPreviewResponse(
         int detainedCount,
         int heldBackCount,
         int graduatingCount) {
-    public record SectionPreview(UUID sourceSectionId, String sectionName, List<StudentDecision> students) {}
+    public record SectionPreview(UUID sourceSectionId, String sectionName, List<StudentDecision> students,
+            int promotedCount, int detainedCount, int heldBackCount, int graduatingCount) {}
     public record StudentDecision(UUID promotionRunItemId, UUID enrollmentId, UUID studentProfileId,
             String studentName, String studentCode, String decision, BigDecimal resultPercentage,
             String reason, UUID targetSectionId, boolean overridden, String executionStatus, String executionMessage) {}
