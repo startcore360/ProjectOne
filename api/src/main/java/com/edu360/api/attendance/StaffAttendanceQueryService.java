@@ -75,7 +75,7 @@ public class StaffAttendanceQueryService {
                    AND d.attendance_date>=? AND d.attendance_date<?
               ) days
               JOIN app.staff_profile p ON p.tenant_id=days.tenant_id AND p.user_account_id=days.staff_user_id
-             GROUP BY p.full_name ORDER BY p.full_name
+             GROUP BY p.user_account_id,p.full_name ORDER BY p.full_name
             """, (rs,n) -> new MonthlyRow(rs.getString("full_name"),rs.getInt("present_days"),
                     rs.getInt("half_days"),rs.getInt("leave_days"),rs.getInt("absent_days")),
                 tenantId,institutionId,month.atDay(1),month.plusMonths(1).atDay(1));
