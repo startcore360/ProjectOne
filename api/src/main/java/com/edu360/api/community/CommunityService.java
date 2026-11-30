@@ -78,6 +78,35 @@ public class CommunityService {
         }
     }
 
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> linkedChildrenPhotoConsent(RbacPrincipal p,UUID institution){
+        String role=TenantContext.currentActiveRoleCode();
+        if(!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
+            throw new UnauthorizedException("Only a verified parent or guardian can manage photo consent for linked children. Contact your institution Admin if your role is incorrect.");
+        requireInstitution(p,institution);
+        return jdbc.queryForList("select sp.student_profile_id,sp.full_name,"+
+                "app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'COMMUNITY') as community_consent,"+
+                "app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'EVENT_GALLERY') as event_gallery_consent "+
+                "from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id and gl.guardian_profile_id=gp.guardian_profile_id "+
+                "join app.student_profile sp on sp.tenant_id=gl.tenant_id and sp.student_profile_id=gl.student_profile_id "+
+                "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' and sp.institution_id=? and sp.status='ACTIVE' order by sp.full_name",
+                p.tenantId(),p.userAccountId(),institution);
+    }
+
+    @Transactional
+    public void recordPhotoConsent(RbacPrincipal p,UUID institution,UUID student,String scope,String status,String reason){
+        String role=TenantContext.currentActiveRoleCode();
+        if(!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
+            throw new UnauthorizedException("Only a verified parent or guardian can grant or withdraw photo consent. Contact your institution Admin if your role is incorrect.");
+        requireInstitution(p,institution);
+        if(!Set.of("COMMUNITY","EVENT_GALLERY").contains(scope)||!Set.of("GRANTED","WITHDRAWN").contains(status))
+            throw new IllegalArgumentException("Choose a valid photo-consent scope and decision.");
+        if("WITHDRAWN".equals(status)&&(reason==null||reason.isBlank()))
+            throw new IllegalArgumentException("Add a reason for withdrawing photo consent.");
+        jdbc.update("insert into app.community_photo_consent_event(tenant_id,consent_event_id,institution_id,student_profile_id,consent_giver_user_id,consent_status,consent_scope,recorded_by_user_id,reason) values(?,?,?,?,?,?,?,?,?)",
+                p.tenantId(),UUID.randomUUID(),institution,student,p.userAccountId(),status,scope,p.userAccountId(),reason);
+    }
+
     @Transactional
     public Map<String,Object> createPost(RbacPrincipal p, PostCommand command) {
         requireInstitution(p,command.institutionId());
