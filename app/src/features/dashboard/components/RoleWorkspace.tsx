@@ -188,7 +188,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       return { value: rupees(total), context: "Six months · latest " + (latest?.month ?? "month") + ": " + rupees(Number(latest?.amount ?? 0)), trend: rows };
     }
     if (key === "feesCollectedThisMonth") return { value: rupees(Number(value ?? 0)), context: "Collected in the current month" };
-    return { value: String(value ?? 0), context: summary?.institutionId ? "Current institution total" : "All colleges or assigned institutions total" };
+    return { value: String(value ?? 0), context: summary?.institutionId ? "Current institution total" : summary?.institutionScope === "ALL" ? "All colleges total" : summary?.institutionScope === "LIST" ? "Assigned institutions total" : "Institution scope unavailable" };
   };
 
   const liveMetrics: LiveMetric[] = role.code === "UNIVERSITY_ADMIN" && institutionSummary
