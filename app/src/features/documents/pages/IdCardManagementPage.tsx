@@ -29,6 +29,7 @@ export default function IdCardManagementPage() {
   const canProcessReplacement = can("ID_CARD_REPLACE");
   const canRevoke = can("ID_CARD_REVOKE");
   const canExport = can("ID_CARD_EXPORT");
+  const canView = canIssue || canManageTemplate || canRequestReplacement || canProcessReplacement || canRevoke || canExport;
 
   const [institutionId, setInstitutionId] = useState("");
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -77,7 +78,7 @@ export default function IdCardManagementPage() {
   }, [tenantId,institutionId,canIssue,batchScopeType]);
 
   const load = useCallback(async () => {
-    if (!tenantId || !institutionId.trim()) return;
+    if (!tenantId || !institutionId.trim() || !canView) return;
     setBusy(true);
     setError("");
     try {
@@ -93,11 +94,11 @@ export default function IdCardManagementPage() {
       }
       await Promise.all(tasks);
     } catch (cause) {
-      setError(messageOf(cause, "Unable to load identity-card records. Confirm the institution scope and active role."));
+      setError(messageOf(cause, "Identity-card records could not be loaded. Check your institution access and active role, then contact your Admin if it continues."));
     } finally {
       setBusy(false);
     }
-  }, [tenantId, institutionId, canIssue, canManageTemplate, canRequestReplacement, canProcessReplacement]);
+  }, [tenantId, institutionId, canIssue, canManageTemplate, canRequestReplacement, canProcessReplacement, canView]);
 
   useEffect(() => {
     setTemplates([]);
@@ -118,7 +119,7 @@ export default function IdCardManagementPage() {
       setNotice("Identity-card template created.");
       setTemplateId(template.templateId);
       await load();
-    } catch (cause) { setError(messageOf(cause, "Unable to create the identity-card template.")); }
+    } catch (cause) { setError(messageOf(cause, "The identity-card template could not be created. Check the template fields and your access, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
@@ -157,7 +158,7 @@ export default function IdCardManagementPage() {
     try {
       const blob=await documentsApi.idCardPdf(tenantId,card.issuanceId);
       downloadBlob(blob,"identity-card.pdf");
-      setNotice("The PDF identity card was prepared. If the download did not start, check browser download permissions.");
+      setNotice("The PDF identity card was prepared. If the download did not start, check browser download permissions or contact your Admin.");
     } catch (cause) {
       setError(messageOf(cause,"The PDF could not be prepared. Confirm the card is active and contact your Admin if the problem continues."));
     } finally { setBusy(false); }
