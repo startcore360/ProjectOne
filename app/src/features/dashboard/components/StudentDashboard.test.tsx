@@ -47,6 +47,7 @@ describe("StudentDashboard", () => {
   });
 
   it("shows the C8 pay link only when FEE_PAY_ONLINE is also granted", async () => {
+    vi.mocked(api.get).mockImplementation((url:string) => Promise.resolve({ data: url.endsWith("/fees") ? [{ item_key:"fee-1", installment_no:1, billed_amount:500, status:"UNPAID" }] : [] } as never));
     renderStudent("STUDENT_COLLEGE",["FEE_VIEW_OWN","FEE_PAY_ONLINE"]);
     expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/finance/payments");
   });
