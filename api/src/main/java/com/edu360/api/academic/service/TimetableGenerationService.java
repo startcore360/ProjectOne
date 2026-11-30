@@ -754,6 +754,22 @@ public class TimetableGenerationService {
              WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
             """, Integer.class, tenantId, institutionId, runId);
         if (pinned != null && pinned > 0) throw rule("TIMETABLE_PIN_CONFLICT", "A generated period uses a class time reserved for a fixed event. Move the lesson or update the fixed period before publishing.");
+        Integer missingPinnedLessons = jdbc.queryForObject("""
+            SELECT count(*) FROM app.timetable_pin p
+             WHERE p.tenant_id=? AND p.institution_id=? AND p.academic_session_id=?
+               AND p.status='ACTIVE' AND p.subject_allocation_id IS NOT NULL
+               AND EXISTS(SELECT 1 FROM app.timetable_slot in_scope
+                 WHERE in_scope.tenant_id=p.tenant_id AND in_scope.institution_id=p.institution_id
+                   AND in_scope.generation_run_id=? AND in_scope.subject_allocation_id=p.subject_allocation_id)
+               AND NOT EXISTS(SELECT 1 FROM app.timetable_slot placed
+                 WHERE placed.tenant_id=p.tenant_id AND placed.institution_id=p.institution_id
+                   AND placed.generation_run_id=? AND placed.subject_allocation_id=p.subject_allocation_id
+                   AND placed.day_of_week=p.day_of_week AND placed.period_no=p.period_no
+                   AND (p.room_id IS NULL OR placed.room_id=p.room_id))
+            """, Integer.class, tenantId, institutionId, sessionId, runId, runId);
+        if (missingPinnedLessons != null && missingPinnedLessons > 0) {
+            throw rule("TIMETABLE_PIN_NOT_HONOURED", "A fixed lesson was moved from its reserved period. Restore the pinned lesson or update the fixed period before publishing.");
+        }
         validateDemandCoverageAndLimits(tenantId, institutionId, runId, sessionId,
                 scopeType, sectionId, teacherId, departmentId);
         List<Map<String, Object>> runSlots = jdbc.queryForList("""
