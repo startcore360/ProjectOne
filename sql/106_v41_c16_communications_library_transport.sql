@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS app.communication_opt_out (
  CHECK(channel IN ('PUSH','SMS','EMAIL')),
  CHECK(purpose IN ('GENERAL','ACADEMIC','ATTENDANCE','BILLING','EMERGENCY'))
 );
-CREATE INDEX ix_communication_opt_out_user
+CREATE INDEX IF NOT EXISTS ix_communication_opt_out_user
  ON app.communication_opt_out(tenant_id,institution_id,user_id,opted_out);
 ALTER TABLE app.communication_opt_out ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.communication_opt_out FORCE ROW LEVEL SECURITY;
@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS app.library_member_fine_policy (
 -- Member-specific overload. The legacy three-argument function remains compatible for existing callers.
 CREATE OR REPLACE FUNCTION app.fn_library_fine_amount(
  p_tenant uuid,p_institution uuid,p_due_date date,p_member_type text
-) RETURNS numeric(12,2) LANGUAGE plpgsql STABLE AS $
+) RETURNS numeric(12,2) LANGUAGE plpgsql STABLE AS $c16$
 DECLARE pol app.library_member_fine_policy%ROWTYPE; days_late integer;
 BEGIN
  IF p_member_type NOT IN ('STUDENT','STAFF') THEN
@@ -103,7 +103,7 @@ BEGIN
  IF NOT FOUND THEN RETURN app.fn_library_fine_amount(p_tenant,p_institution,p_due_date); END IF;
  days_late:=GREATEST(0,current_date-p_due_date-pol.grace_period_days);
  RETURN LEAST(pol.maximum_amount,pol.daily_amount*days_late)::numeric(12,2);
-END $;
+END $c16$;
 REVOKE ALL ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) TO edu_app,edu_report;
 
@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS app.library_fine_waiver (
 ALTER TABLE app.book_circulation ADD COLUMN IF NOT EXISTS renewal_count integer NOT NULL DEFAULT 0;
 ALTER TABLE app.book_circulation DROP CONSTRAINT IF EXISTS ck_book_circulation_renewal_count;
 ALTER TABLE app.book_circulation ADD CONSTRAINT ck_book_circulation_renewal_count CHECK(renewal_count>=0);
-CREATE INDEX ix_book_circulation_overdue
+CREATE INDEX IF NOT EXISTS ix_book_circulation_overdue
  ON app.book_circulation(tenant_id,institution_id,due_date) WHERE returned_at IS NULL;
 CREATE OR REPLACE VIEW app.v_library_overdue AS
  SELECT c.tenant_id,c.institution_id,c.id AS circulation_id,c.book_id,b.title,c.copy_id,
@@ -184,7 +184,7 @@ ALTER TABLE app.transport_allocation ADD CONSTRAINT fk_allocation_drop_stop_scop
 ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS ck_allocation_pickup_stop_matches;
 ALTER TABLE app.transport_allocation ADD CONSTRAINT ck_allocation_pickup_stop_matches
  CHECK(pickup_stop_id=stop_id);
-CREATE INDEX ix_transport_manifest
+CREATE INDEX IF NOT EXISTS ix_transport_manifest
  ON app.transport_allocation(tenant_id,institution_id,route_id,status,pickup_stop_id);
 
 CREATE OR REPLACE VIEW app.v_transport_route_manifest AS
