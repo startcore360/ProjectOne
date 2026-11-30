@@ -123,17 +123,17 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
       <option value="ANY">Any time</option><option value="MORNING">Morning</option><option value="AFTERNOON">Afternoon</option>
      </SelectField>
      <SelectField id="c7-room-kind" label="Required room (optional)" value={roomKind} onChange={e=>setRoomKind(e.target.value)}>
-      <option value="">No special room</option><option value="CLASSROOM">Classroom</option><option value="LAB">Lab</option><option value="GROUND">Ground</option><option value="HALL">Hall</option><option value="OTHER">Other</option>
+      <option value="">No special room</option><option value="CLASSROOM">Classroom</option><option value="LAB">Laboratory</option><option value="GROUND">Sports ground</option><option value="HALL">Hall</option><option value="OTHER">Other</option>
      </SelectField>
     </div>
     <CheckboxField id="c7-double" label="Keep periods together in double blocks where possible" checked={doublePeriod} onChange={e=>setDoublePeriod(e.target.checked)}/>
     <div className="app-inline-actions"><Button type="submit" busy={busy} disabled={busy||!allocationId}>Save weekly requirement</Button></div>
    </form>
-   <DataTable headers={["Subject / class","Teacher","Periods / week","Daily maximum","Pattern","Room"]} empty={requirements.length===0} emptyMessage="No weekly requirements saved yet.">
+   <DataTable headers={["Subject / teaching group","Teacher","Periods / week","Daily maximum","Pattern","Room"]} empty={requirements.length===0} emptyMessage="No weekly requirements saved yet.">
     {requirements.map(r=><tr key={r.requirement_id}><td><strong>{r.subject_name}</strong><br/>{r.section_name??r.group_name??"Class or elective group"}</td><td>{r.teacher_name}</td><td>{r.periods_per_week}</td><td>{r.max_per_day??"No limit"}</td><td>{r.needs_double_period?"Double blocks":"Single periods"} · {r.preferred_part_of_day.toLowerCase()}</td><td>{r.required_room_kind??"No special room"}</td></tr>)}
    </DataTable>
   </Panel>
-  <Panel title="2. Teacher availability" description="Working days, unavailable periods and daily/weekly load limits are combined with approved leave.">
+  <Panel title="2. Teacher availability" description="Working days, unavailable periods and daily/weekly load limits constrain weekly scheduling. Approved leave and daily attendance are checked for substitute suggestions.">
    <form onSubmit={saveAvailability} className="app-form">
     <SelectField id="c7-teacher" label="Assigned teacher" required value={teacherId} onChange={e=>setTeacherId(e.target.value)}>
      <option value="">Choose an assigned teacher</option>{teacherOptions.map(t=><option key={t.staff_profile_id} value={t.staff_profile_id}>{t.full_name} · {t.designation}</option>)}
@@ -196,9 +196,9 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     <div className="app-form-grid">
      <TextField id="c7-valid-from" label="Timetable starts" type="date" required value={validFrom} onChange={e=>setValidFrom(e.target.value)}/>
      <TextField id="c7-valid-to" label="Timetable ends (optional)" type="date" min={validFrom} value={validTo} onChange={e=>setValidTo(e.target.value)}/>
-     <TextField id="c7-seed" label="Generation seed" type="number" required value={seed} onChange={e=>setSeed(e.target.value)}/>
+     <TextField id="c7-seed" label="Generation seed" type="number" min="-9007199254740991" max="9007199254740991" step="1" required value={seed} onChange={e=>setSeed(e.target.value)}/>
      <SelectField id="c7-scope" label="Regenerate" value={scopeType} onChange={e=>{setScopeType(e.target.value);setScopeId("");}}>
-      <option value="ALL">Whole timetable</option><option value="SECTION">One class / section</option><option value="TEACHER">One teacher</option>
+      <option value="ALL">All timetables in my authorised scope</option><option value="SECTION">One class / section</option><option value="TEACHER">One teacher</option>
      </SelectField>
      {scopeType==="SECTION"&&<SelectField id="c7-scope-section" label="Class / section" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a class</option>{sections.map(s=><option key={s.sectionId} value={s.sectionId}>{s.sectionName}</option>)}</SelectField>}
      {scopeType==="TEACHER"&&<SelectField id="c7-scope-teacher" label="Teacher" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a teacher</option>{teacherOptions.map(t=><option key={t.staff_profile_id} value={t.staff_profile_id}>{t.full_name}</option>)}</SelectField>}
