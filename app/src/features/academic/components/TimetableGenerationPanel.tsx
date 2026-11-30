@@ -9,7 +9,7 @@ type TeacherOption = {staff_profile_id:string;full_name:string;staff_assignment_
 type Requirement = {requirement_id:string;subject_allocation_id:string;periods_per_week:number;max_per_day:number|null;needs_double_period:boolean;preferred_part_of_day:string;required_room_kind:string|null;subject_name:string;teacher_name:string;section_name:string|null;group_name:string|null};
 type Availability = {teacher_availability_id:string;staff_profile_id:string;full_name:string;working_days:number[]|string;unavailable_slots:Array<{dayOfWeek:number;periodNo:number}>|string;max_periods_per_day:number;max_periods_per_week:number};
 type Pin = {timetable_pin_id:string;section_id:string|null;subject_group_id:string|null;subject_allocation_id:string|null;day_of_week:number;period_no:number;pin_label:string;target_name:string};
-type RunSlot = {timetable_slot_id:string;subject_name:string|null;target_name:string;teacher_name:string|null;room_name:string;day_of_week:number;period_no:number;start_time:string;end_time:string;status:string};
+type RunSlot = {timetable_slot_id:string;section_id:string|null;subject_group_id:string|null;teacher_id:string|null;room_id:string|null;subject_name:string|null;target_name:string;teacher_name:string|null;room_name:string;day_of_week:number;period_no:number;start_time:string;end_time:string;status:string};
 type Run = {generation_run_id:string;status:string;seed:number;placed_period_count:number;unplaced_period_count:number;report_json:Report|string;slots?:RunSlot[]};
 type Substitute = {staffProfileId:string;fullName:string;designation:string;availability:string};
 type Report = {feasible?:boolean;summary?:string;feasibilityIssues?:Array<{message:string}>;configurationIssues?:Array<{message:string}>;unplaced?:Array<{subjectName:string;periodOrdinal:number;reason:string}>};
@@ -33,6 +33,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
  const [currentStep,setCurrentStep]=useState(1);
  const [swapFirst,setSwapFirst]=useState(""),[swapSecond,setSwapSecond]=useState("");
+ const [reviewMode,setReviewMode]=useState("SECTION"),[reviewFilter,setReviewFilter]=useState("");
  const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(localDate());
  const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false),[substituteSearched,setSubstituteSearched]=useState(false);
  const allocationOptions=generationAllocations.length>0?generationAllocations:allocations;
@@ -44,6 +45,22 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   :groupOptions.map(g=>({id:g.subjectGroupId,label:g.groupName})),[pinTargetType,sectionOptions,groupOptions]);
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
+ const reviewOptions=useMemo(()=>{
+  const values=new Map<string,string>();
+  for(const slot of run?.slots??[]){
+   const id=reviewMode==="SECTION"?(slot.section_id??slot.subject_group_id)
+    :reviewMode==="TEACHER"?slot.teacher_id:slot.room_id;
+   const label=reviewMode==="SECTION"?slot.target_name:reviewMode==="TEACHER"?(slot.teacher_name??"Teacher"):(slot.room_name??"Room");
+   if(id)values.set(id,label);
+  }
+  return Array.from(values.entries()).map(([value,label])=>({value,label}));
+ },[run,reviewMode]);
+ const reviewSlots=useMemo(()=> (run?.slots??[]).filter(slot=>{
+  if(!reviewFilter)return true;
+  const id=reviewMode==="SECTION"?(slot.section_id??slot.subject_group_id)
+   :reviewMode==="TEACHER"?slot.teacher_id:slot.room_id;
+  return id===reviewFilter;
+ }),[run,reviewMode,reviewFilter]);
 
  const reload=useCallback(async()=>{
   const [r,a,p,t,g]=await Promise.all([
@@ -252,6 +269,24 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     <div className="app-inline-actions"><strong>{run.placed_period_count} periods placed</strong><strong>{run.unplaced_period_count} unplaced</strong><span>Seed: {run.seed}</span></div>
     {report.feasibilityIssues?.map((x,i)=><Notice key={"f"+i} tone="warning">{x.message}</Notice>)}
     {report.configurationIssues?.map((x,i)=><Notice key={"c"+i} tone="warning">{x.message}</Notice>)}
+    <Panel title="Draft timetable views" description="Inspect the same draft by class or elective group, assigned teacher, or room. You can also use the weekly grid above.">
+     <div className="app-form-grid">
+      <SelectField id="c7-review-mode" label="View by" value={reviewMode} onChange={e=>{setReviewMode(e.target.value);setReviewFilter("");}}>
+       <option value="SECTION">Class / section</option><option value="TEACHER">Teacher</option><option value="ROOM">Room</option>
+      </SelectField>
+      <SelectField id="c7-review-filter" label={reviewMode==="SECTION"?"Class / section":reviewMode==="TEACHER"?"Teacher":"Room"}
+       value={reviewFilter} onChange={e=>setReviewFilter(e.target.value)}>
+       <option value="">All {reviewMode==="SECTION"?"classes":reviewMode==="TEACHER"?"teachers":"rooms"}</option>
+       {reviewOptions.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+      </SelectField>
+     </div>
+     <DataTable headers={["Subject","Class / group","Teacher","Room","Day","Period","Status"]} empty={reviewSlots.length===0} emptyMessage="No draft periods match this view.">
+      {reviewSlots.map(slot=><tr key={slot.timetable_slot_id}>
+       <td>{slot.subject_name??"Subject"}</td><td>{slot.target_name}</td><td>{slot.teacher_name??"Teacher"}</td>
+       <td>{slot.room_name}</td><td>{DAYS[slot.day_of_week-1]}</td><td>{slot.period_no} · {slot.start_time.slice(0,5)}–{slot.end_time.slice(0,5)}</td><td>{slot.status}</td>
+      </tr>)}
+     </DataTable>
+    </Panel>
     <DataTable headers={["Subject","Period","Reason it could not be placed"]} empty={(report.unplaced??[]).length===0} emptyMessage="Every required period has been placed. Review the DRAFT periods in the weekly timetable above.">
      {(report.unplaced??[]).map((x,i)=><tr key={i}><td>{x.subjectName}</td><td>{x.periodOrdinal}</td><td>{x.reason}</td></tr>)}
     </DataTable>
