@@ -3,13 +3,13 @@ import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import authReducer, { setUser } from "../../../../store/slices/authSlice";
+import authReducer, { setUser } from "../../../store/slices/authSlice";
 import tenantPermissionsReducer, { setTenantPermissions } from "../../../../store/slices/tenantPermissionsSlice";
-import { institutionService } from "../../../institution-admin/api/institutionService";
+import { institutionService } from "../../institution-admin/api/institutionService";
 import { communityApi } from "../api/communityApi";
 import CommunityPage from "./CommunityPage";
 
-vi.mock("../../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "institution-1"}));
+vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "institution-1"}));
 vi.mock("../../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn()}}));
 vi.mock("../api/communityApi",()=>({communityApi:{
   audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),moderation:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
