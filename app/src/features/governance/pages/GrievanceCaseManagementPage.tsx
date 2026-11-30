@@ -17,8 +17,11 @@ const field="w-full rounded-lg border border-[var(--color-border-control)] bg-[v
 export default function GrievanceCaseManagementPage({mode}:Props){
  const tenantId=useAppSelector(s=>s.auth.user?.tenantId),{can}=useTenantAccess();
  const canAssign=can("GRIEVANCE_CASE_ASSIGN"),canHearing=can("GRIEVANCE_HEARING_MANAGE");
+ const canSubmit=can("GRIEVANCE_CASE_SUBMIT"),canView=can("GRIEVANCE_CASE_VIEW");
  const canResolve=can("GRIEVANCE_CASE_RESOLVE"),canUpload=can("GRIEVANCE_EVIDENCE_UPLOAD"),canViewEvidence=can("GRIEVANCE_EVIDENCE_VIEW");
  const [institutionId,setInstitutionId]=useState(""),[institutions,setInstitutions]=useState<InstitutionItem[]>([]),[institutionUsers,setInstitutionUsers]=useState<UserSummary[]>([]),[category,setCategory]=useState("GENERAL"),[details,setDetails]=useState("");
+ const isCollege=institutions.find(item=>item.institutionId===institutionId)?.institutionType==="COLLEGE";
+ const authorityLabel=isCollege?"College Principal":"School Principal";
  const [accused,setAccused]=useState(""),[anonymous,setAnonymous]=useState(false),[receipt,setReceipt]=useState<GrievanceReceipt|null>(null);
  const [cases,setCases]=useState<GrievanceCase[]>([]),[selected,setSelected]=useState<GrievanceCase|null>(null),[evidence,setEvidence]=useState<Evidence[]>([]),[actions,setActions]=useState<GovernanceAction[]>([]),[hearings,setHearings]=useState<GrievanceHearing[]>([]);
  const [investigator,setInvestigator]=useState(""),[hearingAt,setHearingAt]=useState(""),[notes,setNotes]=useState("");
@@ -26,7 +29,7 @@ export default function GrievanceCaseManagementPage({mode}:Props){
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
  useEffect(()=>{if(!tenantId)return;let active=true;institutionService.listInstitutions(tenantId).then(r=>{if(active)setInstitutions(r?.items??[]);}).catch(()=>{if(active)setInstitutions([]);});return()=>{active=false;};},[tenantId]);
  useEffect(()=>{if(!tenantId||!institutionId)return;let active=true;userManagementService.listUsers(tenantId,{scopeType:"INSTITUTION",institutionId}).then(r=>{if(active)setInstitutionUsers(r.data?.users??[]);}).catch(()=>{if(active)setInstitutionUsers([]);});return()=>{active=false;};},[tenantId,institutionId]);
- const load=useCallback(async()=>{if(!tenantId||!institutionId.trim()||mode!=="review")return;setBusy(true);setError("");try{setCases(await governanceApi.grievances(tenantId,institutionId));setSelected(null);setEvidence([]);setActions([]);setHearings([]);}catch(e){setError(msg(e,"Unable to load confidential cases."));}finally{setBusy(false);}},[tenantId,institutionId,mode]);
+ const load=useCallback(async()=>{if(!tenantId||!institutionId.trim()||mode!=="review"||!canView)return;setBusy(true);setError("");try{setCases(await governanceApi.grievances(tenantId,institutionId));setSelected(null);setEvidence([]);setActions([]);setHearings([]);}catch(e){setError(msg(e,"Confidential cases could not be loaded. Check your assigned grievance role and institution scope, then contact your Admin if it continues."));}finally{setBusy(false);}},[tenantId,institutionId,mode,canView]);
  useEffect(()=>{setCases([]);setSelected(null);setEvidence([]);},[institutionId]);
  async function escalateOverdue(){if(!tenantId||!institutionId)return;setBusy(true);setError("");setNotice("");try{const result=await governanceApi.escalateOverdueGrievances(tenantId,institutionId);setNotice(result.message);await load();}catch(e){setError(msg(e,"Overdue cases could not be escalated. Check GRIEVANCE_CASE_ASSIGN permission and contact your Admin."));}finally{setBusy(false);}}
  async function submit(e:FormEvent){e.preventDefault();if(!tenantId)return;setBusy(true);setError("");try{setReceipt(await governanceApi.submitGrievance(tenantId,{institutionId,category,details,accusedUserId:accused||null,anonymous}));setDetails("");setNotice("Submission received. This receipt does not grant access to case details.");}catch(e){setError(msg(e,"The grievance could not be submitted. Check the institution and required details, then contact your Admin or EDU 360 support from the Support page."));}finally{setBusy(false);}}
@@ -62,5 +65,13 @@ export default function GrievanceCaseManagementPage({mode}:Props){
  </Panel>}
  <HearingMinutesModal isOpen={minutesOpen} onClose={()=>setMinutesOpen(false)} onSave={n=>void minutes(n)} busy={busy}/>
  </main>;
+}
+function statusLabel(value:string):string {
+ const labels:Record<string,string>={SUBMITTED:"Submitted",UNDER_REVIEW:"Under review",ESCALATED:"Escalated",RESOLVED:"Resolved",DISMISSED:"Dismissed"};
+ return labels[value]??"Case update";
+}
+function actionLabel(value:string):string {
+ const labels:Record<string,string>={ASSIGNED:"Investigator assigned",INVESTIGATION_STARTED:"Investigation started",HEARING_SCHEDULED:"Hearing scheduled",NOTICE_ISSUED:"Notice issued",MINUTES_RECORDED:"Hearing minutes recorded",PENALTY_ISSUED:"Penalty issued",RESOLVED:"Case resolved",DISMISSED:"Case dismissed",ESCALATED:"Escalated for overdue review"};
+ return labels[value]??"Case update";
 }
 function msg(e:unknown,fallback:string){return (e as {response?:{data?:{message?:string}}})?.response?.data?.message??fallback;}
