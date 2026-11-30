@@ -3,9 +3,6 @@ ALTER TABLE app.payroll_run ADD COLUMN payment_reference text;
 ALTER TABLE app.payroll_run ADD COLUMN payment_date date;
 ALTER TABLE app.payroll_run ADD COLUMN finalised_by uuid;
 ALTER TABLE app.payroll_line ADD COLUMN is_run_creator_payee boolean NOT NULL DEFAULT false;
-ALTER TABLE app.payroll_adjustment ADD COLUMN institution_id uuid NOT NULL;
-ALTER TABLE app.payroll_adjustment ADD CONSTRAINT fk_payroll_adjustment_institution FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT;
-ALTER TABLE app.payroll_adjustment ADD CONSTRAINT fk_payroll_adjustment_line_institution FOREIGN KEY(tenant_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,payroll_line_id) ON DELETE RESTRICT;
 
 CREATE TABLE app.payroll_unlock_request (
  tenant_id uuid NOT NULL, payroll_unlock_request_id uuid NOT NULL, payroll_run_id uuid NOT NULL,
