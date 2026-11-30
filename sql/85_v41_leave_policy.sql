@@ -281,7 +281,11 @@ BEGIN
 END;
 $fn$;
 
+-- The migration role owns this table. Temporarily remove FORCE so the owner can
+-- inspect every tenant's legacy balances during the migration; restore FORCE before commit.
+ALTER TABLE app.leave_balance NO FORCE ROW LEVEL SECURITY;
 SELECT app.fn_reconcile_leave_balance_duplicates();
+ALTER TABLE app.leave_balance FORCE ROW LEVEL SECURITY;
 
 CREATE UNIQUE INDEX uq_leave_balance_staff_type_year_active
     ON app.leave_balance (tenant_id,staff_profile_id,leave_type_id,leave_year)
