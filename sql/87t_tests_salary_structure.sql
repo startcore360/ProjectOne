@@ -17,4 +17,81 @@ BEGIN
   IF (SELECT count(*) FROM pg_constraint WHERE conrelid='app.salary_template_component'::regclass AND contype='f' AND pg_get_constraintdef(oid) LIKE '%institution_id%') < 2 THEN RAISE EXCEPTION 'DB-C6-87-03: template components must remain in their institution'; END IF;
   IF (SELECT count(*) FROM pg_constraint WHERE conrelid='app.staff_salary_assignment_component'::regclass AND contype='f' AND pg_get_constraintdef(oid) LIKE '%institution_id%') < 2 THEN RAISE EXCEPTION 'DB-C6-87-04: assigned components must remain in their institution'; END IF;
 END $$;
+
+-- Runtime fixture: prove immutable salary rows reject UPDATE/DELETE and forced RLS
+-- hides the same populated row under a different tenant or institution scope.
+DO $fixture$
+DECLARE
+  t uuid := '11111111-1111-4111-8111-111111111111';
+  i uuid := '11111111-1111-4111-8111-111111111112';
+  u uuid := '11111111-1111-4111-8111-111111111113';
+  s uuid := '11111111-1111-4111-8111-111111111114';
+  a uuid := '11111111-1111-4111-8111-111111111115';
+  r uuid := '11111111-1111-4111-8111-111111111116';
+BEGIN
+  PERFORM set_config('app.tenant_id',t::text,true);
+  PERFORM set_config('app.institution_scope','LIST',true);
+  PERFORM set_config('app.institution_ids',i::text,true);
+  INSERT INTO app.tenant_local(tenant_id,tenant_type) VALUES(t,'STANDALONE_SCHOOL');
+  INSERT INTO app.user_account(tenant_id,user_account_id,user_type,display_name,created_by,updated_by)
+    VALUES(t,u,'STAFF','C6 SQL fixture',u,u);
+  INSERT INTO app.institution(tenant_id,institution_id,institution_type,institution_code,institution_name,
+    created_by,updated_by) VALUES(t,i,'SCHOOL','C6SQL','C6 SQL fixture',u,u);
+  INSERT INTO app.staff_profile(tenant_id,staff_profile_id,user_account_id,staff_code,full_name,created_by,updated_by)
+    VALUES(t,s,u,'C6-SQL-STAFF','C6 SQL fixture',u,u);
+  INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
+    subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
+    VALUES(t,a,i,'SALARY_CHANGE_SCHOOL','SALARY_CHANGE_REQUEST',r,u,'SCHOOL_ADMIN','PENDING',u,u);
+  INSERT INTO app.staff_salary_assignment(tenant_id,staff_salary_assignment_id,institution_id,staff_profile_id,
+    revision_no,effective_from,basic_amount,approval_request_id,change_reason,created_by)
+    VALUES(t,r,i,s,1,DATE '2026-01-01',1000,a,'C6 SQL immutable fixture',u);
+  INSERT INTO app.staff_salary_assignment_decision(tenant_id,salary_assignment_decision_id,institution_id,
+    staff_salary_assignment_id,approval_request_id,decision,decision_note,decided_by)
+    VALUES(t,'11111111-1111-4111-8111-111111111117',i,r,a,'APPROVED','C6 SQL fixture decision',u);
+END
+$fixture$;
+
+SET LOCAL ROLE edu_app;
+SELECT set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+SELECT set_config('app.institution_scope','LIST',true);
+SELECT set_config('app.institution_ids','11111111-1111-4111-8111-111111111112',true);
+DO $runtime$
+DECLARE n integer;
+BEGIN
+  BEGIN
+    UPDATE app.staff_salary_assignment SET basic_amount=2000
+     WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+    RAISE EXCEPTION 'DB-C6-87-08: UPDATE unexpectedly changed an immutable salary revision';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM app.staff_salary_assignment
+     WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+    RAISE EXCEPTION 'DB-C6-87-09: DELETE unexpectedly removed an immutable salary revision';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE app.staff_salary_assignment_decision SET decision_note='changed'
+     WHERE salary_assignment_decision_id='11111111-1111-4111-8111-111111111117';
+    RAISE EXCEPTION 'DB-C6-87-10: UPDATE unexpectedly changed an approval decision';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM app.staff_salary_assignment_decision
+     WHERE salary_assignment_decision_id='11111111-1111-4111-8111-111111111117';
+    RAISE EXCEPTION 'DB-C6-87-11: DELETE unexpectedly removed an approval decision';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  PERFORM set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
+  SELECT count(*) INTO n FROM app.staff_salary_assignment
+   WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+  IF n<>0 THEN RAISE EXCEPTION 'DB-C6-87-12: another tenant can read salary revisions'; END IF;
+  PERFORM set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
+  PERFORM set_config('app.institution_ids','33333333-3333-4333-8333-333333333333',true);
+  SELECT count(*) INTO n FROM app.staff_salary_assignment
+   WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+  IF n<>0 THEN RAISE EXCEPTION 'DB-C6-87-13: another institution can read salary revisions'; END IF;
+END
+$runtime$;
+RESET ROLE;
 ROLLBACK;
