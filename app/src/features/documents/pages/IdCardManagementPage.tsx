@@ -17,8 +17,8 @@ import {
   type IdCardTemplate,
 } from "../api/documentsApi";
 
-const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100";
-const labelClass = "mb-1 block text-sm font-medium text-slate-700";
+const inputClass = "w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)] shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]";
+const labelClass = "mb-1 block text-sm font-medium text-[var(--color-text)]";
 
 export default function IdCardManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -240,8 +240,8 @@ export default function IdCardManagementPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
       <PageHeader title="Identity card management" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches." />
-      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+      {error && <p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-[var(--color-status-success-border)] bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
 
       <Panel title="Institution scope" description="All card operations are restricted to the selected institution.">
         <div className="flex flex-wrap items-end gap-3">
@@ -295,7 +295,7 @@ export default function IdCardManagementPage() {
       {(canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead><tr className="border-b border-slate-200 text-slate-600"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
+            <thead><tr className="border-b border-slate-200 text-[var(--color-text-muted)]"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
             <tbody>{cards.map(card => <tr key={card.issuanceId} className="border-b border-slate-100">
               <td className="p-2"><input aria-label={`Select ${card.cardNumber}`} type="checkbox" disabled={card.status!=="ACTIVE" || (!!card.expiryDate && card.expiryDate < new Date().toISOString().slice(0,10))} checked={selectedIds.includes(card.issuanceId)} onChange={e => setSelectedIds(ids => e.target.checked ? [...ids, card.issuanceId] : ids.filter(id => id !== card.issuanceId))} /></td>
               <td className="p-2 font-medium">{card.cardNumber}</td><td className="p-2">{card.fullName}</td><td className="p-2">{card.profileCode}</td><td className="p-2">{card.status}</td><td className="p-2">{card.expiryDate ?? "No expiry"}</td>
@@ -306,7 +306,7 @@ export default function IdCardManagementPage() {
                 {canRevoke && card.status === "ACTIVE" && <Button size="sm" variant="danger" onClick={() => void revoke(card)}>Revoke</Button>}
               </div></td>
             </tr>)}
-            {cards.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-slate-500">No identity cards loaded.</td></tr>}</tbody>
+            {cards.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-[var(--color-text-muted)]">No identity cards loaded.</td></tr>}</tbody>
           </table>
         </div>
       </Panel>}
@@ -314,10 +314,10 @@ export default function IdCardManagementPage() {
       {canProcessReplacement && <Panel title="Replacement request queue" description="Approve or reject replacement requests after the backend revalidates the paid, non-void fee receipt.">
         <div className="space-y-3">
           {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
-            <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-slate-600">{request.reason} · {request.status}</p></div>
+            <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-[var(--color-text-muted)]">{request.reason} · {request.status}</p></div>
             {request.status === "REQUESTED" && <div className="flex gap-2"><Button size="sm" onClick={() => void decideReplacement(request, true)} busy={busy}>Approve</Button><Button size="sm" variant="danger" onClick={() => void decideReplacement(request, false)} busy={busy}>Reject</Button></div>}
           </div>)}
-          {replacements.length === 0 && <p className="text-sm text-slate-500">No replacement requests loaded.</p>}
+          {replacements.length === 0 && <p className="text-sm text-[var(--color-text-muted)]">No replacement requests loaded.</p>}
         </div>
       </Panel>}
 
