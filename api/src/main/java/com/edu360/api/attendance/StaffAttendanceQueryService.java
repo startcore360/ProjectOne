@@ -25,12 +25,20 @@ public class StaffAttendanceQueryService {
     @Transactional(readOnly = true)
     public Register register(UUID tenantId, UUID institutionId, LocalDate date) {
         List<RegisterRow> rows = jdbc.query("""
-            SELECT p.full_name,COALESCE(revision.status,d.status) AS status,
+            SELECT p.full_name,COALESCE(staff_scope.department_name,'') AS department_or_class,
+                   COALESCE(revision.status,d.status) AS status,
                    COALESCE(revision.check_in_at,d.check_in_at) AS check_in_at,
                    COALESCE(revision.check_out_at,d.check_out_at) AS check_out_at,
                    COALESCE(revision.worked_minutes,d.worked_minutes) AS worked_minutes
               FROM app.staff_daily_attendance d
               JOIN app.staff_profile p ON p.tenant_id=d.tenant_id AND p.user_account_id=d.staff_user_id
+              LEFT JOIN LATERAL (
+                SELECT dept.department_name FROM app.staff_assignment assignment
+                  LEFT JOIN app.department dept ON dept.tenant_id=assignment.tenant_id AND dept.department_id=assignment.department_id
+                 WHERE assignment.tenant_id=d.tenant_id AND assignment.staff_profile_id=p.staff_profile_id
+                   AND assignment.institution_id=d.institution_id AND assignment.status='ACTIVE'
+                 ORDER BY assignment.effective_from DESC LIMIT 1
+              ) staff_scope ON true
               LEFT JOIN LATERAL (
                 SELECT r.status,r.check_in_at,r.check_out_at,r.worked_minutes
                   FROM app.staff_daily_attendance_revision r
@@ -39,7 +47,7 @@ public class StaffAttendanceQueryService {
               ) revision ON true
              WHERE d.tenant_id=? AND d.institution_id=? AND d.attendance_date=?
              ORDER BY p.full_name
-            """, (rs,n) -> new RegisterRow(rs.getString("full_name"),rs.getString("status"),
+            """, (rs,n) -> new RegisterRow(rs.getString("full_name"),rs.getString("department_or_class"),rs.getString("status"),
                     rs.getObject("check_in_at",java.time.OffsetDateTime.class)==null?null:rs.getObject("check_in_at",java.time.OffsetDateTime.class).toInstant(),
                     rs.getObject("check_out_at",java.time.OffsetDateTime.class)==null?null:rs.getObject("check_out_at",java.time.OffsetDateTime.class).toInstant(),
                     rs.getInt("worked_minutes")),tenantId,institutionId,date);
@@ -96,7 +104,7 @@ public class StaffAttendanceQueryService {
     private static String quote(String value) { return "\"" + (value == null ? "" : value.replace("\"", "\"\"")) + "\""; }
     public record Register(LocalDate date, PrincipalAttendanceDashboardReadPort.DashboardCounts counts,
             List<RegisterRow> rows) {}
-    public record RegisterRow(String staffName, String status, java.time.Instant checkInAt,
+    public record RegisterRow(String staffName, String departmentOrClass, String status, java.time.Instant checkInAt,
             java.time.Instant checkOutAt, int workedMinutes) {}
     public record MonthlyRow(String staffName, int presentDays, int halfDays, int leaveDays, int absentDays) {}
 }
