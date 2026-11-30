@@ -93,7 +93,7 @@ CREATE TABLE app.community_comment (
  FOREIGN KEY(tenant_id,hidden_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(char_length(comment_text) BETWEEN 1 AND 3000),
  CHECK(status IN('VISIBLE','HIDDEN')),
- CHECK((status='HIDDEN')=(hidden_by_user_id IS NOT NULL AND hidden_at IS NOT NULL AND hide_reason IS NOT NULL)),
+ CHECK((status='HIDDEN' AND hidden_by_user_id IS NOT NULL AND hidden_at IS NOT NULL AND hide_reason IS NOT NULL) OR (status='VISIBLE' AND hidden_by_user_id IS NULL AND hidden_at IS NULL AND hide_reason IS NULL)),
  CHECK(hide_reason IS NULL OR char_length(hide_reason) BETWEEN 1 AND 1000),
  CHECK(row_version>=1)
 );
@@ -110,7 +110,7 @@ CREATE TABLE app.community_post_report (
  FOREIGN KEY(tenant_id,resolved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(char_length(report_reason) BETWEEN 1 AND 1000),
  CHECK(status IN('OPEN','ACTIONED','DISMISSED')),
- CHECK((status='OPEN')=(resolved_by_user_id IS NULL AND resolved_at IS NULL)),
+ CHECK((status='OPEN' AND resolved_by_user_id IS NULL AND resolved_at IS NULL) OR (status<>'OPEN' AND resolved_by_user_id IS NOT NULL AND resolved_at IS NOT NULL)),
  CHECK(outcome_reason IS NULL OR char_length(outcome_reason) BETWEEN 1 AND 1000),
  CHECK(status='OPEN' OR outcome_reason IS NOT NULL)
 );
