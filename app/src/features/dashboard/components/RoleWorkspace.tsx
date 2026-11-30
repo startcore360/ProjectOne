@@ -158,7 +158,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
   const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
     PRINCIPAL_ROLES.has(role.code) || role.code === "MANAGEMENT" ? [
-      { key: "studentAttendanceToday", label: "Today’s attendance and absences", icon: "users" as IconName, href: "/academic/attendance" },
+      { key: "studentAttendanceToday", label: "Attendance today", icon: "users" as IconName, href: "/academic/attendance" },
       { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text" as IconName, href: "/academic/report-cards" },
       { key: "overdueFees", label: "Overdue fees", icon: "clock" as IconName, href: "/finance/invoices" },
       { key: "staffOnLeave", label: "Staff on leave", icon: "users" as IconName, href: "/university/institutions" },
