@@ -41,4 +41,11 @@ describe("GuardianChildSwitcher", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
+  it("shows an explicit empty state when the guardian has no active linked children", async () => {
+    get.mockResolvedValueOnce({ data: [] });
+    render(<GuardianChildSwitcher tenantId="tenant-1" value="" onChange={vi.fn()} />);
+    expect(await screen.findByText("No active linked children")).toBeInTheDocument();
+    expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
+  });
+
 });
