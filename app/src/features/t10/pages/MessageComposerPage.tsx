@@ -19,6 +19,8 @@ export default function MessageComposerPage() {
   const [body, setBody] = useState("");
   const [channels, setChannels] = useState<Channel[]>([...availableChannels]);
   const [status, setStatus] = useState("");
+  const [statusTone, setStatusTone] = useState<"info" | "warning" | "danger">("info");
+  const [usersError, setUsersError] = useState("");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? NO_ACTIONS);
   const [history, setHistory] = useState<Array<{ id: string; channel: string; status: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>([]);
   const [historyError, setHistoryError] = useState("");
@@ -31,10 +33,10 @@ export default function MessageComposerPage() {
     setUsersLoading(true);
     userManagementService.listUsers(tenant, { scopeType: "TENANT" })
       .then((res) => {
-        if (active) setUsers(res.data?.users ?? []);
+        if (active) { setUsers(res.data?.users ?? []); setUsersError(""); }
       })
       .catch(() => {
-        if (active) setUsers([]);
+        if (active) { setUsers([]); setUsersError("Recipients could not be loaded. Check your access and ask your Admin if the problem continues."); }
       })
       .finally(() => {
         if (active) setUsersLoading(false);
@@ -62,11 +64,18 @@ export default function MessageComposerPage() {
         body: body.trim(),
         channels,
       });
-      setStatus(`Dispatch queued: ${result.campaignId}. Contact details are resolved from the recipient's tenant account.`);
+      if (result.status === "WAITING_PROVIDER") {
+        setStatus("Messages are saved but not sent yet. Ask your Admin to connect a provider.");
+        setStatusTone("warning");
+      } else {
+        setStatus("Message saved to the dispatch queue. Delivery is pending and is not yet confirmed.");
+        setStatusTone("info");
+      }
       setBody("");
       await loadHistory();
     } catch {
-      setStatus("Dispatch could not be queued. Check recipient status, permissions and selected channels.");
+      setStatus("The message could not be saved. Check the recipient, selected channels and your access, then try again or contact your Admin.");
+      setStatusTone("danger");
     } finally {
       setBusy(false);
     }
@@ -135,8 +144,9 @@ export default function MessageComposerPage() {
           </Button>
         </div>
       </form>
+      {usersError && <Notice tone="danger">{usersError}</Notice>}
       {status && (
-        <Notice tone={status.startsWith("Dispatch queued") ? "success" : "danger"} style={{ marginTop: "var(--space-4)" }}>
+        <Notice tone={statusTone} style={{ marginTop: "var(--space-4)" }}>
           {status}
         </Notice>
       )}
@@ -153,6 +163,9 @@ export default function MessageComposerPage() {
             <table className="eds-table">
               <thead>
                 <tr>
+                  <th>Sent by</th>
+                  <th>Recipient</th>
+                  <th>Message</th>
                   <th>Channel</th>
                   <th>Status</th>
                   <th>Created</th>
@@ -164,6 +177,9 @@ export default function MessageComposerPage() {
               <tbody>
                 {history.map((item) => (
                   <tr key={item.id}>
+                    <td>{item.dispatched_by}</td>
+                    <td>{item.recipient}</td>
+                    <td>{item.message_body}</td>
                     <td>{item.channel}</td>
                     <td>{item.status}</td>
                     <td>{new Date(item.created_at).toLocaleString()}</td>
