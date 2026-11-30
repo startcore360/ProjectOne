@@ -142,6 +142,46 @@ class CommunityServiceTest {
                 RbacScope.institution(institution),RbacTarget.of(post));
     }
     @Test
+    void directPostUsesDirectPermissionAndPublishesImmediately(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"COLLEGE_ADMIN",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(audiences.canSee(any(),eq(institution),eq("INSTITUTION"),eq(null))).thenReturn(true);
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        try{
+            var result=service().createPost(new RbacPrincipal(tenant,user),
+                    new CommunityService.PostCommand(institution,"Notice","INSTITUTION",null,List.of(),List.of(),true,false));
+            assertThat(result.get("status")).isEqualTo("PUBLISHED");
+            verify(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_POST_DIRECT",
+                    RbacScope.institution(institution),RbacTarget.NONE);
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
+    @Test
+    void submittedPostCreatesExistingCommunityApprovalRequest(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"CLASS_TEACHER",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("SCHOOL");
+        when(audiences.canSee(any(),eq(institution),eq("INSTITUTION"),eq(null))).thenReturn(true);
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("step_no",1,"approver_rule","Principal")));
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        try{
+            var result=service().createPost(new RbacPrincipal(tenant,user),
+                    new CommunityService.PostCommand(institution,"Class update","INSTITUTION",null,List.of(),List.of(),false,false));
+            assertThat(result.get("status")).isEqualTo("PENDING_APPROVAL");
+            verify(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_POST_SUBMIT",
+                    RbacScope.institution(institution),RbacTarget.NONE);
+            ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+            verify(jdbc,atLeast(3)).update(sql.capture(),any(Object[].class));
+            assertThat(sql.getAllValues().stream().anyMatch(value->value.contains("insert into app.approval_request")
+                    &&value.contains("COMMUNITY_POST"))).isTrue();
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
+    @Test
     void reportCommentUsesLikeCommentPermissionAndPersistsCommentReport(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID(),comment=UUID.randomUUID();
         Map<String,Object> audienceRow=new java.util.HashMap<>();
