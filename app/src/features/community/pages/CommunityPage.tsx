@@ -88,7 +88,7 @@ export default function CommunityPage() {
   })), [audiences, school]);
 
   const load = useCallback(async () => {
-    if (!tenant || !institution) { setLoading(false); setError("Choose an institution assigned to your current role. Contact your Admin if the institution is missing."); return; }
+    if (!tenant || !institution) { setLoading(false); setError("No institution is selected, so Community cannot load. Next: choose an institution assigned to your role. Contact your Admin if none is listed."); return; }
     setLoading(true); setError(""); setDenied(false);
     try {
       const [audienceRows, feedRows, eventRows, childRows] = await Promise.all([
@@ -135,7 +135,7 @@ export default function CommunityPage() {
     } catch(e) {
       const status=(e as {response?:{status?:number}})?.response?.status;
       setDenied(status===403);
-      setError(status===403?"Your role cannot publish to this audience. Nothing was published; contact your institution Admin.":"Your post could not be submitted. Check the audience and file scan status, then retry; contact your institution Admin if it continues.");
+      setError(status===403?"Nothing was published because your role cannot publish to this audience. Next: choose an audience you can post to or submit through approval. Contact your institution Admin if access is incorrect.":"Your post could not be submitted. Check the audience and file scan status, then retry; contact your institution Admin if it continues.");
     } finally {setBusy(false);}
   };
 
@@ -143,7 +143,7 @@ export default function CommunityPage() {
     if(!tenant||!institution)return;
     if(expandedPost===post.community_post_id){setExpandedPost("");return;}
     try{const rows=await communityApi.comments(tenant,institution,post.community_post_id);setPostComments((old)=>({...old,[post.community_post_id]:rows}));setExpandedPost(post.community_post_id);}
-    catch{setError("Comments could not be loaded for this post. Refresh and retry; contact your institution Admin if it continues.");}
+    catch{setError("Comments could not be loaded because the request did not complete. Next: refresh the post and retry. Contact your institution Admin if the comments remain unavailable.");}
   };
   const downloadAttachment = async (fileId:string,fileName:string) => {
     if(!tenant)return;
@@ -153,31 +153,31 @@ export default function CommunityPage() {
       const anchor=document.createElement("a");anchor.href=url;anchor.download=fileName||"community-file";
       document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
     }catch{
-      setError("This file could not be downloaded. It may no longer be available to your audience; contact your institution Admin if you need access.");
+      setError("The file could not be downloaded because it may be unavailable or outside your audience. Next: choose a visible attachment and retry. Contact your institution Admin if you need access.");
     }
   };
   const like = async (post:CommunityPost) => {
     if(!tenant||!institution)return;setBusy(true);setError("");setSuccess("");
     try{await communityApi.like(tenant,institution,post.community_post_id);await load();}
-    catch{setError("Your reaction could not be saved. Refresh and retry; contact your institution Admin if it continues.");}
+    catch{setError("Your reaction was not saved because the request failed. Next: refresh the post and retry once. Contact your institution Admin if the reaction still does not appear.");}
     finally{setBusy(false);}
   };
   const comment = async (post:CommunityPost) => {
     const value=commentText[post.community_post_id]?.trim();if(!tenant||!institution||!value)return;
     setBusy(true);setError("");try{await communityApi.comment(tenant,institution,post.community_post_id,value);setCommentText((old)=>({...old,[post.community_post_id]:""}));setSuccess("Your comment was added because you have access to this post. You can view it under the post; contact your institution Admin if it does not appear.");await load();}
-    catch{setError("Your comment could not be added. Check its length and try again; contact your institution Admin if it continues.");}finally{setBusy(false);}
+    catch{setError("Your comment was not added because it may exceed the allowed length or the request failed. Next: shorten it and retry. Contact your institution Admin if it still cannot be posted.");}finally{setBusy(false);}
   };
   const report = async (post:CommunityPost) => {
     const reason=reportText[post.community_post_id]?.trim();if(!tenant||!institution||!reason){setError("The report was not sent because its reason is missing. Next: enter a short explanation and retry. Contact your institution Admin if you need help.");return;}
     setBusy(true);setError("");try{await communityApi.report(tenant,institution,post.community_post_id,reason);setReportText((old)=>({...old,[post.community_post_id]:""}));setSuccess("Your report was sent because you provided a reason. Next: a moderator will review it; do not submit it again. Contact your institution Admin if the matter is urgent.");}
-    catch{setError("The report could not be sent. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
+    catch{setError("The report was not sent because the request failed. Next: refresh and submit it once more with a reason. Contact your institution Admin if it remains unavailable.");}finally{setBusy(false);}
   };
 
   const reportComment = async (commentId:string) => {
     const reason=commentReportReason[commentId]?.trim();if(!tenant||!institution||!reason){setError("The comment report was not sent because its reason is missing. Next: enter a short explanation and retry. Contact your institution Admin if you need help.");return;}
     setBusy(true);setError("");
     try{await communityApi.reportComment(tenant,institution,commentId,reason);setCommentReportReason((old)=>({...old,[commentId]:""}));setSuccess("Your comment report was sent because you provided a reason. Next: a moderator will review it; do not submit it again. Contact your institution Admin if the matter is urgent.");await load();}
-    catch{setError("The comment report could not be sent. Refresh and retry; contact your institution Admin if it continues.");}
+    catch{setError("The comment report was not sent because the request failed. Next: refresh and submit it once more with a reason. Contact your institution Admin if it remains unavailable.");}
     finally{setBusy(false);}
   };
   const proposeEvent = async () => {
@@ -189,11 +189,11 @@ export default function CommunityPage() {
       catch{setError("The event proposal was not submitted because the registration form is not a valid JSON object. Next: correct the form and retry. Contact your institution Admin if you need help.");return;}
     }
     setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:eventFee?Number(eventFee):null,registrationForm});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setEventFee("");setEventRegistrationForm("");setSuccess("Your event proposal was sent to the existing approval inbox for review. It will appear in the academic calendar after approval; contact your institution Admin if it is not visible in the inbox.");await load();}
-    catch{setError("The event proposal could not be submitted. Check the details and approval permissions; contact your institution Admin if it continues.");}finally{setBusy(false);}
+    catch{setError("The event proposal was not submitted because the details may be invalid or your role may lack proposal access. Next: review the schedule, audience and permissions, then retry. Contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const rsvp = async (event:CommunityEvent) => {
     if(!tenant||!institution)return;setBusy(true);setError("");try{const result=await communityApi.rsvp(tenant,institution,event.community_event_id);setSuccess(result.status==="CONFIRMED"?"Your place is confirmed because a seat was available. You can cancel from this event; contact your institution Admin if the registration details look incorrect.":"The event is full, so you have been added to the waiting list. The first available seat is assigned automatically and a notification is queued; contact your institution Admin if you do not receive an update.");await load();}
-    catch{setError("Your registration could not be saved. Check event availability and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
+    catch{setError("Your registration was not saved because the event may be closed or the capacity request failed. Next: refresh the event status and retry if RSVP is open. Contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const cancelRsvp = async (event:CommunityEvent) => {
     if(!tenant||!institution)return;setBusy(true);setError("");try{await communityApi.cancelRsvp(tenant,institution,event.community_event_id);setSuccess("Your registration was cancelled. If you held a confirmed place, the first waiting person is promoted automatically; contact your institution Admin if your cancellation is not reflected.");await load();}
@@ -220,21 +220,21 @@ export default function CommunityPage() {
     if(!tenant||!institution||!currentEvent||!selectedAttendee)return;
     setBusy(true);setError("");
     try{await communityApi.markAttendance(tenant,institution,currentEvent.community_event_id,selectedAttendee,attendanceStatus);setSuccess("Attendance was saved for the confirmed attendee. The event organiser or approver can review it; contact your institution Admin if the record is incorrect.");}
-    catch{setError("Attendance could not be saved. Confirm the attendee has a confirmed RSVP; contact your institution Admin if it continues.");}
+    catch{setError("Attendance was not saved because the selected person may not have a confirmed RSVP. Next: choose a confirmed attendee and retry. Contact your institution Admin if the RSVP is correct but the update fails.");}
     finally{setBusy(false);}
   };
   const sendReminder = async () => {
     if(!tenant||!institution||!currentEvent)return;
     setBusy(true);setError("");
     try{await communityApi.sendReminder(tenant,institution,currentEvent.community_event_id);setSuccess("Event reminders were queued for confirmed attendees through the existing message port. Attendees should check their usual message channel; contact your institution Admin if delivery does not arrive.");}
-    catch{setError("Event reminders could not be queued. Confirm the event has registered attendees and contact your institution Admin if it continues.");}
+    catch{setError("Event reminders were not queued because there may be no confirmed attendees or the message port is unavailable. Next: check registrations and retry. Contact your institution Admin if the message port remains unavailable.");}
     finally{setBusy(false);}
   };
   const completeEvent = async () => {
     if(!tenant||!institution||!currentEvent)return;
     setBusy(true);setError("");
     try{await communityApi.completeEvent(tenant,institution,currentEvent.community_event_id);setSuccess("The event was marked complete because its scheduled end time has passed. You can now add the post-event gallery; contact your institution Admin if the schedule is wrong.");await load();}
-    catch{setError("The event cannot be marked complete yet. It must have ended; contact your institution Admin if the schedule is incorrect.");}
+    catch{setError("The event was not marked complete because its scheduled end time has not passed. Next: wait until the event ends and retry. Contact your institution Admin if the schedule is incorrect.");}
     finally{setBusy(false);}
   };
   const addGallery = async () => {
@@ -242,7 +242,7 @@ export default function CommunityPage() {
     if(!galleryConsent){setError("The gallery photo was not added because the declaration is missing. Next: confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");return;}
     setBusy(true);setError("");
     try{const file=await communityApi.upload(tenant,institution,galleryFile);const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
-    catch{setError("The gallery photo could not be added. Confirm the event is complete and the file scan is CLEAN; contact your institution Admin if it continues.");}
+    catch{setError("The gallery photo was not added because the event may not be complete or the file scan may not be CLEAN. Next: wait for a CLEAN scan and retry. Contact your institution Admin if the file remains blocked.");}
     finally{setBusy(false);}
   };
 
@@ -251,14 +251,14 @@ export default function CommunityPage() {
     if(status==="WITHDRAWN"&&!consentReason.trim()){setError("Photo consent was not withdrawn because a reason is required. Next: enter the reason and retry. Contact your institution Admin if the linked-child record is incorrect.");return;}
     setBusy(true);setError("");
     try{await communityApi.recordPhotoConsent(tenant,institution,studentId,scope,status,status==="WITHDRAWN"?consentReason.trim():undefined);setConsentReason("");setSuccess(status==="GRANTED"?"Photo consent was recorded for this linked child by the verified guardian. Tagged photos may now be shown where the audience permits; you can withdraw consent later or contact your institution Admin if the guardian link is incorrect.":"Photo consent was withdrawn by the verified guardian. New tagged photos are blocked unless consent is granted again; contact your institution Admin if the consent status looks incorrect.");await load();}
-    catch{setError("Photo consent could not be recorded. Only a linked, verified guardian can grant or withdraw consent; contact your institution Admin if the link is incorrect.");}
+    catch{setError("Photo consent was not recorded because the caller may not be a linked, verified guardian. Next: check the guardian link and retry. Contact your institution Admin if the link is incorrect.");}
     finally{setBusy(false);}
   };
 
   const addWordFilter = async () => {
     if(!tenant||!institution||wordFilter.trim().length<2){setError("The moderation filter was not saved because the term is too short. Next: enter at least two characters and retry. Contact your institution Admin if you cannot manage filters.");return;}
     setBusy(true);try{await communityApi.setWordFilter(tenant,institution,wordFilter.trim(),true);setWordFilter("");setSuccess("The moderation filter was saved for this institution. Matching posts and comments are flagged for moderator review, not silently removed; contact your institution Admin if the filter needs changing.");}
-    catch{setError("The moderation filter could not be saved. Check your moderation permission; contact your institution Admin if it continues.");}finally{setBusy(false);}
+    catch{setError("The moderation filter was not saved because your role may lack filter-management permission or the request failed. Next: check your moderation access and retry. Contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
 
   const monthStart=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1);
@@ -272,7 +272,7 @@ export default function CommunityPage() {
     if(!tenant||!institution||!currentEvent||!currentEventManager){setAttendees([]);return ()=>{active=false;};}
     communityApi.attendees(tenant,institution,currentEvent.community_event_id)
       .then((rows)=>{if(active){setAttendees(rows);setSelectedAttendee(rows[0]?.user_account_id??"");}})
-      .catch(()=>{if(active)setError("The attendee list could not be loaded. Refresh and retry; contact your institution Admin if it continues.");});
+      .catch(()=>{if(active)setError("The attendee list could not be loaded because the request failed or your event-management access is unavailable. Next: refresh the event details. Contact your institution Admin if the list remains unavailable.");});
     return ()=>{active=false;};
   },[tenant,institution,currentEvent?.community_event_id,currentEventManager]);
   const tabs=[{id:"feed",label:"Feed",count:posts.length},{id:"events",label:school?"School events":"College events",count:events.length},...(canModerate?[{id:"moderation",label:"Moderation",count:queue.length}]:[])];
@@ -437,15 +437,15 @@ export default function CommunityPage() {
           queue.map((item,index)=><div key={`${item.object_type}-${item.object_id}`} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
             <strong>{readable(item.object_type)} awaiting review</strong><p>{item.flag_reason} · {formatDate(item.created_at)}</p>
             <TextField id={`moderation-reason-${index}`} label="Moderation decision reason" value={moderationReason} onChange={(e)=>setModerationReason(e.target.value)} maxLength={1000}/>
-            {item.object_type==="REPORT"&&<div style={{display:"flex",gap:8}}><Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"ACTIONED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was marked actioned because a moderation decision was recorded. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome could not be saved. Contact your institution Admin."))}>Action report</Button><Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"DISMISSED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was dismissed because the moderation review found no action was required. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome could not be saved. Contact your institution Admin."))}>Dismiss report</Button></div>}
-            {item.object_type==="COMMENT"&&<Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.object_id,moderationReason,true).then(()=>{setModerationReason("");setSuccess("The comment was hidden because a moderation reason was recorded. It remains stored. Next: review it in the hidden-comments list. Contact your institution Admin if the action is incorrect.");return load();}).catch(()=>setError("The comment could not be hidden. Contact your institution Admin."))}>Hide comment</Button>}
-            {item.object_type==="POST"&&canApprovePost&&<Button size="sm" variant="danger" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.rejectPost(tenant,institution,item.object_id,moderationReason).then(()=>{setModerationReason("");setSuccess("The post was rejected because a moderation reason was recorded. Next: review the updated queue and approval history. Contact your institution Admin if the decision is incorrect.");return load();}).catch(()=>setError("The post could not be rejected. Contact your institution Admin."))}>Reject post</Button>}
+            {item.object_type==="REPORT"&&<div style={{display:"flex",gap:8}}><Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"ACTIONED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was marked actioned because a moderation decision was recorded. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome was not saved because the moderation update failed. Next: refresh the queue and retry with a reason. Contact your institution Admin if it remains open."))}>Action report</Button><Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"DISMISSED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was dismissed because the moderation review found no action was required. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome could not be saved. Contact your institution Admin."))}>Dismiss report</Button></div>}
+            {item.object_type==="COMMENT"&&<Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.object_id,moderationReason,true).then(()=>{setModerationReason("");setSuccess("The comment was hidden because a moderation reason was recorded. It remains stored. Next: review it in the hidden-comments list. Contact your institution Admin if the action is incorrect.");return load();}).catch(()=>setError("The comment was not hidden because the moderation update failed. Next: confirm a reason and retry. Contact your institution Admin if it remains visible."))}>Hide comment</Button>}
+            {item.object_type==="POST"&&canApprovePost&&<Button size="sm" variant="danger" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.rejectPost(tenant,institution,item.object_id,moderationReason).then(()=>{setModerationReason("");setSuccess("The post was rejected because a moderation reason was recorded. Next: review the updated queue and approval history. Contact your institution Admin if the decision is incorrect.");return load();}).catch(()=>setError("The post was not rejected because the post-approval update failed or your role lacks approval authority. Next: check the approval queue and retry with a reason. Contact your institution Admin if it remains pending."))}>Reject post</Button>}
           </div>)}
         <div style={{marginTop:18}}>
           <strong>Hidden comments retained for review</strong>
           {hiddenComments.length===0?<p>No hidden comments are awaiting review.</p>:hiddenComments.map((item)=><div key={item.community_comment_id} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
             <p>{item.comment_text}</p><p>Hidden: {formatDate(item.hidden_at)} · Reason: {item.hide_reason}</p>
-            <Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.community_comment_id,moderationReason,false).then(()=>{setModerationReason("");setSuccess("The comment was restored because the moderation decision was reversed. Next: review it under the original post. Contact your institution Admin if the change is incorrect.");return load();}).catch(()=>setError("The comment could not be restored. Contact your institution Admin."))}>Unhide comment</Button>
+            <Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.community_comment_id,moderationReason,false).then(()=>{setModerationReason("");setSuccess("The comment was restored because the moderation decision was reversed. Next: review it under the original post. Contact your institution Admin if the change is incorrect.");return load();}).catch(()=>setError("The comment was not restored because the moderation update failed. Next: confirm a reason and retry. Contact your institution Admin if it remains hidden."))}>Unhide comment</Button>
           </div>)}
         </div>
         <div style={{marginTop:16,display:"grid",gap:8}}>
