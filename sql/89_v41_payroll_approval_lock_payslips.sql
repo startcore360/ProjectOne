@@ -19,6 +19,8 @@ ALTER TABLE app.payroll_run ADD COLUMN payment_reference text;
 ALTER TABLE app.payroll_run ADD COLUMN payment_date date;
 ALTER TABLE app.payroll_run ADD COLUMN finalised_by uuid;
 ALTER TABLE app.payroll_run ADD COLUMN approval_request_id uuid;
+ALTER TABLE app.payroll_run ADD CONSTRAINT fk_payroll_run_approval_request FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
+ALTER TABLE app.payroll_run ADD COLUMN approval_request_id uuid;
 ALTER TABLE app.payroll_run ADD CONSTRAINT uq_payroll_run_approval UNIQUE(tenant_id,approval_request_id);
 ALTER TABLE app.payroll_run ADD CONSTRAINT fk_payroll_run_approval
   FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
@@ -47,12 +49,13 @@ CREATE TRIGGER trg_payroll_run_decision_immutable BEFORE UPDATE OR DELETE ON app
 
 CREATE TABLE app.payroll_unlock_request (
  tenant_id uuid NOT NULL, payroll_unlock_request_id uuid NOT NULL, payroll_run_id uuid NOT NULL,
- institution_id uuid NOT NULL, reason text NOT NULL, status text NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED','USED')),
+ institution_id uuid NOT NULL, approval_request_id uuid NOT NULL, reason text NOT NULL, status text NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED','USED')),
  requested_at timestamptz NOT NULL DEFAULT now(), requested_by uuid NOT NULL,
  decided_at timestamptz, decided_by uuid, decision_note text,
  PRIMARY KEY(tenant_id,payroll_unlock_request_id),
  FOREIGN KEY(tenant_id,institution_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,institution_id,payroll_run_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT,
  CHECK(length(btrim(reason))>0), CHECK(decided_by IS NULL OR decided_by<>requested_by)
 );
 CREATE OR REPLACE FUNCTION app.fn_payroll_unlock_request_guard() RETURNS trigger LANGUAGE plpgsql AS $
