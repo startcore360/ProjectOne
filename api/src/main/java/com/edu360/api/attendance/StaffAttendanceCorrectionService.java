@@ -80,12 +80,18 @@ public class StaffAttendanceCorrectionService {
                 .filter(a -> a.getEffectiveTo() == null || !a.getEffectiveTo().isBefore(request.attendanceDate()))
                 .toList();
         UUID scopedInstitution = TenantContext.isSet() ? TenantContext.currentInstitutionIds().stream().findFirst().orElse(null) : null;
-        if (scopedInstitution == null && active.stream().map(StaffAssignment::getInstitutionId).distinct().count() > 1) {
+        if (scopedInstitution != null && request.institutionId() != null
+                && !scopedInstitution.equals(request.institutionId())) {
+            throw new BusinessRuleViolationException("INSTITUTION_SCOPE_MISMATCH",
+                    "The selected institution is outside your current institution scope.");
+        }
+        UUID requestedInstitution = request.institutionId() != null ? request.institutionId() : scopedInstitution;
+        if (requestedInstitution == null && active.stream().map(StaffAssignment::getInstitutionId).distinct().count() > 1) {
             throw new BusinessRuleViolationException("INSTITUTION_SCOPE_REQUIRED",
                     "Choose the institution for this attendance correction before submitting it.");
         }
         StaffAssignment assignment = active.stream()
-                .filter(a -> scopedInstitution == null || scopedInstitution.equals(a.getInstitutionId()))
+                .filter(a -> requestedInstitution == null || requestedInstitution.equals(a.getInstitutionId()))
                 .findFirst().orElseThrow(() -> new BusinessRuleViolationException("STAFF_ASSIGNMENT_REQUIRED",
                         "An active institution assignment is required to request an attendance correction."));
         UUID institutionId = assignment.getInstitutionId();
@@ -137,7 +143,7 @@ public class StaffAttendanceCorrectionService {
                     rs.getObject(6,UUID.class),rs.getTimestamp(7).toInstant()), tenantId, staffUserId);
     }
 
-    public record CorrectionRequest(java.time.LocalDate attendanceDate, Instant checkInAt, Instant checkOutAt, String reason) {}
+    public record CorrectionRequest(UUID institutionId, java.time.LocalDate attendanceDate, Instant checkInAt, Instant checkOutAt, String reason) {}
     public record CorrectionCreated(UUID correctionRequestId, UUID approvalRequestId, String approvalStatus) {}
     public record CorrectionSummary(UUID correctionRequestId, java.time.LocalDate attendanceDate, String reason,
             Instant requestedCheckInAt, Instant requestedCheckOutAt, UUID approvalRequestId, Instant requestedAt) {}
