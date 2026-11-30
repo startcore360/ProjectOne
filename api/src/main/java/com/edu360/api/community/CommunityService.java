@@ -341,8 +341,11 @@ public class CommunityService {
         if(!Set.of("INSTITUTION","STAFF","PARENTS").contains(c.audienceKind())
                 && !audiences.canSee(p,c.institutionId(),c.audienceKind(),c.audienceTargetId()))
             throw new UnauthorizedException("Your current role is not assigned to that class, section, department, program or semester. Choose an assigned audience or contact your Admin.");
-        if(c.title()==null||c.title().isBlank()||c.startsAt()==null||c.endsAt()==null||!c.endsAt().isAfter(c.startsAt())||c.place()==null||c.place().isBlank())
-            throw new IllegalArgumentException("The event proposal was not created because its title, schedule or place is missing or invalid. Next: complete the required event details and retry. Contact your institution Admin if the form is incorrect.");
+        if(c.title()==null||c.title().isBlank()||c.title().length()>200||c.startsAt()==null||c.endsAt()==null
+                ||!c.endsAt().isAfter(c.startsAt())||c.place()==null||c.place().isBlank()||c.place().length()>200
+                ||(c.description()!=null&&c.description().length()>5000)||(c.capacity()!=null&&(c.capacity()<1||c.capacity()>100000))
+                ||(c.feeAmount()!=null&&c.feeAmount().signum()<0))
+            throw new IllegalArgumentException("The event proposal was not created because the title, description, place, schedule, capacity or fee is outside the allowed limits. Next: use a title up to 200 characters, description up to 5,000 characters, place up to 200 characters, a valid time range, capacity from 1 to 100,000 and a non-negative fee. Contact your institution Admin if the limits appear incorrect.");
         UUID id=UUID.randomUUID();
         UUID approvalId=createApproval(p,c.institutionId(),"EVENT","EVENT",id);
         jdbc.update("insert into app.event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,approval_request_id,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_APPROVAL',?,?,?)",
