@@ -36,7 +36,9 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const activeAllocations=useMemo(()=>allocationOptions.filter(a=>a.status==="ACTIVE"),[allocationOptions]);
  const sectionOptions=useMemo(()=>sections.length>0?sections:Array.from(new Map(activeAllocations.filter(a=>a.sectionId).map(a=>[a.sectionId!,{sectionId:a.sectionId!,sectionName:a.sectionName??a.label}])).values()),[sections,activeAllocations]);
  const groupOptions=useMemo(()=>Array.from(new Map(activeAllocations.filter(a=>a.subjectGroupId).map(a=>[a.subjectGroupId!,{subjectGroupId:a.subjectGroupId!,groupName:a.groupName??a.label}])).values()),[activeAllocations]);
- const pinTargets=pinTargetType==="SECTION"?sectionOptions:groupOptions;
+ const pinTargets=useMemo(()=>pinTargetType==="SECTION"
+  ?sectionOptions.map(s=>({id:s.sectionId,label:s.sectionName}))
+  :groupOptions.map(g=>({id:g.subjectGroupId,label:g.groupName})),[pinTargetType,sectionOptions,groupOptions]);
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
 
@@ -165,8 +167,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
       <option value="SECTION">Class or section</option><option value="GROUP">Elective group</option>
      </SelectField>
      <SelectField id="c7-pin-section" label={pinTargetType==="SECTION"?"Class / section":"Elective group"} required value={pinTargetId} onChange={e=>setPinTargetId(e.target.value)}>
-      <option value="">Choose a teaching group</option>{pinTargets.map(s=><option key={pinTargetType==="SECTION"?s.sectionId:s.subjectGroupId}
-       value={pinTargetType==="SECTION"?s.sectionId:s.subjectGroupId}>{pinTargetType==="SECTION"?s.sectionName:s.groupName}</option>)}
+      <option value="">Choose a teaching group</option>{pinTargets.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}
      </SelectField>
      <SelectField id="c7-pin-allocation" label="Pin a lesson (optional)" value={pinAllocation} onChange={e=>setPinAllocation(e.target.value)}>
       <option value="">Block this period for a fixed event</option>{activeAllocations.filter(a=>pinTargetType==="SECTION"?a.sectionId===pinTargetId:a.subjectGroupId===pinTargetId).map(a=><option key={a.subjectAllocationId} value={a.subjectAllocationId}>{a.label}</option>)}
