@@ -235,10 +235,25 @@ public class CommunityService {
         return id;
     }
 
+    @Transactional
+    public UUID reportComment(RbacPrincipal p,UUID institution,UUID comment,String reason){
+        authorize(p,institution,"COMMUNITY_LIKE_COMMENT",comment);
+        UUID post=jdbc.query("select community_post_id from app.community_comment where tenant_id=? and institution_id=? and community_comment_id=? and status='VISIBLE'",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,comment);
+        if(post==null||!visiblePost(p,institution,post))
+            throw new ResourceNotFoundException("The comment is not available to your audience.");
+        if(reason==null||reason.isBlank()||reason.length()>1000)
+            throw new IllegalArgumentException("Add a reason of up to 1,000 characters before reporting this comment.");
+        UUID id=UUID.randomUUID();
+        jdbc.update("insert into app.community_comment_report(tenant_id,community_comment_report_id,institution_id,community_comment_id,reported_by_user_id,report_reason) values(?,?,?,?,?,?)",
+                p.tenantId(),id,institution,comment,p.userAccountId(),reason.trim());
+        return id;
+    }
+
     @Transactional(readOnly=true)
     public List<Map<String,Object>> comments(RbacPrincipal p,UUID institution,UUID post){
         if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
-        return jdbc.queryForList("select comment_text,created_at from app.community_comment where tenant_id=? and institution_id=? and community_post_id=? and status='VISIBLE' order by created_at",
+        return jdbc.queryForList("select community_comment_id,comment_text,created_at from app.community_comment where tenant_id=? and institution_id=? and community_post_id=? and status='VISIBLE' order by created_at",
                 p.tenantId(),institution,post);
     }
 
@@ -255,6 +270,8 @@ public class CommunityService {
         if(!Set.of("ACTIONED","DISMISSED").contains(decision)||reason==null||reason.isBlank())
             throw new IllegalArgumentException("Choose an outcome and provide a moderation reason.");
         int n=jdbc.update("update app.community_post_report set status=?,outcome_reason=?,resolved_by_user_id=?,resolved_at=? where tenant_id=? and institution_id=? and community_post_report_id=? and status='OPEN'",
+                decision,reason.trim(),p.userAccountId(),Instant.now(),p.tenantId(),institution,report);
+        if(n==0) n=jdbc.update("update app.community_comment_report set status=?,outcome_reason=?,resolved_by_user_id=?,resolved_at=? where tenant_id=? and institution_id=? and community_comment_report_id=? and status='OPEN'",
                 decision,reason.trim(),p.userAccountId(),Instant.now(),p.tenantId(),institution,report);
         if(n==0) throw new ResourceNotFoundException("The report is no longer open or is unavailable.");
     }
@@ -275,8 +292,9 @@ public class CommunityService {
     public List<Map<String,Object>> moderationQueue(RbacPrincipal p,UUID institution){
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",null);
         return jdbc.queryForList("select object_type,object_id,flag_reason,status,created_at from app.community_moderation_queue where tenant_id=? and institution_id=? and status='OPEN' " +
-                "union all select 'REPORT' as object_type,community_post_report_id as object_id,report_reason as flag_reason,status,created_at from app.community_post_report where tenant_id=? and institution_id=? and status='OPEN' order by created_at",
-                p.tenantId(),institution,p.tenantId(),institution);
+                "union all select 'REPORT' as object_type,community_post_report_id as object_id,report_reason as flag_reason,status,created_at from app.community_post_report where tenant_id=? and institution_id=? and status='OPEN' " +
+                "union all select 'REPORT' as object_type,community_comment_report_id as object_id,report_reason as flag_reason,status,created_at from app.community_comment_report where tenant_id=? and institution_id=? and status='OPEN' order by created_at",
+                p.tenantId(),institution,p.tenantId(),institution,p.tenantId(),institution);
     }
 
     @Transactional
