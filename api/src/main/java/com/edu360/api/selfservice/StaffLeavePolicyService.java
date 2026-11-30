@@ -359,6 +359,19 @@ public class StaffLeavePolicyService {
         }
     }
 
+    static String requireStaffCategory(String staffCategory) {
+        if (staffCategory == null || staffCategory.isBlank()) {
+            throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
+                    "Set the staff category first on the staff profile before using this leave policy. Ask your institution Admin to update it.");
+        }
+        String normalized = staffCategory.trim().toUpperCase();
+        if (!List.of("TEACHING", "NON_TEACHING", "CONTRACT").contains(normalized)) {
+            throw new BusinessRuleViolationException("INVALID_STAFF_CATEGORY",
+                    "Set the staff category to Teaching, Non-teaching or Contract on the staff profile. Ask your institution Admin to update it.");
+        }
+        return normalized;
+    }
+
     static boolean documentRequired(BigDecimal days, BigDecimal threshold) {
         return days != null && threshold != null && days.compareTo(threshold) > 0;
     }
