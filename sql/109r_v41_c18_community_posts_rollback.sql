@@ -16,6 +16,7 @@ DROP TABLE IF EXISTS app.community_post_attachment;
 DROP TRIGGER IF EXISTS trg_community_resolve_post_queue ON app.community_post;
 DROP TRIGGER IF EXISTS trg_community_post_moderation_log ON app.community_post;
 DROP TRIGGER IF EXISTS trg_community_public_student_name_guard ON app.community_post;
+DROP TRIGGER IF EXISTS trg_community_public_student_name_comment_guard ON app.community_comment;
 DROP TRIGGER IF EXISTS trg_community_post_word_filter ON app.community_post;
 DROP TRIGGER IF EXISTS trg_community_post_alias_guard ON app.community_post;
 DROP FUNCTION IF EXISTS app.fn_community_post_alias_guard();
@@ -31,6 +32,7 @@ DELETE FROM app.approval_request r USING c18_rollback_posts x
 DROP FUNCTION IF EXISTS app.fn_community_report_moderation_log();
 DROP FUNCTION IF EXISTS app.fn_community_post_moderation_log();
 DROP FUNCTION IF EXISTS app.fn_community_comment_moderation_log();
+DROP FUNCTION IF EXISTS app.fn_community_public_student_name_comment_guard();
 DROP FUNCTION IF EXISTS app.fn_community_public_student_name_guard();
 DROP FUNCTION IF EXISTS app.fn_community_photo_consent_guard();
 DROP FUNCTION IF EXISTS app.fn_community_flag_text();
