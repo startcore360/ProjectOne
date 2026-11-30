@@ -423,7 +423,7 @@ export default function CommunityPage() {
           </div>}
           {currentEventManager&&currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
             <strong>Post-event gallery</strong>
-            <TextField id="community-gallery-file" label="Gallery photo" type="file" onChange={(e)=>setGalleryFile(e.target.files?.[0]??null)}/>
+            <TextField id="community-gallery-file" label="Gallery photo" type="file" accept="image/*" onChange={(e)=>setGalleryFile(e.target.files?.[0]??null)}/>
             <TextField id="community-gallery-caption" label="Caption (optional)" value={galleryCaption} onChange={(e)=>setGalleryCaption(e.target.value)} maxLength={1000}/>
             {galleryFile&&<CheckboxField id="community-gallery-consent" checked={galleryConsent} onChange={(e)=>setGalleryConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="The declaration is recorded in the audit log. Tagged students still require recorded guardian consent."/>}
             <Button size="sm" disabled={busy||!galleryFile||!galleryConsent} onClick={()=>void addGallery()}>Add gallery photo</Button>
