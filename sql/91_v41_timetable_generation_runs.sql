@@ -28,7 +28,8 @@ CREATE TABLE app.timetable_generation_run (
  CONSTRAINT uq_timetable_generation_run_scope UNIQUE(tenant_id,institution_id,generation_run_id),
  CONSTRAINT ck_timetable_generation_run_dates CHECK(valid_to IS NULL OR valid_to>=valid_from),
  CONSTRAINT ck_timetable_generation_run_scope CHECK(
-  (scope_type IN ('ALL','DEPARTMENT') AND scope_section_id IS NULL AND scope_teacher_id IS NULL)
+  (scope_type='ALL' AND department_id IS NULL AND scope_section_id IS NULL AND scope_teacher_id IS NULL)
+  OR (scope_type='DEPARTMENT' AND department_id IS NOT NULL AND scope_section_id IS NULL AND scope_teacher_id IS NULL)
   OR (scope_type='SECTION' AND scope_section_id IS NOT NULL AND scope_teacher_id IS NULL)
   OR (scope_type='TEACHER' AND scope_section_id IS NULL AND scope_teacher_id IS NOT NULL)),
  CONSTRAINT ck_timetable_generation_run_hash CHECK(inputs_hash ~ '^[0-9a-f]{64}$'),
