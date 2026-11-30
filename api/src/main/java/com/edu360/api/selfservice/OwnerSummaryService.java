@@ -73,6 +73,8 @@ public class OwnerSummaryService {
         this.approvals = approvals;
     }
 
+    public UUID scopedInstitutionId(UUID tenantId) { return dashboardInstitution(tenantId); }
+
     public Extras compute(UUID tenantId, TenantPrincipal caller, Long activeSections) {
         MapSqlParameterSource p = new MapSqlParameterSource("tenantId", tenantId);
         UUID institutionId = dashboardInstitution(tenantId);
