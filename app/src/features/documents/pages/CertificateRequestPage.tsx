@@ -23,6 +23,7 @@ export default function CertificateRequestPage() {
   const canPrepare = can("CERTIFICATE_PREPARE"), canTemplate = can("CERTIFICATE_TEMPLATE_MANAGE");
   const canOverride = can("NO_DUES_OVERRIDE"), canRevoke = can("CERTIFICATE_REVOKE");
   const canDepartmentClearance = can("DEPARTMENT_EQUIPMENT_CLEARANCE_MANAGE");
+  const canViewInternal = canRequest || canApprove || canPrepare || canTemplate || canOverride || canRevoke || canDepartmentClearance;
   const [institutionId,setInstitutionId]=useState(""),[studentId,setStudentId]=useState("");
   const [yearEndStudentId,setYearEndStudentId]=useState("");
   const [yearEndDetails,setYearEndDetails]=useState("End-of-year transfer");
@@ -68,7 +69,7 @@ export default function CertificateRequestPage() {
       if(canRequest||canApprove||canPrepare||canOverride)tasks.push(documentsApi.certificateRequests(tenantId,institutionId).then(setRequests));
       if(canPrepare||canRevoke)tasks.push(documentsApi.certificateIssuances(tenantId,institutionId).then(setIssuances));
       await Promise.all(tasks);
-    } catch(e){setError(messageOf(e,"Unable to load certificate records for this institution."));}
+    } catch(e){setError(messageOf(e,"Certificate records could not be loaded. Check institution access or connection, then contact your Admin if the problem continues."));}
     finally{setBusy(false);}
   },[tenantId,institutionId,canRequest,canApprove,canPrepare,canTemplate]);
   useEffect(()=>{setTemplates([]);setRequests([]);setIssuances([]);},[institutionId]);
@@ -76,12 +77,12 @@ export default function CertificateRequestPage() {
   async function createTemplate(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();if(!tenantId)return;setBusy(true);setError("");setNotice("");
     try{const t=await documentsApi.createCertificateTemplate(tenantId,institutionId,{type:templateType,name:templateName,templateHtml});setTemplateId(t.certificateTemplateId);setNotice("Certificate template created.");await load();}
-    catch(e){setError(messageOf(e,"Unable to create certificate template."));}finally{setBusy(false);}
+    catch(e){setError(messageOf(e,"The certificate template could not be saved. Check the template name and HTML content, then contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function submit(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();if(!tenantId)return;setBusy(true);setError("");setNotice("");
     try{const r=await documentsApi.requestCertificate(tenantId,{studentId,templateId,reason});setNotice(r.status==="NO_DUES_PENDING"?"Request saved. Outstanding or unavailable fees, library, transport or applicable department clearance blocks issuance. Resolve the listed items or ask the authorised " + clearanceAuthority + " to record a reasoned override.":"Certificate request submitted.");setReason("");await load();}
-    catch(e){setError(messageOf(e,"Unable to submit certificate request."));}finally{setBusy(false);}
+    catch(e){setError(messageOf(e,"The certificate request could not be submitted. Check the student, template and reason, then contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function requestYearEndTransfer(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(!tenantId)return;setBusy(true);setError("");setNotice("");
@@ -109,7 +110,7 @@ export default function CertificateRequestPage() {
   async function approve(r:CertificateRequest){
     if(!tenantId)return;setBusy(true);setError("");setNotice("");
     try{const result=await documentsApi.approveCertificate(tenantId,r.certificateRequestId);setNotice(result.status==="NO_DUES_PENDING"?"Approval was not completed because one or more fee, library, transport or departmental clearance items remain unresolved. Resolve them and try again, or contact the authorised " + clearanceAuthority + ".":"Certificate request approved.");await load();}
-    catch(e){setError(messageOf(e,"Unable to approve request."));}finally{setBusy(false);}
+    catch(e){setError(messageOf(e,"The certificate request could not be approved. Check the approval rule and outstanding No-Dues items, then contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function reject(r:CertificateRequest){
     if(!tenantId)return;const why=window.prompt("Reason for rejecting this certificate request:");if(!why?.trim())return;
@@ -126,13 +127,13 @@ export default function CertificateRequestPage() {
     if(!tenantId)return;const why=window.prompt("Reason for overriding the No-Dues blocker:");if(!why?.trim())return;
     setBusy(true);setError("");setNotice("");
     try{await documentsApi.overrideNoDues(tenantId,r.certificateRequestId,why.trim());setNotice("The reasoned No-Dues override was recorded in the audit trail. Recheck clearance and prepare the certificate; contact the authorised " + clearanceAuthority + " or EDU 360 support from the Support page if the request remains blocked.");await load();}
-    catch(e){setError(messageOf(e,"Unable to record No-Dues override."));}finally{setBusy(false);}
+    catch(e){setError(messageOf(e,"The No-Dues override could not be recorded. Check your authority and provide a reason; contact your Admin or EDU 360 support from the Support page if it continues."));}finally{setBusy(false);}
   }
   async function revoke(i:CertificateIssuance){
     if(!tenantId)return;const why=window.prompt("Reason for revocation:");if(!why?.trim())return;
     setBusy(true);setError("");setNotice("");
     try{await documentsApi.revokeCertificate(tenantId,i.issuanceId,why.trim());setNotice("Certificate revoked.");await load();}
-    catch(e){setError(messageOf(e,"Unable to revoke certificate."));}finally{setBusy(false);}
+    catch(e){setError(messageOf(e,"The certificate could not be revoked. Check your permission and provide a reason, then contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function print(i:CertificateIssuance){
     if(!tenantId)return;setBusy(true);setError("");
