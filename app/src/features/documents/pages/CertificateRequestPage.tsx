@@ -12,8 +12,8 @@ import { InstitutionPicker } from "../../institution-admin/components/Institutio
 import { StudentPicker } from "../../students/components/StudentPicker";
 import { documentsApi, type CertificateIssuance, type CertificatePrepared, type CertificateRequest, type CertificateTemplate, type CertificateVerification } from "../api/documentsApi";
 
-const inputClass = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
-const labelClass = "mb-1 block text-sm font-medium text-slate-700";
+const inputClass = "w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)]";
+const labelClass = "mb-1 block text-sm font-medium text-[var(--color-text)]";
 const defaultTemplate = `<main style="font-family:Georgia,serif;max-width:760px;margin:48px auto;padding:48px;border:8px double #1e3a8a;text-align:center;color:#172554"><h1>OFFICIAL CERTIFICATE</h1><h2>{{institutionName}}</h2><p>This certifies</p><h1>{{studentName}}</h1><p>Programme: {{programName}}</p><p>{{certificateType}} · {{certificateNumber}}</p><p>Issued: {{issueDate}}</p><p>{{verificationUrl}}</p></main>`;
 
 export default function CertificateRequestPage() {
@@ -160,14 +160,14 @@ export default function CertificateRequestPage() {
   if(!tenantId)return <main className="page-container"><p>Loading account…</p></main>;
   return <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
     <PageHeader title="Official certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its code."/>
-    {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {notice&&<p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+    {error&&<p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+    {notice&&<p role="status" className="rounded-lg border border-[var(--color-status-success-border)] bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
     <Panel title="Institution"><div className="app-form-grid"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId}/><div className="app-inline-actions" style={{alignSelf:"end"}}><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Show certificates</Button></div></div></Panel>
     {canTemplate&&<Panel title="Certificate template management"><form className="app-form" onSubmit={createTemplate}>
       <div className="grid gap-3 md:grid-cols-2"><label><span className={labelClass}>Template name</span><input className={inputClass} required value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
       <label><span className={labelClass}>Type</span><select className={inputClass} value={templateType} onChange={e=>setTemplateType(e.target.value)}><option value="BONAFIDE">Bonafide</option><option value="TRANSFER_CERTIFICATE">Transfer certificate</option><option value="CONDUCT">Conduct</option><option value="DEGREE">Degree</option></select></label></div>
       <label><span className={labelClass}>Template HTML</span><textarea className={inputClass+" min-h-56 font-mono"} value={templateHtml} onChange={e=>setTemplateHtml(e.target.value)}/></label>
-      <p className="text-xs text-slate-500">Tokens: {"{{studentName}}"}, {"{{programName}}"}, {"{{certificateNumber}}"}, {"{{certificateType}}"}, {"{{institutionName}}"}, {"{{issueDate}}"}, {"{{verificationUrl}}"}.</p>
+      <p className="text-xs text-[var(--color-text-muted)]">Tokens: {"{{studentName}}"}, {"{{programName}}"}, {"{{certificateNumber}}"}, {"{{certificateType}}"}, {"{{institutionName}}"}, {"{{issueDate}}"}, {"{{verificationUrl}}"}.</p>
       <Button type="submit" busy={busy}>Create template</Button></form></Panel>}
     {canDepartmentClearance&&<Panel title="Department equipment clearance" description="Each active college department must record zero outstanding equipment before automated No-Dues can clear.">
       <form className="app-form-grid" onSubmit={recordDepartmentClearance}>
@@ -198,7 +198,7 @@ export default function CertificateRequestPage() {
         let blockers:Array<{source?:string;code?:string;description?:string}>=[];
         try{blockers=JSON.parse(r.duesJson) as typeof blockers;}catch{/* show request status only */}
         return <article key={r.certificateRequestId} className="rounded-lg border border-slate-200 p-3"><div className="flex flex-wrap items-start justify-between gap-3">
-          <div><p className="font-semibold">{templates.find(t=>t.certificateTemplateId===r.templateId)?.name??"Certificate request"}</p><p className="text-sm text-slate-600">{r.reason}</p><p className="mt-1 text-xs font-semibold uppercase">{r.status}</p>{r.rejectionReason&&<p className="mt-1 text-sm text-red-700">Rejection reason: {r.rejectionReason}</p>}</div>
+          <div><p className="font-semibold">{templates.find(t=>t.certificateTemplateId===r.templateId)?.name??"Certificate request"}</p><p className="text-sm text-[var(--color-text-muted)]">{r.reason}</p><p className="mt-1 text-xs font-semibold uppercase">{r.status}</p>{r.rejectionReason&&<p className="mt-1 text-sm text-red-700">Rejection reason: {r.rejectionReason}</p>}</div>
           <div className="flex flex-wrap gap-2">{canApprove&&["REQUESTED","NO_DUES_PENDING"].includes(r.status)&&<Button size="sm" onClick={()=>void approve(r)} busy={busy}>Approve</Button>}
             {canApprove&&["REQUESTED","NO_DUES_PENDING","APPROVED"].includes(r.status)&&<Button size="sm" variant="danger" onClick={()=>void reject(r)} busy={busy}>Reject</Button>}
             {canOverride&&r.status==="NO_DUES_PENDING"&&<Button size="sm" variant="secondary" onClick={()=>void override(r)} busy={busy}>Override No-Dues</Button>}
@@ -206,21 +206,21 @@ export default function CertificateRequestPage() {
             {canPrepare&&r.status==="ISSUED"&&templates.find(t=>t.certificateTemplateId===r.templateId)?.type==="TRANSFER_CERTIFICATE"&&<div className="flex flex-wrap items-end gap-2"><label className="min-w-[220px]"><span className={labelClass}>Year-end withdrawal reason</span><input className={inputClass} value={withdrawalReasons[r.certificateRequestId]??""} onChange={e=>setWithdrawalReasons(v=>({...v,[r.certificateRequestId]:e.target.value}))}/></label><Button size="sm" variant="danger" onClick={()=>void applyYearEndWithdrawal(r)} busy={busy}>Apply year-end withdrawal</Button></div>}</div></div>
           {blockers.length>0&&<ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-800">{blockers.map((x,i)=><li key={i}>{x.source}: {x.description}</li>)}</ul>}
         </article>;
-      })}{requests.length===0&&<p className="text-sm text-slate-500">No requests loaded.</p>}</div>
+      })}{requests.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No requests loaded.</p>}</div>
     </Panel>}
     {(canPrepare||canRevoke)&&<Panel title="Issued certificates"><div className="space-y-2">{issuances.map(i=><div key={i.issuanceId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
-      <div><p className="font-medium">{i.certificateNumber}</p><p className="text-sm text-slate-600">Issued {i.issuedAt} · {i.revokedAt?"REVOKED":"VALID"}</p></div>
+      <div><p className="font-medium">{i.certificateNumber}</p><p className="text-sm text-[var(--color-text-muted)]">Issued {i.issuedAt} · {i.revokedAt?"REVOKED":"VALID"}</p></div>
       <div className="flex gap-2">{canPrepare&&<Button size="sm" variant="secondary" onClick={()=>void print(i)} busy={busy}>Print</Button>}{canRevoke&&!i.revokedAt&&<Button size="sm" variant="danger" onClick={()=>void revoke(i)} busy={busy}>Revoke</Button>}</div>
-    </div>)}{issuances.length===0&&<p className="text-sm text-slate-500">No issued certificates loaded.</p>}</div></Panel>}
+    </div>)}{issuances.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No issued certificates loaded.</p>}</div></Panel>}
     {prepared&&<Panel title="Verification code"><p className="break-all rounded-lg bg-slate-50 p-3 font-mono text-sm">{prepared.verificationCode}</p><div className="mt-3 flex flex-wrap gap-3"><Button size="sm" variant="secondary" onClick={()=>void navigator.clipboard.writeText(prepared.verificationCode)}>Copy code</Button><a className="text-sm font-medium text-indigo-700 underline" href={`/verify/certificate?code=${encodeURIComponent(prepared.verificationCode)}`} target="_blank" rel="noreferrer">Public verification</a></div></Panel>}
     {printHtml&&<PrintableCertificate html={printHtml} title={printTitle}/>}
     <Panel title="Public certificate verification" description="Code possession returns only certificate status and minimal public metadata."><div className="flex flex-wrap items-end gap-3">
       <label className="min-w-[280px] flex-1"><span className={labelClass}>Verification code</span><input className={inputClass} value={verificationCode} onChange={e=>setVerificationCode(e.target.value)}/></label>
       <Button variant="secondary" onClick={()=>void verify()} busy={busy} disabled={!verificationCode.trim()}>Verify</Button></div>
       {verification&&<dl className="mt-4 grid gap-2 rounded-lg border border-slate-200 p-3 text-sm md:grid-cols-2">
-        <div><dt className="text-slate-500">Status</dt><dd className="font-semibold">{verification.status}</dd></div><div><dt className="text-slate-500">Type</dt><dd>{verification.certificateType}</dd></div>
-        <div><dt className="text-slate-500">Student</dt><dd>{verification.studentName}</dd></div><div><dt className="text-slate-500">Programme</dt><dd>{verification.programName}</dd></div>
-        <div><dt className="text-slate-500">Institution</dt><dd>{verification.institutionName}</dd></div><div><dt className="text-slate-500">Issued</dt><dd>{verification.issuedAt}</dd></div>
+        <div><dt className="text-[var(--color-text-muted)]">Status</dt><dd className="font-semibold">{verification.status}</dd></div><div><dt className="text-[var(--color-text-muted)]">Type</dt><dd>{verification.certificateType}</dd></div>
+        <div><dt className="text-[var(--color-text-muted)]">Student</dt><dd>{verification.studentName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Programme</dt><dd>{verification.programName}</dd></div>
+        <div><dt className="text-[var(--color-text-muted)]">Institution</dt><dd>{verification.institutionName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Issued</dt><dd>{verification.issuedAt}</dd></div>
       </dl>}
     </Panel>
   </main>;
