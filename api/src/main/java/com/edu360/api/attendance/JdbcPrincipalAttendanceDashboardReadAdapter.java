@@ -56,7 +56,7 @@ public class JdbcPrincipalAttendanceDashboardReadAdapter implements PrincipalAtt
                        )
                        AND NOT EXISTS (
                          SELECT 1 FROM app.academic_calendar_event ev
-                          WHERE ev.tenant_id=? AND (ev.institution_id=? OR ev.institution_id IS NULL)
+                          WHERE ev.tenant_id=? AND (ev.institution_id=? OR (ev.institution_id IS NULL AND ev.source_level='UNIVERSITY'))
                             AND ev.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
                             AND ev.start_date<=? AND ev.end_date>=?)
                    ) AS not_yet_in
