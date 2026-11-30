@@ -93,7 +93,7 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
   const selected = children.find((child) => child.studentProfileId === value);
   return (
     <div className="app-page app-page--narrow">
-      <Panel title="Your linked children" description="Choose a child to view the information currently shared with your account.">
+      <Panel title="Today · Your children" description="Choose a child from the active guardian links verified by the institution.">
         <div className="app-list-toolbar">
           <SelectField
             id="guardian-child-select"
