@@ -116,7 +116,7 @@ export const t10Api = {
   routeStops: async (tenant: string, institution: string, routeId: string) =>
     (await api.get<RouteStop[]>(`/tenants/${tenant}/transport/routes/${routeId}/stops`, { params: { institutionId: institution } })).data,
   routeManifest: async (tenant: string, institution: string, routeId: string) =>
-    (await api.get<Array<{ route_name: string; vehicle_number: string; driver_name: string; driver_phone: string | null; total_capacity: number; allocated_seats: number; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; pickup_stop_id: string | null; drop_stop_id: string | null }>>(`/tenants/${tenant}/transport/routes/${routeId}/manifest`, { params: { institutionId: institution } })).data,
+    (await api.get<Array<{ route_name: string; vehicle_number: string; driver_name: string; driver_phone: string | null; total_capacity: number; allocated_seats: number; stop_id: string; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; student_name: string | null; parent_phone: string | null; pickup_stop_id: string | null; drop_stop_id: string | null }>>(`/tenants/${tenant}/transport/routes/${routeId}/manifest`, { params: { institutionId: institution } })).data,
   createRoute: async (tenant: string, body: {
     institutionId: string; routeName: string; vehicleNumber: string; driverName: string; driverPhone: string;
     capacity: number; transportFeeCode: string; stops: { name: string; pickupTime: string; dropTime: string; feeAmount: number; order: number; feeStructureReference?: string }[];
