@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { configureStore } from "@reduxjs/toolkit";
+import { Provider } from "react-redux";
+import tenantPermissionsReducer, { setTenantPermissions } from "../../../../store/slices/tenantPermissionsSlice";
 import { GuardianChildSwitcher } from "./GuardianChildSwitcher";
 
 const get = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/axios", () => ({ default: { get } }));
+
+function renderGuardian(element:React.ReactElement) {
+  const store=configureStore({ reducer:{ tenantPermissions:tenantPermissionsReducer } });
+  store.dispatch(setTenantPermissions({ tenantId:"tenant-1",userAccountId:"guardian-1",activeRoleCode:"PARENT",activeRoleName:"PARENT",scopeType:"INSTITUTION",institutionId:"i1",departmentId:null,allowedActions:["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN"] }));
+  return render(<Provider store={store}>{element}</Provider>);
+}
 
 describe("GuardianChildSwitcher", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -15,7 +24,7 @@ describe("GuardianChildSwitcher", () => {
       { studentProfileId: "blocked-child", institutionId: "i3", studentCode: "STU-3", fullName: "Blocked Child", status: "BLOCKED" },
     ] });
     const onChange = vi.fn();
-    render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={onChange} />);
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={onChange} />);
     await waitFor(() => expect(screen.getByRole("option", { name: "Aarav Rao" })).toBeInTheDocument());
     expect(screen.getByRole("option", { name: "Mira Rao" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Blocked Child" })).not.toBeInTheDocument();
@@ -24,7 +33,10 @@ describe("GuardianChildSwitcher", () => {
     fireEvent.change(screen.getByLabelText("Child"), { target: { value: "second-active-child" } });
     expect(onChange).toHaveBeenCalledWith("second-active-child");
     expect(screen.getByRole("heading", { name: "Aarav Rao" })).toBeInTheDocument();
-    expect(screen.getByText(/server can confirm the audience is your own Class and Section or Program and Semester/i)).toBeInTheDocument();
+    expect(screen.getByText("Attendance")).toBeInTheDocument();
+    expect(screen.getByText("Published results")).toBeInTheDocument();
+    expect(screen.getByText("Class notices")).toBeInTheDocument();
+    expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/api/tenants/tenant-1/guardian/children");
   });
 
