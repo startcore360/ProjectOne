@@ -17,7 +17,7 @@ vi.mock("../api/communityApi",()=>({communityApi:{
   resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),markAttendance:vi.fn(),
 }}));
 
-function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER"){
+function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER",initialEntry="/community"){
   const store=configureStore({reducer:{auth:authReducer,tenantPermissions:tenantPermissionsReducer}});
   store.dispatch(setUser({id:"user-1",displayName:"Staff member",tenantId:"tenant-1",userType:"STAFF",platformRole:null,roleCode,roleName:roleCode,photoUrl:null,mustChangePassword:false}));
   store.dispatch(setTenantPermissions({tenantId:"tenant-1",userAccountId:"user-1",activeRoleCode:roleCode,activeRoleName:roleCode,scopeType:"INSTITUTION",institutionId:"institution-1",departmentId:null,allowedActions:actions}));
@@ -26,7 +26,7 @@ function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="CO
   vi.mocked(communityApi.feed).mockResolvedValue([{community_post_id:"post-1",author_user_id:"user-2",post_text:"Welcome back",status:"PUBLISHED",audience_kind:"INSTITUTION",audience_target_id:null,published_at:new Date().toISOString(),created_at:new Date().toISOString(),is_pinned:false,likes:2,comments:0}]);
   vi.mocked(communityApi.events).mockResolvedValue([]);
   vi.mocked(communityApi.moderation).mockResolvedValue([]);
-  render(<Provider store={store}><MemoryRouter><CommunityPage/></MemoryRouter></Provider>);
+  render(<Provider store={store}><MemoryRouter initialEntries={[initialEntry]}><CommunityPage/></MemoryRouter></Provider>);
 }
 
 describe("CommunityPage",()=>{
@@ -69,6 +69,12 @@ describe("CommunityPage",()=>{
     await waitFor(()=>expect(communityApi.reportComment).toHaveBeenCalledWith(
       "tenant-1","institution-1","comment-internal-id","Abusive language",
     ));
+  });
+
+  it("opens the events tab from the Upcoming events dashboard hook",async()=>{
+    renderCommunity(["COMMUNITY_LIKE_COMMENT","EVENT_RSVP"],"COLLEGE","STUDENT_COLLEGE","/community?view=events");
+    expect(await screen.findByText(/No upcoming events/i)).toBeInTheDocument();
+    expect(screen.queryByText("Welcome back")).not.toBeInTheDocument();
   });
 
   it("uses College event wording for a College institution",async()=>{
