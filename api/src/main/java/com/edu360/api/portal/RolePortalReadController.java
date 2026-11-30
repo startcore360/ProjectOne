@@ -283,7 +283,7 @@ public class RolePortalReadController {
     @GetMapping("/guardian/children/{studentId}/fees")
     public ResponseEntity<List<Map<String,Object>>> guardianFees(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); TenantPrincipal p=principal(auth,tenantId);
-        requirePrimaryGuardianFeeLink(tenantId,p,s); authorizeOwn(tenantId,p,"FEE_VIEW_OWN");
+        requirePrimaryGuardianFeeLink(tenantId,p,s); authorizeOwn(tenantId,p,"FEE_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(feeDues(tenantId,s));
     }
 
