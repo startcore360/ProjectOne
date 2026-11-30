@@ -23,6 +23,8 @@ export default function LibraryCatalogPage() {
   const [copies, setCopies] = useState<BookCopy[]>([]);
   const [circulations, setCirculations] = useState<Circulation[]>([]);
   const [fines, setFines] = useState<LibraryFine[]>([]);
+  const [fineWaivers, setFineWaivers] = useState<Array<{ reason: string; status: string; requested_at: string; decided_at: string | null; title: string; borrower_role: string; amount: number; amount_paid: number; waived_amount: number; outstanding_balance: number }>>([]);
+  const [waiverReasons, setWaiverReasons] = useState<Record<string, string>>({});
   const [reservations, setReservations] = useState<LibraryReservation[]>([]);
   const [overdue, setOverdue] = useState<Array<{ circulation_id: string; title: string; borrower_user_id: string; borrower_role: string; due_date: string; calendar_days_overdue: number; accrued_fine: number }>>([]);
   const [borrowers, setBorrowers] = useState<UserSummary[]>([]);
@@ -68,6 +70,7 @@ export default function LibraryCatalogPage() {
       }
       if (can("RESERVATION_MANAGE")) setReservations(await t10Api.reservations(tenant, institution));
       if (can("FINE_COLLECT")) setFines(await t10Api.fines(tenant, institution));
+      if (can("CONCESSION_REQUEST") || can("CONCESSION_APPROVE")) setFineWaivers(await t10Api.fineWaivers(tenant, institution));
       if (can("LIBRARY_SETTINGS_SET")) {
         const current = await t10Api.finePolicy(tenant, institution);
         setPolicy(current);
@@ -260,14 +263,33 @@ export default function LibraryCatalogPage() {
       <h2>Outstanding assessed fines</h2>
       <div className="app-table-wrap"><table><thead><tr><th>Book</th><th>Borrower</th><th>Fine</th><th>Outstanding</th><th>Action</th></tr></thead>
         <tbody>{fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine.borrower_user_id)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
-          <button type="button" disabled={busy} onClick={() => {
+          {can("FINE_COLLECT") && <button type="button" disabled={busy} onClick={() => {
             setBusy(true); setError(""); setNotice("");
-            void t10Api.payFine(tenant, institution, fine.id).then(async () => { setNotice("Fine paid in full."); await load(); })
-              .catch(() => setError("Fine payment could not be recorded.")).finally(() => setBusy(false));
-          }}>Collect full fine</button>
+            void t10Api.payFine(tenant, institution, fine.id).then(async () => { setNotice("The fine payment was recorded. The outstanding balance is now settled."); await load(); })
+              .catch(() => setError("The fine payment could not be recorded. Check the fine status and contact your Library Admin if it continues.")).finally(() => setBusy(false));
+          }}>Collect full fine</button>}
+          {can("CONCESSION_REQUEST") && <div className="app-stack">
+            <input aria-label={"Reason for waiver for " + fine.title} value={waiverReasons[fine.id] ?? ""} maxLength={1000}
+              onChange={(event) => setWaiverReasons((current) => ({ ...current, [fine.id]: event.target.value }))} placeholder="Reason for waiver" />
+            <button type="button" disabled={busy || !waiverReasons[fine.id]?.trim()} onClick={() => {
+              setBusy(true); setError(""); setNotice("");
+              void t10Api.requestFineWaiver(tenant,institution,fine.id,waiverReasons[fine.id].trim())
+                .then(async () => { setWaiverReasons((current) => ({ ...current, [fine.id]: "" })); setNotice("The reasoned waiver request was saved and sent to the existing approval inbox. A different authorised approver must decide it before the balance changes."); await load(); })
+                .catch(() => setError("The waiver request could not be submitted. A reason is required and only an outstanding fine can be waived; contact your Admin if the problem continues."))
+                .finally(() => setBusy(false));
+            }}>Request waiver approval</button>
+          </div>}
         </td></tr>)}</tbody>
       </table></div>
       {fines.length === 0 && <p>No assessed outstanding fines.</p>}
+      {fineWaivers.length > 0 && <section className="app-panel">
+        <h3>Fine waiver requests</h3>
+        <div className="app-table-wrap"><table><thead><tr><th>Book</th><th>Member type</th><th>Reason</th><th>Status</th><th>Waived</th><th>Remaining</th></tr></thead>
+          <tbody>{fineWaivers.map((item,index) => <tr key={item.requested_at + index}>
+            <td>{item.title}</td><td>{item.borrower_role === "STUDENT" ? "Student" : "Staff"}</td><td>{item.reason}</td>
+            <td>{item.status}</td><td>INR {Number(item.waived_amount).toFixed(2)}</td><td>INR {Number(item.outstanding_balance).toFixed(2)}</td>
+          </tr>)}</tbody></table></div>
+      </section>}
     </section>}
   </main>;
 }
