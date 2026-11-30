@@ -40,6 +40,8 @@ public class StaffProfile {
     private String employmentStatus = "ACTIVE";
     @Column(name = "employment_type")
     private String employmentType;
+    @Column(name = "staff_category")
+    private String staffCategory;
     @Column(name = "qualification")
     private String qualification;
     @Column(name = "experience_years", precision = 4, scale = 1)
