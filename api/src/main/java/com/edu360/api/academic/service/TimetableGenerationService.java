@@ -359,7 +359,7 @@ public class TimetableGenerationService {
         if ((input.sectionId() == null) == (input.subjectGroupId() == null)
                 || input.dayOfWeek() < 1 || input.dayOfWeek() > 7
                 || input.periodNo() < 1 || input.periodNo() > 20
-                || input.label() == null || input.label().isBlank()) {
+                || input.label() == null || input.label().isBlank() || input.label().length() > 100) {
             throw rule("TIMETABLE_PIN_INVALID", "Choose one class or elective group, a valid day and period, and a short label.");
         }
         UUID departmentId = input.subjectAllocationId() != null
@@ -367,6 +367,7 @@ public class TimetableGenerationService {
                 : input.sectionId() != null ? sectionDepartment(tenantId, input.institutionId(), input.sectionId())
                 : groupDepartment(tenantId, input.institutionId(), input.subjectGroupId());
         authorize(tenantId, actor, input.institutionId(), "TIMETABLE_BUILD", departmentId);
+        ensureActiveRoom(tenantId, input.institutionId(), input.roomId());
         UUID id = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.timetable_pin
@@ -389,7 +390,7 @@ public class TimetableGenerationService {
                   FROM app.timetable_pin WHERE tenant_id=? AND institution_id=? AND timetable_pin_id=?
                 """, tenantId, institutionId, pinId);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("The fixed period was not found. Refresh the timetable setup and try again.");
+            throw new ResourceNotFoundException("The fixed period was not found. Refresh the timetable setup and contact your institution Admin if it remains unavailable.");
         }
         UUID allocation = (UUID) pin.get("subject_allocation_id");
         UUID section = (UUID) pin.get("section_id");
@@ -403,7 +404,7 @@ public class TimetableGenerationService {
             UPDATE app.timetable_pin SET status='INACTIVE',updated_by=?
              WHERE tenant_id=? AND institution_id=? AND timetable_pin_id=? AND status='ACTIVE'
             """, actor.userAccountId(), tenantId, institutionId, pinId) != 1) {
-            throw new ResourceNotFoundException("The fixed period was not found or is already inactive. Refresh the timetable setup and try again.");
+            throw new ResourceNotFoundException("The fixed period was not found or is already inactive. Refresh the timetable setup and contact your institution Admin if it remains unavailable.");
         }
     }
 
