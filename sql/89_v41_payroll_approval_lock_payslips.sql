@@ -79,6 +79,14 @@ BEGIN
  ) THEN
    RAISE EXCEPTION 'PAYROLL_UNLOCK_DECISION_IMMUTABLE: The approver and decision note cannot be changed.' USING ERRCODE='23514';
  END IF;
+ IF OLD.status='PENDING' AND NEW.status='APPROVED' AND EXISTS (
+    SELECT 1 FROM app.payroll_line l JOIN app.staff_profile s
+      ON s.tenant_id=l.tenant_id AND s.staff_profile_id=l.staff_profile_id
+     WHERE l.tenant_id=OLD.tenant_id AND l.payroll_run_id=OLD.payroll_run_id
+       AND s.user_account_id=NEW.decided_by
+ ) THEN
+   RAISE EXCEPTION 'PAYROLL_UNLOCK_OWN_SALARY_APPROVAL: A staff payee cannot approve an unlock for a month containing their own pay.' USING ERRCODE='23514';
+ END IF;
  IF OLD.status='PENDING' AND NEW.status IN ('APPROVED','REJECTED')
     AND (NEW.decided_by IS NULL OR NULLIF(btrim(NEW.decision_note),'') IS NULL) THEN
    RAISE EXCEPTION 'PAYROLL_UNLOCK_DECISION_REQUIRED: Record the independent approver and decision note.' USING ERRCODE='23514';
