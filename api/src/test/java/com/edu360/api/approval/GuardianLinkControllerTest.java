@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import com.edu360.api.guardian.GuardianChildReadGuard;
+import com.edu360.api.guardian.GuardianLinkService;
 import com.edu360.api.identity.StudentProfileRepository;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -195,16 +196,15 @@ class GuardianLinkControllerTest {
     void c17_guardianForgedChildReferenceIsRefused() {
         UUID guardianUser=UUID.randomUUID(), forgedStudent=UUID.randomUUID();
         TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,guardianUser,UserType.GUARDIAN,"Parent",false);
-        GuardianLinkController guarded=new GuardianLinkController(t.guardian,portalJdbc,portalPermissions,portalStudents) {
-        };
-        when(childGuard.requireActiveGuardianChild(t.tenantId,signedIn,forgedStudent))
+        GuardianLinkService guardedService=mock(GuardianLinkService.class);
+        GuardianLinkController guarded=new GuardianLinkController(guardedService,portalJdbc,portalPermissions,portalStudents);
+        when(guardedService.requireActiveGuardianChild(t.tenantId,signedIn,forgedStudent))
                 .thenThrow(new com.edu360.api.exception.ResourceNotFoundException("Linked child not found."));
 
-        // The production guard is the service dependency used by the endpoint; direct service
-        // coverage lives in GuardianChildReadGuardTest.
-        assertThatThrownBy(() -> t.guardian.requireActiveGuardianChild(t.tenantId,signedIn,forgedStudent))
+        assertThatThrownBy(() -> guarded.guardianFeed(t.tenantId,forgedStudent,"attendance",t.auth(signedIn)))
                 .isInstanceOf(com.edu360.api.exception.ResourceNotFoundException.class)
                 .hasMessage("Linked child not found.");
+        verify(guardedService).requireActiveGuardianChild(t.tenantId,signedIn,forgedStudent);
         verify(portalJdbc, org.mockito.Mockito.never()).queryForList(anyString(),any(Object[].class));
     }
 
