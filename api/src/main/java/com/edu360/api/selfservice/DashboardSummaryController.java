@@ -1,6 +1,9 @@
 package com.edu360.api.selfservice;
 
 import java.util.UUID;
+import java.util.Map;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -35,11 +38,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @Tag(name = "Dashboard", description = "Tenant-wide counts for the signed-in user's own dashboard")
 public class DashboardSummaryController {
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DashboardSummary(long activeUsers, long activeSections, Long totalStudents, Long totalStaff,
-            OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup) {
-        /** Counts only; the owner figures are added when the owner service is available. */
+            OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup,
+            Map<String, OwnerSummaryService.MetricResult> metrics) {
         public DashboardSummary(long activeUsers, long activeSections) {
-            this(activeUsers, activeSections, null, null, null, null);
+            this(activeUsers, activeSections, null, null, null, null, null);
+        }
+        public DashboardSummary(long activeUsers, long activeSections, Long totalStudents, Long totalStaff,
+                OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup) {
+            this(activeUsers, activeSections, totalStudents, totalStaff, money, setup, null);
         }
     }
 
@@ -73,6 +81,18 @@ public class DashboardSummaryController {
         }
         OwnerSummaryService.Extras extras = ownerSummary.compute(tenantId, principal, activeSections);
         return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections,
-                extras.totalStudents(), extras.totalStaff(), extras.money(), extras.setup()));
+                extras.totalStudents(), extras.totalStaff(), extras.money(), extras.setup(), extras.metrics()));
+    }
+
+    @GetMapping("/metrics/{metricKey}")
+    @Operation(summary = "Refresh one independently loaded dashboard metric")
+    public ResponseEntity<OwnerSummaryService.MetricResult> metric(@PathVariable UUID tenantId,
+            @PathVariable String metricKey, Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal principal)
+                || !tenantId.equals(principal.tenantId())) {
+            throw new UnauthorizedException("The dashboard metric is available only to signed-in users of this tenant.");
+        }
+        if (ownerSummary == null) return ResponseEntity.ok(OwnerSummaryService.MetricResult.error());
+        return ResponseEntity.ok(ownerSummary.computeMetric(tenantId, principal, metricKey));
     }
 }
