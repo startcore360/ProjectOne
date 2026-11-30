@@ -150,7 +150,10 @@ public class StaffAttendancePolicyService {
     @Transactional
     public LocationSettings saveLocation(UUID tenantId, UUID institutionId, UUID actorId, LocationSettingsRequest request) {
         validateLocation(request);
-        ZoneId.of(request.timezone());
+        try { ZoneId.of(request.timezone()); }
+        catch (java.time.DateTimeException ex) {
+            throw new BusinessRuleViolationException("INVALID_ATTENDANCE_TIMEZONE", "Choose a valid IANA time zone.");
+        }
         jdbc.update("""
             INSERT INTO app.institution_attendance_location
               (tenant_id,institution_attendance_location_id,institution_id,latitude,longitude,
