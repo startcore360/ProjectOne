@@ -70,7 +70,7 @@ public class StaffDailyAttendanceService {
                 status, actorId, actorId);
         if (inserted == 0) {
             throw new BusinessRuleViolationException("DAILY_ATTENDANCE_ALREADY_RECORDED",
-                    "A daily attendance result already exists for this School day. Contact the School office for a correction.");
+                    "A daily attendance result already exists for this attendance day. Contact the School office for a correction.");
         }
     }
 
