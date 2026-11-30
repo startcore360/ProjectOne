@@ -1,6 +1,4 @@
-import { Icon } from "../../../components/ui/Icon";
-import { PageHeader, Kpi, Panel } from "../../../design-system/components";
-import { DashboardPanel, QuietEmpty } from "./DashboardPanel";
+import { PageHeader } from "../../../design-system/components";
 import { renderGreeting } from "../../../utils/greeting";
 import { RolePortalFeed } from "./RolePortalFeed";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
