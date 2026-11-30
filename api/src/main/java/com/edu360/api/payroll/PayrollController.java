@@ -23,9 +23,11 @@ import jakarta.validation.constraints.NotNull;
         "/api/tenants/{tenantId}/institutions/{institutionId}/payroll"})
 public class PayrollController {
     private final PayrollOrchestrationService payroll;
+    private final PayrollWorkflowService workflow;
 
-    public PayrollController(PayrollOrchestrationService payroll) {
+    public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow) {
         this.payroll = payroll;
+        this.workflow = workflow;
     }
 
     @PostMapping("/drafts")
@@ -43,6 +45,38 @@ public class PayrollController {
             @PathVariable String month, Authentication authentication) {
         TenantPrincipal principal = principal(tenantId, authentication);
         return ResponseEntity.ok(payroll.preview(tenantId, principal, institutionId, YearMonth.parse(month)));
+    }
+
+    @PostMapping("/drafts/{runId}/submit")
+    public ResponseEntity<PayrollWorkflowService.WorkflowResult> submit(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, Authentication authentication) {
+        return ResponseEntity.ok(workflow.submit(tenantId, principal(tenantId, authentication), institutionId, runId));
+    }
+
+    @PostMapping("/drafts/{runId}/lock")
+    public ResponseEntity<PayrollWorkflowService.WorkflowResult> lock(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, Authentication authentication) {
+        return ResponseEntity.ok(workflow.lock(tenantId, principal(tenantId, authentication), institutionId, runId));
+    }
+
+    @PostMapping("/drafts/{runId}/paid")
+    public ResponseEntity<PayrollWorkflowService.WorkflowResult> paid(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, @Valid @RequestBody PayrollWorkflowService.PaymentRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(workflow.markPaid(tenantId, principal(tenantId, authentication),
+                institutionId, runId, request));
+    }
+
+    @PostMapping("/drafts/{runId}/unlock-requests")
+    public ResponseEntity<PayrollWorkflowService.WorkflowResult> unlock(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, @Valid @RequestBody PayrollWorkflowService.UnlockRequest request,
+            Authentication authentication) {
+        return ResponseEntity.status(201).body(workflow.requestUnlock(tenantId,
+                principal(tenantId, authentication), institutionId, runId, request));
     }
 
     private static TenantPrincipal principal(UUID tenantId, Authentication authentication) {
