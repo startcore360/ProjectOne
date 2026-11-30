@@ -62,8 +62,6 @@ public final class TimetableConstraintSolver {
         List<Room> safeRooms = rooms == null ? List.of() : rooms;
         List<Pin> safePins = pins == null ? List.of() : pins;
         List<Existing> safeExisting = existing == null ? List.of() : existing;
-        Duration budget = timeLimit == null || timeLimit.isNegative() || timeLimit.isZero()
-                ? Duration.ofSeconds(20) : timeLimit;
         Search search = new Search(seed, safeLimits, safeExisting);
         List<Unit> units = buildUnits(safeDemands, safeCells, safeLimits, safeRooms, safePins, seed);
         units = units.stream().sorted(Comparator
@@ -73,7 +71,14 @@ public final class TimetableConstraintSolver {
                 .thenComparing(u -> u.demand().allocationId().toString())
                 .thenComparingInt(Unit::firstOrdinal)).toList();
         search.search(units, 0, new ArrayList<>(), new ArrayList<>(), 0);
-        return new Result(List.copyOf(search.bestPlacements), List.copyOf(search.bestUnplaced),
+        List<Unplaced> unplaced = search.bestUnplaced;
+        if (search.timedOut && search.bestScore == Integer.MAX_VALUE) {
+            unplaced = safeDemands.stream().flatMap(d -> java.util.stream.IntStream.rangeClosed(1, d.periodsPerWeek())
+                    .mapToObj(ordinal -> new Unplaced(d.allocationId(), d.subjectName(), ordinal,
+                            "The generator reached its fixed search limit before it could place this period. Reduce the generation scope or review the scheduling constraints.")))
+                    .toList();
+        }
+        return new Result(List.copyOf(search.bestPlacements), List.copyOf(unplaced),
                 search.bestScore == Integer.MAX_VALUE ? 0 : search.bestScore,
                 search.timedOut, search.nodes);
     }
@@ -187,7 +192,6 @@ public final class TimetableConstraintSolver {
         private final Map<TeacherDay, Integer> teacherDaily = new HashMap<>();
         private final Map<UUID, Integer> teacherWeekly = new HashMap<>();
         private final Map<AllocationDay, Integer> allocationDaily = new HashMap<>();
-        private final Map<TeacherDay, Integer> teacherDayPeriods = new HashMap<>();
         private List<Placement> bestPlacements = List.of();
         private List<Unplaced> bestUnplaced = List.of();
         private int bestScore = Integer.MAX_VALUE;
@@ -207,7 +211,6 @@ public final class TimetableConstraintSolver {
                     occupiedTeachers.add(new TeacherPeriod(slot.teacherId(), slot.dayOfWeek(), slot.periodNo()));
                     teacherWeekly.merge(slot.teacherId(), 1, Integer::sum);
                     teacherDaily.merge(new TeacherDay(slot.teacherId(), slot.dayOfWeek()), 1, Integer::sum);
-                    teacherDayPeriods.merge(new TeacherDay(slot.teacherId(), slot.dayOfWeek()), 1, Integer::sum);
                 }
                 if (slot.roomId() != null) occupiedRooms.add(new RoomPeriod(slot.roomId(), slot.dayOfWeek(), slot.periodNo()));
             }
@@ -297,7 +300,6 @@ public final class TimetableConstraintSolver {
                 teacherWeekly.merge(demand.teacherId(), 1, Integer::sum);
                 teacherDaily.merge(new TeacherDay(demand.teacherId(), cell.dayOfWeek()), 1, Integer::sum);
                 allocationDaily.merge(new AllocationDay(demand.allocationId(), cell.dayOfWeek()), 1, Integer::sum);
-                teacherDayPeriods.merge(new TeacherDay(demand.teacherId(), cell.dayOfWeek()), 1, Integer::sum);
                 Placement placement = new Placement(demand.allocationId(), demand.sectionId(), demand.subjectGroupId(),
                         demand.teacherId(), candidate.roomId(), cell.dayOfWeek(), cell.periodNo(), cell.startTime(), cell.endTime());
                 placements.add(placement);
@@ -320,7 +322,6 @@ public final class TimetableConstraintSolver {
                 decrement(teacherWeekly, demand.teacherId());
                 decrement(teacherDaily, new TeacherDay(demand.teacherId(), placement.dayOfWeek()));
                 decrement(allocationDaily, new AllocationDay(demand.allocationId(), placement.dayOfWeek()));
-                decrement(teacherDayPeriods, new TeacherDay(demand.teacherId(), placement.dayOfWeek()));
             }
         }
 
