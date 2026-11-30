@@ -154,7 +154,7 @@ public class RolePortalReadController {
             UNION
             SELECT * FROM substitute_slots
             ORDER BY start_time
-            """,tenantId,p.userAccountId(),tenantId,tenantId,p.userAccountId()));
+            """,tenantId,p.userAccountId(),tenantId,tenantId));
     }
 
     @GetMapping("/teacher/attendance-to-mark")
