@@ -198,7 +198,7 @@ export default function CertificateRequestPage() {
         let blockers:Array<{source?:string;code?:string;description?:string}>=[];
         try{blockers=JSON.parse(r.duesJson) as typeof blockers;}catch{/* show request status only */}
         return <article key={r.certificateRequestId} className="rounded-lg border border-slate-200 p-3"><div className="flex flex-wrap items-start justify-between gap-3">
-          <div><p className="font-semibold">{templates.find(t=>t.certificateTemplateId===r.templateId)?.name??"Certificate request"}</p><p className="text-sm text-[var(--color-text-muted)]">{r.reason}</p><p className="mt-1 text-xs font-semibold uppercase">{r.status}</p>{r.rejectionReason&&<p className="mt-1 text-sm text-red-700">Rejection reason: {r.rejectionReason}</p>}</div>
+          <div><p className="font-semibold">{templates.find(t=>t.certificateTemplateId===r.templateId)?.name??"Certificate request"}</p><p className="text-sm text-[var(--color-text-muted)]">{r.reason}</p><p className="mt-1 text-xs font-semibold capitalize">{r.status.replaceAll("_"," ").toLowerCase()}</p>{r.rejectionReason&&<p className="mt-1 text-sm text-red-700">Rejection reason: {r.rejectionReason}</p>}</div>
           <div className="flex flex-wrap gap-2">{canApprove&&["REQUESTED","NO_DUES_PENDING"].includes(r.status)&&<Button size="sm" onClick={()=>void approve(r)} busy={busy}>Approve</Button>}
             {canApprove&&["REQUESTED","NO_DUES_PENDING","APPROVED"].includes(r.status)&&<Button size="sm" variant="danger" onClick={()=>void reject(r)} busy={busy}>Reject</Button>}
             {canOverride&&r.status==="NO_DUES_PENDING"&&<Button size="sm" variant="secondary" onClick={()=>void override(r)} busy={busy}>Override No-Dues</Button>}
@@ -218,7 +218,7 @@ export default function CertificateRequestPage() {
       <label className="min-w-[280px] flex-1"><span className={labelClass}>Verification code</span><input className={inputClass} value={verificationCode} onChange={e=>setVerificationCode(e.target.value)}/></label>
       <Button variant="secondary" onClick={()=>void verify()} busy={busy} disabled={!verificationCode.trim()}>Verify</Button></div>
       {verification&&<dl className="mt-4 grid gap-2 rounded-lg border border-slate-200 p-3 text-sm md:grid-cols-2">
-        <div><dt className="text-[var(--color-text-muted)]">Status</dt><dd className="font-semibold">{verification.status}</dd></div><div><dt className="text-[var(--color-text-muted)]">Type</dt><dd>{verification.certificateType}</dd></div>
+        <div><dt className="text-[var(--color-text-muted)]">Status</dt><dd className="font-semibold capitalize">{verification.status.replaceAll("_"," ").toLowerCase()}</dd></div><div><dt className="text-[var(--color-text-muted)]">Type</dt><dd>{verification.certificateType}</dd></div>
         <div><dt className="text-[var(--color-text-muted)]">Student</dt><dd>{verification.studentName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Programme</dt><dd>{verification.programName}</dd></div>
         <div><dt className="text-[var(--color-text-muted)]">Institution</dt><dd>{verification.institutionName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Issued</dt><dd>{verification.issuedAt}</dd></div>
       </dl>}
