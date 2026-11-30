@@ -188,7 +188,7 @@ CREATE TRIGGER trg_community_event_gallery_scan_guard BEFORE INSERT OR UPDATE ON
 CREATE OR REPLACE FUNCTION app.fn_community_event_photo_consent_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
- IF NOT app.fn_community_has_photo_consent(NEW.tenant_id,NEW.student_profile_id,'EVENT_GALLERY') THEN
+ IF NOT app.fn_community_has_photo_consent(NEW.tenant_id,NEW.institution_id,NEW.student_profile_id,'EVENT_GALLERY') THEN
   RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: current guardian consent is required before tagging an event gallery photo'
    USING ERRCODE='23514';
  END IF;
