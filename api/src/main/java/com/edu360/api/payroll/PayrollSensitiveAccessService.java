@@ -43,7 +43,9 @@ public class PayrollSensitiveAccessService {
                        COALESCE(d.decision,'PENDING') AS decision
                   FROM app.staff_salary_assignment a
                   LEFT JOIN app.staff_salary_assignment_decision d
-                    ON d.tenant_id=a.tenant_id AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
+                    ON d.tenant_id=a.tenant_id AND d.institution_id=a.institution_id
+                   AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
+                   AND d.approval_request_id=a.approval_request_id
                  WHERE a.tenant_id=? AND a.institution_id=? AND a.staff_profile_id=?
                  ORDER BY a.effective_from DESC,a.revision_no DESC
                 """,(rs,row)->new SalaryAssignmentView(
