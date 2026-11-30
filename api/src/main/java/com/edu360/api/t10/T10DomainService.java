@@ -365,7 +365,7 @@ public class T10DomainService {
                 || r.body()==null||r.body().isBlank()||r.body().length()>4000)
             throw new BusinessRuleViolationException("MESSAGE_TEMPLATE_INVALID","Provide a template code, supported channel and message up to 4,000 characters.");
         Set<String> allowed=Set.of("child_name","class_name","program_name","semester_name");
-        java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("\\{\\{([a-z_]+)}}").matcher(r.body());
+        java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("\\{\\{([^{}]+)}}").matcher(r.body());
         while(matcher.find()) if(!allowed.contains(matcher.group(1)))
             throw new BusinessRuleViolationException("MESSAGE_TEMPLATE_VARIABLE_INVALID","Only child_name, class_name, program_name and semester_name template variables are supported.");
         UUID id=UUID.randomUUID();
