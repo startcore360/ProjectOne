@@ -160,6 +160,24 @@ describe("RoleWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
+  it("puts the setup guide first for a new institution with no students or staff", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 0, totalStaff: 0,
+      setup: [{ key: "year", label: "Academic year", done: false, path: "/university/setup/structure", hint: "Create the current academic year." }],
+      metrics: {
+        pendingAdmissions: { status: "SUCCESS", value: 0 },
+        documentsPending: { status: "SUCCESS", value: 0 },
+        staffAttendanceToday: { status: "SUCCESS", value: { present: 0, late: 0, absent: 0, onLeave: 0, notYetIn: 0 } },
+        studentAttendanceToday: { status: "SUCCESS", value: { present: 0, absent: 0, onLeave: 0, marked: 0 } },
+        pendingApprovals: { status: "SUCCESS", value: 0 },
+      },
+    } } as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    expect(await screen.findByText("Get your school ready")).toBeInTheDocument();
+    expect(screen.getByText("Create the current academic year.")).toBeInTheDocument();
+    expect(screen.getByText("No institution activity yet")).toBeInTheDocument();
+  });
+
   it("shows a plain page error and retries the dashboard request", async () => {
     vi.mocked(dashboardService.getSummary)
       .mockRejectedValueOnce({ response: { status: 503 } })
