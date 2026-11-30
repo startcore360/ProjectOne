@@ -223,7 +223,7 @@ public class StaffLeaveService {
                 SELECT leave_balance_id, staff_profile_id, leave_type_id, leave_year,
                        credited_days, used_days, credited_days-used_days AS available_days
                   FROM app.leave_balance
-                 WHERE tenant_id=? AND staff_profile_id=?
+                 WHERE tenant_id=? AND staff_profile_id=? AND balance_state='ACTIVE'
                  ORDER BY leave_year DESC, leave_type_id
                 """, (rs, row) -> new StaffLeaveBalanceResponse(
                     rs.getObject("leave_balance_id", UUID.class),
@@ -258,12 +258,13 @@ public class StaffLeaveService {
         if (institutionId == null || !institutionId.equals(type.get("institution_id"))) {
             throw new BusinessRuleViolationException("LEAVE_TYPE_SCOPE_MISMATCH", "Leave type does not belong to the staff member's institution.");
         }
+        ensureBalanceResolved(tenantId, staffProfileId, request.leaveTypeId(), request.leaveYear());
         jdbc.update("""
                 INSERT INTO app.leave_balance
                   (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
                    credited_days,used_days,credited_by,created_by,updated_by)
                 VALUES (?,?,?,?,?,?,?,0,?,?,?)
-                ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year)
+                ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year) WHERE balance_state='ACTIVE'
                 DO UPDATE SET credited_days=app.leave_balance.credited_days+EXCLUDED.credited_days,
                               credited_by=EXCLUDED.credited_by,updated_by=EXCLUDED.updated_by
                 """, tenantId, UUID.randomUUID(), institutionId, staffProfileId, request.leaveTypeId(),
@@ -271,7 +272,7 @@ public class StaffLeaveService {
         return jdbc.queryForObject("""
                 SELECT leave_balance_id,staff_profile_id,leave_type_id,leave_year,credited_days,used_days,
                        credited_days-used_days AS available_days
-                  FROM app.leave_balance WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
+                  FROM app.leave_balance WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE'
                 """, (rs, row) -> new StaffLeaveBalanceResponse(
                     rs.getObject("leave_balance_id", UUID.class), rs.getObject("staff_profile_id", UUID.class),
                     rs.getObject("leave_type_id", UUID.class), rs.getShort("leave_year"),
@@ -407,9 +408,10 @@ public class StaffLeaveService {
         if (tracksBalance) {
             int leaveYear = request.startDate().getMonthValue() >= leaveYearStartMonth
                     ? request.startDate().getYear() : request.startDate().getYear() - 1;
+            ensureBalanceResolved(tenantId, staffId, request.leaveTypeId(), leaveYear);
             List<BigDecimal> amounts = jdbc.query("""
                     SELECT credited_days-used_days FROM app.leave_balance
-                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
+                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE' FOR UPDATE
                     """, (rs, row) -> rs.getBigDecimal(1), tenantId, staffId, request.leaveTypeId(), leaveYear);
             if (!amounts.isEmpty()) available = amounts.get(0);
         }
@@ -507,6 +509,8 @@ public class StaffLeaveService {
             }
             LocalDate startDate = ((java.sql.Date) row.get("start_date")).toLocalDate();
             int leaveYear = leaveYear(startDate, ((Number) policy.get("leave_year_start_month")).intValue());
+            ensureBalanceResolved(tenantId, (UUID) row.get("for_staff_profile_id"),
+                    (UUID) row.get("leave_type_id"), leaveYear);
             BigDecimal available = BigDecimal.ZERO;
             List<BigDecimal> balances = jdbc.query("""
                     SELECT credited_days-used_days FROM app.leave_balance
@@ -578,9 +582,14 @@ public class StaffLeaveService {
                 BigDecimal debited = ((BigDecimal) row.get("days_counted"))
                         .subtract((BigDecimal) row.get("loss_of_pay_days")).max(BigDecimal.ZERO);
                 if (debited.signum() > 0) {
+                    ensureBalanceResolved(tenantId, (UUID) row.get("for_staff_profile_id"),
+                            (UUID) row.get("leave_type_id"),
+                            policyLeaveYear(tenantId, (UUID) row.get("institution_id"),
+                                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"),
+                                    ((java.sql.Date) row.get("start_date")).toLocalDate()));
                     jdbc.update("""
                             UPDATE app.leave_balance SET used_days=GREATEST(0,used_days-?),updated_by=?
-                             WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
+                             WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE'
                             """, debited, actorId, tenantId, row.get("for_staff_profile_id"), row.get("leave_type_id"),
                             policyLeaveYear(tenantId, (UUID) row.get("institution_id"),
                                     (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"),
@@ -599,6 +608,20 @@ public class StaffLeaveService {
                        acted_by_user_id=?,acted_active_role=?,decided_at=now(),updated_by=?
                  WHERE tenant_id=? AND approval_request_id=? AND decision='PENDING'
                 """, actorId, TenantContext.currentActiveRoleCode(), actorId, tenantId, approvalId);
+    }
+
+    private void ensureBalanceResolved(UUID tenantId, UUID staffProfileId, UUID leaveTypeId, int leaveYear) {
+        Boolean reviewRequired = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM app.leave_balance
+                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
+                       AND balance_state='REVIEW_REQUIRED'
+                )
+                """, Boolean.class, tenantId, staffProfileId, leaveTypeId, leaveYear);
+        if (Boolean.TRUE.equals(reviewRequired)) {
+            throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",
+                    "This leave balance has duplicate records that need Admin review before it can be used. Contact your institution Admin.");
+        }
     }
 
     private Map<String, Object> staffPolicy(UUID tenantId, UUID institutionId,
