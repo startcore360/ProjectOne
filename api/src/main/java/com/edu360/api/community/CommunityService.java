@@ -61,23 +61,23 @@ public class CommunityService {
         if (institution == null || !p.tenantId().equals(TenantContext.currentTenantId())
                 || (!TenantContext.currentInstitutionIds().contains(institution)
                     && !"ALL".equalsIgnoreCase(TenantContext.currentInstitutionScope()))) {
-            throw new ResourceNotFoundException("The requested institution is unavailable in your current access scope.");
+            throw new ResourceNotFoundException("The requested institution is unavailable because it is outside your current access scope. Next: choose an institution assigned to your role. Contact your Admin if this seems incorrect.");
         }
         Integer count=jdbc.queryForObject("select count(*) from app.institution where tenant_id=? and institution_id=? and status='ACTIVE'",
                 Integer.class,p.tenantId(),institution);
-        if(count==null||count==0) throw new ResourceNotFoundException("The institution is unavailable.");
+        if(count==null||count==0) throw new ResourceNotFoundException("The institution is unavailable because it is inactive or outside your access scope. Next: choose an active assigned institution. Contact your Admin if it should be available.");
     }
 
     private void requireAudience(UUID tenant, UUID institution, String kind, UUID target) {
         Set<String> allowed=Set.of("INSTITUTION","CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER","STAFF","PARENTS");
         if(kind==null||!allowed.contains(kind)||(("INSTITUTION".equals(kind)||"STAFF".equals(kind)||"PARENTS".equals(kind))!=(target==null)))
-            throw new IllegalArgumentException("Choose a valid audience for this institution.");
+            throw new IllegalArgumentException("The audience was not accepted because it is not valid for this institution. Next: choose one of the listed audiences. Contact your Admin if the list is incorrect.");
         if(target!=null){
             String table=switch(kind){case "CLASS"->"school_class";case "SECTION"->"section";case "DEPARTMENT"->"department";case "PROGRAM"->"program";case "SEMESTER"->"semester";default->null;};
-            if(table==null) throw new IllegalArgumentException("Choose a valid audience.");
+            if(table==null) throw new IllegalArgumentException("The audience was not accepted because its type is unsupported. Next: choose a listed audience type. Contact your Admin if the list is incorrect.");
             Integer count=jdbc.queryForObject("select count(*) from app."+table+" where tenant_id=? and institution_id=? and "+kind.toLowerCase()+"_id=?",
                     Integer.class,tenant,institution,target);
-            if(count==null||count==0) throw new ResourceNotFoundException("The selected audience is not part of this institution.");
+            if(count==null||count==0) throw new ResourceNotFoundException("The audience was not accepted because it does not belong to this institution. Next: choose a target from the current audience list. Contact your Admin if the structure is incorrect.");
         }
     }
 
@@ -103,9 +103,9 @@ public class CommunityService {
             throw new UnauthorizedException("Only a verified parent or guardian can grant or withdraw photo consent. Contact your institution Admin if your role is incorrect.");
         requireInstitution(p,institution);
         if(!Set.of("COMMUNITY","EVENT_GALLERY").contains(scope)||!Set.of("GRANTED","WITHDRAWN").contains(status))
-            throw new IllegalArgumentException("Choose a valid photo-consent scope and decision.");
+            throw new IllegalArgumentException("Photo consent was not recorded because the scope or decision is invalid. Next: choose Community or Event gallery and Grant or Withdraw. Contact your Admin if the linked-child record is incorrect.");
         if("WITHDRAWN".equals(status)&&(reason==null||reason.isBlank()))
-            throw new IllegalArgumentException("Add a reason for withdrawing photo consent.");
+            throw new IllegalArgumentException("Photo consent was not withdrawn because a reason is required. Next: enter the guardian's reason and retry. Contact your Admin if the linked-child record is incorrect.");
         jdbc.update("insert into app.community_photo_consent_event(tenant_id,consent_event_id,institution_id,student_profile_id,consent_giver_user_id,consent_status,consent_scope,recorded_by_user_id,reason) values(?,?,?,?,?,?,?,?,?)",
                 p.tenantId(),UUID.randomUUID(),institution,student,p.userAccountId(),status,scope,p.userAccountId(),reason);
     }
@@ -120,9 +120,9 @@ public class CommunityService {
                 && !audiences.canSee(p,command.institutionId(),command.audienceKind(),command.audienceTargetId()))
             throw new UnauthorizedException("Your current role is not assigned to that class, section, department, program or semester. Choose an assigned audience or contact your Admin.");
         if(command.text()==null||command.text().isBlank()||command.text().length()>10000)
-            throw new IllegalArgumentException("Add post text before continuing (up to 10,000 characters).");
+            throw new IllegalArgumentException("The post was not created because its text is empty or exceeds 10,000 characters. Next: enter post text within the limit. Contact your Admin if the limit appears incorrect.");
         if(command.fileIds()!=null&&!command.fileIds().isEmpty()&&!command.photoConsentDeclaration())
-            throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","Confirm that every child in the photos has consent or none is identifiable. Remove the photos or confirm before posting.");
+            throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","The post was not created because the photo declaration is missing. Next: remove the photos or confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");
         UUID id=UUID.randomUUID(); Instant now=Instant.now();
         String status=command.direct()?"PUBLISHED":"PENDING_APPROVAL";
         jdbc.update("insert into app.community_post(tenant_id,community_post_id,institution_id,author_user_id,post_text,status,audience_kind,audience_target_id,submitted_at,published_at,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -134,7 +134,7 @@ public class CommunityService {
                     "actor",p.userAccountId().toString(),"recorded_at",now.toString()),1,"P","SUCCESS"));
         }
         if(command.fileIds()!=null) for(UUID file:command.fileIds()){
-            if(file==null) throw new IllegalArgumentException("Choose a valid attachment.");
+            if(file==null) throw new IllegalArgumentException("The attachment was not added because the file reference is invalid. Next: upload the file again through Community. Contact your Admin if the upload still fails.");
             jdbc.update("insert into app.community_post_attachment(tenant_id,community_post_attachment_id,community_post_id,institution_id,file_id,created_by) values(?,?,?,?,?,?)",
                     p.tenantId(),UUID.randomUUID(),id,command.institutionId(),file,p.userAccountId());
         }
@@ -200,18 +200,18 @@ public class CommunityService {
     public void pin(RbacPrincipal p, UUID institution, UUID post, boolean pinned, String reason) {
         UUID author=jdbc.query("select author_user_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=?",
                 rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,post);
-        if(author==null) throw new ResourceNotFoundException("The post could not be found.");
+        if(author==null) throw new ResourceNotFoundException("The post was not available because it may have been removed from the feed or is outside your institution. Next: refresh the feed and choose an available post. Contact your Admin if it should be visible.");
         permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
-        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Add a reason for this pin change.");
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post pin state was not changed because a reason is required. Next: enter a reason and retry. Contact your institution Admin if you lack approval access.");
         int changed=jdbc.update("update app.community_post set is_pinned=?,pinned_by_user_id=?,pinned_at=?,pin_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",
                 pinned,pinned?p.userAccountId():null,pinned?Instant.now():null,pinned?reason:null,p.userAccountId(),p.tenantId(),institution,post);
-        if(changed==0) throw new ResourceNotFoundException("The published post could not be found.");
+        if(changed==0) throw new ResourceNotFoundException("The pin change was not saved because the post is no longer published or available. Next: refresh the feed and retry on a published post. Contact your Admin if the post should be available.");
     }
 
     @Transactional
     public void like(RbacPrincipal p, UUID institution, UUID post) {
         authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
-        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available because it is outside your permitted audience or is no longer published. Next: choose a post shown in your feed. Contact your institution Admin if it should be visible.");
         jdbc.update("insert into app.community_post_reaction(tenant_id,community_post_reaction_id,community_post_id,institution_id,user_id) values(?,?,?,?,?) on conflict(tenant_id,community_post_id,user_id) do nothing",
                 p.tenantId(),UUID.randomUUID(),post,institution,p.userAccountId());
     }
@@ -220,7 +220,7 @@ public class CommunityService {
     public UUID comment(RbacPrincipal p, UUID institution, UUID post, String text) {
         authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
         if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
-        if(text==null||text.isBlank()||text.length()>3000) throw new IllegalArgumentException("Write a comment of up to 3,000 characters.");
+        if(text==null||text.isBlank()||text.length()>3000) throw new IllegalArgumentException("The comment was not added because it is empty or exceeds 3,000 characters. Next: enter a shorter comment and retry. Contact your institution Admin if the limit appears incorrect.");
         UUID id=UUID.randomUUID();
         jdbc.update("insert into app.community_comment(tenant_id,community_comment_id,community_post_id,institution_id,author_user_id,comment_text,created_by,updated_by) values(?,?,?,?,?,?,?,?)",
                 p.tenantId(),id,post,institution,p.userAccountId(),text.trim(),p.userAccountId(),p.userAccountId());
@@ -237,17 +237,17 @@ public class CommunityService {
     @Transactional
     public void hideComment(RbacPrincipal p,UUID institution,UUID comment,String reason,boolean hidden){
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",comment);
-        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Add a moderation reason before changing comment visibility.");
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The comment visibility was not changed because a moderation reason is required. Next: enter the reason and retry. Contact your institution Admin if you lack moderation access.");
         int changed=jdbc.update("update app.community_comment set status=?,hidden_by_user_id=?,hidden_at=?,hide_reason=?,moderation_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_comment_id=?",
                 hidden?"HIDDEN":"VISIBLE",hidden?p.userAccountId():null,hidden?Instant.now():null,hidden?reason:null,reason,p.userAccountId(),p.tenantId(),institution,comment);
-        if(changed==0) throw new ResourceNotFoundException("The comment could not be found.");
+        if(changed==0) throw new ResourceNotFoundException("The comment was not available because it may have changed or is outside your institution. Next: refresh the post and retry. Contact your institution Admin if it should be visible.");
     }
 
     @Transactional
     public UUID report(RbacPrincipal p,UUID institution,UUID post,String reason){
         authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
         if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
-        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Choose a reason for reporting this post.");
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post was not reported because a reason is required. Next: enter a short explanation and retry. Contact your institution Admin if you need help.");
         UUID id=UUID.randomUUID();
         jdbc.update("insert into app.community_post_report(tenant_id,community_post_report_id,community_post_id,institution_id,reported_by_user_id,report_reason) values(?,?,?,?,?,?)",
                 p.tenantId(),id,post,institution,p.userAccountId(),reason.trim());
@@ -262,7 +262,7 @@ public class CommunityService {
         if(post==null||!visiblePost(p,institution,post))
             throw new ResourceNotFoundException("The comment is not available to your audience.");
         if(reason==null||reason.isBlank()||reason.length()>1000)
-            throw new IllegalArgumentException("Add a reason of up to 1,000 characters before reporting this comment.");
+            throw new IllegalArgumentException("The comment was not reported because a reason is missing or too long. Next: enter a reason of up to 1,000 characters and retry. Contact your institution Admin if you need help.");
         UUID id=UUID.randomUUID();
         jdbc.update("insert into app.community_comment_report(tenant_id,community_comment_report_id,institution_id,community_comment_id,reported_by_user_id,report_reason) values(?,?,?,?,?,?)",
                 p.tenantId(),id,institution,comment,p.userAccountId(),reason.trim());
@@ -288,12 +288,12 @@ public class CommunityService {
     public void resolveReport(RbacPrincipal p,UUID institution,UUID report,String decision,String reason){
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",report);
         if(!Set.of("ACTIONED","DISMISSED").contains(decision)||reason==null||reason.isBlank())
-            throw new IllegalArgumentException("Choose an outcome and provide a moderation reason.");
+            throw new IllegalArgumentException("The report outcome was not saved because an outcome or reason is missing. Next: choose Actioned or Dismissed and enter a reason. Contact your institution Admin if you need help.");
         int n=jdbc.update("update app.community_post_report set status=?,outcome_reason=?,resolved_by_user_id=?,resolved_at=? where tenant_id=? and institution_id=? and community_post_report_id=? and status='OPEN'",
                 decision,reason.trim(),p.userAccountId(),Instant.now(),p.tenantId(),institution,report);
         if(n==0) n=jdbc.update("update app.community_comment_report set status=?,outcome_reason=?,resolved_by_user_id=?,resolved_at=? where tenant_id=? and institution_id=? and community_comment_report_id=? and status='OPEN'",
                 decision,reason.trim(),p.userAccountId(),Instant.now(),p.tenantId(),institution,report);
-        if(n==0) throw new ResourceNotFoundException("The report is no longer open or is unavailable.");
+        if(n==0) throw new ResourceNotFoundException("The report outcome was not saved because the report is closed or outside your institution. Next: refresh the moderation queue. Contact your institution Admin if it should remain open.");
     }
 
     @Transactional
@@ -302,10 +302,10 @@ public class CommunityService {
                 rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,post);
         if(author==null) throw new ResourceNotFoundException("The post could not be found.");
         permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
-        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Provide a reason before rejecting this post.");
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post was not rejected because a reason is required. Next: enter the moderation decision reason and retry. Contact your institution Admin if you lack post-approval access.");
         int n=jdbc.update("update app.community_post set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED' and author_user_id<>?",
                 p.userAccountId(),Instant.now(),reason.trim(),p.userAccountId(),p.tenantId(),institution,post,p.userAccountId());
-        if(n==0) throw new ResourceNotFoundException("The published post could not be rejected by this account.");
+        if(n==0) throw new ResourceNotFoundException("The post was not rejected because it is no longer published or your account lacks post-approval authority. Next: refresh the moderation queue and retry if it remains eligible. Contact your institution Admin if access is incorrect.");
     }
 
     @Transactional(readOnly=true)
@@ -327,7 +327,7 @@ public class CommunityService {
     @Transactional
     public void setWordFilter(RbacPrincipal p,UUID institution,String word,boolean active){
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",null);
-        if(word==null||word.trim().length()<2||word.trim().length()>100) throw new IllegalArgumentException("Enter a filter term between 2 and 100 characters.");
+        if(word==null||word.trim().length()<2||word.trim().length()>100) throw new IllegalArgumentException("The moderation filter was not saved because the term must contain 2 to 100 characters. Next: correct the term and retry. Contact your institution Admin if the limit appears incorrect.");
         jdbc.update("insert into app.community_word_filter(tenant_id,institution_id,word_filter_id,match_text,is_active,created_by,updated_by) values(?,?,?,?,?,?,?) on conflict(tenant_id,institution_id,match_text) do update set is_active=excluded.is_active,updated_at=now(),updated_by=excluded.updated_by",
                 p.tenantId(),institution,UUID.randomUUID(),word.trim(),active,p.userAccountId(),p.userAccountId());
     }
@@ -340,7 +340,7 @@ public class CommunityService {
                 && !audiences.canSee(p,c.institutionId(),c.audienceKind(),c.audienceTargetId()))
             throw new UnauthorizedException("Your current role is not assigned to that class, section, department, program or semester. Choose an assigned audience or contact your Admin.");
         if(c.title()==null||c.title().isBlank()||c.startsAt()==null||c.endsAt()==null||!c.endsAt().isAfter(c.startsAt())||c.place()==null||c.place().isBlank())
-            throw new IllegalArgumentException("Enter an event title, valid start and end times, and a place.");
+            throw new IllegalArgumentException("The event proposal was not created because its title, schedule or place is missing or invalid. Next: complete the required event details and retry. Contact your institution Admin if the form is incorrect.");
         UUID id=UUID.randomUUID();
         jdbc.update("insert into app.community_event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_APPROVAL',?,?)",
                 p.tenantId(),id,c.institutionId(),p.userAccountId(),c.title().trim(),c.description()==null?"":c.description(),c.startsAt(),c.endsAt(),c.place().trim(),c.audienceKind(),c.audienceTargetId(),c.capacity(),c.feeAmount(),c.registrationForm()==null?null:new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(c.registrationForm()).toString(),p.userAccountId(),p.userAccountId());
@@ -366,7 +366,7 @@ public class CommunityService {
     @Transactional
     public String rsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
-        if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience.");
+        if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available because it is outside your permitted audience or is no longer open. Next: choose an event shown in your calendar. Contact your institution Admin if it should be visible.");
         String eventStatus=jdbc.queryForObject("select status from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
                 String.class,p.tenantId(),institution,event);
         if(!"APPROVED".equals(eventStatus)) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_OPEN","RSVP is available only for approved upcoming events. Next: choose an approved event in the calendar. Contact your institution Admin if the event status looks incorrect.");
@@ -389,7 +389,7 @@ public class CommunityService {
         authorize(p,institution,"EVENT_RSVP",event);
         int n=jdbc.update("update app.community_event_rsvp set status='CANCELLED',cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
                 Instant.now(),Instant.now(),p.tenantId(),institution,event,p.userAccountId());
-        if(n==0) throw new ResourceNotFoundException("Your active registration could not be found.");
+        if(n==0) throw new ResourceNotFoundException("Your registration was not cancelled because no active RSVP was found. Next: refresh the event details and check your registration status. Contact your institution Admin if it is still shown as active.");
         if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED");
     }
 
@@ -400,11 +400,11 @@ public class CommunityService {
                 p.tenantId(),institution,event);
         if(eventRows.isEmpty()||!"APPROVED".equals(eventRows.get(0).get("status"))
                 ||!((java.sql.Timestamp)eventRows.get(0).get("starts_at")).toInstant().isAfter(Instant.now()))
-            throw new BusinessRuleViolationException("COMMUNITY_EVENT_REMINDER_WINDOW","Reminders can be sent only for approved upcoming events.");
+            throw new BusinessRuleViolationException("COMMUNITY_EVENT_REMINDER_WINDOW","Reminders were not queued because the event is not approved and upcoming. Next: choose an approved future event. Contact your institution Admin if its status or schedule is incorrect.");
         List<UUID> recipients=jdbc.query("select user_id from app.community_event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and status='CONFIRMED'",
                 rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
                 p.tenantId(),institution,event);
-        if(recipients.isEmpty()) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NO_CONFIRMED_RSVPS","There are no confirmed attendees to remind.");
+        if(recipients.isEmpty()) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NO_CONFIRMED_RSVPS","Reminders were not queued because the event has no confirmed attendees. Next: check the RSVP list and retry when registrations are confirmed. Contact your institution Admin if the list is incorrect.");
         for(UUID recipient:recipients) jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_REMINDER')",
                 p.tenantId(),UUID.randomUUID(),institution,event,recipient);
         if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"EVENT_REMINDER");
@@ -421,8 +421,8 @@ public class CommunityService {
     public void markAttendance(RbacPrincipal p,UUID institution,UUID event,UUID attendee,String status){
         authorizeEventManager(p,institution,event);
         Integer confirmed=jdbc.queryForObject("select count(*) from app.community_event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status='CONFIRMED'",Integer.class,p.tenantId(),institution,event,attendee);
-        if(confirmed==null||confirmed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_RSVP_REQUIRED","Attendance can be recorded only for a confirmed registration.");
-        if(!Set.of("PRESENT","ABSENT","EXCUSED").contains(status)) throw new IllegalArgumentException("Choose a valid attendance status.");
+        if(confirmed==null||confirmed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_RSVP_REQUIRED","Attendance was not recorded because the selected person has no confirmed RSVP. Next: choose a confirmed attendee. Contact your institution Admin if the registration is correct.");
+        if(!Set.of("PRESENT","ABSENT","EXCUSED").contains(status)) throw new IllegalArgumentException("Attendance was not saved because the status is invalid. Next: choose Present, Absent or Excused and retry. Contact your institution Admin if the options are incorrect.");
         jdbc.update("insert into app.community_event_attendance(tenant_id,attendance_id,institution_id,community_event_id,user_id,attendance_status,marked_by_user_id) values(?,?,?,?,?,?,?) on conflict(tenant_id,community_event_id,user_id) do update set attendance_status=excluded.attendance_status,marked_by_user_id=excluded.marked_by_user_id,marked_at=now()",
                 p.tenantId(),UUID.randomUUID(),institution,event,attendee,status,p.userAccountId());
     }
@@ -442,7 +442,7 @@ public class CommunityService {
     @Transactional
     public UUID addGalleryItem(RbacPrincipal p,UUID institution,UUID event,UUID file,String caption,boolean photoConsentDeclaration){
         authorizeEventManager(p,institution,event);
-        if(!photoConsentDeclaration) throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","Confirm that every child in these photos has consent or none is identifiable. The gallery item was not added.");
+        if(!photoConsentDeclaration) throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","The gallery photo was not added because the uploader declaration is missing. Next: confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");
         String contentType=jdbc.queryForObject("select content_type from app.file_object where tenant_id=? and file_id=? and institution_id=? and status='ACTIVE' and scan_status='CLEAN'",
                 String.class,p.tenantId(),file,institution);
         if(contentType==null||!contentType.toLowerCase(Locale.ROOT).startsWith("image/"))
@@ -471,18 +471,18 @@ public class CommunityService {
         authorizeEventManager(p,institution,event);
         int n=jdbc.update("update app.community_event set status='COMPLETED',completed_at=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_event_id=? and status='APPROVED' and ends_at<=?",
                 Instant.now(),p.userAccountId(),p.tenantId(),institution,event,Instant.now());
-        if(n==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_ENDED","An approved event can be marked complete only after its scheduled end time.");
+        if(n==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_ENDED","The event was not marked complete because its scheduled end time has not passed. Next: wait until the event ends and retry. Contact your institution Admin if the schedule is incorrect.");
     }
 
     private void authorizeEventManager(RbacPrincipal p,UUID institution,UUID event){
         List<UUID> organisers=jdbc.query("select proposed_by_user_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
                 rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
                 p.tenantId(),institution,event);
-        if(organisers.isEmpty()) throw new ResourceNotFoundException("The event is unavailable.");
+        if(organisers.isEmpty()) throw new ResourceNotFoundException("The event is unavailable because it may have changed or is outside your institution. Next: refresh your permitted event calendar. Contact your Admin if it should be available.");
         boolean organiser=p.userAccountId().equals(organisers.get(0))
                 &&permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.NONE).allowed();
         boolean approver=permissions.can(p,"EVENT_APPROVE",RbacScope.institution(institution),RbacTarget.of(organisers.get(0))).allowed();
-        if(!organiser&&!approver) throw new UnauthorizedException("Only this event's organiser or an event approver can manage attendance and gallery items. Contact your Admin if access is needed.");
+        if(!organiser&&!approver) throw new UnauthorizedException("Attendance and gallery were not changed because your account is neither the event organiser nor an event approver. Next: ask the organiser or approver to make the change. Contact your Admin if your role is incorrect.");
     }
 
     @Transactional(readOnly=true)
