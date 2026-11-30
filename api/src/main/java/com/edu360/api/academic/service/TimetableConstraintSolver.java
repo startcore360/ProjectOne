@@ -2,6 +2,7 @@ package com.edu360.api.academic.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -32,7 +33,12 @@ public final class TimetableConstraintSolver {
     public record Pin(UUID allocationId, UUID sectionId, UUID subjectGroupId, UUID roomId,
             int dayOfWeek, int periodNo, String label) {}
     public record Existing(UUID sectionId, UUID subjectGroupId, UUID teacherId, UUID roomId,
-            int dayOfWeek, int periodNo) {}
+            int dayOfWeek, int periodNo, String startTime, String endTime) {
+        public Existing(UUID sectionId, UUID subjectGroupId, UUID teacherId, UUID roomId,
+                int dayOfWeek, int periodNo) {
+            this(sectionId, subjectGroupId, teacherId, roomId, dayOfWeek, periodNo, null, null);
+        }
+    }
     public record Placement(UUID allocationId, UUID sectionId, UUID subjectGroupId, UUID teacherId,
             UUID roomId, int dayOfWeek, int periodNo, String startTime, String endTime) {}
     public record Unplaced(UUID allocationId, String subjectName, int periodOrdinal, String reason) {}
@@ -178,6 +184,7 @@ public final class TimetableConstraintSolver {
         private final Set<DayTarget> occupiedTargets = new HashSet<>();
         private final Set<TeacherPeriod> occupiedTeachers = new HashSet<>();
         private final Set<RoomPeriod> occupiedRooms = new HashSet<>();
+        private final List<Existing> occupiedTimeSlots = new ArrayList<>();
         private final Map<TeacherDay, Integer> teacherDaily = new HashMap<>();
         private final Map<UUID, Integer> teacherWeekly = new HashMap<>();
         private final Map<AllocationDay, Integer> allocationDaily = new HashMap<>();
@@ -192,6 +199,7 @@ public final class TimetableConstraintSolver {
             this.seed = seed;
             this.deadline = deadline;
             this.limits = limits;
+            occupiedTimeSlots.addAll(existing);
             for (Existing slot : existing) {
                 if (slot.sectionId() != null || slot.subjectGroupId() != null) {
                     occupiedTargets.add(new DayTarget(slot.sectionId() != null ? slot.sectionId() : slot.subjectGroupId(),
@@ -266,6 +274,15 @@ public final class TimetableConstraintSolver {
                         || (candidate.roomId() != null && occupiedRooms.contains(new RoomPeriod(candidate.roomId(), cell.dayOfWeek(), cell.periodNo())))
                         || !limit.workingDays().contains(cell.dayOfWeek())
                         || limit.unavailableSlots().contains(key(cell))) return false;
+                for (Existing booked : occupiedTimeSlots) {
+                    if (booked.dayOfWeek() == cell.dayOfWeek()
+                            && overlaps(cell.startTime(), cell.endTime(), booked.startTime(), booked.endTime())
+                            && (demand.teacherId().equals(booked.teacherId())
+                                || (candidate.roomId() != null && candidate.roomId().equals(booked.roomId()))
+                                || sameTarget(demand.sectionId(), demand.subjectGroupId(), booked.sectionId(), booked.subjectGroupId()))) {
+                        return false;
+                    }
+                }
             }
             return true;
         }
@@ -287,6 +304,8 @@ public final class TimetableConstraintSolver {
                         demand.teacherId(), candidate.roomId(), cell.dayOfWeek(), cell.periodNo(), cell.startTime(), cell.endTime());
                 placements.add(placement);
                 added.add(placement);
+                occupiedTimeSlots.add(new Existing(demand.sectionId(), demand.subjectGroupId(), demand.teacherId(),
+                        candidate.roomId(), cell.dayOfWeek(), cell.periodNo(), cell.startTime(), cell.endTime()));
             }
             return added;
         }
@@ -295,6 +314,7 @@ public final class TimetableConstraintSolver {
             Demand demand = unit.demand();
             for (Placement placement : added) {
                 placements.remove(placements.size() - 1);
+                occupiedTimeSlots.remove(occupiedTimeSlots.size() - 1);
                 occupiedTargets.remove(new DayTarget(demand.sectionId() != null ? demand.sectionId() : demand.subjectGroupId(),
                         demand.subjectGroupId() != null, placement.dayOfWeek(), placement.periodNo()));
                 occupiedTeachers.remove(new TeacherPeriod(demand.teacherId(), placement.dayOfWeek(), placement.periodNo()));
@@ -304,6 +324,12 @@ public final class TimetableConstraintSolver {
                 decrement(allocationDaily, new AllocationDay(demand.allocationId(), placement.dayOfWeek()));
                 decrement(teacherDayPeriods, new TeacherDay(demand.teacherId(), placement.dayOfWeek()));
             }
+        }
+
+        private boolean overlaps(String startA, String endA, String startB, String endB) {
+            if (startA == null || endA == null || startB == null || endB == null) return false;
+            return LocalTime.parse(startA).isBefore(LocalTime.parse(endB))
+                    && LocalTime.parse(startB).isBefore(LocalTime.parse(endA));
         }
 
         private int penalty(Demand demand, Candidate candidate) {
