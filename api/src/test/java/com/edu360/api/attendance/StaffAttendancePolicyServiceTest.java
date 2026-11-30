@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class StaffAttendancePolicyServiceTest {
     private StaffAttendancePolicyService.PolicyRequest valid() {
         return new StaffAttendancePolicyService.PolicyRequest(5,10,180,360,List.of(7),true,
-                LocalDate.of(2026,11,7),LocalTime.of(8,0),LocalTime.of(16,0),"Asia/Kolkata");
+                LocalDate.of(2026,11,7),LocalTime.of(8,0),LocalTime.of(16,0));
     }
 
     @Test
@@ -33,7 +33,7 @@ class StaffAttendancePolicyServiceTest {
     }
 
     @Test
-    void rejectsDuplicateWeeklyOffDaysAndInvalidTimezone() {
+    void rejectsDuplicateWeeklyOffDays() {
         assertThatThrownBy(() -> StaffAttendancePolicyService.validate(
                 new StaffAttendancePolicyService.PolicyRequest(5,10,180,360,List.of(7,7),false,
                         null,LocalTime.of(8,0),LocalTime.of(16,0),"Asia/Kolkata")))
