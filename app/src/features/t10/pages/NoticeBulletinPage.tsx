@@ -23,6 +23,7 @@ import {
 
 export default function NoticeBulletinPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
+  const currentUserId = useAppSelector((s) => s.auth.user?.userAccountId ?? "");
   const activeInstitution = useActiveInstitutionId();
   const actions = useAppSelector(
     (s) => s.tenantPermissions.current?.allowedActions ?? []
@@ -96,37 +97,43 @@ export default function NoticeBulletinPage() {
       .catch(() => { setAudienceOptions([]); setAudienceId(""); setError("Audience choices could not be loaded. Check institution access and contact your Admin."); });
   }, [tenant, effectiveInstitution, audienceKind]);
 
+  const payload = () => ({
+    institutionId: effectiveInstitution, title: title.trim(), body: body.trim(),
+    targetRoles: targetRoleCodes, targetKind: "ROLE", targetId: null,
+    audienceKind, audienceId: ["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) ? audienceId : null,
+    expiresAt: expiresAt || null, approvalRequired, urgent, requiresAcknowledgment,
+  });
+  const resetForm = () => { setTitle(""); setBody(""); setTargetRoleCodes([]); setAudienceKind("INSTITUTION"); setAudienceId(""); setExpiresAt(""); setApprovalRequired(false); setUrgent(false); setRequiresAcknowledgment(false); };
+  const saveDraft = async () => {
+    if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) { setError("Add a title and message before saving the draft."); return; }
+    if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before saving."); return; }
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { await t10Api.saveNoticeDraft(tenant, payload()); resetForm(); setSuccessMsg("Draft saved. It is not visible to recipients until published."); await load(); }
+    catch { setError("The draft could not be saved. Check the audience and institution access, then contact your Admin."); }
+    finally { setBusy(false); }
+  };
   const publish = async () => {
-    if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) return;
-    setBusy(true);
-    setError("");
-    setSuccessMsg("");
-    try {
-      const targetRoles = targetRoleCodes;
-      await t10Api.publishNotice(tenant, {
-        institutionId: effectiveInstitution,
-        title: title.trim(),
-        body: body.trim(),
-        targetRoles,
-        targetKind,
-        targetId: targetKind === "INSTITUTION" ? effectiveInstitution : null,
-        urgent,
-        requiresAcknowledgment,
-      });
-      setTitle("");
-      setBody("");
-      setTargetRoleCodes([]);
-      setUrgent(false);
-      setRequiresAcknowledgment(false);
-      setSuccessMsg("Notice published successfully.");
-      await load();
-    } catch {
-      setError(
-        "Notice could not be published. Check your permission, target roles and institution scope."
-      );
-    } finally {
-      setBusy(false);
-    }
+    if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) { setError("Add a title and message before publishing."); return; }
+    if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before publishing."); return; }
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { const draft = await t10Api.saveNoticeDraft(tenant, payload()); const result = await t10Api.publishNoticeDraft(tenant, effectiveInstitution, draft.noticeId); resetForm(); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The notice was submitted for approval. A different authorised person must approve it before publication." : "The notice was published to its selected audience."); await load(); }
+    catch { setError("The notice could not be published. It may remain a draft; check its audience and permissions, then contact your Admin."); await load(); }
+    finally { setBusy(false); }
+  };
+  const approve = async (notice: NoticeType) => {
+    if (!tenant || !effectiveInstitution) return;
+    const reason = window.prompt("Reason for approving this notice"); if (!reason?.trim()) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { await t10Api.approveNotice(tenant, effectiveInstitution, notice.notice_id, reason.trim()); setSuccessMsg("The notice was approved and published."); await load(); }
+    catch { setError("The notice could not be approved. Its preparer cannot approve it; ask another authorised approver or contact your Admin."); }
+    finally { setBusy(false); }
+  };
+  const publishSavedDraft = async (notice: NoticeType) => {
+    if (!tenant || !effectiveInstitution) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { const result = await t10Api.publishNoticeDraft(tenant, effectiveInstitution, notice.notice_id); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The draft was submitted for approval." : "The draft was published."); await load(); }
+    catch { setError("The draft could not be published. Check its status and your access, then contact your Admin."); }
+    finally { setBusy(false); }
   };
 
   return (
