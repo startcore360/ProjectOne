@@ -493,7 +493,7 @@ public class IdCardService {
                 canExport ? "ID_CARD_EXPORT" : "ID_CARD_REPLACEMENT_REQUEST",
                 "ID_CARD_ISSUANCE", issuanceId, card.institutionId(), null,
                 Map.of("cardNumber", card.cardNumber()), 1, "P", "SUCCESS"));
-        return renderer.toSvg(cardData(principal.tenantId(),card), card.qrToken());
+        return renderer.toSvg(cardData(principal.tenantId(),card), publicVerificationUrl(card.qrToken()));
     }
 
     @Transactional
@@ -521,7 +521,7 @@ public class IdCardService {
                 "ID_CARD_ISSUANCE", cards.getFirst().issuanceId(), institutionId, null,
                 Map.of("recordCount", cards.size()), cards.size(), "P", "SUCCESS"));
         return renderer.toPdf(cards.stream().map(card -> cardData(principal.tenantId(),card)).toList(),
-                cards.stream().map(Card::qrToken).toList());
+                cards.stream().map(card -> publicVerificationUrl(card.qrToken())).toList());
     }
 
     @Transactional(readOnly=true)
@@ -730,6 +730,10 @@ public class IdCardService {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
         RbacScope scope = permissions.targetScope(caller, institutionId, null);
         permissions.authorize(caller, action, scope, target);
+    }
+
+    private String publicVerificationUrl(String token) {
+        return "/api/public/id-cards/verify/" + token;
     }
 
     private String qrToken(UUID tenantId, UUID institutionId, UUID profileId, String subjectType,
