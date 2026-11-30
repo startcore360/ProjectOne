@@ -31,8 +31,6 @@ ALTER TABLE app.event ADD CONSTRAINT ck_event_status
 ALTER TABLE app.event ADD CONSTRAINT uq_community_event_institution UNIQUE(tenant_id,institution_id,community_event_id);
 ALTER TABLE app.event ADD CONSTRAINT fk_community_event_approver
  FOREIGN KEY(tenant_id,approved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT;
-ALTER TABLE app.event ADD CONSTRAINT fk_community_event_approval_request
- FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
 ALTER TABLE app.event ADD CONSTRAINT fk_community_event_calendar
  FOREIGN KEY(tenant_id,calendar_event_id) REFERENCES app.academic_calendar_event(tenant_id,academic_calendar_event_id) ON DELETE RESTRICT;
 ALTER TABLE app.event ADD CONSTRAINT ck_community_event_audience
