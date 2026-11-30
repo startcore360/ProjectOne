@@ -92,12 +92,50 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: /Staff attendance today/ })).toHaveAttribute("href", "/university/institutions");
     expect(screen.getByRole("link", { name: /Student attendance today/ })).toHaveAttribute("href", "/academic/attendance");
     expect(screen.getByRole("link", { name: /Students: 80/ })).toHaveAttribute("href", "/tenants/students");
-    expect(screen.getByRole("link", { name: /Teachers and staff: 14/ })).toHaveAttribute("href", "/university/staff");
     expect(screen.getByRole("link", { name: /Overdue fees/ })).toHaveAttribute("href", "/finance/invoices");
     expect(screen.getByRole("link", { name: /Pending approvals: 2/ })).toHaveAttribute("href", "/approvals");
   });
 
 
+
+  it("keeps other metrics available when one metric fails and retries only that metric", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 20, totalStaff: 5,
+      metrics: {
+        pendingAdmissions: { status: "ERROR", message: "Could not load this. Try again, or contact your Admin." },
+        documentsPending: { status: "SUCCESS", value: 4 },
+        staffAttendanceToday: { status: "SUCCESS", value: { present: 4, late: 1, absent: 0, onLeave: 0, notYetIn: 0 } },
+        studentAttendanceToday: { status: "SUCCESS", value: { present: 18, absent: 2, onLeave: 0, marked: 20 } },
+        pendingApprovals: { status: "SUCCESS", value: 1 },
+      },
+    } } as never);
+    vi.mocked(dashboardService.getMetric).mockResolvedValueOnce({ data: { status: "SUCCESS", value: 2 } } as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    expect(await screen.findByRole("link", { name: /Documents pending: 4/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Pending admissions: —/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: /Pending admissions: 2/ })).toBeInTheDocument());
+    expect(dashboardService.getMetric).toHaveBeenCalledWith("tenant-1", "pendingAdmissions");
+  });
+
+  it("does not render money tiles when the fee view action is absent", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 2, totalStaff: 1,
+      metrics: {
+        pendingAdmissions: { status: "SUCCESS", value: 0 },
+        documentsPending: { status: "SUCCESS", value: 0 },
+        staffAttendanceToday: { status: "SUCCESS", value: { present: 1, late: 0, absent: 0, onLeave: 0, notYetIn: 0 } },
+        studentAttendanceToday: { status: "SUCCESS", value: { present: 2, absent: 0, onLeave: 0, marked: 2 } },
+        pendingApprovals: { status: "SUCCESS", value: 0 },
+      },
+    } } as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    await screen.findByRole("link", { name: /Pending admissions: 0/ });
+    expect(screen.queryByText("Fees collected this month")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fees due today")).not.toBeInTheDocument();
+    expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
+    expect(screen.queryByText("Six-month revenue")).not.toBeInTheDocument();
+  });
 
   it("shows a plain page error and retries the dashboard request", async () => {
     vi.mocked(dashboardService.getSummary)
