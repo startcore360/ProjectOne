@@ -147,7 +147,6 @@ public final class TimetableConstraintSolver {
                 teacherWeek++;
                 if (booked.dayOfWeek()==candidate.dayOfWeek()) teacherDay++;
             }
-            if (booked.allocationId().equals(candidate.allocationId()) && booked.dayOfWeek()==candidate.dayOfWeek()) allocationDay++;
             if (sameTarget(demand.sectionId(),demand.subjectGroupId(),booked.sectionId(),booked.subjectGroupId())
                     && booked.dayOfWeek()==candidate.dayOfWeek() && overlaps(candidate.startTime(),candidate.endTime(),booked.startTime(),booked.endTime())) return false;
             if (booked.dayOfWeek()==candidate.dayOfWeek() && overlaps(candidate.startTime(),candidate.endTime(),booked.startTime(),booked.endTime())
