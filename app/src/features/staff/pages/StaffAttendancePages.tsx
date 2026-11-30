@@ -221,8 +221,7 @@ export function StaffAttendanceRegisterPage() {
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
-    setLoading(true); setError(null); setLocationError(null); setLocationAccessDenied(false); setLocation(null); setLocationConfigured(false); setLocationError(null); setLocationAccessDenied(false);
-    setLocation(null); setLocationConfigured(false);
+    setLoading(true); setError(null);
     try { const res = await api.get<RegisterPayload>(`/api/tenants/${tenantId}/institutions/${institutionId}/staff-attendance/register`, { params: { date } }); setData(res.data); }
     catch (e) { setError(e); } finally { setLoading(false); }
   }, [tenantId,institutionId,date]);
@@ -294,6 +293,7 @@ export function StaffAttendanceRulesPage() {
   const { tenantId: tenantFromRoute, institutionId } = useParams<{ tenantId: string; institutionId: string }>();
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId) ?? tenantFromRoute;
   const isCollege = useInstitutionType(tenantId, institutionId) === "COLLEGE";
+  const requestVersionRef = useRef(0);
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [location, setLocation] = useState<AttendanceLocation | null>(null);
   const [locationConfigured, setLocationConfigured] = useState(false);
@@ -308,25 +308,34 @@ export function StaffAttendanceRulesPage() {
   const [feedback, setFeedback] = useState("");
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
-    setLoading(true); setError(null);
+    const requestVersion = ++requestVersionRef.current;
+    const isCurrent = () => requestVersionRef.current === requestVersion;
+    setLoading(true); setError(null); setPolicy(null); setFeedback(""); setLocationError(null);
+    setLocationAccessDenied(false); setLocation(null); setLocationConfigured(false); setLocationFeedback("");
     try {
       const policyRes = await api.get<Policy>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-policy");
+      if (!isCurrent()) return;
       setPolicy(policyRes.data); setWeeklyDays((policyRes.data.weeklyOffDays ?? [7]).join(","));
       try {
         const locationRes = await api.get<AttendanceLocation | null>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-location");
+        if (!isCurrent()) return;
         setLocationConfigured(!!locationRes.data);
         setLocation(locationRes.data ?? { latitude: null, longitude: null, radiusMeters: 200, gpsAccuracyThresholdMeters: 50, timezone: "Asia/Kolkata", retentionDays: 180 });
         setLocationError(null); setLocationAccessDenied(false);
       } catch (locationLoadError) {
+        if (!isCurrent()) return;
         const status = (locationLoadError as { response?: { status?: number } })?.response?.status;
         setLocationAccessDenied(status === 403);
         setLocationError(status === 403 ? "You don't have access to manage this attendance location. Contact your Admin." : "Could not load this. Try again, or contact your Admin.");
         setLocationConfigured(false);
         setLocation({ latitude: null, longitude: null, radiusMeters: 200, gpsAccuracyThresholdMeters: 50, timezone: "Asia/Kolkata", retentionDays: 180 });
       }
-    } catch (e) { setError(e); } finally { setLoading(false); }
+    } catch (e) { if (isCurrent()) setError(e); } finally { if (isCurrent()) setLoading(false); }
   }, [tenantId,institutionId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { requestVersionRef.current += 1; };
+  }, [load]);
   const update = <K extends keyof Policy>(key: K, value: Policy[K]) => setPolicy((current) => current ? { ...current, [key]: value } : current);
   const saveLocation = async (event: FormEvent) => {
     event.preventDefault();
