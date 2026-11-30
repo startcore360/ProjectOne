@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
-import { staffService, type TeacherLookupItem } from "../../institution-admin/api/staffService";
 import type { SubjectAllocationItem } from "../../institution-admin/api/academicService";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
 
 type AllocationOption = SubjectAllocationItem & { label:string };
+type TeacherOption = {staff_profile_id:string;full_name:string;staff_assignment_id:string;designation:string};
 type Requirement = {requirement_id:string;subject_allocation_id:string;periods_per_week:number;max_per_day:number|null;needs_double_period:boolean;preferred_part_of_day:string;required_room_kind:string|null;subject_name:string;teacher_name:string;section_name:string|null;group_name:string|null};
 type Availability = {teacher_availability_id:string;staff_profile_id:string;full_name:string;working_days:number[]|string;unavailable_slots:Array<{dayOfWeek:number;periodNo:number}>|string;max_periods_per_day:number;max_periods_per_week:number};
 type Pin = {timetable_pin_id:string;section_id:string|null;subject_group_id:string|null;subject_allocation_id:string|null;day_of_week:number;period_no:number;pin_label:string;target_name:string};
@@ -17,40 +17,42 @@ const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunda
 const PERIODS=Array.from({length:20},(_,i)=>i+1);
 const apiPath=(tenantId:string)=>"/api/tenants/"+tenantId+"/academic/timetable/generation";
 const err=(e:unknown,fallback:string)=>{const x=e as {response?:{data?:{message?:string}}};return x.response?.data?.message??(e instanceof Error?e.message:fallback);};
-function arrayValue<T>(value:T[]|string|null|undefined):T[]{if(Array.isArray(value))return value;if(!value)return[];try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[];}catch{return[];}}
+function arrayValue<T>(value:T[]|string|null|undefined):T[]{if(Array.isArray(value))return value;if(!value)return[];try{const parsed=JSON.parse(value);if(Array.isArray(parsed))return parsed;if(typeof value==="string"&&value.startsWith("{")&&value.endsWith("}"))return value.slice(1,-1).split(",").filter(Boolean).map(x=>Number(x)) as T[];return[];}catch{return[];}}
 function reportValue(value:Report|string):Report{if(typeof value!=="string")return value??{};try{return JSON.parse(value) as Report;}catch{return{};}}
 
 export function TimetableGenerationPanel(props:{tenantId:string;institutionId:string;academicSessionId:string;allocations:AllocationOption[];sections:SectionItem[];onRefresh:()=>void}){
  const {tenantId,institutionId,academicSessionId,allocations,sections,onRefresh}=props;
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[feedback,setFeedback]=useState("");
- const [requirements,setRequirements]=useState<Requirement[]>([]),[availability,setAvailability]=useState<Availability[]>([]),[pins,setPins]=useState<Pin[]>([]),[teachers,setTeachers]=useState<TeacherLookupItem[]>([]);
+ const [requirements,setRequirements]=useState<Requirement[]>([]),[availability,setAvailability]=useState<Availability[]>([]),[pins,setPins]=useState<Pin[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]);
  const [allocationId,setAllocationId]=useState(""),[periods,setPeriods]=useState("4"),[maxPerDay,setMaxPerDay]=useState("2"),[doublePeriod,setDoublePeriod]=useState(false),[preferred,setPreferred]=useState("ANY"),[roomKind,setRoomKind]=useState("");
  const [teacherId,setTeacherId]=useState(""),[workingDays,setWorkingDays]=useState<number[]>([1,2,3,4,5]),[maxDaily,setMaxDaily]=useState("6"),[maxWeekly,setMaxWeekly]=useState("30"),[unavailable,setUnavailable]=useState<Unavailable[]>([]),[unavailableDay,setUnavailableDay]=useState("1"),[unavailablePeriod,setUnavailablePeriod]=useState("1");
  const [pinSection,setPinSection]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
  const [validFrom,setValidFrom]=useState(new Date().toISOString().slice(0,10)),[validTo,setValidTo]=useState(""),[seed,setSeed]=useState("41027"),[scopeType,setScopeType]=useState("ALL"),[scopeId,setScopeId]=useState("");
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
  const activeAllocations=useMemo(()=>allocations.filter(a=>a.status==="ACTIVE"),[allocations]);
- const teacherOptions=useMemo(()=>{const ids=new Set(activeAllocations.map(a=>a.staffAssignmentId));return teachers.filter(t=>ids.has(t.staffAssignmentId));},[activeAllocations,teachers]);
+ const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
 
  async function reload(){
-  const [r,a,p]=await Promise.all([
+  const [r,a,p,t]=await Promise.all([
    api.get<Requirement[]>(apiPath(tenantId)+"/requirements",{params:{institutionId,academicSessionId}}),
    api.get<Availability[]>(apiPath(tenantId)+"/teacher-availability",{params:{institutionId,academicSessionId}}),
    api.get<Pin[]>(apiPath(tenantId)+"/pins",{params:{institutionId,academicSessionId}}),
+   api.get<TeacherOption[]>(apiPath(tenantId)+"/teachers",{params:{institutionId,academicSessionId}}),
   ]);
-  setRequirements(r.data);setAvailability(a.data);setPins(p.data);
+  setRequirements(r.data);setAvailability(a.data);setPins(p.data);setTeachers(t.data);
  }
  useEffect(()=>{
   let active=true;setLoading(true);setError("");setRun(null);
-  Promise.all([reload(),staffService.teacherLookup(tenantId,institutionId,"SUBJECT_ALLOCATE")])
-   .then(([,rows])=>{if(active)setTeachers(rows);})
+  Promise.all([reload()])
+   .then(()=>{})
    .catch(e=>{if(active)setError(err(e,"Unable to load timetable generation setup."));})
    .finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
  },[tenantId,institutionId,academicSessionId]);
  useEffect(()=>{
-  const row=availability.find(item=>item.staff_profile_id===teacherId);if(!row)return;
+  const row=availability.find(item=>item.staff_profile_id===teacherId);
+  if(!row){setWorkingDays([1,2,3,4,5]);setUnavailable([]);setMaxDaily("6");setMaxWeekly("30");return;}
   setWorkingDays(arrayValue<number>(row.working_days));setUnavailable(arrayValue<Unavailable>(row.unavailable_slots));
   setMaxDaily(String(row.max_periods_per_day));setMaxWeekly(String(row.max_periods_per_week));
  },[teacherId,availability]);
@@ -124,7 +126,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   <Panel title="2. Teacher availability" description="Working days, unavailable periods and daily/weekly load limits are combined with approved leave.">
    <form onSubmit={saveAvailability} className="app-form">
     <SelectField id="c7-teacher" label="Assigned teacher" required value={teacherId} onChange={e=>setTeacherId(e.target.value)}>
-     <option value="">Choose an assigned teacher</option>{teacherOptions.map(t=><option key={t.staffProfileId} value={t.staffProfileId}>{t.fullName} · {t.designation}</option>)}
+     <option value="">Choose an assigned teacher</option>{teacherOptions.map(t=><option key={t.staff_profile_id} value={t.staff_profile_id}>{t.full_name} · {t.designation}</option>)}
     </SelectField>
     {teacherId&&<>
      <div className="app-form-grid"><TextField id="c7-max-daily" label="Maximum periods per day" type="number" min="1" max="20" value={maxDaily} onChange={e=>setMaxDaily(e.target.value)}/>
@@ -170,7 +172,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
       <option value="ALL">Whole timetable</option><option value="SECTION">One class / section</option><option value="TEACHER">One teacher</option>
      </SelectField>
      {scopeType==="SECTION"&&<SelectField id="c7-scope-section" label="Class / section" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a class</option>{sections.map(s=><option key={s.sectionId} value={s.sectionId}>{s.sectionName}</option>)}</SelectField>}
-     {scopeType==="TEACHER"&&<SelectField id="c7-scope-teacher" label="Teacher" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a teacher</option>{teacherOptions.map(t=><option key={t.staffProfileId} value={t.staffProfileId}>{t.fullName}</option>)}</SelectField>}
+     {scopeType==="TEACHER"&&<SelectField id="c7-scope-teacher" label="Teacher" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a teacher</option>{teacherOptions.map(t=><option key={t.staff_profile_id} value={t.staff_profile_id}>{t.full_name}</option>)}</SelectField>}
     </div>
     <div className="app-inline-actions"><Button type="submit" busy={busy} disabled={busy||!validFrom||!seed||(scopeType!=="ALL"&&!scopeId)}>Generate draft timetable</Button></div>
    </form>
