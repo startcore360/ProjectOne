@@ -74,8 +74,9 @@ class GuardianChildReadGuardTest {
         when(students.findActiveChildrenByGuardianUser(tenantId, guardianUserId))
                 .thenReturn(List.of(linkedChild));
 
-        assertThrows(ResourceNotFoundException.class,
+        ResourceNotFoundException refused = assertThrows(ResourceNotFoundException.class,
                 () -> service.requireActiveGuardianChild(tenantId, guardian, forgedStudentId));
+        org.junit.jupiter.api.Assertions.assertEquals("Linked child not found.", refused.getMessage());
         verify(students).findActiveChildrenByGuardianUser(tenantId, guardianUserId);
     }
 
