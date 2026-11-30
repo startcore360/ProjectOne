@@ -4,16 +4,16 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
-import tenantPermissionsReducer, { setTenantPermissions } from "../../../../store/slices/tenantPermissionsSlice";
+import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { communityApi } from "../api/communityApi";
 import CommunityPage from "./CommunityPage";
 
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "institution-1"}));
-vi.mock("../../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn()}}));
+vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn()}}));
 vi.mock("../api/communityApi",()=>({communityApi:{
   audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),moderation:vi.fn(),photoConsents:vi.fn(),recordPhotoConsent:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
-  like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),
+  like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),reportComment:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),
   resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),
 }}));
 
@@ -52,6 +52,22 @@ describe("CommunityPage",()=>{
     fireEvent.click(screen.getByRole("button",{name:"Withdraw Community consent"}));
     await waitFor(()=>expect(communityApi.recordPhotoConsent).toHaveBeenCalledWith(
       "tenant-1","institution-1","student-internal-id","COMMUNITY","WITHDRAWN","Guardian request",
+    ));
+  });
+
+  it("reports a visible comment through the existing like/comment action",async()=>{
+    vi.mocked(communityApi.comments).mockResolvedValue([{
+      community_comment_id:"comment-internal-id",comment_text:"A concern",created_at:new Date().toISOString(),
+    }]);
+    vi.mocked(communityApi.reportComment).mockResolvedValue({} as never);
+    renderCommunity(["COMMUNITY_LIKE_COMMENT"],"COLLEGE");
+    await screen.findByText("Welcome back");
+    fireEvent.click(screen.getByRole("button",{name:"View comments"}));
+    expect(await screen.findByText("A concern")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Report this comment"),{target:{value:"Abusive language"}});
+    fireEvent.click(screen.getByRole("button",{name:"Report comment"}));
+    await waitFor(()=>expect(communityApi.reportComment).toHaveBeenCalledWith(
+      "tenant-1","institution-1","comment-internal-id","Abusive language",
     ));
   });
 
