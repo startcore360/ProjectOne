@@ -50,6 +50,23 @@ class AttendanceCorrectionApprovalOutcomeHandlerTest {
     }
 
     @Test
+    void rejectedCorrectionNeverActivatesTheApprovedOverlay() {
+        UUID tenantId=UUID.randomUUID();
+        UUID requestId=UUID.randomUUID();
+        UUID reviewer=UUID.randomUUID();
+        ApprovalRequest request=ApprovalRequest.builder()
+                .subjectType("ATTENDANCE_CORRECTION_REQUEST")
+                .subjectId(requestId)
+                .build();
+
+        handler.apply(tenantId,request,false,reviewer);
+
+        verify(jdbc).update(contains("UPDATE app.attendance_correction_request"),any(Object[].class));
+        verify(jdbc,never()).queryForObject(anyString(),eq(Integer.class),any(Object[].class));
+        verify(jdbc,never()).queryForList(anyString(),any(Object[].class));
+    }
+
+    @Test
     void approvalActivatesOverlayWithoutUpdatingOriginalAttendanceEntry() {
         UUID tenantId=UUID.randomUUID();
         UUID requestId=UUID.randomUUID();
