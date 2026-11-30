@@ -33,18 +33,14 @@ public class StaffCheckinApprovalOutcomeHandler implements ApprovalOutcomeHandle
     private final StaffAttendanceCheckinRepository checkins;
     private final ApprovalStepRepository approvalSteps;
     private final AuditLogService audit;
-    private com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService;
+    private final com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService;
 
     public StaffCheckinApprovalOutcomeHandler(StaffAttendanceCheckinRepository checkins,
-            ApprovalStepRepository approvalSteps, AuditLogService audit) {
+            ApprovalStepRepository approvalSteps, AuditLogService audit,
+            com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService) {
         this.checkins = checkins;
         this.approvalSteps = approvalSteps;
         this.audit = audit;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setDailyAttendanceService(
-            com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService) {
         this.dailyAttendanceService = dailyAttendanceService;
     }
 
@@ -82,7 +78,7 @@ public class StaffCheckinApprovalOutcomeHandler implements ApprovalOutcomeHandle
         row.setReviewNote(remark == null || remark.isBlank() ? null : remark.trim());
         row.setUpdatedBy(actorUserId);
         checkins.save(row);
-        if (approved && dailyAttendanceService != null) {
+        if (approved) {
             dailyAttendanceService.recordCheckIn(tenantId, row.getInstitutionId(), row.getStaffUserId(),
                     row.getStaffAttendanceCheckinId(), row.getCapturedAt(), actorUserId);
         }
