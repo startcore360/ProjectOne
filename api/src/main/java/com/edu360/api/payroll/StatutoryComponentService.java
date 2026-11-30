@@ -23,9 +23,10 @@ public class StatutoryComponentService {
 
     private final JdbcTemplate jdbc;
     private final PayrollOwnerAccessGuard access;
+    private final PayrollSensitiveAccessAudit audit;
 
-    public StatutoryComponentService(JdbcTemplate jdbc,PayrollOwnerAccessGuard access) {
-        this.jdbc=jdbc;this.access=access;
+    public StatutoryComponentService(JdbcTemplate jdbc,PayrollOwnerAccessGuard access,PayrollSensitiveAccessAudit audit) {
+        this.jdbc=jdbc;this.access=access;this.audit=audit;
     }
 
     @Transactional
@@ -66,10 +67,11 @@ public class StatutoryComponentService {
                 statutory?ACCOUNTANT_NOTICE:null);
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     public List<SalaryComponentView> list(UUID tenantId,TenantPrincipal principal,UUID institutionId) {
         RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
         access.authorize(caller,institutionId,"STAFF_RECORD_VIEW","SALARY_STRUCTURE_EDIT",RbacTarget.NONE);
+        audit.recordStructureView(tenantId,institutionId,principal.userAccountId(),"SALARY_COMPONENTS");
         return jdbc.query("""
                 SELECT salary_component_id,component_code,component_name,component_kind,
                        calculation_basis,default_amount,default_percentage,is_statutory
