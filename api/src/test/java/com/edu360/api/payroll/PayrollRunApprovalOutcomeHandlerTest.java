@@ -51,6 +51,19 @@ class PayrollRunApprovalOutcomeHandlerTest {
         verify(jdbc, never()).update(anyString(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
+    @Test
+    @DisplayName("A staff member cannot approve a payroll run containing their own pay")
+    void paidStaffCannotApproveOwnLine() throws Exception {
+        stubRun();
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(TENANT), eq(RUN), eq(APPROVER)))
+                .thenReturn(1);
+
+        assertThrows(BusinessRuleViolationException.class,
+                () -> handler.apply(TENANT, approval(), true, APPROVER));
+
+        verify(jdbc, never()).update(anyString(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
     private void stubRun() throws Exception {
         when(jdbc.query(anyString(), any(ResultSetExtractor.class), eq(TENANT), eq(RUN)))
                 .thenAnswer(invocation -> {
