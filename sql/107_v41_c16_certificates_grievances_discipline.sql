@@ -15,12 +15,12 @@ CREATE TABLE IF NOT EXISTS app.transport_fee_link (
  student_installment_id uuid NOT NULL, linked_at timestamptz NOT NULL DEFAULT now(),
  linked_by_user_id uuid NOT NULL,
  CONSTRAINT uq_transport_fee_link_allocation UNIQUE(tenant_id,transport_allocation_id),
- CONSTRAINT fk_transport_fee_link_installment FOREIGN KEY(tenant_id,student_installment_id)
-  REFERENCES app.student_installment(tenant_id,student_installment_id) ON DELETE RESTRICT,
- CONSTRAINT fk_transport_fee_link_allocation FOREIGN KEY(transport_allocation_id)
-  REFERENCES app.transport_allocation(id) ON DELETE RESTRICT
+ CONSTRAINT fk_transport_fee_link_installment FOREIGN KEY(tenant_id,institution_id,student_installment_id)
+  REFERENCES app.student_installment(tenant_id,institution_id,student_installment_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_transport_fee_link_allocation FOREIGN KEY(tenant_id,institution_id,transport_allocation_id)
+  REFERENCES app.transport_allocation(tenant_id,institution_id,id) ON DELETE RESTRICT
 );
-CREATE INDEX ix_transport_fee_link_student
+CREATE INDEX IF NOT EXISTS ix_transport_fee_link_student
  ON app.transport_fee_link(tenant_id,institution_id,student_profile_id);
 ALTER TABLE app.transport_fee_link ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.transport_fee_link FORCE ROW LEVEL SECURITY;
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS app.grievance_escalation_policy (
 ALTER TABLE app.grievance_case
  ADD COLUMN IF NOT EXISTS escalation_due_at timestamptz,
  ADD COLUMN IF NOT EXISTS escalated_at timestamptz;
-CREATE INDEX ix_grievance_escalation_due
+CREATE INDEX IF NOT EXISTS ix_grievance_escalation_due
  ON app.grievance_case(tenant_id,institution_id,escalation_due_at)
  WHERE escalated_at IS NULL AND status NOT IN ('RESOLVED','DISMISSED');
 ALTER TABLE app.grievance_escalation_policy ENABLE ROW LEVEL SECURITY;
@@ -141,7 +141,7 @@ GRANT SELECT,INSERT,UPDATE ON app.grievance_escalation_policy TO edu_app;
 GRANT SELECT ON app.grievance_escalation_policy TO edu_report;
 
 CREATE OR REPLACE FUNCTION app.fn_grievance_escalation_deadline()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $c16$
 DECLARE due_days integer;
 BEGIN
  SELECT escalation_after_days INTO due_days FROM app.grievance_escalation_policy
@@ -150,7 +150,7 @@ BEGIN
   NEW.escalation_due_at:=NEW.submitted_at+make_interval(days=>due_days);
  END IF;
  RETURN NEW;
-END $;
+END $c16$;
 DROP TRIGGER IF EXISTS trg_grievance_escalation_deadline ON app.grievance_case;
 CREATE TRIGGER trg_grievance_escalation_deadline
  BEFORE INSERT ON app.grievance_case
