@@ -52,7 +52,7 @@ public class StaffAttendanceEndOfDayJob {
     }
 
     /** Poll frequently so institutions in different time zones are evaluated on their own day. */
-    @Scheduled(cron = "0 */5 * * * *")
+    @Scheduled(cron = "0 */5 * * * *", zone = "UTC")
     public void runInstitutionLocalDays() {
         int created = 0, finalized = 0, unchanged = 0, failed = 0, tenantCount = 0;
         for (Tenant tenant : tenants.findAllByOrderByTenantNameAsc()) {
