@@ -14,7 +14,7 @@ vi.mock("../../institution-admin/api/institutionService",()=>({institutionServic
 vi.mock("../api/communityApi",()=>({communityApi:{
   audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),moderation:vi.fn(),photoConsents:vi.fn(),recordPhotoConsent:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
   like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),reportComment:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),
-  resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),
+  resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),markAttendance:vi.fn(),
 }}));
 
 function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER"){
