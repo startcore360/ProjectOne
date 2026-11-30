@@ -10,7 +10,7 @@ public interface AttendanceVerifier {
 
     record VerificationRequest(UUID tenantId, UUID institutionId, UUID staffUserId,
             BigDecimal latitude, BigDecimal longitude, BigDecimal gpsAccuracyMeters,
-            UUID photoFileId, List<String> livenessFrames) {}
+            UUID photoFileId, List<byte[]> livenessFrames) {}
 
     record VerificationResult(boolean accepted, boolean provisional, String reasonCode,
             String userMessage, BigDecimal distanceMeters, BigDecimal confidence) {}
