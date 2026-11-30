@@ -99,6 +99,12 @@ class IdCardRendererTest {
                 List.of("signed-student-token-1", "signed-student-token-2"));
 
         assertThat(new String(pdf, java.nio.charset.StandardCharsets.US_ASCII)).startsWith("%PDF");
+        try (var document=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertThat(document.getNumberOfPages()).isEqualTo(2);
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document)).contains("PHOTO");
+        } catch (java.io.IOException ex) {
+            throw new AssertionError("The generated identity-card PDF should be readable.",ex);
+        }
     }
 
     @Test
