@@ -482,8 +482,8 @@ public final class TimetableConstraintSolver {
         private String reason(Unit unit, List<Candidate> options) {
             Demand demand = unit.demand();
             if (options.isEmpty()) {
-                if (demand.requiredRoomKind() != null) return "No active " + roomKindLabel(demand.requiredRoomKind()) + " is available for this period.";
-                return "No configured period fits this class, section or programme requirement.";
+                if (demand.requiredRoomKind() != null) return "No active " + roomKindLabel(demand.requiredRoomKind()) + " is available for this period. Classify or add a suitable room, or contact your institution Admin for help.";
+                return "No configured period fits this class, section or programme requirement. Review the period structure and contact your institution Admin if you need help.";
             }
             TeacherLimit limit = limits.getOrDefault(demand.teacherId(),
                     new TeacherLimit(Set.of(1, 2, 3, 4, 5), Set.of(), 6, 30));
@@ -501,15 +501,15 @@ public final class TimetableConstraintSolver {
                     if (candidate.roomId() == null || !occupiedRooms.contains(new RoomPeriod(candidate.roomId(), cell.dayOfWeek(), cell.periodNo()))) roomFree = true;
                 }
             }
-            if (!teacherFree) return "No teacher-free period remains within the teacher's working days and availability.";
-            if (!roomFree) return "No suitable room is free in the available periods.";
-            if (!classFree) return "The teaching group already has another subject or a fixed event in every suitable period.";
+            if (!teacherFree) return "No teacher-free period remains within the teacher's working days and availability. Review the teacher's working days and unavailable periods, or contact your institution Admin.";
+            if (!roomFree) return "No suitable room is free in the available periods. Review room assignments or contact your institution Admin.";
+            if (!classFree) return "The teaching group already has another subject or a fixed event in every suitable period. Review the fixed periods or contact your institution Admin.";
             if (teacherWeekly.getOrDefault(demand.teacherId(), 0) >= limit.maxPeriodsPerWeek()
                     || teacherDaily.entrySet().stream().anyMatch(e -> e.getKey().teacherId().equals(demand.teacherId())
                         && e.getValue() >= limit.maxPeriodsPerDay())) {
-                return "The teacher's daily or weekly teaching limit has been reached.";
+                return "The teacher's daily or weekly teaching limit has been reached. Review the saved load limits or contact your institution Admin.";
             }
-            return "No period satisfies all teacher, class, room and daily-load constraints.";
+            return "No period satisfies all teacher, teaching group, room and daily-load constraints. Review availability, fixed periods and room requirements, or contact your institution Admin.";
         }
 
         private <K> void decrement(Map<K, Integer> counts, K key) {
