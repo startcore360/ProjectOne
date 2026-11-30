@@ -245,7 +245,7 @@ public class PayrollWorkflowService {
         String primary = isSchool(type) ? "SCHOOL_PRINCIPAL"
                 : ("UNIVERSITY".equalsIgnoreCase(type) ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
         if (primary.equalsIgnoreCase(requesterRole)) {
-            return "UNIVERSITY".equalsIgnoreCase(type) ? "FINANCE_DIRECTOR" : "MANAGEMENT";
+            return "FINANCE_DIRECTOR";
         }
         return primary;
     }
