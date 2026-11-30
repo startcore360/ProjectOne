@@ -35,8 +35,8 @@ export default function DashboardPage() {
 
   if (user?.userType === "GUARDIAN") {
     return <div className="app-page">
-      <PageHeader title={renderGreeting(user.displayName)} description="Choose a child linked to your account to see their details. At the moment, only the student code and status are shown." />
-      <GuardianChildSwitcher value={selectedChildId} onChange={setSelectedChildId} />
+      <PageHeader title={renderGreeting(user.displayName)} description="Choose one of your children from the active guardian links verified by the institution. Child-specific attendance, results, notices and fee details are not shown until their server-side read access is available." />
+      <GuardianChildSwitcher tenantId={user.tenantId ?? ""} value={selectedChildId} onChange={setSelectedChildId} />
     </div>;
   }
 
