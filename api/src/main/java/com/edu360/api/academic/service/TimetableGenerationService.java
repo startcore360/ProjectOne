@@ -460,6 +460,9 @@ public class TimetableGenerationService {
             throw new ResourceNotFoundException("The subject allocation is no longer active. Refresh the timetable and try again.");
         }
         UUID sessionId = (UUID) target.get("academic_session_id");
+        if (department != null && !department.equals(allocationDepartment(tenantId, institutionId, subjectAllocationId, sessionId))) {
+            throw new ResourceNotFoundException("The subject allocation is not available in your department.");
+        }
         UUID assignedTeacher = (UUID) target.get("staff_profile_id");
         Set<UUID> absentUsers = attendanceReadPort.staffAwayOn(tenantId, institutionId, date).stream()
                 .map(com.edu360.api.attendance.SubstitutePlanningAttendanceReadPort.StaffAway::staffUserId)
