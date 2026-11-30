@@ -32,8 +32,8 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
     void approvalWaivesRemainingBalanceAndRecordsDecision() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
-        LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(
-                jdbc,mock(AuditLogService.class));
+         AuditLogService audit=mock(AuditLogService.class);
+        LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(jdbc,audit);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
         UUID fine=UUID.randomUUID(),requester=UUID.randomUUID(),approver=UUID.randomUUID(),approvalId=UUID.randomUUID();
         ApprovalRequest request=request(waiver,approvalId);
@@ -41,17 +41,20 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
             String sql=invocation.getArgument(0);
             if(sql.contains("approval_step")) return "Approved with supporting evidence.";
             if(sql.contains("FROM app.library_fine ")) return Map.of("amount",new BigDecimal("100.00"),
-                    "amountPaid",new BigDecimal("20.00"),"waivedAmount",new BigDecimal("10.00"));
+                    "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"));
             return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
         }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
 
         handler.apply(tenant,request,true,approver);
 
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET waived_amount=waived_amount+?"),
-                org.mockito.ArgumentMatchers.argThat(args -> args.length==5
+                org.mockito.ArgumentMatchers.argThat(args -> args.length==4
                         && new BigDecimal("70.00").equals(args[0])));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET status=?,decided_by_user_id=?"),
                 any(Object[].class));
+        verify(audit).record(com.edu360.api.audit.AuditEventType.APPROVAL,
+                org.mockito.ArgumentMatchers.isNull(),eq(approver.toString()),eq(tenant.toString()),
+                eq("Library fine waiver approved and balance waived."));
     }
 
     @Test
@@ -68,7 +71,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
 
         assertThatThrownBy(()->handler.apply(tenant,request,true,requester))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("cannot approve or reject");
+                .hasMessageContaining("cannot approve their own");
         org.mockito.Mockito.verify(jdbc,org.mockito.Mockito.never()).update(anyString(),any(Object[].class));
     }
 
