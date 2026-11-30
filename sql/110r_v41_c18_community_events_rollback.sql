@@ -1,5 +1,7 @@
 -- C18 / 110 rollback. Run only after event services and notification dispatch have stopped.
 BEGIN;
+DELETE FROM app.academic_calendar_event cal USING app.community_event e
+ WHERE cal.tenant_id=e.tenant_id AND cal.academic_calendar_event_id=e.calendar_event_id;
 DROP TABLE IF EXISTS app.community_event_gallery_student_tag;
 DROP TABLE IF EXISTS app.community_event_gallery_item;
 DROP TABLE IF EXISTS app.community_event_attendance;
