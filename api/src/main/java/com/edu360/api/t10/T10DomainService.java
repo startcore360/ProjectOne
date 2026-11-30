@@ -425,6 +425,17 @@ public class T10DomainService {
             """,tenant,institution,routeId);
     }
     @Transactional(readOnly=true)
+    public List<Map<String,Object>> transportManifest(UUID tenant,TenantPrincipal p,UUID institution,UUID routeId) {
+        allowAny(tenant,p.userAccountId(),institution,"DRIVER_ROUTE_VIEW","TRANSPORT_MANAGE");
+        return jdbc.queryForList("""
+            SELECT route_name,vehicle_number,driver_name,driver_phone,total_capacity,allocated_seats,
+                   stop_order,stop_name,pickup_time,drop_time,passenger_user_id,pickup_stop_id,drop_stop_id
+              FROM app.v_transport_route_manifest
+             WHERE tenant_id=? AND institution_id=? AND route_id=?
+             ORDER BY stop_order,passenger_user_id
+            """,tenant,institution,routeId);
+    }
+    @Transactional(readOnly=true)
     public List<Map<String,Object>> transportAllocations(UUID tenant,TenantPrincipal p,UUID institution) {
         allow(tenant,p.userAccountId(),"TRANSPORT_MANAGE",institution);
         return jdbc.queryForList("""
@@ -482,8 +493,17 @@ public class T10DomainService {
     @Transactional
     public Map<String,Object> allocateTransport(UUID tenant,TenantPrincipal p,TransportController.AllocationRequest r) {
         allow(tenant,p.userAccountId(),"TRANSPORT_MANAGE",r.institutionId());
-        if(r.passengerUserId()==null||r.routeId()==null||r.stopId()==null)
-            throw new BusinessRuleViolationException("INVALID_ALLOCATION","Route, stop and passenger are required.");
+        UUID pickupStopId=r.pickupStopId()==null?r.stopId():r.pickupStopId();
+        UUID dropStopId=r.dropStopId()==null?pickupStopId:r.dropStopId();
+        if(r.passengerUserId()==null||r.routeId()==null||pickupStopId==null||dropStopId==null)
+            throw new BusinessRuleViolationException("INVALID_ALLOCATION","Route, pickup stop, drop stop and passenger are required.");
+        Integer stopCount=jdbc.queryForObject("""
+            SELECT count(*) FROM app.route_stop
+             WHERE tenant_id=? AND institution_id=? AND route_id=? AND id IN (?,?)
+            """,Integer.class,tenant,r.institutionId(),r.routeId(),pickupStopId,dropStopId);
+        int expectedStops=pickupStopId.equals(dropStopId)?1:2;
+        if(stopCount==null||stopCount!=expectedStops)
+            throw new BusinessRuleViolationException("TRANSPORT_STOP_OUT_OF_ROUTE","Pickup and drop stops must belong to the selected route.");
         Integer activeUser=jdbc.queryForObject("""
             SELECT count(*) FROM app.user_account u
              WHERE u.tenant_id=? AND u.user_account_id=? AND u.status='ACTIVE'
@@ -494,8 +514,11 @@ public class T10DomainService {
             """,Integer.class,tenant,r.passengerUserId(),r.institutionId(),r.institutionId());
         if(activeUser==null||activeUser==0) throw new BusinessRuleViolationException("PASSENGER_OUT_OF_SCOPE","Passenger must be an active student or staff member of this institution.");
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO app.transport_allocation(id,tenant_id,institution_id,route_id,stop_id,passenger_user_id) VALUES (?,?,?,?,?,?)",
-          id,tenant,r.institutionId(),r.routeId(),r.stopId(),r.passengerUserId());
+        jdbc.update("""
+            INSERT INTO app.transport_allocation
+              (id,tenant_id,institution_id,route_id,stop_id,pickup_stop_id,drop_stop_id,passenger_user_id)
+            VALUES (?,?,?,?,?,?,?,?)
+            """,id,tenant,r.institutionId(),r.routeId(),pickupStopId,pickupStopId,dropStopId,r.passengerUserId());
         return Map.of("allocationId",id,"status","ACTIVE");
     }
     private String json(Object value) {
