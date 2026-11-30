@@ -169,12 +169,12 @@ export function StaffAttendanceCheckInPage() {
   return (
     <div className="page-container staff-attendance-page">
       <PageHeader title={`${facultyWord} check in / check out`}
-        description="Record your School day attendance using the institution's GPS area and a live camera photo." />
+        description={`Record your ${facultyWord === "Faculty" ? "College" : "School"} day attendance using the institution GPS area and a live camera photo.`} />
       {outsideArea && <Notice tone="warning" inline>You are outside the institution attendance area. Move inside the marked area and try again. If the location is wrong, contact your institution Admin.</Notice>}
       {error && !outsideArea && errorState(error, () => setError(null))}
       {feedback && <Notice tone="success" inline>{feedback}</Notice>}
       <div className="staff-attendance-two-column">
-        <Panel title="Check in" description="Allow location access and take a live selfie. A failed liveness check may require approval.">
+        <Panel title="Check in" description={`Allow location access and take a live selfie. A failed liveness check may require approval for this ${facultyWord === "Faculty" ? "College" : "School"} day.`}>
           <video ref={videoRef} className="staff-attendance-camera" playsInline muted aria-label="Live selfie camera" />
           {!cameraReady ? <EmptyState title="Camera not started" description="Start the camera before checking in. Allow camera and location access when prompted." icon="camera" /> : null}
           <div className="staff-attendance-actions">
@@ -191,7 +191,7 @@ export function StaffAttendanceCheckInPage() {
           <Button variant="secondary" onClick={() => void checkOut()} disabled={busy}>{busy ? "Saving…" : "Check out"}</Button>
         </Panel>
       </div>
-      <Panel title="Request an attendance correction" description="If a School day check-in or check-out is missing or incorrect, submit the corrected time and reason. The Principal or configured higher authority reviews it in the shared approval inbox.">
+      <Panel title="Request an attendance correction" description={`If a ${facultyWord === "Faculty" ? "College" : "School"} day check-in or check-out is missing or incorrect, submit the corrected time and reason. The Principal or configured higher authority reviews it in the shared approval inbox.`}>
         <form className="staff-attendance-policy-grid" onSubmit={(event) => void requestCorrection(event)}>
           <TextField id="correctionDate" label="Attendance date" type="date" value={correctionDate} onChange={(e) => setCorrectionDate(e.target.value)} required />
           <TextField id="correctionCheckIn" label="Correct check-in time" type="time" value={correctionIn} onChange={(e) => setCorrectionIn(e.target.value)} />
