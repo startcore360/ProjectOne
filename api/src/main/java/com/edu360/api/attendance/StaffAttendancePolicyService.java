@@ -131,7 +131,7 @@ public class StaffAttendancePolicyService {
         return "{" + String.join(",", values.stream().map(String::valueOf).toList()) + "}";
     }
 
-    private void validate(PolicyRequest r) {
+    static void validate(PolicyRequest r) {
         if (r == null || r.graceMinutes() < 0 || r.graceMinutes() > 240
                 || r.lateAfterMinutes() < 0 || r.lateAfterMinutes() > 720
                 || r.halfDayMinutes() < 1 || r.halfDayMinutes() > 1440
