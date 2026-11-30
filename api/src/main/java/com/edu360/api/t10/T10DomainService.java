@@ -129,7 +129,7 @@ public class T10DomainService {
         if(selected.isEmpty()) throw new BusinessRuleViolationException("CHANNEL_REQUIRED","Choose at least one supported channel.");
         List<String> permitted=new ArrayList<>();
         for(String channel:selected) {
-            boolean optedOut=!channel.equals("IN_APP") && Boolean.TRUE.equals(jdbc.queryForObject("""
+            boolean optedOut=Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM app.communication_opt_out
                  WHERE tenant_id=? AND institution_id=? AND user_id=? AND channel=?
                    AND purpose='GENERAL' AND opted_out=true)
