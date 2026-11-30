@@ -9,6 +9,16 @@ const staff:StaffProfile={
 };
 
 describe("StaffEmploymentDetails",()=>{
+  it("clearly asks the Admin to set a missing staff category", () => {
+    render(<StaffEmploymentDetails staff={staff} />);
+    expect(screen.getByText("Set the staff category first")).toBeInTheDocument();
+  });
+
+  it("shows the explicit staff leave category saved on the profile", () => {
+    render(<StaffEmploymentDetails staff={{ ...staff, staffCategory: "NON_TEACHING" }} />);
+    expect(screen.getByText("Non Teaching")).toBeInTheDocument();
+  });
+
   it("shows the persisted employment fields on staff details",()=>{
     render(<StaffEmploymentDetails staff={staff}/>);
     expect(screen.getByText("Part Time")).toBeInTheDocument();
