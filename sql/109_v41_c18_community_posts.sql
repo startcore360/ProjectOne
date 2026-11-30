@@ -326,6 +326,36 @@ END $$;
 CREATE TRIGGER trg_community_comment_report_moderation_log AFTER UPDATE OF status ON app.community_comment_report
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_comment_report_moderation_log();
 
+CREATE OR REPLACE FUNCTION app.fn_community_resolve_comment_queue()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+BEGIN
+ IF NEW.status='HIDDEN' AND NEW.status IS DISTINCT FROM OLD.status THEN
+  UPDATE app.community_moderation_queue
+   SET status='RESOLVED',resolved_at=now(),resolved_by_user_id=NEW.updated_by,
+       outcome_reason=NEW.moderation_reason
+   WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id
+    AND object_type='COMMENT' AND object_id=NEW.community_comment_id AND status='OPEN';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_resolve_comment_queue AFTER UPDATE OF status ON app.community_comment
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_resolve_comment_queue();
+
+CREATE OR REPLACE FUNCTION app.fn_community_resolve_post_queue()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+BEGIN
+ IF NEW.status='REJECTED' AND NEW.status IS DISTINCT FROM OLD.status THEN
+  UPDATE app.community_moderation_queue
+   SET status='RESOLVED',resolved_at=now(),resolved_by_user_id=NEW.approved_by_user_id,
+       outcome_reason=NEW.approval_reason
+   WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id
+    AND object_type='POST' AND object_id=NEW.community_post_id AND status='OPEN';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_resolve_post_queue AFTER UPDATE OF status ON app.community_post
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_resolve_post_queue();
+
 CREATE OR REPLACE FUNCTION app.fn_community_comment_rate_limit()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_count integer;
