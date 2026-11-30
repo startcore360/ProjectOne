@@ -37,6 +37,7 @@ describe("StudentDashboard", () => {
   it("hides own-fees tile when FEE_VIEW_OWN is absent", () => {
     renderStudent();
     expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
+    expect(screen.queryByText("My leave balance")).not.toBeInTheDocument();
   });
 
   it("shows fees only when FEE_VIEW_OWN is present", async () => {
