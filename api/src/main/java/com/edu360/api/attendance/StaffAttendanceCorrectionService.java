@@ -79,13 +79,15 @@ public class StaffAttendanceCorrectionService {
                 .filter(a -> a.getEffectiveFrom() == null || !a.getEffectiveFrom().isAfter(request.attendanceDate()))
                 .filter(a -> a.getEffectiveTo() == null || !a.getEffectiveTo().isBefore(request.attendanceDate()))
                 .toList();
-        UUID scopedInstitution = TenantContext.isSet() ? TenantContext.currentInstitutionIds().stream().findFirst().orElse(null) : null;
-        if (scopedInstitution != null && request.institutionId() != null
-                && !scopedInstitution.equals(request.institutionId())) {
+        java.util.Set<UUID> scopedInstitutions = TenantContext.isSet()
+                ? TenantContext.currentInstitutionIds() : java.util.Set.of();
+        if (request.institutionId() != null && !scopedInstitutions.isEmpty()
+                && !scopedInstitutions.contains(request.institutionId())) {
             throw new BusinessRuleViolationException("INSTITUTION_SCOPE_MISMATCH",
                     "The selected institution is outside your current institution scope.");
         }
-        UUID requestedInstitution = request.institutionId() != null ? request.institutionId() : scopedInstitution;
+        UUID requestedInstitution = request.institutionId() != null ? request.institutionId()
+                : scopedInstitutions.size() == 1 ? scopedInstitutions.iterator().next() : null;
         if (requestedInstitution == null && active.stream().map(StaffAssignment::getInstitutionId).distinct().count() > 1) {
             throw new BusinessRuleViolationException("INSTITUTION_SCOPE_REQUIRED",
                     "Choose the institution for this attendance correction before submitting it.");
