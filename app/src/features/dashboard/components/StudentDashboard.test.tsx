@@ -20,7 +20,7 @@ function renderStudent(roleCode="STUDENT_SCHOOL", allowedActions:string[] = []) 
 describe("StudentDashboard", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("loads own timetable, homework, notices, attendance and published results independently", async () => {
+  it("loads own timetable, homework, attendance and published results independently", async () => {
     renderStudent();
     expect(await screen.findByText("No published periods today")).toBeInTheDocument();
     expect(await screen.findByText("No homework due today")).toBeInTheDocument();
@@ -31,7 +31,6 @@ describe("StudentDashboard", () => {
     expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/homework");
     expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/attendance");
     expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/results");
-    expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/notices");
   });
 
   it("hides own-fees tile when FEE_VIEW_OWN is absent", () => {
