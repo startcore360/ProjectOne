@@ -185,7 +185,7 @@ REVOKE ALL ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,uuid,text) F
 GRANT EXECUTE ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,uuid,text) TO edu_app,edu_report;
 
 CREATE OR REPLACE FUNCTION app.fn_community_photo_consent_guard()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 DECLARE v_linked boolean; v_institution uuid;
 BEGIN
  SELECT institution_id INTO v_institution FROM app.student_profile
@@ -209,7 +209,7 @@ BEGIN
    USING ERRCODE='42501';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_photo_consent_guard BEFORE INSERT ON app.community_photo_consent_event
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_photo_consent_guard();
 
@@ -246,7 +246,7 @@ CREATE TRIGGER trg_community_attachment_scan_guard BEFORE INSERT OR UPDATE ON ap
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_scan_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_community_public_student_name_guard()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status='PUBLISHED' AND NEW.audience_kind='INSTITUTION' AND EXISTS(
   SELECT 1 FROM app.student_profile s WHERE s.tenant_id=NEW.tenant_id
@@ -257,12 +257,12 @@ BEGIN
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_public_student_name_guard BEFORE INSERT OR UPDATE OF status,post_text
  ON app.community_post FOR EACH ROW EXECUTE FUNCTION app.fn_community_public_student_name_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_community_comment_moderation_log()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status THEN
   IF NEW.moderation_reason IS NULL OR char_length(btrim(NEW.moderation_reason))=0 THEN
@@ -273,12 +273,12 @@ BEGIN
    CASE WHEN NEW.status='HIDDEN' THEN 'HIDDEN' ELSE 'UNHIDDEN' END,NEW.updated_by,NEW.moderation_reason);
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_comment_moderation_log AFTER UPDATE OF status ON app.community_comment
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_comment_moderation_log();
 
 CREATE OR REPLACE FUNCTION app.fn_community_post_moderation_log()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status='REJECTED' THEN
   IF NEW.approval_reason IS NULL OR NEW.approved_by_user_id IS NULL THEN
@@ -294,12 +294,12 @@ BEGIN
    COALESCE(NEW.pinned_by_user_id,NEW.updated_by),COALESCE(NEW.pin_reason,'Post pin state changed'));
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_post_moderation_log AFTER UPDATE OF status,is_pinned ON app.community_post
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_post_moderation_log();
 
 CREATE OR REPLACE FUNCTION app.fn_community_report_moderation_log()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN('ACTIONED','DISMISSED') THEN
   INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
@@ -308,11 +308,11 @@ BEGIN
    NEW.resolved_by_user_id,NEW.outcome_reason);
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_report_moderation_log AFTER UPDATE OF status ON app.community_post_report
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_report_moderation_log();
 CREATE OR REPLACE FUNCTION app.fn_community_comment_report_moderation_log()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN('ACTIONED','DISMISSED') THEN
   INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
@@ -321,7 +321,7 @@ BEGIN
    NEW.resolved_by_user_id,NEW.outcome_reason);
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_comment_report_moderation_log AFTER UPDATE OF status ON app.community_comment_report
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_comment_report_moderation_log();
 
