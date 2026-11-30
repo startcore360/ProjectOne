@@ -104,7 +104,7 @@ CREATE INDEX ix_community_event_waitlist ON app.event_rsvp(tenant_id,community_e
 CREATE INDEX ix_community_event_confirmed ON app.event_rsvp(tenant_id,community_event_id,status);
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_rsvp_alias_guard()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_audience_kind text;
 BEGIN
  SELECT audience_kind INTO v_audience_kind FROM app.event
@@ -117,7 +117,7 @@ BEGIN
   END IF;
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_event_rsvp_alias_guard BEFORE INSERT OR UPDATE ON app.event_rsvp
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_rsvp_alias_guard();
 
