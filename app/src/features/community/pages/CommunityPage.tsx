@@ -63,7 +63,7 @@ export default function CommunityPage() {
   const [wordFilter, setWordFilter] = useState("");
   const [pinReason, setPinReason] = useState("");
   const [moderationReason, setModerationReason] = useState("");
-  const [postComments, setPostComments] = useState<Record<string, Array<{comment_text:string;created_at:string}>>>({});
+  const [postComments, setPostComments] = useState<Record<string, Array<{community_comment_id:string;comment_text:string;created_at:string}>>>({});
   const [expandedPost, setExpandedPost] = useState("");
 
   const canDirect = actions.includes("COMMUNITY_POST_DIRECT");
