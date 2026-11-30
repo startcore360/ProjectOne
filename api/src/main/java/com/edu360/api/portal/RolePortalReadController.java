@@ -256,7 +256,7 @@ public class RolePortalReadController {
               JOIN app.receipt r ON r.tenant_id=p.tenant_id AND r.institution_id=p.institution_id AND r.payment_id=p.payment_id
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND p.status='PAID'
              ORDER BY r.issued_at DESC
-            """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
+            """,s.getInstitutionId(),tenantId,s.getStudentProfileId()));
     }
 
     private List<Map<String,Object>> publishedResults(UUID tenantId,StudentProfile s) {
@@ -286,7 +286,7 @@ public class RolePortalReadController {
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND fa.status='ACTIVE'
                AND i.status='UNPAID'
              ORDER BY i.due_date,i.installment_no
-            """,tenantId,s.getStudentProfileId());
+            """,s.getInstitutionId(),tenantId,s.getStudentProfileId());
     }
 
     private StudentProfile ownStudent(UUID tenantId,TenantPrincipal p) {
