@@ -39,7 +39,7 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
     public void apply(UUID tenantId, ApprovalRequest approval, boolean approved, UUID actorUserId) {
         Correction request = jdbc.query("""
             SELECT correction_request_id,institution_id,staff_user_id,attendance_date,
-                   requested_check_in_at,requested_check_out_at,requested_by
+                   requested_check_in_at,requested_check_out_at,requested_by,approval_request_id
               FROM app.staff_attendance_correction_request
              WHERE tenant_id=? AND correction_request_id=? FOR UPDATE
             """, rs -> rs.next() ? new Correction(rs.getObject("correction_request_id", UUID.class),
@@ -49,10 +49,15 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
                         : rs.getObject("requested_check_in_at", java.time.OffsetDateTime.class).toInstant(),
                     rs.getObject("requested_check_out_at", java.time.OffsetDateTime.class) == null ? null
                         : rs.getObject("requested_check_out_at", java.time.OffsetDateTime.class).toInstant(),
-                    rs.getObject("requested_by", UUID.class)) : null,
+                    rs.getObject("requested_by", UUID.class), rs.getObject("approval_request_id", UUID.class)) : null,
                 tenantId, approval.getSubjectId());
         if (request == null) throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_NOT_FOUND",
                 "The attendance correction request no longer exists.");
+        if (!approval.getId().getApprovalRequestId().equals(request.approvalRequestId())
+                || !approval.getInstitutionId().equals(request.institutionId())) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_APPROVAL_SCOPE_MISMATCH",
+                    "The approval request does not match the attendance correction institution and reference.");
+        }
         assertNotSelfApprover(request.requestedBy(), actorUserId);
         String decision = approved ? "APPROVED" : "REJECTED";
         jdbc.update("""
@@ -139,6 +144,6 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
     }
 
     private record Correction(UUID id, UUID institutionId, UUID staffUserId, LocalDate day,
-            Instant checkIn, Instant checkOut, UUID requestedBy) {}
+            Instant checkIn, Instant checkOut, UUID requestedBy, UUID approvalRequestId) {}
     private record DailyBase(UUID dailyId, Instant checkInAt, Instant checkOutAt, int workedMinutes) {}
 }
