@@ -160,7 +160,7 @@ describe("RootEntry & existing tenant subdomain regression", () => {
 
     expect(screen.queryByRole("heading", { name: /bring your entire institution into sync/i })).not.toBeInTheDocument();
   });
-  it.each(["/student/portal", "/guardian/portal"])(
+  it.each(["/student/portal", "/guardian/portal", "/student/payments", "/guardian/payments"])(
     "requires authentication before opening %s",
     async (path) => {
       mockHostname("abc.edu360.localhost");
