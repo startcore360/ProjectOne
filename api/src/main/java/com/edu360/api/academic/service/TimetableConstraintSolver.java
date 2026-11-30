@@ -44,7 +44,7 @@ public final class TimetableConstraintSolver {
     public record Result(List<Placement> placements, List<Unplaced> unplaced,
             int softScore, boolean timedOut, int exploredNodes) {}
 
-    private record Unit(Demand demand, int firstOrdinal, int periodCount, List<List<Candidate>> candidates) {}
+    private record Unit(Demand demand, int firstOrdinal, int periodCount, int middlePeriodNo, List<List<Candidate>> candidates) {}
     private record Candidate(List<Cell> cells, UUID roomId) {}
     private record DayTarget(UUID targetId, boolean group, int day, int period) {}
     private record TeacherPeriod(UUID teacherId, int day, int period) {}
@@ -99,7 +99,7 @@ public final class TimetableConstraintSolver {
                 Demand demand = byAllocation.get(original.allocationId());
                 if (demand == null || demand.needsDoublePeriod()
                         || pins.stream().anyMatch(pin -> demand.allocationId().equals(pin.allocationId()))) continue;
-                int bestScore = score(current, demands, limits, existing);
+                int bestScore = score(current, demands, cellsByAllocation, limits, existing);
                 Placement best = original;
                 List<Cell> cells = cellsByAllocation.getOrDefault(demand.allocationId(), List.of()).stream()
                         .sorted(Comparator.comparingInt(Cell::dayOfWeek).thenComparingInt(Cell::periodNo)).toList();
@@ -109,7 +109,7 @@ public final class TimetableConstraintSolver {
                             original.teacherId(), original.roomId(), cell.dayOfWeek(), cell.periodNo(), cell.startTime(), cell.endTime());
                     if (!canMove(index, candidate, demand, current, limits, rooms, pins, existing)) continue;
                     current.set(index, candidate);
-                    int candidateScore = score(current, demands, limits, existing);
+                    int candidateScore = score(current, demands, cellsByAllocation, limits, existing);
                     if (candidateScore < bestScore) {
                         bestScore = candidateScore;
                         best = candidate;
@@ -167,7 +167,7 @@ public final class TimetableConstraintSolver {
     }
 
     private int score(List<Placement> placements, List<Demand> demands,
-            Map<UUID, TeacherLimit> limits, List<Existing> existing) {
+            Map<UUID, List<Cell>> cellsByAllocation, Map<UUID, TeacherLimit> limits, List<Existing> existing) {
         Map<UUID,Demand> byAllocation=new HashMap<>();
         for(Demand demand:demands)byAllocation.put(demand.allocationId(),demand);
         Map<TeacherDay,Integer> teacherDaily=new HashMap<>();
@@ -181,17 +181,14 @@ public final class TimetableConstraintSolver {
             int dayLoad=teacherDaily.getOrDefault(new TeacherDay(demand.teacherId(),placement.dayOfWeek()),0);
             total+=dayLoad*2;
             if(allocationDaily.getOrDefault(new AllocationDay(demand.allocationId(),placement.dayOfWeek()),0)>0)total+=12;
-            int middle=cellsMiddlePeriod(demand,placement);
+            int middle=cellsByAllocation.getOrDefault(demand.allocationId(),List.of()).stream()
+                    .mapToInt(Cell::periodNo).max().orElse(0)/2;
             if("MORNING".equals(demand.preferredPartOfDay())&&placement.periodNo()>middle)total+=6;
             if("AFTERNOON".equals(demand.preferredPartOfDay())&&placement.periodNo()<=middle)total+=6;
             teacherDaily.merge(new TeacherDay(demand.teacherId(),placement.dayOfWeek()),1,Integer::sum);
             allocationDaily.merge(new AllocationDay(demand.allocationId(),placement.dayOfWeek()),1,Integer::sum);
         }
         return total;
-    }
-
-    private int cellsMiddlePeriod(Demand demand, Placement placement) {
-        return placement.periodNo()/2;
     }
 
     private boolean overlaps(String startA,String endA,String startB,String endB) {
@@ -211,6 +208,7 @@ public final class TimetableConstraintSolver {
                     .sorted(Comparator.comparingInt(Pin::dayOfWeek).thenComparingInt(Pin::periodNo)).toList();
             TeacherLimit limit = limits.getOrDefault(demand.teacherId(),
                     new TeacherLimit(Set.of(1, 2, 3, 4, 5), Set.of(), 6, 30));
+            int middlePeriodNo = cells.stream().mapToInt(Cell::periodNo).max().orElse(0) / 2;
             int step = demand.needsDoublePeriod() ? 2 : 1;
             int pinIndex = 0;
             for (int ordinal = 1; ordinal <= demand.periodsPerWeek(); ordinal += step) {
@@ -222,7 +220,7 @@ public final class TimetableConstraintSolver {
                 Pin forcedPin = pinIndex < allocationPins.size() ? allocationPins.get(pinIndex++) : null;
                 List<Candidate> options = candidatesFor(demand, cells, rooms, pins, forcedPin, count, limit);
                 candidates.set(0, options);
-                units.add(new Unit(demand, ordinal, count, List.copyOf(candidates)));
+                units.add(new Unit(demand, ordinal, count, middlePeriodNo, List.copyOf(candidates)));
             }
         }
         return units;
@@ -351,13 +349,13 @@ public final class TimetableConstraintSolver {
             }
             Unit unit = units.get(index);
             List<Candidate> options = unit.candidates().get(0).stream()
-                    .sorted(Comparator.comparingInt((Candidate c) -> penalty(unit.demand(), c))
+                    .sorted(Comparator.comparingInt((Candidate c) -> penalty(unit, c))
                             .thenComparingLong(c -> tieBreak(unit, c))).toList();
             for (Candidate candidate : options) {
                 if (timedOut) return;
                 if (!canPlace(unit, candidate)) continue;
                 List<Placement> added = apply(unit, candidate, placements);
-                search(units, index + 1, placements, unplaced, score + penalty(unit.demand(), candidate));
+                search(units, index + 1, placements, unplaced, score + penalty(unit, candidate));
                 undo(unit, candidate, added, placements);
                 if (bestUnplaced.isEmpty() && bestPlacements.size() == placements.size()
                         && bestScore == 0) return;
@@ -448,15 +446,15 @@ public final class TimetableConstraintSolver {
                     && LocalTime.parse(startB).isBefore(LocalTime.parse(endA));
         }
 
-        private int penalty(Demand demand, Candidate candidate) {
+        private int penalty(Unit unit, Candidate candidate) {
+            Demand demand = unit.demand();
             int penalty = 0;
             int day = candidate.cells().get(0).dayOfWeek();
             int dayLoad = teacherDaily.getOrDefault(new TeacherDay(demand.teacherId(), day), 0);
             penalty += dayLoad * 2;
             if (allocationDaily.getOrDefault(new AllocationDay(demand.allocationId(), day), 0) > 0) penalty += 12;
-            int middle = candidate.cells().stream().mapToInt(Cell::periodNo).max().orElse(0) / 2;
-            if ("MORNING".equals(demand.preferredPartOfDay()) && candidate.cells().get(0).periodNo() > middle) penalty += 6;
-            if ("AFTERNOON".equals(demand.preferredPartOfDay()) && candidate.cells().get(0).periodNo() <= middle) penalty += 6;
+            if ("MORNING".equals(demand.preferredPartOfDay()) && candidate.cells().get(0).periodNo() > unit.middlePeriodNo()) penalty += 6;
+            if ("AFTERNOON".equals(demand.preferredPartOfDay()) && candidate.cells().get(0).periodNo() <= unit.middlePeriodNo()) penalty += 6;
             return penalty;
         }
 
