@@ -363,8 +363,8 @@ export default function CommunityPage() {
               {event.calendar_event_id&&<Badge>Academic calendar</Badge>}
               <div style={{display:"flex",gap:8,marginTop:8}}>
                 <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent(event.community_event_id)}>Event details</Button>
-                {canRsvp&&event.status==="APPROVED"&&<Button size="sm" disabled={busy} onClick={()=>void rsvp(event)}>RSVP</Button>}
-                {canRsvp&&event.status==="APPROVED"&&<Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(event)}>Cancel RSVP</Button>}
+                {canRsvp&&event.status==="APPROVED"&&(!event.my_rsvp_status||event.my_rsvp_status==="CANCELLED")&&<Button size="sm" disabled={busy} onClick={()=>void rsvp(event)}>RSVP</Button>}
+                {canRsvp&&event.status==="APPROVED"&&event.my_rsvp_status&&event.my_rsvp_status!=="CANCELLED"&&<><Badge>{event.my_rsvp_status==="WAITLISTED"?"Waiting list":"Registered"}</Badge><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(event)}>Cancel RSVP</Button></>}
               </div>
             </div>)}
           </Panel>:<Panel title={monthLabel} description="Events published to the existing academic calendar.">
