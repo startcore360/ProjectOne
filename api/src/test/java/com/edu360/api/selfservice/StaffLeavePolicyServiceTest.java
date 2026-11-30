@@ -11,6 +11,19 @@ import org.junit.jupiter.api.Test;
 class StaffLeavePolicyServiceTest {
 
     @Test
+    void missingStaffCategoryRequiresAdminToSetItFirst() {
+        BusinessRuleViolationException error = assertThrows(BusinessRuleViolationException.class,
+                () -> StaffLeavePolicyService.requireStaffCategory(null));
+        assertEquals("STAFF_CATEGORY_REQUIRED", error.getCode());
+    }
+
+    @Test
+    void explicitStaffCategoryIsNormalizedWithoutDesignationInference() {
+        assertEquals("TEACHING", StaffLeavePolicyService.requireStaffCategory(" teaching "));
+        assertEquals("CONTRACT", StaffLeavePolicyService.requireStaffCategory("contract"));
+    }
+
+    @Test
     void documentIsNotRequiredWhenDaysEqualConfiguredThreshold() {
         assertEquals(false, StaffLeavePolicyService.documentRequired(
                 new BigDecimal("2.0"), new BigDecimal("2.0")));
