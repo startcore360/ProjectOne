@@ -434,6 +434,109 @@ public class TimetableGenerationService {
         return getRun(tenantId, actor, input.institutionId(), runId);
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> getRun(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID runId) {
+        Map<String, Object> run;
+        try {
+            run = jdbc.queryForMap("""
+                SELECT generation_run_id,institution_id,department_id,academic_session_id,valid_from,valid_to,
+                       scope_type,scope_section_id,scope_teacher_id,seed,inputs_hash,soft_score,status,
+                       placed_period_count,unplaced_period_count,report_json,created_at,completed_at
+                  FROM app.timetable_generation_run
+                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
+                """, tenantId, institutionId, runId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the timetable page and try again.");
+        }
+        UUID departmentId = (UUID) run.get("department_id");
+        authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", departmentId);
+        run.put("slots", jdbc.queryForList("""
+            SELECT timetable_slot_id,section_id,subject_group_id,subject_allocation_id,teacher_id,
+                   room_id,day_of_week,period_no,start_time,end_time,status
+              FROM app.timetable_slot
+             WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
+             ORDER BY day_of_week,period_no,section_id,subject_group_id
+            """, tenantId, institutionId, runId));
+        return run;
+    }
+
+    @Transactional
+    public Map<String, Object> publish(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID runId) {
+        Map<String, Object> run;
+        try {
+            run = jdbc.queryForMap("""
+                SELECT * FROM app.timetable_generation_run
+                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
+                 FOR UPDATE
+                """, tenantId, institutionId, runId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the page and try again.");
+        }
+        UUID sessionId = (UUID) run.get("academic_session_id");
+        String scopeType = String.valueOf(run.get("scope_type"));
+        UUID sectionId = (UUID) run.get("scope_section_id");
+        UUID teacherId = (UUID) run.get("scope_teacher_id");
+        UUID departmentId = (UUID) run.get("department_id");
+        UserRoleAssignment publisher = authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", departmentId);
+        requireAdminPublisher(tenantId, publisher);
+        if (!"DRAFT".equals(run.get("status"))) {
+            throw rule("TIMETABLE_RUN_NOT_DRAFT", "Only a saved timetable draft can be published. Choose the latest draft or create a new version.");
+        }
+        Map<String, Object> savedReport = readJsonMap(run.get("report_json"));
+        if (!Boolean.TRUE.equals(savedReport.get("feasible"))) {
+            throw rule("TIMETABLE_DRAFT_NOT_READY", "This draft still has setup issues or unplaced periods. Resolve every issue and generate a complete draft before publishing.");
+        }
+        int unplaced = ((Number) run.get("unplaced_period_count")).intValue();
+        if (unplaced > 0) {
+            throw rule("TIMETABLE_DRAFT_INCOMPLETE", "This draft still has " + unplaced
+                    + " unplaced periods. Resolve each reason and generate a complete draft before publishing.");
+        }
+        Integer slots = jdbc.queryForObject("""
+            SELECT count(*) FROM app.timetable_slot
+             WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'
+            """, Integer.class, tenantId, institutionId, runId);
+        if (slots == null || slots == 0) {
+            throw rule("TIMETABLE_DRAFT_EMPTY", "This draft has no periods to publish. Generate a timetable first.");
+        }
+        LocalDate from = LocalDate.parse(run.get("valid_from").toString());
+        LocalDate through = LocalDate.parse(run.get("valid_to").toString());
+        validateDraftConflicts(tenantId, institutionId, runId, sessionId, scopeType,
+                sectionId, teacherId, departmentId, from, through);
+        jdbc.update("""
+            UPDATE app.timetable_slot n
+               SET supersedes_slot_id=(
+                SELECT old.timetable_slot_id FROM app.timetable_slot old
+                 WHERE old.tenant_id=n.tenant_id AND old.institution_id=n.institution_id
+                   AND old.academic_session_id=n.academic_session_id AND old.status='PUBLISHED'
+                   AND old.subject_allocation_id=n.subject_allocation_id
+                   AND old.section_id IS NOT DISTINCT FROM n.section_id
+                   AND old.subject_group_id IS NOT DISTINCT FROM n.subject_group_id
+                 ORDER BY abs(old.day_of_week-n.day_of_week),abs(old.period_no-n.period_no)
+                 LIMIT 1)
+             WHERE n.tenant_id=? AND n.institution_id=? AND n.generation_run_id=? AND n.status='DRAFT'
+            """, tenantId, institutionId, runId);
+        String replaceSql = replacementPredicate(scopeType, departmentId);
+        jdbc.update("""
+            UPDATE app.timetable_slot ts SET status='SUPERSEDED',updated_by=?
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED'
+            """ + replaceSql,
+                replacementArgs(actor.userAccountId(), tenantId, institutionId, sessionId,
+                        scopeType, sectionId, teacherId, departmentId));
+        try {
+            jdbc.update("""
+                UPDATE app.timetable_slot SET status='PUBLISHED',updated_by=?
+                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'
+                """, actor.userAccountId(), tenantId, institutionId, runId);
+        } catch (DataIntegrityViolationException ex) {
+            throw rule("TIMETABLE_PUBLISH_CONFLICT", "The draft conflicts with another saved timetable period. The published timetable was not changed. Review the period and try again.");
+        }
+        jdbc.update("""
+            UPDATE app.timetable_generation_run SET status='PUBLISHED',updated_by=?,completed_at=now()
+             WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'
+            """, actor.userAccountId(), tenantId, institutionId, runId);
+        return getRun(tenantId, actor, institutionId, runId);
+    }
+
     private void validateDemandCoverageAndLimits(UUID tenantId, UUID institutionId, UUID runId,
             UUID sessionId, String scopeType, UUID sectionId, UUID teacherId, UUID departmentId) {
         String scopeFilter = switch (scopeType) {
