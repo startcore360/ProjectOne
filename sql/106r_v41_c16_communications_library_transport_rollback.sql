@@ -15,6 +15,7 @@ DROP VIEW IF EXISTS app.v_library_overdue;
 DROP INDEX IF EXISTS app.ix_book_circulation_overdue;
 ALTER TABLE app.book_circulation DROP CONSTRAINT IF EXISTS ck_book_circulation_renewal_count;
 ALTER TABLE app.book_circulation DROP COLUMN IF EXISTS renewal_count;
+DROP FUNCTION IF EXISTS app.fn_library_fine_amount(uuid,uuid,date,text);
 DROP TABLE IF EXISTS app.library_fine_waiver;
 DROP TABLE IF EXISTS app.library_member_fine_policy;
 
