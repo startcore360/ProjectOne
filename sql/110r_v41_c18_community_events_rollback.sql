@@ -62,7 +62,6 @@ ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_capacity;
 ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_audience_target;
 ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_audience;
 ALTER TABLE app.event DROP CONSTRAINT IF EXISTS fk_community_event_calendar;
-ALTER TABLE app.event DROP CONSTRAINT IF EXISTS fk_community_event_approval_request;
 ALTER TABLE app.event DROP CONSTRAINT IF EXISTS fk_community_event_approver;
 ALTER TABLE app.event DROP CONSTRAINT IF EXISTS uq_community_event_institution;
 ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_event_status;
