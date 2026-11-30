@@ -52,6 +52,19 @@ describe("C13 staff attendance screens", () => {
     expect(screen.getByText("4")).toBeInTheDocument();
   });
 
+  it("uses Staff and Class wording for a school register", async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: {
+      date: "2026-11-30", counts: { late: 0, absent: 0, onLeave: 0, notYetIn: 0 },
+      rows: [{ staffName: "A Staff Member", departmentOrClass: "Class 5", status: "PRESENT",
+        checkInAt: null, checkOutAt: null, workedMinutes: 0 }],
+    } } as never);
+    renderAt("/institutions/:institutionId/register", <StaffAttendanceRegisterPage />);
+    await screen.findByText("A Staff Member");
+    expect(screen.getByText("Today's staff register")).toBeInTheDocument();
+    expect(screen.getByText("Class")).toBeInTheDocument();
+    expect(screen.getByLabelText("School day")).toBeInTheDocument();
+  });
+
   it("uses Faculty and Department wording for a college register", async () => {
     vi.mocked(institutionService.listInstitutions).mockResolvedValue({
       items: [{ institutionId: "institution-1", institutionType: "COLLEGE", institutionName: "City College" }],
