@@ -19,7 +19,7 @@ BEGIN
    AND conname='ck_community_event_rsvp_waitlist_position') THEN
   RAISE EXCEPTION 'C18_110_EXISTING_RSVP_EXTENSION_MISSING';
  END IF;
- IF to_regclass('app.event') IS NULL OR to_regclass('app.community_event') IS NOT NULL
+ IF to_regclass('app.event') IS NULL OR to_regclass('app.community_event') IS NOT NULL OR to_regclass('app.community_event_rsvp') IS NOT NULL
   OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='event' AND column_name='community_event_id')
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event'::regclass
    AND tgname='trg_community_event_alias_guard' AND NOT tgisinternal) THEN
