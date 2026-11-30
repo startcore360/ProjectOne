@@ -9,6 +9,7 @@ CREATE TABLE app.subject_weekly_requirement (
  periods_per_week smallint NOT NULL,
  max_per_day smallint,
  needs_double_period boolean NOT NULL DEFAULT false,
+ required_room_kind text,
  preferred_part_of_day text NOT NULL DEFAULT 'ANY',
  created_at timestamptz NOT NULL DEFAULT now(),
  created_by uuid NOT NULL,
@@ -20,6 +21,7 @@ CREATE TABLE app.subject_weekly_requirement (
  CONSTRAINT ck_subject_weekly_requirement_periods CHECK(periods_per_week BETWEEN 1 AND 40),
  CONSTRAINT ck_subject_weekly_requirement_max_day CHECK(max_per_day IS NULL OR max_per_day BETWEEN 1 AND 20),
  CONSTRAINT ck_subject_weekly_requirement_part CHECK(preferred_part_of_day IN ('ANY','MORNING','AFTERNOON')),
+ CONSTRAINT ck_subject_weekly_requirement_room CHECK(required_room_kind IS NULL OR required_room_kind IN ('CLASSROOM','LAB','GROUND','HALL','OTHER')),
  CONSTRAINT ck_subject_weekly_requirement_version CHECK(row_version>=1),
  CONSTRAINT ck_subject_weekly_requirement_updated CHECK(updated_at>=created_at),
  CONSTRAINT fk_subject_weekly_requirement_tenant FOREIGN KEY(tenant_id)
