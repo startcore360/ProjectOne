@@ -19,5 +19,5 @@ DROP FUNCTION IF EXISTS app.fn_community_flag_text();
 DROP FUNCTION IF EXISTS app.fn_community_comment_rate_limit();
 DROP FUNCTION IF EXISTS app.fn_community_scan_guard();
 DROP FUNCTION IF EXISTS app.fn_community_tag_consent_guard();
-DROP FUNCTION IF EXISTS app.fn_community_has_photo_consent(uuid,uuid,text);
+DROP FUNCTION IF EXISTS app.fn_community_has_photo_consent(uuid,uuid,uuid,text);
 COMMIT;
