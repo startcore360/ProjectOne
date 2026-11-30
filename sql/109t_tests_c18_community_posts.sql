@@ -98,6 +98,12 @@ BEGIN
    AND table_name='community_post' AND column_name='audience_target_id') THEN
   RAISE EXCEPTION 'C18_109_AUDIENCE_SCOPE_MISSING';
  END IF;
+ IF to_regclass('app.community_post') IS NULL
+  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='community_post' AND column_name='community_post_id')
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
+   AND tgname='trg_community_post_alias_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_LEGACY_POST_EXTENSION_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_comment'::regclass
   AND contype='u' AND pg_get_constraintdef(oid) LIKE '%tenant_id, institution_id, community_comment_id%') THEN
   RAISE EXCEPTION 'C18_109_COMMENT_REPORT_COMPOSITE_KEY_MISSING';
