@@ -75,6 +75,9 @@ public class StaffDailyAttendanceService {
              WHERE app.staff_daily_attendance.institution_id=EXCLUDED.institution_id
                AND app.staff_daily_attendance.check_in_at IS NULL
                AND app.staff_daily_attendance.source_checkin_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
+                                WHERE revision.tenant_id=app.staff_daily_attendance.tenant_id
+                                  AND revision.daily_attendance_id=app.staff_daily_attendance.staff_daily_attendance_id)
             """, tenantId, UUID.randomUUID(), institutionId, staffUserId, day, capturedAt, captureId,
                 workedMinutes,shiftStart.atZone(zone).toOffsetDateTime(),shiftEnd.atZone(zone).toOffsetDateTime(),
                 status,dayEnded,actorId,actorId);
@@ -102,6 +105,9 @@ public class StaffDailyAttendanceService {
             SELECT check_in_at,check_out_at,shift_start_at,shift_end_at,status
               FROM app.staff_daily_attendance
              WHERE tenant_id=? AND institution_id=? AND staff_user_id=? AND attendance_date=?
+               AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
+                                WHERE revision.tenant_id=staff_daily_attendance.tenant_id
+                                  AND revision.daily_attendance_id=staff_daily_attendance.staff_daily_attendance_id)
              FOR UPDATE
             """, (rs, n) -> new DailyRow(
                 rs.getObject("check_in_at", java.time.OffsetDateTime.class) == null ? null
