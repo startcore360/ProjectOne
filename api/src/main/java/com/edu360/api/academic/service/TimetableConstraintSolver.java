@@ -65,7 +65,7 @@ public final class TimetableConstraintSolver {
         Duration effectiveLimit = timeLimit == null || timeLimit.isZero() || timeLimit.isNegative() ? Duration.ofSeconds(20) : (timeLimit.compareTo(Duration.ofSeconds(20)) > 0 ? Duration.ofSeconds(20) : timeLimit);
         long deadlineNanos = System.nanoTime() + effectiveLimit.toNanos();
         Search search = new Search(seed, safeLimits, safeExisting, deadlineNanos);
-        List<Unit> units = buildUnits(safeDemands, safeCells, safeLimits, safeRooms, safePins, seed);
+        List<Unit> units = buildUnits(safeDemands, safeCells, safeLimits, safeRooms, safePins, seed, deadlineNanos);
         units = units.stream().sorted(Comparator
                 .comparingInt((Unit u) -> u.candidates().stream().mapToInt(List::size).sum())
                 .thenComparing((Unit u) -> u.demand().requiredRoomKind() == null ? 1 : 0)
@@ -203,9 +203,10 @@ public final class TimetableConstraintSolver {
     }
 
     private List<Unit> buildUnits(List<Demand> demands, Map<UUID, List<Cell>> cellsByAllocation,
-            Map<UUID, TeacherLimit> limits, List<Room> rooms, List<Pin> pins, long seed) {
+            Map<UUID, TeacherLimit> limits, List<Room> rooms, List<Pin> pins, long seed, long deadlineNanos) {
         List<Unit> units = new ArrayList<>();
         for (Demand demand : demands) {
+            if (System.nanoTime() >= deadlineNanos) break;
             List<Cell> cells = cellsByAllocation.getOrDefault(demand.allocationId(), List.of()).stream()
                     .sorted(Comparator.comparingInt(Cell::dayOfWeek).thenComparingInt(Cell::periodNo)).toList();
             List<Pin> allocationPins = pins.stream()
@@ -223,7 +224,7 @@ public final class TimetableConstraintSolver {
                     candidates.add(List.of());
                 }
                 Pin forcedPin = pinIndex < allocationPins.size() ? allocationPins.get(pinIndex++) : null;
-                List<Candidate> options = candidatesFor(demand, cells, rooms, pins, forcedPin, count, limit);
+                List<Candidate> options = candidatesFor(demand, cells, rooms, pins, forcedPin, count, limit, deadlineNanos);
                 candidates.set(0, options);
                 units.add(new Unit(demand, ordinal, count, middlePeriodNo, List.copyOf(candidates)));
             }
@@ -232,7 +233,7 @@ public final class TimetableConstraintSolver {
     }
 
     private List<Candidate> candidatesFor(Demand demand, List<Cell> cells, List<Room> rooms,
-            List<Pin> pins, Pin forcedPin, int periodCount, TeacherLimit limit) {
+            List<Pin> pins, Pin forcedPin, int periodCount, TeacherLimit limit, long deadlineNanos) {
         List<Room> roomChoices;
         if (forcedPin != null && forcedPin.roomId() != null) {
             roomChoices = rooms.stream().filter(r -> forcedPin.roomId().equals(r.roomId()))
@@ -249,12 +250,14 @@ public final class TimetableConstraintSolver {
 
         List<Candidate> result = new ArrayList<>();
         for (Cell first : cells) {
+            if (System.nanoTime() >= deadlineNanos) break;
             if (periodCount == 2) {
                 Cell second = cells.stream().filter(c -> c.dayOfWeek() == first.dayOfWeek()
                         && c.periodNo() == first.periodNo() + 1
                         && first.endTime().equals(c.startTime())).findFirst().orElse(null);
                 if (second == null) continue;
                 for (Room room : roomChoices) {
+                    if (System.nanoTime() >= deadlineNanos) break;
                     if (matchesPin(first, room.roomId(), forcedPin)
                             && !blockedByPin(demand, first, room.roomId(), pins)
                             && !blockedByPin(demand, second, room.roomId(), pins)
@@ -267,6 +270,7 @@ public final class TimetableConstraintSolver {
                 }
             } else {
                 for (Room room : roomChoices) {
+                    if (System.nanoTime() >= deadlineNanos) break;
                     if (matchesPin(first, room.roomId(), forcedPin)
                             && !blockedByPin(demand, first, room.roomId(), pins)
                             && limit.workingDays().contains(first.dayOfWeek())
