@@ -240,6 +240,13 @@ public class CommunityService {
                 p.tenantId(),institution,post);
     }
 
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> hiddenComments(RbacPrincipal p,UUID institution){
+        authorize(p,institution,"COMMUNITY_COMMENT_HIDE",null);
+        return jdbc.queryForList("select community_comment_id,comment_text,hidden_at,hide_reason from app.community_comment where tenant_id=? and institution_id=? and status='HIDDEN' order by hidden_at desc",
+                p.tenantId(),institution);
+    }
+
     @Transactional
     public void resolveReport(RbacPrincipal p,UUID institution,UUID report,String decision,String reason){
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",report);
