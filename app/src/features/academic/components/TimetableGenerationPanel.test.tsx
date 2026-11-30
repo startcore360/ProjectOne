@@ -41,6 +41,24 @@ describe("TimetableGenerationPanel",()=>{
   expect(document.body.textContent).not.toMatch(/run-2|allocation-1|staff-1/);
  });
 
+ it("persists substitute suggestions through a separate search request",async()=>{
+  (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({data:[
+   {suggestionId:"suggestion-internal",suggestionBatchId:"batch-internal",staffProfileId:"staff-2",
+    fullName:"Ravi Kumar",designation:"Teacher",availability:"Available for this period"}
+  ]});
+  renderPanel();
+  await screen.findByText("Asha Rao · Teacher");
+  for(let step=0;step<3;step++)fireEvent.click(screen.getByRole("button",{name:"Continue"}));
+  fireEvent.change(screen.getByLabelText("Absent teacher's subject allocation"),{target:{value:"allocation-1"}});
+  fireEvent.click(screen.getByRole("button",{name:"Find available substitutes"}));
+  expect(await screen.findByText("Ravi Kumar")).toBeInTheDocument();
+  expect(api.post).toHaveBeenCalledWith(
+   "/api/tenants/"+TENANT+"/academic/timetable/generation/substitute-suggestions",
+   expect.objectContaining({institutionId:INST,subjectAllocationId:"allocation-1",periodNo:1})
+  );
+  expect(document.body.textContent).not.toMatch(/suggestion-internal|batch-internal|staff-2/);
+ });
+
  it("requires a separate Admin confirmation before publishing the generated draft",async()=>{
   (api.post as ReturnType<typeof vi.fn>)
    .mockResolvedValueOnce({data:feasibleRun})
