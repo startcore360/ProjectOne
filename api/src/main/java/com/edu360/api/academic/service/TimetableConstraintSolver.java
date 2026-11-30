@@ -290,6 +290,16 @@ public final class TimetableConstraintSolver {
                     || (p.roomId() != null && p.roomId().equals(roomId))));
     }
 
+    private String roomKindLabel(String kind) {
+        return switch (kind) {
+            case "CLASSROOM" -> "classroom";
+            case "LAB" -> "laboratory room";
+            case "GROUND" -> "sports ground";
+            case "HALL" -> "hall";
+            default -> "suitable room";
+        };
+    }
+
     private boolean sameTarget(UUID sectionA, UUID groupA, UUID sectionB, UUID groupB) {
         return sectionA != null ? sectionA.equals(sectionB) : groupA != null && groupA.equals(groupB);
     }
@@ -472,8 +482,8 @@ public final class TimetableConstraintSolver {
         private String reason(Unit unit, List<Candidate> options) {
             Demand demand = unit.demand();
             if (options.isEmpty()) {
-                if (demand.requiredRoomKind() != null) return "No active " + demand.requiredRoomKind().toLowerCase().replace('_', ' ') + " room is available for this period.";
-                return "No configured period fits this class or programme requirement.";
+                if (demand.requiredRoomKind() != null) return "No active " + roomKindLabel(demand.requiredRoomKind()) + " is available for this period.";
+                return "No configured period fits this class, section or programme requirement.";
             }
             TeacherLimit limit = limits.getOrDefault(demand.teacherId(),
                     new TeacherLimit(Set.of(1, 2, 3, 4, 5), Set.of(), 6, 30));
@@ -493,7 +503,7 @@ public final class TimetableConstraintSolver {
             }
             if (!teacherFree) return "No teacher-free period remains within the teacher's working days and availability.";
             if (!roomFree) return "No suitable room is free in the available periods.";
-            if (!classFree) return "The class already has another subject or a fixed event in every suitable period.";
+            if (!classFree) return "The teaching group already has another subject or a fixed event in every suitable period.";
             if (teacherWeekly.getOrDefault(demand.teacherId(), 0) >= limit.maxPeriodsPerWeek()
                     || teacherDaily.entrySet().stream().anyMatch(e -> e.getKey().teacherId().equals(demand.teacherId())
                         && e.getValue() >= limit.maxPeriodsPerDay())) {
