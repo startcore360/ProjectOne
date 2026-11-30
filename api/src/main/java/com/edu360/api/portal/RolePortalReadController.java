@@ -133,9 +133,9 @@ public class RolePortalReadController {
                   FROM own_staff os
                   JOIN app.subject_allocation al ON al.tenant_id=? AND al.institution_id=os.institution_id AND al.staff_assignment_id=os.staff_assignment_id AND al.institution_id=ts.institution_id AND al.status='ACTIVE'
                   JOIN app.timetable_slot ts ON ts.tenant_id=al.tenant_id AND ts.institution_id=al.institution_id AND ts.subject_allocation_id=al.subject_allocation_id
-                  LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id
-                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
-                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id AND sec.institution_id=ts.institution_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
                   LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
                   JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id AND co.institution_id=ts.institution_id
                   JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id AND subj.institution_id=co.institution_id
@@ -151,9 +151,9 @@ public class RolePortalReadController {
                   JOIN app.substitute_assignment sub ON sub.tenant_id=? AND sub.institution_id=os.institution_id AND sub.substitute_staff_assignment_id=os.staff_assignment_id
                        AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
                   JOIN app.timetable_slot ts ON ts.tenant_id=sub.tenant_id AND ts.institution_id=sub.institution_id AND ts.subject_allocation_id=sub.subject_allocation_id
-                  LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id
-                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
-                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id AND sec.institution_id=ts.institution_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
                   LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
                   JOIN app.subject_allocation al ON al.tenant_id=sub.tenant_id AND al.institution_id=sub.institution_id AND al.subject_allocation_id=sub.subject_allocation_id AND al.institution_id=ts.institution_id AND al.status='ACTIVE'
                   JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id
@@ -185,9 +185,9 @@ public class RolePortalReadController {
               JOIN app.timetable_slot ts ON ts.tenant_id=? AND ts.status='PUBLISHED'
                    AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
                    AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
-              LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id
-              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
-              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id AND sec.institution_id=ts.institution_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
               LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
               LEFT JOIN app.attendance_session ses ON ses.tenant_id=ts.tenant_id
                    AND ses.timetable_slot_id=ts.timetable_slot_id AND ses.attendance_date=CURRENT_DATE
@@ -220,9 +220,9 @@ public class RolePortalReadController {
               JOIN app.subject_allocation al ON al.tenant_id=sa.tenant_id AND al.institution_id=sa.institution_id AND al.staff_assignment_id=sa.staff_assignment_id
               JOIN app.assignment a ON a.tenant_id=al.tenant_id AND a.institution_id=al.institution_id AND a.course_offering_id=al.course_offering_id
                    AND ((a.section_id IS NOT NULL AND a.section_id=al.section_id) OR (a.subject_group_id IS NOT NULL AND a.subject_group_id=al.subject_group_id))
-              LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.institution_id=a.institution_id AND sec.section_id=a.section_id
-              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
-              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.institution_id=a.institution_id AND sec.section_id=a.section_id AND sec.institution_id=a.institution_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
               LEFT JOIN app.subject_group sg ON sg.tenant_id=a.tenant_id AND sg.institution_id=a.institution_id AND sg.subject_group_id=a.subject_group_id
               LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.institution_id=a.institution_id AND sub.assignment_id=a.assignment_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
@@ -246,9 +246,9 @@ public class RolePortalReadController {
               JOIN app.marks_submission ms ON ms.tenant_id=al.tenant_id AND ms.institution_id=al.institution_id AND ms.course_offering_id=al.course_offering_id
                    AND ((ms.section_id IS NOT NULL AND ms.section_id=al.section_id) OR (ms.subject_group_id IS NOT NULL AND ms.subject_group_id=al.subject_group_id))
               JOIN app.exam e ON e.tenant_id=ms.tenant_id AND e.institution_id=ms.institution_id AND e.exam_id=ms.exam_id AND e.institution_id=ms.institution_id
-              LEFT JOIN app.section sec ON sec.tenant_id=ms.tenant_id AND sec.institution_id=ms.institution_id AND sec.section_id=ms.section_id
-              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
-              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.section sec ON sec.tenant_id=ms.tenant_id AND sec.institution_id=ms.institution_id AND sec.section_id=ms.section_id AND sec.institution_id=ms.institution_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
               LEFT JOIN app.subject_group sg ON sg.tenant_id=ms.tenant_id AND sg.institution_id=ms.institution_id AND sg.subject_group_id=ms.subject_group_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
@@ -347,7 +347,7 @@ public class RolePortalReadController {
                 SELECT CASE WHEN sec.class_id IS NULL THEN true ELSE COALESCE(sc.student_login_enabled,false) END
                   FROM app.student_enrollment e JOIN app.section sec ON sec.tenant_id=e.tenant_id
                        AND sec.section_id=e.section_id AND sec.institution_id=e.institution_id
-                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
                        AND sc.institution_id=sec.institution_id
                  WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
                    AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
