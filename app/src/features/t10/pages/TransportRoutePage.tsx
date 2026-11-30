@@ -75,7 +75,7 @@ export default function TransportRoutePage() {
   async function submit(event: FormEvent, task: () => Promise<unknown>, success: string) {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
-    try { await task(); setNotice(success); await load(); }
+    try { await task(); setNotice(success + " Check the updated route or allocation register; contact your Admin if the change does not appear."); await load(); }
     catch { setError("The transport operation failed. Check the selected route, stops, passenger and vehicle seat limit, then contact your Admin if it continues."); }
     finally { setBusy(false); }
   }
@@ -89,10 +89,10 @@ export default function TransportRoutePage() {
   }
 
   return <main className="app-page">
-    <PageHeader title="Transport Tracking" description="Set up transport routes and stops, assign passengers to routes, and keep track of available seats." />
-    {loading && <p role="status">Loading transport routes and allocations…</p>}
-    {error && <p role="alert">{error}</p>}
-    {notice && <p role="status">{notice}</p>}
+    <PageHeader title="Transport Tracking" description="Set up transport routes and stops, assign passengers to routes, and keep track of available seats. Student pickup fees can reference the existing C8 fee structure." />
+    {!canView && <p role="alert" className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to view transport routes for this institution. Ask your Admin to grant transport access.</p>}{loading && <p role="status">Loading transport routes and allocations…</p>}{busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">A transport operation is being saved…</p>}
+    {error && <p role="alert" className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}
+    {notice && <p role="status" className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
 
     <section className="app-panel">
       <h2>Routes and seat utilization</h2>
@@ -104,7 +104,7 @@ export default function TransportRoutePage() {
             <button type="button" disabled={busy} onClick={async () => {
               setBusy(true); setError(""); setManifest([]);
               try { setManifest(await t10Api.routeManifest(tenant,institution,route.id)); setManifestRoute(route.route_name); }
-              catch { setError("Driver manifest could not be loaded. Check route access and try again."); }
+              catch { setError("The driver manifest could not be loaded. Check that the route is active and you have transport access, then contact your Admin if it continues."); }
               finally { setBusy(false); }
             }}>Driver manifest</button>
             {route.active ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNotice(""); try { await t10Api.cancelRoute(tenant,institution,route.id); setNotice("The route was cancelled and its active passenger allocations were released. Ask your Admin if this was unexpected."); await load(); } catch { setError("The route could not be cancelled. Check permissions and active allocations, then contact your Admin."); } finally { setBusy(false); } }}>Cancel route</button> : "Cancelled"}
@@ -137,7 +137,7 @@ export default function TransportRoutePage() {
           <label>Pickup time <input className="app-input" type="time" value={stop.pickupTime} onChange={(e) => updateStop(index, "pickupTime", e.target.value)} /></label>
           <label>Drop time <input className="app-input" type="time" value={stop.dropTime} onChange={(e) => updateStop(index, "dropTime", e.target.value)} /></label>
           <label>Stop fee (INR) <input className="app-input" required type="number" min="0" step="0.01" value={stop.feeAmount} onChange={(e) => updateStop(index, "feeAmount", e.target.value)} /></label>
-          <label>C8 fee structure reference (optional) <input className="app-input" value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} /></label>
+          <label>C8 fee-structure reference (required when a stop has a positive student fee) <input className="app-input" value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} /></label>
           <label>Order <input className="app-input" required type="number" min="0" value={stop.order} onChange={(e) => updateStop(index, "order", e.target.value)} /></label>
           {stopDrafts.length > 1 && <button type="button" onClick={() => setStopDrafts((current) => current.filter((_, i) => i !== index))}>Remove stop</button>}
         </fieldset>)}
@@ -222,8 +222,8 @@ export default function TransportRoutePage() {
           <td>INR {Number(allocation.fee_amount).toFixed(2)}</td><td>{allocation.status.replaceAll("_", " ").toLowerCase()}</td>
           <td>{allocation.status === "ACTIVE" && <button type="button" disabled={busy} onClick={() => {
             setBusy(true); setError(""); setNotice("");
-            void t10Api.cancelAllocation(tenant, institution, allocation.id).then(async () => { setNotice("Transport allocation cancelled."); await load(); })
-              .catch(() => setError("Allocation cancellation failed.")).finally(() => setBusy(false));
+            void t10Api.cancelAllocation(tenant, institution, allocation.id).then(async () => { setNotice("The passenger allocation was cancelled. Refresh the route manifest and allocation list; contact your Admin if the passenger remains assigned."); await load(); })
+              .catch(() => setError("The passenger allocation was not cancelled. Check its current status and your transport permission, then contact your Admin if it continues.")).finally(() => setBusy(false));
           }}>Cancel</button>}</td>
         </tr>)}</tbody>
       </table></div>
