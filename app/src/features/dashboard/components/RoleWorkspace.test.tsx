@@ -96,6 +96,7 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: /Students: 80/ })).toHaveAttribute("href", "/tenants/students");
     expect(screen.getByRole("link", { name: /Overdue fees/ })).toHaveAttribute("href", "/finance/invoices");
     expect(screen.getByRole("link", { name: /Pending approvals: 2/ })).toHaveAttribute("href", "/approvals");
+    expect(screen.getByRole("img", { name: /Six-month revenue trend/ })).toBeInTheDocument();
   });
 
 
