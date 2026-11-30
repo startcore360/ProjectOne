@@ -53,7 +53,8 @@ class DisciplinaryIncidentGuardianReadTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), any(RowMapper.class), eq(tenant), eq(institution), eq(guardian));
         assertThat(sql.getValue()).contains("student_guardian_link", "guardian_profile",
-                "gl.status='ACTIVE'", "gp.user_account_id=?", "di.parent_view_enabled=true");
+                "gl.status='ACTIVE'", "gp.user_account_id=?", "di.parent_view_enabled=true",
+                "sp.institution_id=di.institution_id");
     }
 
     @Test
@@ -87,7 +88,7 @@ class DisciplinaryIncidentGuardianReadTest {
                 .isInstanceOf(com.edu360.api.exception.ResourceNotFoundException.class);
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).queryForObject(sql.capture(), eq(Integer.class), eq(tenant), eq(student), eq(guardian));
+        verify(jdbc).queryForObject(sql.capture(), eq(Integer.class), eq(tenant), eq(institution), eq(student), eq(guardian));
         assertThat(sql.getValue()).contains("di.institution_id=?", "sp.institution_id=di.institution_id",
                 "di.parent_view_enabled=true", "gl.status='ACTIVE'", "gp.user_account_id=?");
     }
