@@ -180,6 +180,22 @@ class RolePortalReadControllerTest {
     }
 
     @Test
+    void guardianCannotReadLinkedChildOutsideTheActiveInstitutionScope() {
+        TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
+        UUID otherInstitution = UUID.randomUUID();
+        StudentProfile otherChild = mock(StudentProfile.class);
+        when(otherChild.getStudentProfileId()).thenReturn(child);
+        when(otherChild.getInstitutionId()).thenReturn(otherInstitution);
+        when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child)).thenReturn(otherChild);
+        assertThrows(com.edu360.api.exception.UnauthorizedException.class,
+                () -> controller.guardianResults(tenant,child,guardianAuth));
+        verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
+        verify(permissions,never()).authorize(any(),eq("RESULT_VIEW_OWN"),any(),any());
+        verify(jdbc,never()).queryForList(any(String.class),any(Object[].class));
+    }
+
+    @Test
     void guardianForgedStudentReferenceIsRefusedBeforeAnyDataQuery() {
         TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
         Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
