@@ -221,7 +221,7 @@ export function StaffAttendanceRegisterPage() {
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
-    setLoading(true); setError(null); setLocationError(null); setLocationAccessDenied(false);
+    setLoading(true); setError(null); setLocationError(null); setLocationAccessDenied(false); setLocation(null); setLocationConfigured(false); setLocationError(null); setLocationAccessDenied(false);
     setLocation(null); setLocationConfigured(false);
     try { const res = await api.get<RegisterPayload>(`/api/tenants/${tenantId}/institutions/${institutionId}/staff-attendance/register`, { params: { date } }); setData(res.data); }
     catch (e) { setError(e); } finally { setLoading(false); }
@@ -320,7 +320,7 @@ export function StaffAttendanceRulesPage() {
       } catch (locationLoadError) {
         const status = (locationLoadError as { response?: { status?: number } })?.response?.status;
         setLocationAccessDenied(status === 403);
-        setLocationError(getApiErrorMessage(locationLoadError));
+        setLocationError(status === 403 ? "You don't have access to manage this attendance location. Contact your Admin." : "Could not load this. Try again, or contact your Admin.");
         setLocationConfigured(false);
         setLocation({ latitude: null, longitude: null, radiusMeters: 200, gpsAccuracyThresholdMeters: 50, timezone: "Asia/Kolkata", retentionDays: 180 });
       }
@@ -339,7 +339,7 @@ export function StaffAttendanceRulesPage() {
     } catch (e) {
       const status = (e as { response?: { status?: number } })?.response?.status;
       setLocationAccessDenied(status === 403);
-      setLocationError(getApiErrorMessage(e));
+      setLocationError(status === 403 ? "You don't have access to save this attendance location. Contact your Admin." : "Could not save this. Try again, or contact your Admin.");
     } finally { setLocationSaving(false); }
   };
   const save = async (event: FormEvent) => {
@@ -375,24 +375,24 @@ export function StaffAttendanceRulesPage() {
       </Panel> : null}
       {!loading && location && (
         <Panel title="Attendance location" description="Set the GPS check-in area, accuracy threshold and local time zone for this institution.">
-          {locationError && <Notice tone="danger" inline>{locationError}</Notice>}
+          {locationError && <Notice tone="danger" inline>{locationError} {!locationAccessDenied && <Button type="button" size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}</Notice>}
           {locationFeedback && <Notice tone="success" inline>{locationFeedback}</Notice>}
           <Notice tone={locationConfigured ? "success" : "warning"} inline>
             {locationConfigured ? "Attendance location is configured." : "Attendance location is not set. Complete this before enabling staff GPS check-in."}
           </Notice>
           <form className="staff-attendance-policy-grid" onSubmit={(event) => void saveLocation(event)}>
-            <TextField id="locationLatitude" label="Latitude" type="number" value={location.latitude == null ? "" : String(location.latitude)} onChange={(e) => setLocation((current) => current ? { ...current, latitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
-            <TextField id="locationLongitude" label="Longitude" type="number" value={location.longitude == null ? "" : String(location.longitude)} onChange={(e) => setLocation((current) => current ? { ...current, longitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
-            <TextField id="locationRadius" label="Geofence radius (metres)" type="number" min="1" value={String(location.radiusMeters)} onChange={(e) => setLocation((current) => current ? { ...current, radiusMeters: Number(e.target.value) } : current)} required />
-            <TextField id="locationAccuracy" label="GPS accuracy threshold (metres)" type="number" min="1" value={String(location.gpsAccuracyThresholdMeters)} onChange={(e) => setLocation((current) => current ? { ...current, gpsAccuracyThresholdMeters: Number(e.target.value) } : current)} required />
-            <TextField id="locationTimezone" label="Institution time zone" value={location.timezone} onChange={(e) => setLocation((current) => current ? { ...current, timezone: e.target.value } : current)} required />
-            <TextField id="locationRetention" label="Location evidence retention (days)" type="number" min="1" value={String(location.retentionDays)} onChange={(e) => setLocation((current) => current ? { ...current, retentionDays: Number(e.target.value) } : current)} required />
+            <TextField id="locationLatitude" label="Latitude" type="number" disabled={locationAccessDenied} value={location.latitude == null ? "" : String(location.latitude)} onChange={(e) => setLocation((current) => current ? { ...current, latitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
+            <TextField id="locationLongitude" label="Longitude" type="number" disabled={locationAccessDenied} value={location.longitude == null ? "" : String(location.longitude)} onChange={(e) => setLocation((current) => current ? { ...current, longitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
+            <TextField id="locationRadius" label="Geofence radius (metres)" type="number" min="1" disabled={locationAccessDenied} value={String(location.radiusMeters)} onChange={(e) => setLocation((current) => current ? { ...current, radiusMeters: Number(e.target.value) } : current)} required />
+            <TextField id="locationAccuracy" label="GPS accuracy threshold (metres)" type="number" min="1" disabled={locationAccessDenied} value={String(location.gpsAccuracyThresholdMeters)} onChange={(e) => setLocation((current) => current ? { ...current, gpsAccuracyThresholdMeters: Number(e.target.value) } : current)} required />
+            <TextField id="locationTimezone" label="Institution time zone" disabled={locationAccessDenied} value={location.timezone} onChange={(e) => setLocation((current) => current ? { ...current, timezone: e.target.value } : current)} required />
+            <TextField id="locationRetention" label="Location evidence retention (days)" type="number" min="1" disabled={locationAccessDenied} value={String(location.retentionDays)} onChange={(e) => setLocation((current) => current ? { ...current, retentionDays: Number(e.target.value) } : current)} required />
             <div className="staff-attendance-form-actions"><Button type="submit" disabled={locationSaving || locationAccessDenied}>{locationSaving ? "Saving…" : "Save attendance location"}</Button></div>
           </form>
         </Panel>
       )}
       <Panel title="Principal leave approver" description="C7 provides a separate institution-level setting for who approves the Principal’s own leave.">
-        <p>Choose an eligible Management or Governing Body approver in the institution settings.</p>
+        <p>Choose an eligible Management or Governing Body approver in the institution settings. If the option is unavailable to your role, contact your University Admin.</p>
         <Link to="/university/institutions">Open institution settings</Link>
       </Panel>
     </div>
