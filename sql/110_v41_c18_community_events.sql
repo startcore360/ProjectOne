@@ -1,0 +1,245 @@
+-- C18 / 110. Event proposals, approval/calendar linkage, RSVP capacity, waitlist and gallery.
+-- Uses the existing approval inbox, academic calendar and message-dispatch port; no provider is added.
+BEGIN;
+
+ALTER TABLE app.academic_calendar_event DROP CONSTRAINT IF EXISTS ck_academic_calendar_event_event_type;
+ALTER TABLE app.academic_calendar_event ADD CONSTRAINT ck_academic_calendar_event_event_type
+ CHECK(event_type IN('SEMESTER_DATES','UNIVERSITY_HOLIDAY','LOCAL_HOLIDAY','LOCAL_EVENT','COMMUNITY_EVENT'));
+ALTER TABLE app.academic_calendar_event DROP CONSTRAINT IF EXISTS ck_academic_calendar_event_r3;
+ALTER TABLE app.academic_calendar_event ADD CONSTRAINT ck_academic_calendar_event_r3
+ CHECK(source_level<>'INSTITUTION' OR (institution_id IS NOT NULL AND event_type IN('LOCAL_HOLIDAY','LOCAL_EVENT','COMMUNITY_EVENT')));
+
+CREATE TABLE app.community_event (
+ tenant_id uuid NOT NULL, community_event_id uuid NOT NULL, institution_id uuid NOT NULL,
+ proposed_by_user_id uuid NOT NULL, title text NOT NULL, description text NOT NULL DEFAULT '',
+ starts_at timestamptz NOT NULL, ends_at timestamptz NOT NULL, place text NOT NULL,
+ audience_kind text NOT NULL, audience_target_id uuid, capacity integer,
+ fee_amount numeric(12,2), registration_form jsonb,
+ status text NOT NULL DEFAULT 'PROPOSED',
+ approval_request_id uuid, approved_by_user_id uuid, approved_at timestamptz, approval_reason text,
+ calendar_event_id uuid, completed_at timestamptz,
+ created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL, row_version integer NOT NULL DEFAULT 1,
+ PRIMARY KEY(tenant_id,community_event_id),
+ UNIQUE(tenant_id,institution_id,community_event_id),
+ FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,proposed_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,approved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,calendar_event_id) REFERENCES app.academic_calendar_event(tenant_id,academic_calendar_event_id) ON DELETE RESTRICT,
+ CHECK(char_length(title) BETWEEN 1 AND 200),
+ CHECK(char_length(description)<=10000),
+ CHECK(char_length(place) BETWEEN 1 AND 300),
+ CHECK(ends_at>starts_at),
+ CHECK(audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS')),
+ CHECK((audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL) OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL)),
+ CHECK(capacity IS NULL OR capacity BETWEEN 1 AND 100000),
+ CHECK(fee_amount IS NULL OR fee_amount>=0),
+ CHECK(registration_form IS NULL OR jsonb_typeof(registration_form)='object'),
+ CHECK(status IN('PROPOSED','PENDING_APPROVAL','APPROVED','REJECTED','CANCELLED','COMPLETED')),
+ CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL)),
+ CHECK(approved_by_user_id IS NULL OR approved_by_user_id<>proposed_by_user_id),
+ CHECK(approval_reason IS NULL OR char_length(approval_reason) BETWEEN 1 AND 1000),
+ CHECK((status='APPROVED')=(calendar_event_id IS NOT NULL)),
+ CHECK(row_version>=1)
+);
+CREATE INDEX ix_community_event_list ON app.community_event(tenant_id,institution_id,status,starts_at);
+CREATE INDEX ix_community_event_audience ON app.community_event(tenant_id,institution_id,audience_kind,audience_target_id,status,starts_at);
+
+CREATE TABLE app.community_event_rsvp (
+ tenant_id uuid NOT NULL, community_event_rsvp_id uuid NOT NULL, institution_id uuid NOT NULL,
+ community_event_id uuid NOT NULL, user_id uuid NOT NULL,
+ status text NOT NULL DEFAULT 'WAITLISTED', waitlist_position bigint,
+ registered_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+ cancelled_at timestamptz,
+ PRIMARY KEY(tenant_id,community_event_rsvp_id),
+ UNIQUE(tenant_id,community_event_id,user_id),
+ FOREIGN KEY(tenant_id,institution_id,community_event_id)
+  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ CHECK(status IN('CONFIRMED','WAITLISTED','CANCELLED')),
+ CHECK((status='WAITLISTED')=(waitlist_position IS NOT NULL)),
+ CHECK((status='CANCELLED')=(cancelled_at IS NOT NULL))
+);
+CREATE INDEX ix_community_event_waitlist ON app.community_event_rsvp(tenant_id,community_event_id,waitlist_position)
+ WHERE status='WAITLISTED';
+CREATE INDEX ix_community_event_confirmed ON app.community_event_rsvp(tenant_id,community_event_id,status);
+
+CREATE TABLE app.community_event_notification (
+ tenant_id uuid NOT NULL, notification_id uuid NOT NULL, institution_id uuid NOT NULL,
+ community_event_id uuid NOT NULL, recipient_user_id uuid NOT NULL, notification_kind text NOT NULL,
+ delivery_state text NOT NULL DEFAULT 'PENDING', created_at timestamptz NOT NULL DEFAULT now(),
+ delivered_at timestamptz, failure_reason text,
+ PRIMARY KEY(tenant_id,notification_id),
+ FOREIGN KEY(tenant_id,institution_id,community_event_id)
+  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,recipient_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ CHECK(notification_kind IN('WAITLIST_PROMOTED','EVENT_REMINDER','EVENT_APPROVED','EVENT_REJECTED')),
+ CHECK(delivery_state IN('PENDING','SENT','FAILED','NOT_CONFIGURED')),
+ CHECK(failure_reason IS NULL OR char_length(failure_reason) BETWEEN 1 AND 1000)
+);
+CREATE INDEX ix_community_event_notification_pending ON app.community_event_notification(tenant_id,delivery_state,created_at);
+
+CREATE TABLE app.community_event_attendance (
+ tenant_id uuid NOT NULL, attendance_id uuid NOT NULL, institution_id uuid NOT NULL,
+ community_event_id uuid NOT NULL, user_id uuid NOT NULL, attendance_status text NOT NULL,
+ marked_by_user_id uuid NOT NULL, marked_at timestamptz NOT NULL DEFAULT now(), note text,
+ PRIMARY KEY(tenant_id,attendance_id),
+ UNIQUE(tenant_id,community_event_id,user_id),
+ FOREIGN KEY(tenant_id,institution_id,community_event_id)
+  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,marked_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ CHECK(attendance_status IN('PRESENT','ABSENT','EXCUSED')),
+ CHECK(note IS NULL OR char_length(note) BETWEEN 1 AND 1000)
+);
+
+CREATE TABLE app.community_event_gallery_item (
+ tenant_id uuid NOT NULL, gallery_item_id uuid NOT NULL, institution_id uuid NOT NULL,
+ community_event_id uuid NOT NULL, file_id uuid NOT NULL, caption text,
+ created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
+ PRIMARY KEY(tenant_id,gallery_item_id),
+ UNIQUE(tenant_id,community_event_id,file_id),
+ FOREIGN KEY(tenant_id,institution_id,community_event_id)
+  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,file_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,created_by) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ CHECK(caption IS NULL OR char_length(caption)<=1000)
+);
+
+CREATE TABLE app.community_event_gallery_student_tag (
+ tenant_id uuid NOT NULL, gallery_student_tag_id uuid NOT NULL, institution_id uuid NOT NULL,
+ gallery_item_id uuid NOT NULL, student_profile_id uuid NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
+ PRIMARY KEY(tenant_id,gallery_student_tag_id),
+ UNIQUE(tenant_id,gallery_item_id,student_profile_id),
+ FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,gallery_item_id) REFERENCES app.community_event_gallery_item(tenant_id,gallery_item_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,student_profile_id) REFERENCES app.student_profile(tenant_id,student_profile_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,created_by) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT
+);
+
+CREATE OR REPLACE FUNCTION app.fn_community_event_rsvp_capacity()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_capacity integer; v_status text; v_count integer; v_position bigint;
+BEGIN
+ SELECT capacity,status INTO v_capacity,v_status FROM app.community_event
+  WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id FOR UPDATE;
+ IF NOT FOUND OR v_status<>'APPROVED' THEN
+  RAISE EXCEPTION 'COMMUNITY_EVENT_NOT_OPEN: RSVP is available only for approved events' USING ERRCODE='23514';
+ END IF;
+ IF TG_OP='INSERT' OR (TG_OP='UPDATE' AND NEW.status='WAITLISTED' AND OLD.status<>'WAITLISTED') THEN
+  SELECT count(*) INTO v_count FROM app.community_event_rsvp
+   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='CONFIRMED'
+    AND community_event_rsvp_id<>NEW.community_event_rsvp_id;
+  IF v_capacity IS NULL OR v_count<v_capacity THEN
+   NEW.status:='CONFIRMED'; NEW.waitlist_position:=NULL; NEW.cancelled_at:=NULL;
+  ELSE
+   SELECT COALESCE(max(waitlist_position),0)+1 INTO v_position FROM app.community_event_rsvp
+    WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='WAITLISTED';
+   NEW.status:='WAITLISTED'; NEW.waitlist_position:=v_position; NEW.cancelled_at:=NULL;
+  END IF;
+ END IF;
+ NEW.updated_at:=now();
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_event_rsvp_capacity BEFORE INSERT OR UPDATE OF status ON app.community_event_rsvp
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_rsvp_capacity();
+
+CREATE OR REPLACE FUNCTION app.fn_community_event_promote_waitlist()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_next app.community_event_rsvp%ROWTYPE;
+BEGIN
+ IF OLD.status='CONFIRMED' AND NEW.status='CANCELLED' THEN
+  SELECT * INTO v_next FROM app.community_event_rsvp
+   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='WAITLISTED'
+   ORDER BY waitlist_position,registered_at FOR UPDATE SKIP LOCKED LIMIT 1;
+  IF FOUND THEN
+   UPDATE app.community_event_rsvp SET status='CONFIRMED',waitlist_position=NULL,updated_at=now()
+    WHERE tenant_id=v_next.tenant_id AND community_event_rsvp_id=v_next.community_event_rsvp_id;
+   INSERT INTO app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind)
+    VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,NEW.community_event_id,v_next.user_id,'WAITLIST_PROMOTED');
+  END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_event_promote_waitlist AFTER UPDATE OF status ON app.community_event_rsvp
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_promote_waitlist();
+
+CREATE OR REPLACE FUNCTION app.fn_community_event_gallery_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
+DECLARE v_scan text; v_file_status text; v_event_status text;
+BEGIN
+ SELECT scan_status,status INTO v_scan,v_file_status FROM app.file_object
+  WHERE tenant_id=NEW.tenant_id AND file_id=NEW.file_id;
+ IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' THEN
+  RAISE EXCEPTION 'COMMUNITY_GALLERY_SCAN_PENDING: gallery images require a CLEAN scan' USING ERRCODE='23514';
+ END IF;
+ SELECT e.status INTO v_event_status FROM app.community_event e
+  JOIN app.community_event_gallery_item g ON g.tenant_id=e.tenant_id AND g.community_event_id=e.community_event_id
+  WHERE g.tenant_id=NEW.tenant_id AND g.gallery_item_id=NEW.gallery_item_id;
+ IF v_event_status NOT IN('APPROVED','COMPLETED') THEN
+  RAISE EXCEPTION 'COMMUNITY_GALLERY_EVENT_STATE: gallery items require an approved event' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_event_gallery_scan_guard BEFORE INSERT OR UPDATE ON app.community_event_gallery_item
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_gallery_guard();
+
+CREATE OR REPLACE FUNCTION app.fn_community_event_photo_consent_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
+DECLARE v_scope uuid;
+BEGIN
+ SELECT institution_id INTO v_scope FROM app.community_event_gallery_item
+  WHERE tenant_id=NEW.tenant_id AND gallery_item_id=NEW.gallery_item_id;
+ IF NOT app.fn_community_has_photo_consent(NEW.tenant_id,NEW.student_profile_id,'EVENT_GALLERY') THEN
+  RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: current guardian consent is required before tagging an event gallery photo'
+   USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_event_photo_consent_guard BEFORE INSERT OR UPDATE ON app.community_event_gallery_student_tag
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_photo_consent_guard();
+
+CREATE OR REPLACE FUNCTION app.fn_community_event_calendar_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
+DECLARE v_type text; v_institution uuid; v_tenant uuid;
+BEGIN
+ IF NEW.calendar_event_id IS NOT NULL THEN
+  IF NEW.status<>'APPROVED' OR NEW.approved_by_user_id IS NULL OR NEW.approved_by_user_id=NEW.proposed_by_user_id THEN
+   RAISE EXCEPTION 'COMMUNITY_EVENT_APPROVAL_REQUIRED: event must be approved by another user before calendar publication'
+    USING ERRCODE='23514';
+  END IF;
+  SELECT event_type,institution_id,tenant_id INTO v_type,v_institution,v_tenant
+   FROM app.academic_calendar_event
+   WHERE tenant_id=NEW.tenant_id AND academic_calendar_event_id=NEW.calendar_event_id;
+  IF v_tenant IS NULL OR v_type<>'COMMUNITY_EVENT' OR v_institution<>NEW.institution_id THEN
+   RAISE EXCEPTION 'COMMUNITY_EVENT_CALENDAR_LINK_INVALID: use the institution academic calendar'
+    USING ERRCODE='23514';
+  END IF;
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_event_calendar_guard BEFORE INSERT OR UPDATE OF calendar_event_id,status,approved_by_user_id
+ ON app.community_event FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_calendar_guard();
+
+DO $$
+DECLARE t text;
+BEGIN
+ FOREACH t IN ARRAY ARRAY['community_event','community_event_rsvp','community_event_notification',
+  'community_event_attendance','community_event_gallery_item','community_event_gallery_student_tag'] LOOP
+  EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
+  EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
+  EXECUTE format('CREATE POLICY p_tenant ON app.%I USING (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid)',t);
+  EXECUTE format('CREATE POLICY p_institution ON app.%I AS RESTRICTIVE USING (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[])) WITH CHECK (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[]))',t);
+ END LOOP;
+END $$;
+GRANT SELECT,INSERT,UPDATE ON app.community_event TO edu_app;
+GRANT SELECT,INSERT,UPDATE ON app.community_event_rsvp TO edu_app;
+GRANT SELECT,INSERT,UPDATE ON app.community_event_notification TO edu_app;
+GRANT SELECT,INSERT,UPDATE ON app.community_event_attendance TO edu_app;
+GRANT SELECT,INSERT ON app.community_event_gallery_item,app.community_event_gallery_student_tag TO edu_app;
+GRANT SELECT ON app.community_event,app.community_event_rsvp,app.community_event_notification,
+ app.community_event_attendance,app.community_event_gallery_item,app.community_event_gallery_student_tag TO edu_report;
+
+COMMIT;
