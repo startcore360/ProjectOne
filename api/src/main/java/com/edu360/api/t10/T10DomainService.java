@@ -27,6 +27,8 @@ public class T10DomainService {
     private final PermissionEvaluatorService permissions;
     private final AuditLogService audit;
     private final List<DispatchProvider> dispatchProviders;
+    @Autowired(required=false)
+    private FeeAccountExtraChargePort feeAccountExtraChargePort;
     @Autowired
     public T10DomainService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc,PermissionEvaluatorService permissions,
             AuditLogService audit,List<DispatchProvider> dispatchProviders) {
@@ -141,7 +143,7 @@ public class T10DomainService {
     /** C8 seam: post an assessed C16 charge to the canonical student fee account; never write ledger_entry here. */
     public interface FeeAccountExtraChargePort {
         void postExtraCharge(UUID tenantId,UUID institutionId,UUID studentProfileId,BigDecimal amount,
-                String feeHeadCode,String sourceType,UUID sourceId,UUID actorUserId);
+                String feeStructureReference,String sourceType,UUID sourceId,UUID actorUserId);
     }
 
     private String noticePublishAction() {
@@ -716,6 +718,14 @@ public class T10DomainService {
             UUID fineId=UUID.randomUUID();
             jdbc.update("INSERT INTO app.library_fine(id,tenant_id,institution_id,circulation_id,amount,status) VALUES (?,?,?, ?,?,'OUTSTANDING')",fineId,tenant,institution,circulation,fine);
             jdbc.update("UPDATE app.book_circulation SET accrued_fine=? WHERE id=?",fine,circulation);
+            if ("STUDENT".equals(row.get("borrower_role")) && feeAccountExtraChargePort!=null) {
+                UUID studentProfileId=jdbc.queryForObject("""
+                    SELECT student_profile_id FROM app.student_profile
+                     WHERE tenant_id=? AND institution_id=? AND user_account_id=?
+                    """,UUID.class,tenant,institution,row.get("borrower_user_id"));
+                feeAccountExtraChargePort.postExtraCharge(tenant,institution,studentProfileId,fine,
+                        "LIBRARY","LIBRARY_FINE",fineId,p.userAccountId());
+            }
         }
         return Map.of("circulationId",circulation,"status","RETURNED","fineAssessed",fine==null?BigDecimal.ZERO:fine);
     }
@@ -1005,12 +1015,33 @@ public class T10DomainService {
                               AND a.institution_id=? AND a.status='ACTIVE' AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)))
             """,Integer.class,tenant,r.passengerUserId(),r.institutionId(),r.institutionId());
         if(activeUser==null||activeUser==0) throw new BusinessRuleViolationException("PASSENGER_OUT_OF_SCOPE","Passenger must be an active student or staff member of this institution.");
+        Map<String,Object> pickupStop=jdbc.query("""
+            SELECT fee_amount,fee_structure_reference FROM app.route_stop
+             WHERE tenant_id=? AND institution_id=? AND route_id=? AND id=?
+            """,rs->rs.next()?Map.of("feeAmount",rs.getBigDecimal("fee_amount"),
+                "feeStructureReference",Objects.toString(rs.getString("fee_structure_reference"),"")):null,
+            tenant,r.institutionId(),r.routeId(),pickupStopId);
+        if(pickupStop==null) throw new BusinessRuleViolationException("TRANSPORT_PICKUP_STOP_NOT_FOUND",
+                "The selected pickup stop is no longer available. Refresh the route and try again.");
+        BigDecimal transportFee=(BigDecimal)pickupStop.get("feeAmount");
+        String feeReference=(String)pickupStop.get("feeStructureReference");
+        if(transportFee!=null&&transportFee.signum()>0&&(feeReference==null||feeReference.isBlank()))
+            throw new BusinessRuleViolationException("TRANSPORT_FEE_STRUCTURE_REQUIRED",
+                    "Add the C8 fee-structure reference to this pickup stop before allocating a fee-paying student.");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.transport_allocation
               (id,tenant_id,institution_id,route_id,stop_id,pickup_stop_id,drop_stop_id,passenger_user_id)
             VALUES (?,?,?,?,?,?,?,?)
             """,id,tenant,r.institutionId(),r.routeId(),pickupStopId,pickupStopId,dropStopId,r.passengerUserId());
+        if(transportFee!=null&&transportFee.signum()>0&&feeAccountExtraChargePort!=null) {
+            UUID studentProfileId=jdbc.query("""
+                SELECT student_profile_id FROM app.student_profile
+                 WHERE tenant_id=? AND institution_id=? AND user_account_id=?
+                """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,r.institutionId(),r.passengerUserId());
+            if(studentProfileId!=null) feeAccountExtraChargePort.postExtraCharge(tenant,r.institutionId(),
+                    studentProfileId,transportFee,feeReference,"TRANSPORT_STOP",id,p.userAccountId());
+        }
         return Map.of("allocationId",id,"status","ACTIVE");
     }
     private String json(Object value) {
