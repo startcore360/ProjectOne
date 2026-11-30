@@ -90,7 +90,7 @@ class PayrollCalculationServiceTest {
 
     @Test
     @DisplayName("Rejects a recovery or deduction total that would create negative take-home pay")
-    void rejectsDeductionsAboveGross() {
+    void rejectsRecoveryAboveGross() {
         var input = new PayrollCalculationService.PayrollInput(new BigDecimal("1000.00"),
                 List.of(), List.of(), 22, 22, 22, 0, 0,
                 BigDecimal.ZERO, new BigDecimal("1200.00"));
