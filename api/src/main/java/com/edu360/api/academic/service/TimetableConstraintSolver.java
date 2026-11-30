@@ -129,9 +129,9 @@ public final class TimetableConstraintSolver {
                 new TeacherLimit(Set.of(1, 2, 3, 4, 5), Set.of(), 6, 30));
         Cell cell = new Cell(candidate.dayOfWeek(), candidate.periodNo(), candidate.startTime(), candidate.endTime());
         if (!limit.workingDays().contains(cell.dayOfWeek()) || limit.unavailableSlots().contains(key(cell))) return false;
-        if (candidate.roomId() != null && demand.requiredRoomKind() != null
-                && rooms.stream().noneMatch(room -> candidate.roomId().equals(room.roomId())
-                    && demand.requiredRoomKind().equals(room.kind()))) return false;
+        if (demand.requiredRoomKind() != null && (candidate.roomId() == null
+                || rooms.stream().noneMatch(room -> candidate.roomId().equals(room.roomId())
+                    && demand.requiredRoomKind().equals(room.kind())))) return false;
         if (pins.stream().anyMatch(pin -> !demand.allocationId().equals(pin.allocationId()) && pin.dayOfWeek()==cell.dayOfWeek()
                 && pin.periodNo()==cell.periodNo()
                 && (sameTarget(demand.sectionId(),demand.subjectGroupId(),pin.sectionId(),pin.subjectGroupId())
@@ -139,10 +139,12 @@ public final class TimetableConstraintSolver {
 
         int teacherDay = 0, teacherWeek = 0, allocationDay = 0;
         for (Existing booked : existing) {
+            if (booked.replacing()) continue;
             if (booked.teacherId() != null && booked.teacherId().equals(candidate.teacherId())) {
                 teacherWeek++;
                 if (booked.dayOfWeek()==candidate.dayOfWeek()) teacherDay++;
             }
+            if (booked.allocationId().equals(candidate.allocationId()) && booked.dayOfWeek()==candidate.dayOfWeek()) allocationDay++;
             if (sameTarget(demand.sectionId(),demand.subjectGroupId(),booked.sectionId(),booked.subjectGroupId())
                     && booked.dayOfWeek()==candidate.dayOfWeek() && overlaps(candidate.startTime(),candidate.endTime(),booked.startTime(),booked.endTime())) return false;
             if (booked.dayOfWeek()==candidate.dayOfWeek() && overlaps(candidate.startTime(),candidate.endTime(),booked.startTime(),booked.endTime())
