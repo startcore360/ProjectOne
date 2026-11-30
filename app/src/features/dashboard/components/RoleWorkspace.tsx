@@ -47,6 +47,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadDenied, setLoadDenied] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [metricOverrides, setMetricOverrides] = useState<Record<string, DashboardMetricResult>>({});
 
@@ -58,20 +59,21 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
   useEffect(() => {
     if (!role || !tenantId) {
-      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoadError(null); setLoading(false);
+      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoadError(null); setLoadDenied(false); setLoading(false);
       return undefined;
     }
     const shouldLoadTenantSummary = SCOPED_SUMMARY_ROLES.has(role.code)
         || role.code === "MANAGEMENT";
     const shouldLoadInstitutions = role.code === "UNIVERSITY_ADMIN";
     if (!shouldLoadTenantSummary && !shouldLoadInstitutions) {
-      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoading(false);
+      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoadError(null); setLoadDenied(false); setLoading(false);
       return undefined;
     }
 
     let active = true;
     setLoading(true);
     setLoadError(null);
+    setLoadDenied(false);
     setSummary(null);
     setInstitutionSummary(null);
     setMetricOverrides({});
@@ -98,6 +100,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       } catch (error) {
         if (active) {
           const status = (error as { response?: { status?: number } })?.response?.status;
+          setLoadDenied(status === 403);
           setLoadError(status === 403
             ? "You don't have access to these dashboard figures. Contact your Admin if you need access."
             : "Could not load this. Try again, or contact your Admin.");
@@ -297,7 +300,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
           {loadError && !summary && (
             <div className="app-dashboard__data-status" role="alert">
               <span>{loadError}</span>
-              <Button size="sm" variant="secondary" onClick={refresh}>Try again</Button>
+              {!loadDenied && <Button size="sm" variant="secondary" onClick={refresh}>Try again</Button>}
             </div>
           )}
           {liveMetrics.length > 0 && !loading && !loadError && (
