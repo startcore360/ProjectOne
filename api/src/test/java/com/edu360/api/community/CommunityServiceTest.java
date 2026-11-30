@@ -293,7 +293,7 @@ class CommunityServiceTest {
                     RbacScope.institution(institution),RbacTarget.of(event));
             ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
             verify(jdbc).update(sql.capture(),any(Object[].class));
-            assertThat(sql.getValue()).contains("insert into app.community_event_rsvp")
+            assertThat(sql.getValue()).contains("insert into app.event_rsvp")
                     .contains("on conflict(tenant_id,community_event_id,user_id)");
         }finally{com.edu360.api.tenant.TenantContext.clear();}
     }
