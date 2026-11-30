@@ -80,17 +80,20 @@ public final class TimetableConstraintSolver {
             List<Cell> cells = cellsByAllocation.getOrDefault(demand.allocationId(), List.of()).stream()
                     .sorted(Comparator.comparingInt(Cell::dayOfWeek).thenComparingInt(Cell::periodNo)).toList();
             List<Pin> allocationPins = pins.stream()
-                    .filter(p -> demand.allocationId().equals(p.allocationId())).toList();
+                    .filter(p -> demand.allocationId().equals(p.allocationId()))
+                    .sorted(Comparator.comparingInt(Pin::dayOfWeek).thenComparingInt(Pin::periodNo)).toList();
             TeacherLimit limit = limits.getOrDefault(demand.teacherId(),
                     new TeacherLimit(Set.of(1, 2, 3, 4, 5), Set.of(), 6, 30));
             int step = demand.needsDoublePeriod() ? 2 : 1;
+            int pinIndex = 0;
             for (int ordinal = 1; ordinal <= demand.periodsPerWeek(); ordinal += step) {
                 int count = demand.needsDoublePeriod() && ordinal < demand.periodsPerWeek() ? 2 : 1;
                 List<List<Candidate>> candidates = new ArrayList<>();
                 for (int offset = 0; offset < count; offset++) {
                     candidates.add(List.of());
                 }
-                List<Candidate> options = candidatesFor(demand, cells, rooms, pins, allocationPins, count, limit);
+                Pin forcedPin = pinIndex < allocationPins.size() ? allocationPins.get(pinIndex++) : null;
+                List<Candidate> options = candidatesFor(demand, cells, rooms, pins, forcedPin, count, limit);
                 candidates.set(0, options);
                 units.add(new Unit(demand, ordinal, count, List.copyOf(candidates)));
             }
@@ -99,9 +102,13 @@ public final class TimetableConstraintSolver {
     }
 
     private List<Candidate> candidatesFor(Demand demand, List<Cell> cells, List<Room> rooms,
-            List<Pin> pins, List<Pin> allocationPins, int periodCount, TeacherLimit limit) {
+            List<Pin> pins, Pin forcedPin, int periodCount, TeacherLimit limit) {
         List<Room> roomChoices;
-        if (demand.requiredRoomKind() == null || demand.requiredRoomKind().isBlank()) {
+        if (forcedPin != null && forcedPin.roomId() != null) {
+            roomChoices = rooms.stream().filter(r -> forcedPin.roomId().equals(r.roomId()))
+                    .filter(r -> demand.requiredRoomKind() == null || demand.requiredRoomKind().equals(r.kind()))
+                    .sorted(Comparator.comparing(r -> r.roomId().toString())).toList();
+        } else if (demand.requiredRoomKind() == null || demand.requiredRoomKind().isBlank()) {
             roomChoices = List.of(new Room(null, null));
         } else {
             roomChoices = rooms.stream().filter(r -> demand.requiredRoomKind().equals(r.kind()))
@@ -117,7 +124,7 @@ public final class TimetableConstraintSolver {
                         && first.endTime().equals(c.startTime())).findFirst().orElse(null);
                 if (second == null) continue;
                 for (Room room : roomChoices) {
-                    if (matchesPin(demand, first, room.roomId(), allocationPins)
+                    if (matchesPin(first, room.roomId(), forcedPin)
                             && !blockedByPin(demand, first, pins)
                             && !blockedByPin(demand, second, pins)
                             && limit.workingDays().contains(first.dayOfWeek())
@@ -129,7 +136,7 @@ public final class TimetableConstraintSolver {
                 }
             } else {
                 for (Room room : roomChoices) {
-                    if (matchesPin(demand, first, room.roomId(), allocationPins)
+                    if (matchesPin(first, room.roomId(), forcedPin)
                             && !blockedByPin(demand, first, pins)
                             && limit.workingDays().contains(first.dayOfWeek())
                             && !limit.unavailableSlots().contains(key(first))) {
@@ -144,11 +151,10 @@ public final class TimetableConstraintSolver {
                 .thenComparing(c -> c.roomId() == null ? "" : c.roomId().toString())).toList();
     }
 
-    private boolean matchesPin(Demand demand, Cell cell, UUID roomId, List<Pin> allocationPins) {
-        if (allocationPins.isEmpty()) return true;
-        return allocationPins.stream().anyMatch(p -> p.dayOfWeek() == cell.dayOfWeek()
-                && p.periodNo() == cell.periodNo()
-                && (p.roomId() == null || Objects.equals(p.roomId(), roomId)));
+    private boolean matchesPin(Cell cell, UUID roomId, Pin forcedPin) {
+        return forcedPin == null || (forcedPin.dayOfWeek() == cell.dayOfWeek()
+                && forcedPin.periodNo() == cell.periodNo()
+                && (forcedPin.roomId() == null || Objects.equals(forcedPin.roomId(), roomId)));
     }
 
     private boolean blockedByPin(Demand demand, Cell cell, List<Pin> pins) {
@@ -348,7 +354,8 @@ public final class TimetableConstraintSolver {
             if (!roomFree) return "No suitable room is free in the available periods.";
             if (!classFree) return "The class already has another subject or a fixed event in every suitable period.";
             if (teacherWeekly.getOrDefault(demand.teacherId(), 0) >= limit.maxPeriodsPerWeek()
-                    || teacherDaily.values().stream().anyMatch(v -> v >= limit.maxPeriodsPerDay())) {
+                    || teacherDaily.entrySet().stream().anyMatch(e -> e.getKey().teacherId().equals(demand.teacherId())
+                        && e.getValue() >= limit.maxPeriodsPerDay())) {
                 return "The teacher's daily or weekly teaching limit has been reached.";
             }
             return "No period satisfies all teacher, class, room and daily-load constraints.";
