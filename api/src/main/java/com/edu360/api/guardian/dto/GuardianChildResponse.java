@@ -9,4 +9,5 @@ public record GuardianChildResponse(
         String institutionType,
         String studentCode,
         String fullName,
-        String status) {}
+        String status,
+        boolean primaryGuardian) {}
