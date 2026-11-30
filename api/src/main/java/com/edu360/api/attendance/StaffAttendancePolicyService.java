@@ -1,0 +1,148 @@
+package com.edu360.api.attendance;
+
+import java.sql.Array;
+import java.sql.Time;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.edu360.api.exception.BusinessRuleViolationException;
+
+/** Institution attendance rules layered over the canonical C2 bell schedule and academic calendar. */
+@Service
+public class StaffAttendancePolicyService {
+    private final JdbcTemplate jdbc;
+    private final BellScheduleReadPort bellSchedule;
+    private final AcademicCalendarReadPort calendar;
+    private final ApprovedStaffLeaveReadPort leave;
+
+    public StaffAttendancePolicyService(JdbcTemplate jdbc, BellScheduleReadPort bellSchedule,
+            AcademicCalendarReadPort calendar, ApprovedStaffLeaveReadPort leave) {
+        this.jdbc = jdbc; this.bellSchedule = bellSchedule; this.calendar = calendar; this.leave = leave;
+    }
+
+    @Transactional(readOnly = true)
+    public Policy get(UUID tenantId, UUID institutionId, UUID staffUserId, LocalDate date) {
+        Policy stored = jdbc.query("""
+            SELECT grace_minutes,late_after_minutes,half_day_minutes,minimum_full_day_minutes,
+                   weekly_off_days,alternate_saturday_off,alternate_saturday_anchor,
+                   shift_start_time,shift_end_time,timezone
+              FROM app.staff_attendance_rule
+             WHERE tenant_id=? AND institution_id=? AND effective_from<=?
+               AND (effective_to IS NULL OR effective_to>=?)
+             ORDER BY effective_from DESC LIMIT 1
+            """, rs -> {
+                if (!rs.next()) return null;
+                Array days = rs.getArray("weekly_off_days");
+                List<Integer> weeklyOff = days == null ? List.of(7)
+                        : Arrays.stream((Integer[]) days.getArray()).toList();
+                Time start = rs.getTime("shift_start_time"), end = rs.getTime("shift_end_time");
+                return new Policy(rs.getInt("grace_minutes"), rs.getInt("late_after_minutes"),
+                        rs.getInt("half_day_minutes"), rs.getInt("minimum_full_day_minutes"), weeklyOff,
+                        rs.getBoolean("alternate_saturday_off"), rs.getDate("alternate_saturday_anchor") == null
+                            ? null : rs.getDate("alternate_saturday_anchor").toLocalDate(),
+                        start == null ? null : start.toLocalTime(), end == null ? null : end.toLocalTime(),
+                        rs.getString("timezone"));
+            }, tenantId, institutionId, date, date);
+        if (stored == null) stored = Policy.defaults();
+        var shift = bellSchedule.shiftFor(tenantId, institutionId, staffUserId, date)
+                .orElseThrow(() -> new BusinessRuleViolationException("BELL_SCHEDULE_NOT_CONFIGURED",
+                        "No active bell schedule is configured for this School day."));
+        LocalTime start = stored.shiftStart() == null ? shift.start() : stored.shiftStart();
+        LocalTime end = stored.shiftEnd() == null ? shift.end() : stored.shiftEnd();
+        String zone = stored.timezone();
+        if (zone == null || zone.isBlank()) {
+            zone = jdbc.query("""
+                SELECT timezone FROM app.institution_attendance_location
+                 WHERE tenant_id=? AND institution_id=?
+                """, rs -> rs.next() ? rs.getString(1) : null, tenantId, institutionId);
+        }
+        if (zone == null || zone.isBlank()) {
+            throw new BusinessRuleViolationException("INSTITUTION_TIMEZONE_REQUIRED",
+                    "Configure the institution's time zone before using staff attendance.");
+        }
+        return stored.withShift(start, end, ZoneId.of(zone));
+    }
+
+    @Transactional
+    public Policy save(UUID tenantId, UUID institutionId, UUID actorId, PolicyRequest request) {
+        validate(request);
+        Integer count = jdbc.queryForObject("""
+            SELECT count(*) FROM app.staff_attendance_rule
+             WHERE tenant_id=? AND institution_id=? AND effective_to IS NULL
+            """, Integer.class, tenantId, institutionId);
+        if (count != null && count > 0) {
+            jdbc.update("""
+                UPDATE app.staff_attendance_rule
+                   SET grace_minutes=?,late_after_minutes=?,half_day_minutes=?,minimum_full_day_minutes=?,
+                       weekly_off_days=?,alternate_saturday_off=?,alternate_saturday_anchor=?,
+                       shift_start_time=?,shift_end_time=?,timezone=?,updated_at=now(),updated_by=?,row_version=row_version+1
+                 WHERE tenant_id=? AND institution_id=? AND effective_to IS NULL
+                """, request.graceMinutes(), request.lateAfterMinutes(), request.halfDayMinutes(),
+                    request.minimumFullDayMinutes(), jdbc.getDataSource().getConnection().createArrayOf("int2",
+                        request.weeklyOffDays().toArray()), request.alternateSaturdayOff(),
+                    request.alternateSaturdayAnchor(), request.shiftStart(), request.shiftEnd(),
+                    request.timezone(), actorId, tenantId, institutionId);
+        } else {
+            jdbc.update("""
+                INSERT INTO app.staff_attendance_rule
+                  (tenant_id,staff_attendance_rule_id,institution_id,grace_minutes,late_after_minutes,
+                   half_day_minutes,minimum_full_day_minutes,weekly_off_days,alternate_saturday_off,
+                   alternate_saturday_anchor,shift_start_time,shift_end_time,timezone,effective_from,
+                   created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_DATE,?,?)
+                """, tenantId, UUID.randomUUID(), institutionId, request.graceMinutes(), request.lateAfterMinutes(),
+                    request.halfDayMinutes(), request.minimumFullDayMinutes(),
+                    jdbc.getDataSource().getConnection().createArrayOf("int2", request.weeklyOffDays().toArray()),
+                    request.alternateSaturdayOff(), request.alternateSaturdayAnchor(), request.shiftStart(),
+                    request.shiftEnd(), request.timezone(), actorId, actorId);
+        }
+        return get(tenantId, institutionId, null, LocalDate.now(ZoneId.of(request.timezone())));
+    }
+
+    public boolean isHoliday(UUID tenantId, UUID institutionId, LocalDate date) {
+        return calendar.isHoliday(tenantId, institutionId, date);
+    }
+
+    public boolean hasApprovedLeave(UUID tenantId, UUID institutionId, UUID staffUserId, LocalDate date) {
+        return leave.hasApprovedLeave(tenantId, institutionId, staffUserId, date);
+    }
+
+    private void validate(PolicyRequest r) {
+        if (r == null || r.graceMinutes() < 0 || r.graceMinutes() > 240
+                || r.lateAfterMinutes() < 0 || r.lateAfterMinutes() > 720
+                || r.halfDayMinutes() < 1 || r.halfDayMinutes() > 1440
+                || r.minimumFullDayMinutes() < r.halfDayMinutes() || r.minimumFullDayMinutes() > 1440
+                || r.weeklyOffDays() == null || r.weeklyOffDays().stream().anyMatch(d -> d == null || d < 1 || d > 7)
+                || r.weeklyOffDays().stream().distinct().count() != r.weeklyOffDays().size()
+                || (r.alternateSaturdayOff() && r.alternateSaturdayAnchor() == null)
+                || r.shiftStart() == null || r.shiftEnd() == null || !r.shiftEnd().isAfter(r.shiftStart())
+                || r.timezone() == null || r.timezone().isBlank()) {
+            throw new BusinessRuleViolationException("INVALID_ATTENDANCE_POLICY",
+                    "Check shift times, time zone, minute thresholds, weekly offs and alternate Saturday anchor.");
+        }
+        try { ZoneId.of(r.timezone()); }
+        catch (RuntimeException ex) { throw new BusinessRuleViolationException("INVALID_ATTENDANCE_TIMEZONE",
+                "Use a valid IANA time zone, for example Asia/Kolkata."); }
+    }
+
+    public record PolicyRequest(int graceMinutes, int lateAfterMinutes, int halfDayMinutes,
+            int minimumFullDayMinutes, List<Integer> weeklyOffDays, boolean alternateSaturdayOff,
+            LocalDate alternateSaturdayAnchor, LocalTime shiftStart, LocalTime shiftEnd, String timezone) {}
+    public record Policy(int graceMinutes, int lateAfterMinutes, int halfDayMinutes,
+            int minimumFullDayMinutes, List<Integer> weeklyOffDays, boolean alternateSaturdayOff,
+            LocalDate alternateSaturdayAnchor, LocalTime shiftStart, LocalTime shiftEnd, String timezone) {
+        static Policy defaults() { return new Policy(0,0,180,360,List.of(7),false,null,null,null,null); }
+        Policy withShift(LocalTime start, LocalTime end, ZoneId zone) {
+            return new Policy(graceMinutes,lateAfterMinutes,halfDayMinutes,minimumFullDayMinutes,
+                    weeklyOffDays,alternateSaturdayOff,alternateSaturdayAnchor,start,end,zone.getId());
+        }
+    }
+}
