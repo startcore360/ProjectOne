@@ -22,11 +22,11 @@ class C2BellScheduleReadAdapterTest {
     void usesC2ActivePeriodStructureAndPeriodSlotsAsDefaultShift() {
         JdbcTemplate jdbc = org.mockito.Mockito.mock(JdbcTemplate.class);
         doReturn(Optional.of(new BellScheduleReadPort.ShiftWindow(
-                LocalTime.of(8,0),LocalTime.of(15,30),null)))
+                LocalTime.of(8,0),LocalTime.of(15,30))))
                 .when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
         var result = new C2BellScheduleReadAdapter(jdbc).shiftFor(
                 UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),LocalDate.of(2026,11,30));
-        assertThat(result).contains(new BellScheduleReadPort.ShiftWindow(LocalTime.of(8,0),LocalTime.of(15,30),null));
+        assertThat(result).contains(new BellScheduleReadPort.ShiftWindow(LocalTime.of(8,0),LocalTime.of(15,30)));
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(),any(ResultSetExtractor.class),any(Object[].class));
         assertThat(sql.getValue()).contains("app.period_structure","app.period_slot","session.status='ACTIVE'","working_days");
