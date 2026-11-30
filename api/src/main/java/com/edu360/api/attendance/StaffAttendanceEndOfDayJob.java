@@ -68,7 +68,7 @@ public class StaffAttendanceEndOfDayJob {
                     """,rs -> rs.next() ? rs.getObject(1,UUID.class) : null,tenant.getTenantId());
                 if (systemActor == null) {
                     failed++;
-                    log.warn("C13 EOD skipped tenant: no active SYSTEM actor; counts only.");
+                    log.warn("C13 EOD skipped tenant: missing SYSTEM actor; skipped=1.");
                     continue;
                 }
                 var context = SecurityContextHolder.createEmptyContext();
@@ -93,12 +93,12 @@ public class StaffAttendanceEndOfDayJob {
                         if (result != null) { created += result[0]; finalized += result[1]; unchanged += result[2]; }
                     } catch (RuntimeException ex) {
                         failed++;
-                        log.warn("C13 EOD institution processing failed; reason={}",ex.getClass().getSimpleName());
+                        log.warn("C13 EOD institution processing failed; failed=1.");
                     }
                 }
             } catch (RuntimeException ex) {
                 failed++;
-                log.warn("C13 EOD tenant processing failed; reason={}",ex.getClass().getSimpleName());
+                log.warn("C13 EOD tenant processing failed; failed=1.");
             } finally {
                 SecurityContextHolder.setContext(previous);
                 TenantContext.clear();
