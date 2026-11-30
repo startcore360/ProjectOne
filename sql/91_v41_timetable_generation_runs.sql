@@ -5,6 +5,8 @@ CREATE TABLE app.timetable_generation_run (
  generation_run_id uuid NOT NULL,
  institution_id uuid NOT NULL,
  academic_session_id uuid NOT NULL,
+ valid_from date NOT NULL,
+ valid_to date,
  scope_type text NOT NULL DEFAULT 'ALL',
  scope_section_id uuid,
  scope_teacher_id uuid,
@@ -23,6 +25,7 @@ CREATE TABLE app.timetable_generation_run (
  row_version integer NOT NULL DEFAULT 1,
  CONSTRAINT pk_timetable_generation_run PRIMARY KEY(tenant_id,generation_run_id),
  CONSTRAINT uq_timetable_generation_run_scope UNIQUE(tenant_id,institution_id,generation_run_id),
+ CONSTRAINT ck_timetable_generation_run_dates CHECK(valid_to IS NULL OR valid_to>=valid_from),
  CONSTRAINT ck_timetable_generation_run_scope CHECK(
   (scope_type='ALL' AND scope_section_id IS NULL AND scope_teacher_id IS NULL)
   OR (scope_type='SECTION' AND scope_section_id IS NOT NULL AND scope_teacher_id IS NULL)
