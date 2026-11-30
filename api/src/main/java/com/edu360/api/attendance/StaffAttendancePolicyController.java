@@ -33,8 +33,7 @@ public class StaffAttendancePolicyController {
         var actor = new RbacPrincipal(tenantId, principal.userAccountId());
         permissions.authorize(actor, "STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE",
                 permissions.targetScope(actor, institutionId, null), RbacTarget.NONE);
-        return ResponseEntity.ok(service.get(tenantId, institutionId, principal.userAccountId(),
-                java.time.LocalDate.now()));
+        return ResponseEntity.ok(service.getCurrent(tenantId, institutionId, principal.userAccountId()));
     }
 
     @PutMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/attendance-policy",
