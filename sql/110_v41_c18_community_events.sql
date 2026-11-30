@@ -221,7 +221,7 @@ CREATE TRIGGER trg_community_event_calendar_guard BEFORE INSERT OR UPDATE OF cal
  ON app.community_event FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_calendar_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_moderation_log()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status='REJECTED' THEN
   IF NEW.approved_by_user_id IS NULL OR NEW.approval_reason IS NULL OR char_length(btrim(NEW.approval_reason))=0 THEN
@@ -231,11 +231,11 @@ BEGIN
   VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'EVENT',NEW.community_event_id,'REJECTED',NEW.approved_by_user_id,NEW.approval_reason);
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_event_moderation_log AFTER UPDATE OF status ON app.community_event
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_moderation_log();
 
-DO $
+DO $$
 DECLARE t text;
 BEGIN
  FOREACH t IN ARRAY ARRAY['community_event','community_event_rsvp','community_event_notification',
