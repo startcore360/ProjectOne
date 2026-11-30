@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import java.sql.ResultSet;
 import java.util.Optional;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class JdbcPayrollBankDetailsReadAdapterTest {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         JdbcPayrollBankDetailsReadAdapter adapter=new JdbcPayrollBankDetailsReadAdapter(jdbc);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),staff=UUID.randomUUID();
-        when(jdbc.query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff)))
+        when(jdbc.query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff),eq(LocalDate.of(2026,11,30))))
                 .thenAnswer(invocation->{
                     @SuppressWarnings("unchecked") ResultSetExtractor<Object> extractor=invocation.getArgument(1);
                     ResultSet rs=mock(ResultSet.class);
@@ -34,21 +35,21 @@ class JdbcPayrollBankDetailsReadAdapterTest {
                     return extractor.extractData(rs);
                 });
 
-        Optional<PayrollBankDetailsReadPort.BankDetails> result=adapter.findForStaff(tenant,institution,staff);
+        Optional<PayrollBankDetailsReadPort.BankDetails> result=adapter.findForStaff(tenant,institution,staff,LocalDate.of(2026,11,30));
 
         assertTrue(result.isPresent());
         assertTrue(result.get().accountNumber().endsWith("9012"));
         verify(jdbc).query(org.mockito.ArgumentMatchers.argThat(sql ->
                 sql.contains("d.decision='APPROVED'") && sql.contains("d.approval_request_id=b.approval_request_id")
                     && sql.contains("b.effective_from<=CURRENT_DATE")),
-                any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff));
+                any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff),eq(LocalDate.of(2026,11,30)));
     }
 
     @Test
     void missingApprovedRevisionReturnsEmpty() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
-        when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(),any(),any())).thenReturn(Optional.empty());
+        when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(),any(),any(),any())).thenReturn(Optional.empty());
         assertTrue(new JdbcPayrollBankDetailsReadAdapter(jdbc)
-                .findForStaff(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID()).isEmpty());
+                .findForStaff(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),LocalDate.of(2026,11,30)).isEmpty());
     }
 }
