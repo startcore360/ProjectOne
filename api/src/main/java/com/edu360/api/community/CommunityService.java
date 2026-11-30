@@ -165,17 +165,34 @@ public class CommunityService {
         return request;
     }
 
+    private String audiencePredicate(List<CommunityAudienceResolver.Audience> membership,String alias,List<Object> parameters){
+        if(membership.isEmpty()) return "1=0";
+        List<String> predicates=new ArrayList<>();
+        for(CommunityAudienceResolver.Audience audience:membership){
+            if(audience.targetId()==null){
+                predicates.add("("+alias+".audience_kind=? AND "+alias+".audience_target_id IS NULL)");
+                parameters.add(audience.kind());
+            }else{
+                predicates.add("("+alias+".audience_kind=? AND "+alias+".audience_target_id=?)");
+                parameters.add(audience.kind());parameters.add(audience.targetId());
+            }
+        }
+        return String.join(" OR ",predicates);
+    }
+
     @Transactional(readOnly=true)
     public List<Map<String,Object>> feed(RbacPrincipal p, UUID institution) {
         requireInstitution(p,institution);
         List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("select p.community_post_id,p.author_user_id,p.post_text,p.status,p.audience_kind,p.audience_target_id,p.published_at,p.created_at,p.is_pinned,"+
+        List<Object> parameters=new ArrayList<>(List.of(p.tenantId(),institution));
+        String predicate=audiencePredicate(membership,"p",parameters);
+        parameters.add(200);
+        return jdbc.queryForList("select p.community_post_id,p.author_user_id,p.post_text,p.status,p.audience_kind,p.audience_target_id,p.published_at,p.created_at,p.is_pinned,"+
                 "(select count(*) from app.community_post_reaction r where r.tenant_id=p.tenant_id and r.community_post_id=p.community_post_id) as likes,"+
                 "(select count(*) from app.community_comment c where c.tenant_id=p.tenant_id and c.community_post_id=p.community_post_id and c.status='VISIBLE') as comments, "+
                 "coalesce((select jsonb_agg(jsonb_build_object('file_id',a.file_id,'original_filename',f.original_filename,'content_type',f.content_type)) from app.community_post_attachment a join app.file_object f on f.tenant_id=a.tenant_id and f.file_id=a.file_id where a.tenant_id=p.tenant_id and a.community_post_id=p.community_post_id),'[]'::jsonb) as attachments "+
-                "from app.community_post p where p.tenant_id=? and p.institution_id=? and p.status='PUBLISHED' order by p.is_pinned desc,p.published_at desc limit 200",p.tenantId(),institution);
-        return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))
-                && java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
+                "from app.community_post p where p.tenant_id=? and p.institution_id=? and p.status='PUBLISHED' and ("+predicate+") "+
+                "order by p.is_pinned desc,p.published_at desc limit ?",parameters.toArray());
     }
 
     @Transactional
@@ -326,12 +343,14 @@ public class CommunityService {
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> events(RbacPrincipal p,UUID institution){
-        requireInstitution(p,institution); List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("select e.community_event_id,e.proposed_by_user_id,e.title,e.description,e.starts_at,e.ends_at,e.place,e.audience_kind,e.audience_target_id,e.capacity,e.status,e.fee_amount,e.calendar_event_id,"+
+        requireInstitution(p,institution);
+        List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
+        List<Object> parameters=new ArrayList<>(List.of(p.userAccountId(),p.tenantId(),institution));
+        String predicate=audiencePredicate(membership,"e",parameters);
+        return jdbc.queryForList("select e.community_event_id,e.proposed_by_user_id,e.title,e.description,e.starts_at,e.ends_at,e.place,e.audience_kind,e.audience_target_id,e.capacity,e.status,e.fee_amount,e.calendar_event_id,"+
                 "(select r.status from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.user_id=?) as my_rsvp_status "+
-                "from app.community_event e where e.tenant_id=? and e.institution_id=? and e.status in('APPROVED','COMPLETED') order by e.starts_at",
-                p.userAccountId(),p.tenantId(),institution);
-        return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
+                "from app.community_event e where e.tenant_id=? and e.institution_id=? and e.status in('APPROVED','COMPLETED') and ("+predicate+") order by e.starts_at",
+                parameters.toArray());
     }
 
     @Transactional
