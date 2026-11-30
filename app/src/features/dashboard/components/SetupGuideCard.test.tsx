@@ -17,7 +17,6 @@ const steps = [
   { key: "students", label: "Students and guardians", done: false, path: "/tenants/students", hint: "Upload one file." },
   { key: "timetable", label: "Timetable", done: false, path: "/academic/timetable", hint: "Create timetable." },
   { key: "notice", label: "First notice", done: false, path: "/notices", hint: "Publish a notice." },
-  { key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Set the fee structure." },
 ];
 
 function renderCard(list = steps, institutionType: "SCHOOL" | "COLLEGE" = "SCHOOL") {
@@ -42,8 +41,8 @@ describe("SetupGuideCard", () => {
     expect(screen.getByText("Upload one file.")).toBeInTheDocument();
   });
 
-  it("opens the right screen from a step", () => {
-    renderCard();
+  it("opens the right screen from the next incomplete step", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "students" })));
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
     expect(screen.getByText("Students screen")).toBeInTheDocument();
   });
