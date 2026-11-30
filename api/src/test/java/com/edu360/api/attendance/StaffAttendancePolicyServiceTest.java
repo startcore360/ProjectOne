@@ -28,7 +28,7 @@ class StaffAttendancePolicyServiceTest {
                 .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class);
         assertThatThrownBy(() -> StaffAttendancePolicyService.validate(
                 new StaffAttendancePolicyService.PolicyRequest(5,10,361,360,List.of(7),false,
-                        null,LocalTime.of(8,0),LocalTime.of(16,0),"Asia/Kolkata")))
+                        null,LocalTime.of(8,0),LocalTime.of(16,0))))
                 .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class);
     }
 
