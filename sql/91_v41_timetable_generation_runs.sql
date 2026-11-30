@@ -4,6 +4,7 @@ CREATE TABLE app.timetable_generation_run (
  tenant_id uuid NOT NULL,
  generation_run_id uuid NOT NULL,
  institution_id uuid NOT NULL,
+ department_id uuid,
  academic_session_id uuid NOT NULL,
  valid_from date NOT NULL,
  valid_to date,
@@ -40,6 +41,8 @@ CREATE TABLE app.timetable_generation_run (
   REFERENCES app.tenant_local(tenant_id) ON DELETE RESTRICT,
  CONSTRAINT fk_timetable_generation_run_institution FOREIGN KEY(tenant_id,institution_id)
   REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_timetable_generation_run_department FOREIGN KEY(tenant_id,institution_id,department_id)
+  REFERENCES app.department(tenant_id,institution_id,department_id) ON DELETE RESTRICT,
  CONSTRAINT fk_timetable_generation_run_session FOREIGN KEY(tenant_id,academic_session_id)
   REFERENCES app.academic_session(tenant_id,academic_session_id) ON DELETE RESTRICT,
  CONSTRAINT fk_timetable_generation_run_section FOREIGN KEY(tenant_id,institution_id,scope_section_id)
