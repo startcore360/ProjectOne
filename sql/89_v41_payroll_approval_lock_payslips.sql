@@ -19,16 +19,11 @@ ALTER TABLE app.payroll_run ADD COLUMN payment_reference text;
 ALTER TABLE app.payroll_run ADD COLUMN payment_date date;
 ALTER TABLE app.payroll_run ADD COLUMN finalised_by uuid;
 ALTER TABLE app.payroll_run ADD COLUMN approval_request_id uuid;
-ALTER TABLE app.payroll_run ADD CONSTRAINT fk_payroll_run_approval_request FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
-ALTER TABLE app.payroll_run ADD COLUMN approval_request_id uuid;
 ALTER TABLE app.payroll_run ADD CONSTRAINT uq_payroll_run_approval UNIQUE(tenant_id,approval_request_id);
 ALTER TABLE app.payroll_run ADD CONSTRAINT fk_payroll_run_approval
   FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
 ALTER TABLE app.payroll_line ADD COLUMN is_run_creator_payee boolean NOT NULL DEFAULT false;
-ALTER TABLE app.payroll_unlock_request ADD COLUMN approval_request_id uuid;
 ALTER TABLE app.payroll_unlock_request ADD CONSTRAINT uq_payroll_unlock_approval UNIQUE(tenant_id,approval_request_id);
-ALTER TABLE app.payroll_unlock_request ADD CONSTRAINT fk_payroll_unlock_approval
-  FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
 
 CREATE TABLE app.payroll_run_decision (
  tenant_id uuid NOT NULL, payroll_run_decision_id uuid NOT NULL, institution_id uuid NOT NULL,
@@ -41,7 +36,7 @@ CREATE TABLE app.payroll_run_decision (
  FOREIGN KEY(tenant_id,approval_request_id)
    REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT
 );
-CREATE OR REPLACE FUNCTION app.fn_payroll_run_decision_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app.fn_payroll_run_decision_immutable() RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN RAISE EXCEPTION 'PAYROLL_DECISION_IMMUTABLE: Payroll approval outcomes are append-only.' USING ERRCODE='23514'; END $$;
 CREATE TRIGGER trg_payroll_run_decision_immutable BEFORE UPDATE OR DELETE ON app.payroll_run_decision
  FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_run_decision_immutable();
@@ -52,13 +47,13 @@ CREATE TABLE app.payroll_unlock_request (
  institution_id uuid NOT NULL, approval_request_id uuid NOT NULL, reason text NOT NULL, status text NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED','USED')),
  requested_at timestamptz NOT NULL DEFAULT now(), requested_by uuid NOT NULL,
  decided_at timestamptz, decided_by uuid, decision_note text,
- PRIMARY KEY(tenant_id,payroll_unlock_request_id),
+ PRIMARY KEY(tenant_id,payroll_unlock_request_id), UNIQUE(tenant_id,approval_request_id),
  FOREIGN KEY(tenant_id,institution_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,institution_id,payroll_run_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT,
  CHECK(length(btrim(reason))>0), CHECK(decided_by IS NULL OR decided_by<>requested_by)
 );
-CREATE OR REPLACE FUNCTION app.fn_payroll_unlock_request_guard() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION app.fn_payroll_unlock_request_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='DELETE' THEN
    RAISE EXCEPTION 'PAYROLL_UNLOCK_AUDIT_IMMUTABLE: Unlock requests cannot be removed.' USING ERRCODE='23514';
@@ -93,7 +88,7 @@ BEGIN
    RAISE EXCEPTION 'PAYROLL_UNLOCK_INVALID_TRANSITION: Decide a pending unlock once.' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_payroll_unlock_request_guard BEFORE UPDATE OR DELETE ON app.payroll_unlock_request
  FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_unlock_request_guard();
 
@@ -109,7 +104,7 @@ CREATE TABLE app.payroll_payslip (
  UNIQUE(tenant_id,file_object_id),
  FOREIGN KEY(tenant_id,file_object_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT
 );
-CREATE OR REPLACE FUNCTION app.fn_payroll_line_lock_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app.fn_payroll_line_lock_guard() RETURNS trigger LANGUAGE plpgsql AS $$$
 DECLARE v_tenant uuid; v_run uuid; v_line uuid; v_status text;
 BEGIN
  IF TG_OP='DELETE' THEN
@@ -155,11 +150,11 @@ CREATE TABLE app.payroll_salary_view_audit (
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT
 );
-CREATE OR REPLACE FUNCTION app.fn_payroll_sensitive_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app.fn_payroll_sensitive_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN RAISE EXCEPTION 'PAYROLL_AUDIT_IMMUTABLE: Salary access history cannot be changed.' USING ERRCODE='23514'; END $$;
 CREATE TRIGGER trg_payroll_salary_view_audit_immutable BEFORE UPDATE OR DELETE ON app.payroll_salary_view_audit FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_sensitive_audit_immutable();
 
-CREATE OR REPLACE FUNCTION app.fn_payroll_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION app.fn_payroll_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN
  IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
     OR NEW.institution_id IS DISTINCT FROM OLD.institution_id
@@ -222,4 +217,5 @@ DO $$ DECLARE t text; BEGIN
  END LOOP;
 END $$;
 REVOKE UPDATE,DELETE ON app.payroll_salary_view_audit FROM edu_app;
+REVOKE UPDATE,DELETE ON app.payroll_run_decision FROM edu_app;
 COMMIT;
