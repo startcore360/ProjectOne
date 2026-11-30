@@ -59,6 +59,7 @@ class RolePortalReadControllerTest {
     void studentResultsAreDerivedFromAuthenticatedProfileAndRequirePublication() {
         when(jdbc.queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(institution),eq(child))).thenReturn(List.of());
         controller.studentResults(tenant,authentication);
+        verify(permissions).ownScope(any());
         verify(permissions).authorize(any(),eq("RESULT_VIEW_OWN"),any(),any());
         verify(jdbc).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(institution),eq(child));
         verify(jdbc).queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(institution),eq(child));
