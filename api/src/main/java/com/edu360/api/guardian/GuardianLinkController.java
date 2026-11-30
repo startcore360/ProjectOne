@@ -201,7 +201,7 @@ public class GuardianLinkController {
                   FROM app.assignment a
                   JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
                   JOIN app.subject su ON su.tenant_id=co.tenant_id AND su.subject_id=co.subject_id
-                 WHERE a.tenant_id=? AND a.institution_id=? AND a.status='PUBLISHED' AND a.due_at::date=current_date
+                 WHERE a.tenant_id=? AND a.institution_id=? AND a.status='PUBLISHED' AND a.assignment_kind='HOMEWORK' AND a.due_at::date=current_date
                    AND (a.section_id=? OR (a.subject_group_id IS NOT NULL AND EXISTS (
                      SELECT 1 FROM app.subject_group_member m WHERE m.tenant_id=a.tenant_id
                        AND m.subject_group_id=a.subject_group_id AND m.enrollment_id=?)))
@@ -240,7 +240,7 @@ public class GuardianLinkController {
                   JOIN app.student_installment i ON i.tenant_id=f.tenant_id AND i.fee_assignment_id=f.fee_assignment_id
                   LEFT JOIN app.v_installment_net_due v ON v.tenant_id=i.tenant_id AND v.student_installment_id=i.student_installment_id
                  WHERE fa.tenant_id=? AND fa.student_profile_id=? AND fa.status='ACTIVE'
-                   AND i.institution_id=? AND i.status='UNPAID' ORDER BY i.due_date
+                   AND i.institution_id=? AND i.status='UNPAID' AND i.due_date<=current_date ORDER BY i.due_date
                 """,tenantId,student.getStudentProfileId(),institutionId);
             default -> List.of();
         });
@@ -432,7 +432,7 @@ public class GuardianLinkController {
                 AND aps.status='SUBMITTED'
               LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.section_id=a.section_id
              WHERE a.tenant_id=? AND a.institution_id=ANY(?) AND sp.user_account_id=?
-               AND a.status='PUBLISHED'
+               AND a.status='PUBLISHED' AND a.assignment_kind='HOMEWORK'
              GROUP BY a.assignment_id,a.title,a.due_at,sec.section_name
             HAVING count(aps.submission_id)>0 ORDER BY a.due_at
             """,tenantId,scope,actor.userAccountId()));
