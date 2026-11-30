@@ -20,22 +20,10 @@ ALTER TABLE app.room ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DE
 ALTER TABLE app.room ADD COLUMN IF NOT EXISTS updated_by uuid NOT NULL;
 ALTER TABLE app.room ADD COLUMN IF NOT EXISTS row_version integer NOT NULL DEFAULT 1;
 
--- Keep the 65 room vocabulary intact. C2's display name and kind are separate
--- fields; the backfill is lossless because room_number/room_type remain present.
-DO $backfill$
-BEGIN
- IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number') THEN
-  EXECUTE 'UPDATE app.room SET name=room_number WHERE name IS NULL';
- END IF;
- IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_type') THEN
-  EXECUTE $sql$UPDATE app.room SET kind=CASE WHEN room_type='LAB' THEN 'LAB' ELSE 'OTHER' END WHERE kind IS NULL$sql$;
- END IF;
-END
-$backfill$;
-UPDATE app.room SET kind='OTHER' WHERE kind IS NULL;
-ALTER TABLE app.room ALTER COLUMN name SET NOT NULL;
+-- Keep the 65 room vocabulary intact. C2's name and kind have different
+-- meanings from room_number and room_type; preserve both sets without guessing
+-- how legacy values should be classified. Legacy rows may have NULL C2 fields.
 ALTER TABLE app.room ALTER COLUMN kind SET DEFAULT 'OTHER';
-ALTER TABLE app.room ALTER COLUMN kind SET NOT NULL;
 
 DO $room_constraints$
 DECLARE v_room regclass := 'app.room'::regclass;
@@ -73,6 +61,13 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=v_room AND conname='fk_room_institution') THEN
   ALTER TABLE app.room ADD CONSTRAINT fk_room_institution
    FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=v_room AND conname='fk_room_tenant') THEN
+  ALTER TABLE app.room ADD CONSTRAINT fk_room_tenant
+   FOREIGN KEY(tenant_id) REFERENCES app.tenant_local(tenant_id) ON DELETE RESTRICT;
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=v_room AND conname='ck_room_updated') THEN
+  ALTER TABLE app.room ADD CONSTRAINT ck_room_updated CHECK(updated_at>=created_at);
  END IF;
 END
 $room_constraints$;
