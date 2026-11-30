@@ -81,7 +81,7 @@ public final class TimetableConstraintSolver {
                     .toList();
         }
         return new Result(List.copyOf(improvedPlacements), List.copyOf(unplaced),
-                improvedPlacements.isEmpty() ? 0 : score(improvedPlacements, safeDemands, safeLimits, safeExisting),
+                improvedPlacements.isEmpty() ? 0 : score(improvedPlacements, safeDemands, safeCells, safeLimits, safeExisting),
                 search.timedOut, search.nodes);
     }
 
