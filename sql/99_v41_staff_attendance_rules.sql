@@ -136,6 +136,9 @@ BEGIN
    SELECT staff_daily_attendance_id INTO v_id FROM app.staff_daily_attendance
     WHERE tenant_id=p_tenant_id AND institution_id=p_institution_id
      AND staff_user_id=p_staff_user_id AND attendance_date=p_day;
+   IF v_id IS NULL THEN
+    RAISE EXCEPTION 'STAFF_ATTENDANCE_DAY_ALREADY_RECORDED_IN_ANOTHER_INSTITUTION';
+   END IF;
   END IF;
  END IF;
  RETURN v_id;
