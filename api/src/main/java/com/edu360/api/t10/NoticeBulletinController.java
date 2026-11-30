@@ -21,6 +21,11 @@ public class NoticeBulletinController {
         if (institutionId == null) return List.of();
         return service.listNotices(tenantId, p, institutionId);
     }
+    @GetMapping("/audiences")
+    public List<Map<String,Object>> audiences(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
+            @RequestParam String kind,Authentication auth) {
+        return service.noticeAudienceOptions(tenantId,principal(auth,tenantId),institutionId,kind);
+    }
     
     @PostMapping public Map<String,Object> publish(@PathVariable UUID tenantId,@RequestBody NoticeRequest request,Authentication auth) {
         return service.publishNotice(tenantId, principal(auth,tenantId), request);
