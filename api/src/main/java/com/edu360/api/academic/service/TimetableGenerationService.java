@@ -374,7 +374,7 @@ public class TimetableGenerationService {
                 ? "The draft was generated. Review the timetable and confirm publication when ready."
                 : "The draft is incomplete. Review each unplaced period and resolve the reasons before publishing.");
         String reportJson = writeJson(report);
-        String hash = inputsHash(input, demands, cellsByAllocation, limits, pins, existing);
+        String hash = inputsHash(input, demands, cellsByAllocation, limits, pins, existing, rooms);
         UUID runId = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.timetable_generation_run
@@ -857,7 +857,8 @@ public class TimetableGenerationService {
     private String inputsHash(GenerateInput input, List<TimetableConstraintSolver.Demand> demands,
             Map<UUID, List<TimetableConstraintSolver.Cell>> cells,
             Map<UUID, TimetableConstraintSolver.TeacherLimit> limits,
-            List<TimetableConstraintSolver.Pin> pins, List<TimetableConstraintSolver.Existing> existing) {
+            List<TimetableConstraintSolver.Pin> pins, List<TimetableConstraintSolver.Existing> existing,
+            List<TimetableConstraintSolver.Room> rooms) {
         StringBuilder canonical = new StringBuilder().append(input.institutionId()).append('|')
                 .append(input.academicSessionId()).append('|').append(input.validFrom()).append('|')
                 .append(input.validTo()).append('|').append(input.seed()).append('|')
@@ -867,11 +868,21 @@ public class TimetableGenerationService {
         cells.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(e -> e.getValue().stream().sorted(Comparator.comparingInt(TimetableConstraintSolver.Cell::dayOfWeek)
                         .thenComparingInt(TimetableConstraintSolver.Cell::periodNo)).forEach(c -> canonical.append('|').append(e.getKey()).append(':').append(c)));
-        limits.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> canonical.append('|').append(e.getKey()).append(':').append(e.getValue()));
-        pins.stream().sorted(Comparator.comparingInt(TimetableConstraintSolver.Pin::dayOfWeek)
+        limits.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> {
+            canonical.append('|').append(e.getKey()).append(':')
+                    .append(e.getValue().workingDays().stream().sorted().toList()).append(':')
+                    .append(e.getValue().unavailableSlots().stream().sorted().toList()).append(':')
+                    .append(e.getValue().maxPeriodsPerDay()).append(':').append(e.getValue().maxPeriodsPerWeek());
+        });
+        pins.stream().sorted(Comparator.comparing((TimetableConstraintSolver.Pin p) -> String.valueOf(p.allocationId()))
+                .thenComparingInt(TimetableConstraintSolver.Pin::dayOfWeek)
                 .thenComparingInt(TimetableConstraintSolver.Pin::periodNo)).forEach(p -> canonical.append('|').append(p));
         existing.stream().sorted(Comparator.comparingInt(TimetableConstraintSolver.Existing::dayOfWeek)
-                .thenComparingInt(TimetableConstraintSolver.Existing::periodNo)).forEach(s -> canonical.append('|').append(s));
+                .thenComparingInt(TimetableConstraintSolver.Existing::periodNo)
+                .thenComparing(s -> String.valueOf(s.teacherId()))
+                .thenComparing(s -> String.valueOf(s.roomId()))).forEach(s -> canonical.append('|').append(s));
+        rooms.stream().sorted(Comparator.comparing(r -> r.roomId().toString()))
+                .forEach(room -> canonical.append('|').append(room));
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
@@ -950,7 +961,7 @@ public class TimetableGenerationService {
             case TENANT -> RbacScope.tenant();
             case INSTITUTION -> RbacScope.institution(institutionId);
             case DEPARTMENT -> {
-                UUID targetDepartment = departmentId == null ? active.getDepartmentId() : departmentId;
+                UUID targetDepartment = departmentId;
                 if (targetDepartment == null || !targetDepartment.equals(active.getDepartmentId())) {
                     throw new UnauthorizedException("This timetable operation is outside your assigned department.");
                 }
