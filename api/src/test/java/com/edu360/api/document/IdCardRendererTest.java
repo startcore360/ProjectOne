@@ -133,7 +133,7 @@ class IdCardRendererTest {
         PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
         when(permissions.targetScope(any(),eq(institution),isNull())).thenReturn(RbacScope.institution(institution));
         when(permissions.can(any(),eq("ID_CARD_ISSUE"),any(),any())).thenReturn(PermissionDecision.allow());
-        when(jdbc.query(anyString(),any(RowMapper.class),any(Object[].class))).thenReturn(List.of());
+        doReturn(List.of()).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
         IdCardService service=new IdCardService(jdbc,permissions,mock(AuditLogService.class),
                 renderer,new ObjectMapper(),mock(FileObjectRepository.class),mock(LocalFileStorage.class),"a".repeat(40));
         TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Admin",false);
