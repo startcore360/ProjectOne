@@ -229,7 +229,7 @@ class CommunityServiceTest {
             org.assertj.core.api.Assertions.assertThatThrownBy(()->service().createPost(new RbacPrincipal(tenant,user),
                     new CommunityService.PostCommand(institution,"Parent post","INSTITUTION",null,List.of(),List.of(),true,false)))
                     .isInstanceOf(com.edu360.api.exception.UnauthorizedException.class);
-            verifyNoInteractions(audiences);
+            verify(audiences).resolve(new RbacPrincipal(tenant,user),institution);
         }finally{com.edu360.api.tenant.TenantContext.clear();}
     }
 
