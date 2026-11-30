@@ -141,4 +141,25 @@ class CommunityServiceTest {
         verify(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_LIKE_COMMENT",
                 RbacScope.institution(institution),RbacTarget.of(post));
     }
+    @Test
+    void reportCommentUsesLikeCommentPermissionAndPersistsCommentReport(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID(),comment=UUID.randomUUID();
+        Map<String,Object> audienceRow=new java.util.HashMap<>();
+        audienceRow.put("audience_kind","INSTITUTION");audienceRow.put("audience_target_id",null);
+        when(jdbc.query(anyString(),any(org.springframework.jdbc.core.ResultSetExtractor.class),any(Object[].class))).thenReturn(post);
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(audienceRow));
+        when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(
+                new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+
+        service().reportComment(new RbacPrincipal(tenant,user),institution,comment,"Abusive comment");
+
+        verify(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_LIKE_COMMENT",
+                RbacScope.institution(institution),RbacTarget.of(comment));
+        org.mockito.ArgumentCaptor<String> sql=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(sql.capture(),any(Object[].class));
+        assertThat(sql.getValue()).contains("insert into app.community_comment_report")
+                .contains("community_comment_id").doesNotContain("delete from");
+    }
+
 }
