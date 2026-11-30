@@ -86,7 +86,7 @@ public class OwnerSummaryService {
         RbacPrincipal rbac = new RbacPrincipal(tenantId, caller.userAccountId());
         boolean canSeeMoney = allowed(rbac, "LEDGER_VIEW", institutionId);
         Money money = canSeeMoney ? safe("money", () -> money(p)) : null;
-        List<SetupStep> setup = allowed(rbac, "STRUCTURE_MANAGE", institutionId)
+        List<SetupStep> setup = institutionId != null && allowed(rbac, "STRUCTURE_MANAGE", institutionId)
                 ? setup(p, tenantId, institutionId, students, staff, activeSections) : null;
 
         Map<String, MetricResult> metrics = new LinkedHashMap<>();
@@ -321,6 +321,8 @@ public class OwnerSummaryService {
         boolean leavePolicy = flag("leavePolicy", "SELECT count(*) FROM app.staff_leave_policy WHERE tenant_id=:tenantId AND is_active=true" + institutionFilter("institution_id", institutionId), p);
         String structurePath = "/university/setup/structure";
         String institutionList = "/university/institutions";
+        String institutionDetail = institutionId == null ? institutionList : institutionList + "/" + institutionId;
+        String leavePolicyPath = institutionId == null ? institutionList : institutionDetail + "/leave-policy";
         steps.add(new SetupStep("year", "Academic year", year, structurePath, "Create the current academic year."));
         if (college) {
             steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId), p), structurePath, "Add the college's programs."));
