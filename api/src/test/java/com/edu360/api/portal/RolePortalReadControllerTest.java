@@ -27,6 +27,7 @@ import com.edu360.api.identity.StudentProfile;
 import com.edu360.api.identity.StudentProfileRepository;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.PermissionDecision;
 
 class RolePortalReadControllerTest {
     private final UUID tenant = UUID.randomUUID();
@@ -69,6 +70,27 @@ class RolePortalReadControllerTest {
         assertThrows(com.edu360.api.exception.UnauthorizedException.class,
                 () -> controller.studentResults(tenant,authentication));
         verify(jdbc,never()).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(institution),eq(child));
+    }
+
+    @Test
+    void teacherTimetableUsesAuthenticatedStaffIdentityAndOnlyAuthorizedInstitutions() {
+        UUID otherInstitution = UUID.randomUUID();
+        TenantPrincipal teacher = new TenantPrincipal(tenant,user,UserType.STAFF,"Teacher",false);
+        Authentication teacherAuth = new UsernamePasswordAuthenticationToken(teacher,null);
+        when(jdbc.queryForList(contains("SELECT DISTINCT sa.institution_id"),eq(UUID.class),eq(tenant),eq(user)))
+                .thenReturn(List.of(institution,otherInstitution));
+        when(permissions.can(any(),eq("TIMETABLE_VIEW"),any(),any()))
+                .thenReturn(PermissionDecision.deny("SCOPE_MISMATCH","Not permitted."))
+                .thenReturn(PermissionDecision.allow());
+        when(jdbc.queryForList(contains("WITH own_staff"),eq(tenant),eq(user),eq(tenant),eq(tenant)))
+                .thenReturn(List.of(
+                        Map.of("institution_id",institution,"subject_name","Not allowed"),
+                        Map.of("institution_id",otherInstitution,"subject_name","My class")));
+        var response = controller.teacherTimetable(tenant,teacherAuth);
+        assertEquals(1,response.getBody().size());
+        assertEquals("My class",response.getBody().get(0).get("subject_name"));
+        verify(jdbc).queryForList(contains("sp.user_account_id=?"),eq(tenant),eq(user),eq(tenant),eq(tenant));
+        verify(jdbc).queryForList(contains("substitute_staff_assignment_id=os.staff_assignment_id"),eq(tenant),eq(user),eq(tenant),eq(tenant));
     }
 
     @Test
