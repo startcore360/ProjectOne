@@ -132,7 +132,7 @@ public final class TimetableConstraintSolver {
         if (candidate.roomId() != null && demand.requiredRoomKind() != null
                 && rooms.stream().noneMatch(room -> candidate.roomId().equals(room.roomId())
                     && demand.requiredRoomKind().equals(room.kind()))) return false;
-        if (pins.stream().anyMatch(pin -> pin.allocationId() == null && pin.dayOfWeek()==cell.dayOfWeek()
+        if (pins.stream().anyMatch(pin -> !demand.allocationId().equals(pin.allocationId()) && pin.dayOfWeek()==cell.dayOfWeek()
                 && pin.periodNo()==cell.periodNo()
                 && (sameTarget(demand.sectionId(),demand.subjectGroupId(),pin.sectionId(),pin.subjectGroupId())
                     || (pin.roomId()!=null && pin.roomId().equals(candidate.roomId()))))) return false;
@@ -283,7 +283,7 @@ public final class TimetableConstraintSolver {
     }
 
     private boolean blockedByPin(Demand demand, Cell cell, UUID roomId, List<Pin> pins) {
-        return pins.stream().anyMatch(p -> p.allocationId() == null
+        return pins.stream().anyMatch(p -> !demand.allocationId().equals(p.allocationId())
                 && p.dayOfWeek() == cell.dayOfWeek() && p.periodNo() == cell.periodNo()
                 && (sameTarget(demand.sectionId(), demand.subjectGroupId(), p.sectionId(), p.subjectGroupId())
                     || (p.roomId() != null && p.roomId().equals(roomId))));
