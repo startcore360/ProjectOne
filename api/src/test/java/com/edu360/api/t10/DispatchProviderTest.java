@@ -62,5 +62,20 @@ class DispatchProviderTest {
         assertThatThrownBy(() -> provider.send(message)).isInstanceOf(IllegalStateException.class).hasMessageContaining("not configured");
     }
 
+    @Test
+    void groupMessageTemplateSubstitutesChildAndAcademicContext() {
+        String template="Hello {{child_name}}. Class: {{class_name}}. Program: {{program_name}}. Semester: {{semester_name}}.";
+        String rendered=T10DomainService.renderMessageTemplate(template,java.util.Map.of(
+                "child_name","Aarav","class_name","Grade 7 - A",
+                "program_name","B.Sc. Physics","semester_name","Semester 2"));
+        assertThat(rendered).isEqualTo("Hello Aarav. Class: Grade 7 - A. Program: B.Sc. Physics. Semester: Semester 2.");
+    }
+
+    @Test
+    void missingTemplateContextDoesNotExposeVariableTokens() {
+        assertThat(T10DomainService.renderMessageTemplate("Hello {{child_name}}",java.util.Map.of()))
+                .isEqualTo("Hello ");
+    }
+
 
 }
