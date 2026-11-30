@@ -98,7 +98,18 @@ run edu360_v4_test 85_v41_leave_policy.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/85t_tests_staff_leave_policy.sql" > /dev/null
 run edu360_v4_test 86_v41_leave_accrual.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/86t_tests_staff_leave_accrual.sql" > /dev/null
-# Exercise rollback paths in dependency order; no applied accrual runs are created by the schema tests.
+# C6 salary structure, monthly payroll, independent approval, lock/unlock and payslip audit.
+run edu360_v4_test 87_v41_salary_structure.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/87t_tests_salary_structure.sql" > /dev/null
+run edu360_v4_test 88_v41_payroll_run.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/88t_tests_payroll_run.sql" > /dev/null
+run edu360_v4_test 89_v41_payroll_approval_lock_payslips.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/89t_tests_payroll_approval_lock_payslips.sql" > /dev/null
+# C6 rollback in reverse dependency order; schema tests create no payroll rows.
+run edu360_v4_test 89r_v41_payroll_approval_lock_payslips_rollback.sql > /dev/null
+run edu360_v4_test 88r_v41_payroll_run_rollback.sql > /dev/null
+run edu360_v4_test 87r_v41_salary_structure_rollback.sql > /dev/null
+# Exercise C5 rollback paths; no applied accrual runs are created by the schema tests.
 run edu360_v4_test 86r_v41_leave_accrual_rollback.sql > /dev/null
 run edu360_v4_test 85r_v41_leave_policy_rollback.sql > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/57_58_migration_smoke_tests.sql" > /dev/null
