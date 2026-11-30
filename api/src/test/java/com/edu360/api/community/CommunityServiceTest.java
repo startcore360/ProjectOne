@@ -94,6 +94,28 @@ class CommunityServiceTest {
     }
 
     @Test
+    void eventListAppliesServerResolvedAudienceInTheSqlQuery(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        Map<String,Object> event=new java.util.HashMap<>();
+        event.put("community_event_id",UUID.randomUUID());event.put("audience_kind","INSTITUTION");event.put("audience_target_id",null);
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"COLLEGE_STUDENT",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(
+                new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(event));
+        try{
+            assertThat(service().events(new RbacPrincipal(tenant,user),institution)).containsExactly(event);
+            ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Object[]> parameters=ArgumentCaptor.forClass(Object[].class);
+            verify(jdbc).queryForList(sql.capture(),parameters.capture());
+            assertThat(sql.getValue()).contains("e.tenant_id=?").contains("e.institution_id=?")
+                    .contains("e.audience_kind=?").contains("e.audience_target_id IS NULL");
+            assertThat(parameters.getValue()).contains(tenant,institution,user);
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
+    @Test
     void commentReportUsesLikeCommentPermissionAndStoresCommentReport(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID(),comment=UUID.randomUUID();
         doReturn(post).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
