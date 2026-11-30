@@ -391,6 +391,20 @@ public class GuardianLinkController {
                AND coalesce(ssp.user_account_id,osp.user_account_id)=?
                AND NOT EXISTS (SELECT 1 FROM app.attendance_session ats WHERE ats.tenant_id=ts.tenant_id
                  AND ats.timetable_slot_id=ts.timetable_slot_id AND ats.attendance_date=current_date)
+             UNION ALL
+            SELECT NULL::uuid AS slot_key,0 AS period_no,NULL::time AS start_time,NULL::time AS end_time,
+                   sec.section_name,sc.class_name AS class_or_program,v.label AS subject_name,false AS substituted_today
+              FROM app.class_teacher_assignment cta
+              JOIN app.staff_assignment st ON st.tenant_id=cta.tenant_id AND st.staff_assignment_id=cta.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+              JOIN app.section sec ON sec.tenant_id=cta.tenant_id AND sec.section_id=cta.section_id
+              JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+              CROSS JOIN (VALUES ('SCHOOL_FIRST_HALF','First half'),('SCHOOL_SECOND_HALF','Second half')) v(kind,label)
+             WHERE cta.tenant_id=? AND cta.institution_id=ANY(?) AND sp.user_account_id=?
+               AND cta.effective_from<=current_date AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
+               AND st.status='ACTIVE' AND st.effective_from<=current_date AND (st.effective_to IS NULL OR st.effective_to>=current_date)
+               AND NOT EXISTS (SELECT 1 FROM app.attendance_session x WHERE x.tenant_id=cta.tenant_id
+                 AND x.section_id=cta.section_id AND x.attendance_date=current_date AND x.session_kind=v.kind)
              ORDER BY ts.period_no
             """,tenantId,scope,actor.userAccountId()));
         if ("homework-to-check".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
