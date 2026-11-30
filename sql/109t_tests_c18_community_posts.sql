@@ -3,7 +3,7 @@ DO $$
 DECLARE t text; r record;
 BEGIN
  FOREACH t IN ARRAY ARRAY['community_post','community_post_attachment','community_photo_consent_event',
-  'community_post_student_tag','community_post_reaction','community_comment','community_post_report',
+  'community_post_student_tag','community_post_reaction','community_comment','community_post_report','community_comment_report',
   'community_word_filter','community_moderation_log','community_moderation_queue'] LOOP
   IF to_regclass('app.'||t) IS NULL THEN RAISE EXCEPTION 'C18_109_MISSING_TABLE: %',t; END IF;
   IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=to_regclass('app.'||t)) THEN
