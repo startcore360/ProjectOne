@@ -58,27 +58,36 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
   }, [children, error, loading, onChange, value]);
 
   if (loading && children.length === 0) return (
-    <Panel title="Linked children">
-      <div role="status" aria-busy="true" aria-label="Loading linked children">
-        <span className="sr-only">Loading linked children...</span>
-        <SkeletonCard><SkeletonText height="1rem" width="40%" /><SkeletonText height="2.5rem" /></SkeletonCard>
-      </div>
-    </Panel>
+    <div>
+      <Panel title="Linked children">
+        <div role="status" aria-busy="true" aria-label="Loading linked children">
+          <span className="sr-only">Loading linked children...</span>
+          <SkeletonCard><SkeletonText height="1rem" width="40%" /><SkeletonText height="2.5rem" /></SkeletonCard>
+        </div>
+      </Panel>
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+    </div>
   );
   if (error) return (
-    <ErrorState
-      title="Could not load linked children"
-      message={error}
-      action={!denied ? <Button variant="secondary" onClick={() => void loadChildren()}>Retry</Button> : undefined}
-    />
+    <div>
+      <ErrorState
+        title="Could not load linked children"
+        message={error}
+        action={!denied ? <Button variant="secondary" onClick={() => void loadChildren()}>Retry</Button> : undefined}
+      />
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+    </div>
   );
   if (children.length === 0) return (
-    <EmptyState
-      title="No active linked children"
-      description="When an institution links a student profile to your account, it will appear here."
-      icon="users"
-      variant="page"
-    />
+    <div>
+      <EmptyState
+        title="No active linked children"
+        description="When an institution links a student profile to your account, it will appear here."
+        icon="users"
+        variant="page"
+      />
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+    </div>
   );
 
   const selected = children.find((child) => child.studentProfileId === value);
