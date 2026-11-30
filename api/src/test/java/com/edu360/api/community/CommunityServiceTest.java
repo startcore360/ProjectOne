@@ -77,14 +77,17 @@ class CommunityServiceTest {
         other.put("community_post_id",UUID.randomUUID());other.put("audience_kind","SECTION");other.put("audience_target_id",otherSection);
         when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(
                 new CommunityAudienceResolver.Audience(institution,"SECTION",permittedSection)));
-        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(permitted,other));
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(permitted));
 
         try {
             var result=service().feed(new RbacPrincipal(tenant,user),institution);
             assertThat(result).containsExactly(permitted);
             org.mockito.ArgumentCaptor<String> sql=org.mockito.ArgumentCaptor.forClass(String.class);
-            verify(jdbc).queryForList(sql.capture(),any(Object[].class));
-            assertThat(sql.getValue()).contains("p.tenant_id=?").contains("p.institution_id=?");
+            org.mockito.ArgumentCaptor<Object[]> parameters=org.mockito.ArgumentCaptor.forClass(Object[].class);
+            verify(jdbc).queryForList(sql.capture(),parameters.capture());
+            assertThat(sql.getValue()).contains("p.tenant_id=?").contains("p.institution_id=?")
+                    .contains("p.audience_kind=?").contains("p.audience_target_id=?");
+            assertThat(parameters.getValue()).contains(permittedSection);
         } finally {
             com.edu360.api.tenant.TenantContext.clear();
         }
