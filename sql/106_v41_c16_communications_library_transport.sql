@@ -78,6 +78,24 @@ CREATE TABLE app.library_member_fine_policy (
  CHECK(member_type IN ('STUDENT','STAFF')),
  CHECK(grace_period_days>=0 AND daily_amount>=0 AND maximum_amount>=0 AND max_renewals>=0)
 );
+-- Member-specific overload. The legacy three-argument function remains compatible for existing callers.
+CREATE OR REPLACE FUNCTION app.fn_library_fine_amount(
+ p_tenant uuid,p_institution uuid,p_due_date date,p_member_type text
+) RETURNS numeric(12,2) LANGUAGE plpgsql STABLE AS $
+DECLARE pol app.library_member_fine_policy%ROWTYPE; days_late integer;
+BEGIN
+ IF p_member_type NOT IN ('STUDENT','STAFF') THEN
+  RAISE EXCEPTION 'Unsupported library member type' USING ERRCODE='22023';
+ END IF;
+ SELECT * INTO pol FROM app.library_member_fine_policy
+  WHERE tenant_id=p_tenant AND institution_id=p_institution AND member_type=p_member_type;
+ IF NOT FOUND THEN RETURN app.fn_library_fine_amount(p_tenant,p_institution,p_due_date); END IF;
+ days_late:=GREATEST(0,current_date-p_due_date-pol.grace_period_days);
+ RETURN LEAST(pol.maximum_amount,pol.daily_amount*days_late)::numeric(12,2);
+END $;
+REVOKE ALL ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) TO edu_app,edu_report;
+
 CREATE TABLE app.library_fine_waiver (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  fine_id uuid NOT NULL, requested_by_user_id uuid NOT NULL, reason text NOT NULL,
