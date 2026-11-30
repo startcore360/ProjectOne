@@ -52,6 +52,18 @@ class PayrollCalculationServiceTest {
     }
 
     @Test
+    @DisplayName("Zero attendance does not also charge statutory deductions on unpaid days")
+    void zeroAttendanceDoesNotDoubleDeductComponents() {
+        var input = new PayrollCalculationService.PayrollInput(new BigDecimal("10000.00"),
+                List.of(), List.of(new PayrollCalculationService.SalaryComponent(new BigDecimal("1000"), false)),
+                22, 22, 0, 0, 0, BigDecimal.ZERO, BigDecimal.ZERO);
+        var result = service.calculate(input);
+        assertEquals(new BigDecimal("0.00"), result.componentDeductions());
+        assertEquals(new BigDecimal("10000.00"), result.lossOfPayAmount());
+        assertEquals(new BigDecimal("0.00"), result.net());
+    }
+
+    @Test
     @DisplayName("Rejects attendance days that exceed the eligible working days")
     void rejectsImpossibleAttendance() {
         assertThrows(IllegalArgumentException.class, () -> service.calculate(input(22, 10, 11, 0, 0)));
