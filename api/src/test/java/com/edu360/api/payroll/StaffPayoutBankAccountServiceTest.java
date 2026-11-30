@@ -1,6 +1,7 @@
 package com.edu360.api.payroll;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -93,6 +94,7 @@ class StaffPayoutBankAccountServiceTest {
 
         assertEquals("•••• 9012",rows.get(0).maskedAccountNumber());
         assertEquals("AVAILABLE",rows.get(0).status());
+        assertFalse(rows.get(0).toString().contains("123456789012"));
         verify(access).authorizeSalaryView(any(),eq(institution),eq(staff));
     }
 
