@@ -16,6 +16,7 @@ import {
   NO_HERO_ROLES,
 } from "../../role-previews/roleDashboardCatalog";
 import { greeting, renderGreeting } from "../../../utils/greeting";
+import { RolePortalFeed } from "./RolePortalFeed";
 
 export interface RoleWorkspaceProps {
   name: string;
@@ -368,7 +369,15 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       )}
 
       {TEACHING_ROLES.has(role.code) && (
-        <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+        <>
+          <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+          {tenantId && <div className="app-content-grid">
+            <RolePortalFeed title="Today’s timetable" endpoint={`/api/tenants/${tenantId}/portal/teacher/timetable`} emptyTitle="No published periods today" emptyMessage="No published slots are assigned to you today. Contact your Academic Admin if you expected a class." description="YOUR ALLOCATIONS · INCLUDING TODAY'S SUBSTITUTIONS" />
+            <RolePortalFeed title="Classes needing attendance" endpoint={`/api/tenants/${tenantId}/portal/teacher/attendance-to-mark`} emptyTitle="All attendance marked" emptyMessage="There are no scheduled classes awaiting your attendance marking today." description="STUDENT ATTENDANCE · YOUR ALLOCATED CLASSES" />
+            <RolePortalFeed title="Homework to check" endpoint={`/api/tenants/${tenantId}/portal/teacher/homework-to-check`} emptyTitle="No homework to check" emptyMessage="There are no submitted homework items awaiting your review." description="YOUR SUBJECT ALLOCATIONS" />
+            <RolePortalFeed title="Marks due" endpoint={`/api/tenants/${tenantId}/portal/teacher/marks-due`} emptyTitle="No marks due" emptyMessage="There are no draft or returned marks submissions awaiting your entry." description="YOUR EXAM AND COURSE ALLOCATIONS" />
+          </div>}
+        </>
       )}
 
       {content.panels.length > 0 && (
