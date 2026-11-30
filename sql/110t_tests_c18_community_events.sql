@@ -62,6 +62,16 @@ BEGIN
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
   AND tgname='trg_community_event_moderation_log' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_110_EVENT_REJECTION_AUDIT_MISSING';
+ END IF;
+ SELECT pg_get_functiondef('app.fn_community_event_moderation_log()'::regprocedure) INTO v_definition;
+ IF position('community_moderation_log' IN v_definition)=0
+  OR position('approval_reason' IN v_definition)=0
+  OR position('REJECTED' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_EVENT_REJECTION_REASON_AUDIT_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
+  AND tgname='trg_community_event_moderation_log' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_EVENT_REJECTION_MODERATION_LOG_MISSING';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
