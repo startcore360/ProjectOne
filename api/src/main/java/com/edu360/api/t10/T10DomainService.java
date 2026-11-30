@@ -138,6 +138,12 @@ public class T10DomainService {
         return jdbc.queryForList(sql,tenant,institution);
     }
 
+    /** C8 seam: post an assessed C16 charge to the canonical student fee account; never write ledger_entry here. */
+    public interface FeeAccountExtraChargePort {
+        void postExtraCharge(UUID tenantId,UUID institutionId,UUID studentProfileId,BigDecimal amount,
+                String feeHeadCode,String sourceType,UUID sourceId,UUID actorUserId);
+    }
+
     private String noticePublishAction() {
         String role=Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),"");
         return role.equals("UNIVERSITY_ADMIN")?"NOTICE_PUBLISH_UNIVERSITY":
@@ -603,8 +609,8 @@ public class T10DomainService {
     public List<Map<String,Object>> libraryFines(UUID tenant,TenantPrincipal p,UUID institution) {
         allow(tenant,p.userAccountId(),"FINE_COLLECT",institution);
         return jdbc.queryForList("""
-            SELECT f.id,f.circulation_id,f.amount,f.amount_paid,(f.amount-f.amount_paid) AS outstanding,
-                   f.status,f.assessed_at,c.borrower_user_id,b.title
+            SELECT f.id,f.circulation_id,f.amount,f.amount_paid,f.waived_amount,
+                   (f.amount-f.amount_paid-f.waived_amount) AS outstanding,f.status,f.assessed_at,c.borrower_user_id,b.title
               FROM app.library_fine f
               JOIN app.book_circulation c ON c.id=f.circulation_id AND c.tenant_id=f.tenant_id
               JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
