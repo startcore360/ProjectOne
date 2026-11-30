@@ -1,0 +1,72 @@
+import { configureStore } from "@reduxjs/toolkit";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import authReducer, { setUser } from "../../../store/slices/authSlice";
+import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
+import { institutionService } from "../../institution-admin/api/institutionService";
+import { staffService } from "../../institution-admin/api/staffService";
+import { payrollService, type PayrollRunPreview } from "../api/payrollService";
+import PayrollPage from "./PayrollPage";
+
+vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn()}}));
+vi.mock("../../institution-admin/api/staffService",()=>({staffService:{list:vi.fn()}}));
+vi.mock("../api/payrollService",()=>({payrollService:{
+  salaryComponents:vi.fn(),salaryTemplates:vi.fn(),salaryAssignments:vi.fn(),createSalaryTemplate:vi.fn(),
+  saveSalaryComponent:vi.fn(),submitSalaryAssignment:vi.fn(),createDraft:vi.fn(),preview:vi.fn(),
+  submit:vi.fn(),lock:vi.fn(),markPaid:vi.fn(),requestUnlock:vi.fn(),addAdjustment:vi.fn(),
+  generatePayslips:vi.fn(),adminPayslips:vi.fn(),bankExport:vi.fn(),downloadAdminPayslip:vi.fn(),
+}}));
+
+const institution={institutionId:"inst-1",institutionName:"Example School",institutionType:"SCHOOL"};
+const run:PayrollRunPreview={
+  payrollRunId:"run-1",institutionId:"inst-1",month:"2026-11",status:"DRAFT",
+  grossTotal:42000,netTotal:40000,message:"Preview prepared",
+  lines:[{payrollLineId:"line-1",staffProfileId:"staff-1",staffName:"Staff member",
+    presentDays:20,halfDays:1,paidLeaveDays:1,lossOfPayDays:1,workingDays:22,
+    basic:30000,earnings:5000,deductions:1000,lossOfPay:1000,gross:35000,net:33000,
+    plainBreakdown:"Pay is based on attendance and approved leave.",runCreatorPayee:false,adjustments:[]}],
+};
+
+function renderPayroll(actions:string[]=["STAFF_RECORD_MANAGE","STAFF_RECORD_VIEW","SALARY_STRUCTURE_EDIT","SALARY_INDIVIDUAL_VIEW","PAYROLL_GENERATE","PAYROLL_VERIFY"]){
+  const store=configureStore({reducer:{auth:authReducer,tenantPermissions:tenantPermissionsReducer}});
+  store.dispatch(setUser({id:"user-1",displayName:"Admin",tenantId:"tenant-1",userType:"STAFF",
+    platformRole:null,roleCode:"SCHOOL_ADMIN",roleName:"School Admin",photoUrl:null,mustChangePassword:false}));
+  store.dispatch(setTenantPermissions({tenantId:"tenant-1",userAccountId:"user-1",
+    activeRoleCode:"SCHOOL_ADMIN",activeRoleName:"School Admin",allowedActions:actions}));
+  return render(<MemoryRouter initialEntries={["/university/payroll"]}><Provider store={store}><PayrollPage/></Provider></MemoryRouter>);
+}
+
+describe("PayrollPage",()=>{
+  beforeEach(()=>{
+    vi.clearAllMocks();
+    vi.mocked(institutionService.listInstitutions).mockResolvedValue({items:[institution]} as never);
+    vi.mocked(payrollService.salaryComponents).mockResolvedValue([]);
+    vi.mocked(payrollService.salaryTemplates).mockResolvedValue([]);
+    vi.mocked(staffService.list).mockResolvedValue({items:[],page:{limit:100,nextCursor:null,hasMore:false,totalCount:0}});
+  });
+
+  it("denies a role without payroll or staff-record access",async()=>{
+    renderPayroll([]);
+    expect(await screen.findByText(/does not have salary or payroll access/i)).toBeInTheDocument();
+    expect(payrollService.createDraft).not.toHaveBeenCalled();
+  });
+
+  it("shows the empty staff/template state without presenting a false payroll result",async()=>{
+    renderPayroll();
+    expect(await screen.findByText("No salary templates yet")).toBeInTheDocument();
+    expect(screen.getByText("No salary components yet")).toBeInTheDocument();
+    expect(screen.queryByText("Payroll is ready")).not.toBeInTheDocument();
+  });
+
+  it("creates an idempotent draft preview and exposes the independent approval action",async()=>{
+    vi.mocked(payrollService.createDraft).mockResolvedValue(run);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
+    fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
+    expect(await screen.findByText("Staff member")).toBeInTheDocument();
+    expect(await screen.findByRole("button",{name:"Submit for approval"})).toBeInTheDocument();
+    expect(payrollService.createDraft).toHaveBeenCalledWith("tenant-1","inst-1",expect.any(String));
+  });
+});
