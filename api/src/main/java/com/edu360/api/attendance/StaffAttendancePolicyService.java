@@ -1,5 +1,6 @@
 package com.edu360.api.attendance;
 
+import java.math.BigDecimal;
 import java.sql.Array;
 import java.sql.Time;
 import java.time.LocalDate;
@@ -34,8 +35,7 @@ public class StaffAttendancePolicyService {
             SELECT timezone FROM app.institution_attendance_location
              WHERE tenant_id=? AND institution_id=?
             """, rs -> rs.next() ? rs.getString(1) : null, tenantId, institutionId);
-        if (zone == null || zone.isBlank()) throw new BusinessRuleViolationException(
-                "INSTITUTION_TIMEZONE_REQUIRED", "Configure the institution time zone before using attendance rules.");
+        if (zone == null || zone.isBlank()) return Policy.defaults();
         ZoneId localZone = ZoneId.of(zone);
         return get(tenantId,institutionId,staffUserId,LocalDate.now(localZone));
     }
@@ -136,6 +136,60 @@ public class StaffAttendancePolicyService {
         return getCurrent(tenantId,institutionId,null);
     }
 
+    @Transactional(readOnly = true)
+    public LocationSettings getLocation(UUID tenantId, UUID institutionId) {
+        return jdbc.query("""
+            SELECT latitude,longitude,radius_meters,gps_accuracy_threshold_meters,timezone,retention_days
+              FROM app.institution_attendance_location
+             WHERE tenant_id=? AND institution_id=?
+            """, rs -> rs.next() ? new LocationSettings(rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"),
+                rs.getInt("radius_meters"), rs.getInt("gps_accuracy_threshold_meters"),
+                rs.getString("timezone"), rs.getInt("retention_days")) : null, tenantId, institutionId);
+    }
+
+    @Transactional
+    public LocationSettings saveLocation(UUID tenantId, UUID institutionId, UUID actorId, LocationSettingsRequest request) {
+        validateLocation(request);
+        ZoneId.of(request.timezone());
+        Integer count = jdbc.queryForObject("""
+            SELECT count(*) FROM app.institution_attendance_location
+             WHERE tenant_id=? AND institution_id=?
+            """, Integer.class, tenantId, institutionId);
+        if (count != null && count > 0) {
+            jdbc.update("""
+                UPDATE app.institution_attendance_location
+                   SET latitude=?,longitude=?,radius_meters=?,gps_accuracy_threshold_meters=?,
+                       timezone=?,retention_days=?,updated_at=now(),updated_by=?,row_version=row_version+1
+                 WHERE tenant_id=? AND institution_id=?
+                """, request.latitude(), request.longitude(), request.radiusMeters(),
+                    request.gpsAccuracyThresholdMeters(), request.timezone(), request.retentionDays(),
+                    actorId, tenantId, institutionId);
+        } else {
+            jdbc.update("""
+                INSERT INTO app.institution_attendance_location
+                  (tenant_id,institution_attendance_location_id,institution_id,latitude,longitude,
+                   radius_meters,gps_accuracy_threshold_meters,timezone,retention_days,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """, tenantId, UUID.randomUUID(), institutionId, request.latitude(), request.longitude(),
+                    request.radiusMeters(), request.gpsAccuracyThresholdMeters(), request.timezone(),
+                    request.retentionDays(), actorId, actorId);
+        }
+        return getLocation(tenantId, institutionId);
+    }
+
+    static void validateLocation(LocationSettingsRequest request) {
+        if (request == null || request.latitude() == null || request.longitude() == null
+                || request.latitude().compareTo(BigDecimal.valueOf(-90)) < 0
+                || request.latitude().compareTo(BigDecimal.valueOf(90)) > 0
+                || request.longitude().compareTo(BigDecimal.valueOf(-180)) < 0
+                || request.longitude().compareTo(BigDecimal.valueOf(180)) > 0
+                || request.radiusMeters() < 1 || request.gpsAccuracyThresholdMeters() < 1
+                || request.retentionDays() < 1 || request.timezone() == null || request.timezone().isBlank()) {
+            throw new BusinessRuleViolationException("INVALID_ATTENDANCE_LOCATION",
+                    "Enter valid coordinates, a positive geofence radius, GPS accuracy, retention period and time zone.");
+        }
+    }
+
     public boolean isHoliday(UUID tenantId, UUID institutionId, LocalDate date) {
         return calendar.isHoliday(tenantId, institutionId, date);
     }
@@ -163,6 +217,10 @@ public class StaffAttendancePolicyService {
         }
     }
 
+    public record LocationSettingsRequest(BigDecimal latitude, BigDecimal longitude, int radiusMeters,
+            int gpsAccuracyThresholdMeters, String timezone, int retentionDays) {}
+    public record LocationSettings(BigDecimal latitude, BigDecimal longitude, int radiusMeters,
+            int gpsAccuracyThresholdMeters, String timezone, int retentionDays) {}
     public record PolicyRequest(int graceMinutes, int lateAfterMinutes, int halfDayMinutes,
             int minimumFullDayMinutes, List<Integer> weeklyOffDays, boolean alternateSaturdayOff,
             LocalDate alternateSaturdayAnchor, LocalTime shiftStart, LocalTime shiftEnd) {}
