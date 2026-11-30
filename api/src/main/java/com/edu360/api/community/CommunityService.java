@@ -145,7 +145,7 @@ public class CommunityService {
             jdbc.update("insert into app.community_post_student_tag(tenant_id,community_post_student_tag_id,community_post_id,institution_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
                     p.tenantId(),UUID.randomUUID(),id,command.institutionId(),student,p.userAccountId());
         }
-        return Map.of("postId",id,"status",status,"message",command.direct()?"Your post is published. People in the selected audience can now see it.":"Your post was submitted for approval. It will appear to the selected audience after an approver reviews it.");
+        return Map.of("postId",id,"status",status,"message",command.direct()?"Your post is published because your role permits direct publishing. Next: review it in the selected audience feed. Contact your institution Admin if the audience or visibility is incorrect.":"Your post was submitted because your role requires approval before publishing. Next: wait for the approval decision; it will appear to the selected audience after approval. Contact your institution Admin if the decision is delayed.");
     }
 
     private UUID createApproval(RbacPrincipal p, UUID institution, String process, String subjectType, UUID subject) {
