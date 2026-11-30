@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import MessageComposerPage from "./MessageComposerPage";
 const mockState = vi.hoisted(() => ({ auth: { user: { tenantId: "tenant-1" } }, tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["MESSAGE_SEND","DELIVERY_FAILURES_VIEW"] } } }));
 vi.mock("../../../store/hooks",()=>({useAppSelector:(fn:(state:typeof mockState)=>unknown)=>fn(mockState)}));
-vi.mock("../api/t10Api",()=>({t10Api:{dispatch:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER",message:"Messages are saved but not sent yet. Ask your Admin to connect a provider."}),dispatchHistory:vi.fn().mockResolvedValue([])}}));
+vi.mock("../api/t10Api",()=>({t10Api:{dispatch:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER",message:"Messages are saved but not sent yet. Ask your Admin to connect a provider."}),dispatchGroup:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER"}),dispatchHistory:vi.fn().mockResolvedValue([]),messageTemplates:vi.fn().mockResolvedValue([{id:"template-1",template_code:"PARENT_UPDATE",channel:"IN_APP",subject:null,body:"Hello {{child_name}}"}]),messageAudiences:vi.fn().mockResolvedValue([{value:"class-1",label:"Grade 7"}]),saveMessageTemplate:vi.fn().mockResolvedValue({status:"SAVED"})}}));
 vi.mock("../../user-management/api/userManagementService",()=>({userManagementService:{listUsers:vi.fn().mockResolvedValue({data:{users:[{userAccountId:"user-1",displayName:"Parent One",email:"parent@example.test",userType:"PARENT"}]}})}}));
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "inst-1"}));
 describe("MessageComposerPage",()=>{
@@ -11,6 +11,14 @@ describe("MessageComposerPage",()=>{
     render(<MessageComposerPage/>);
     expect(screen.getByText("Communications & Dispatch")).toBeInTheDocument();
     expect(await screen.findByText("No dispatch attempts recorded for this institution.")).toBeInTheDocument();
+  });
+  it("offers parent and staff group targeting with saved templates",async()=>{
+    render(<MessageComposerPage/>);
+    fireEvent.change(screen.getByLabelText("Message type"),{target:{value:"GROUP"}});
+    expect(await screen.findByText("Grade 7")).toBeInTheDocument();
+    expect(screen.getByLabelText("Send to")).toBeInTheDocument();
+    expect(screen.getByLabelText("Message template")).toBeInTheDocument();
+    expect(screen.getByText("Create or update a template")).toBeInTheDocument();
   });
   it("clearly says a message is saved but not sent when no provider is configured",async()=>{
     render(<MessageComposerPage/>);
