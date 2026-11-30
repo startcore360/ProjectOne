@@ -20,7 +20,8 @@ import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import org.springframework.stereotype.Component;
 
-import com.edu360.api.config.TenantPrincipal;\nimport com.edu360.api.community.CommunityAudienceResolver;
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.community.CommunityAudienceResolver;
 import com.edu360.api.payroll.PayrollOwnerAccessGuard;
 
 /**
@@ -245,7 +246,8 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
                       WHERE de.tenant_id=? AND de.file_id=? AND di.institution_id=?
                     )
                     """, tenantId, fileId, file.getInstitutionId());
-            case STAFF_ATTENDANCE_SELFIE -> canViewAttendanceSelfie(file, principal);\n            case COMMUNITY_MEDIA -> canAccessCommunityMedia(file, principal);
+            case STAFF_ATTENDANCE_SELFIE -> canViewAttendanceSelfie(file, principal);
+            case COMMUNITY_MEDIA -> canAccessCommunityMedia(file, principal);
         };
     }
 
