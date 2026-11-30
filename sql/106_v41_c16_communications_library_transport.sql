@@ -88,6 +88,11 @@ CREATE TABLE IF NOT EXISTS app.library_member_fine_policy (
  CHECK(member_type IN ('STUDENT','STAFF')),
  CHECK(grace_period_days>=0 AND daily_amount>=0 AND maximum_amount>=0 AND max_renewals>=0)
 );
+ALTER TABLE app.library_fine ADD COLUMN IF NOT EXISTS waived_amount numeric(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE app.library_fine DROP CONSTRAINT IF EXISTS ck_library_fine_waived_amount;
+ALTER TABLE app.library_fine ADD CONSTRAINT ck_library_fine_waived_amount
+ CHECK(waived_amount>=0 AND waived_amount<=amount-amount_paid);
+
 -- Member-specific overload. The legacy three-argument function remains compatible for existing callers.
 CREATE OR REPLACE FUNCTION app.fn_library_fine_amount(
  p_tenant uuid,p_institution uuid,p_due_date date,p_member_type text
@@ -117,7 +122,7 @@ CREATE OR REPLACE VIEW app.v_student_library_dues_flag WITH (security_invoker=tr
                     CASE WHEN c.borrower_role='STUDENT' THEN 'STUDENT' ELSE 'STAFF' END)
                ELSE 0 END),0)::numeric(12,2) AS outstanding_fine_balance
  FROM app.book_circulation c
- LEFT JOIN (SELECT circulation_id,sum(amount-amount_paid) AS outstanding
+ LEFT JOIN (SELECT circulation_id,sum(amount-amount_paid-waived_amount) AS outstanding
             FROM app.library_fine WHERE status='OUTSTANDING' GROUP BY circulation_id) f
    ON f.circulation_id=c.id
  GROUP BY c.tenant_id,c.institution_id,c.borrower_user_id;
@@ -125,9 +130,11 @@ GRANT SELECT ON app.v_student_library_dues_flag TO edu_app,edu_report;
 
 CREATE TABLE IF NOT EXISTS app.library_fine_waiver (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
- fine_id uuid NOT NULL, requested_by_user_id uuid NOT NULL, reason text NOT NULL,
+ fine_id uuid NOT NULL, approval_request_id uuid NOT NULL, requested_by_user_id uuid NOT NULL, reason text NOT NULL,
  requested_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'PENDING',
  decided_by_user_id uuid, decided_at timestamptz, decision_reason text,
+ CONSTRAINT fk_library_fine_waiver_approval FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT,
+ CONSTRAINT uq_library_fine_waiver_approval UNIQUE(tenant_id,approval_request_id),
  CONSTRAINT fk_library_fine_waiver_fine FOREIGN KEY(tenant_id,institution_id,fine_id) REFERENCES app.library_fine(tenant_id,institution_id,id) ON DELETE RESTRICT,
  CHECK(char_length(reason) BETWEEN 1 AND 1000),
  CHECK(status IN ('PENDING','APPROVED','REJECTED')),
