@@ -12,7 +12,7 @@ import {
   SkeletonTable,
   TextField,
 } from "../../../design-system/components";
-import { staffLeavePolicyService, type CarryForwardPreview, type StaffLeavePolicy, type StaffLeavePolicyInput } from "../api/staffLeavePolicyService";
+import { staffLeavePolicyService, type CarryForwardPreview, type StaffLeavePolicy, type StaffLeavePolicyInput, type StaffLeaveType, type StaffLeaveTypeCreateInput } from "../api/staffLeavePolicyService";
 
 function PolicyEditor({ policy, onSave }: {
   policy: StaffLeavePolicy;
@@ -118,6 +118,13 @@ export default function StaffLeavePolicyPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const { institutionId = "" } = useParams<{ institutionId: string }>();
   const [policies, setPolicies] = useState<StaffLeavePolicy[]>([]);
+  const [leaveTypes, setLeaveTypes] = useState<StaffLeaveType[]>([]);
+  const [typeCode, setTypeCode] = useState("");
+  const [typeName, setTypeName] = useState("");
+  const [typeTracksBalance, setTypeTracksBalance] = useState(true);
+  const [typeIsLossOfPay, setTypeIsLossOfPay] = useState(false);
+  const [typeSaving, setTypeSaving] = useState(false);
+  const [typeNameDrafts, setTypeNameDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState("");
@@ -131,8 +138,13 @@ export default function StaffLeavePolicyPage() {
     if (!tenantId || !institutionId) { setError("Institution context is missing. Return to the institution page or contact your Admin."); setLoading(false); return; }
     setLoading(true); setDenied(false); setError("");
     try {
-      const result = await staffLeavePolicyService.list(tenantId, institutionId);
+      const [result, typeResult] = await Promise.all([
+        staffLeavePolicyService.list(tenantId, institutionId),
+        staffLeavePolicyService.listLeaveTypes(tenantId, institutionId),
+      ]);
       setPolicies(result.data);
+      setLeaveTypes(typeResult.data);
+      setTypeNameDrafts(Object.fromEntries(typeResult.data.map((item) => [item.leaveTypeId, item.leaveName])));
     } catch (cause) {
       const status = (cause as { response?: { status?: number } })?.response?.status;
       setDenied(status === 403);
@@ -148,6 +160,67 @@ export default function StaffLeavePolicyPage() {
     await staffLeavePolicyService.save(tenantId, institutionId, input);
     setSuccess("The leave policy was saved. New requests and accrual runs will use the updated settings; contact your Admin if the preview looks incorrect.");
     await load();
+  }
+
+  async function createLeaveType() {
+    const input: StaffLeaveTypeCreateInput = {
+      leaveCode: typeCode.trim().toUpperCase(),
+      leaveName: typeName.trim(),
+      tracksBalance: typeIsLossOfPay ? false : typeTracksBalance,
+      isLossOfPay: typeIsLossOfPay,
+    };
+    if (!/^[A-Z_]{2,30}$/.test(input.leaveCode) || !input.leaveName || input.leaveName.length > 60) {
+      setError("Enter a 2–30 character uppercase code using letters and underscores, and a name up to 60 characters. Correct the values or contact your Admin.");
+      return;
+    }
+    setTypeSaving(true); setError(""); setSuccess("");
+    try {
+      await staffLeavePolicyService.createLeaveType(tenantId, institutionId, input);
+      setTypeCode(""); setTypeName(""); setTypeTracksBalance(true); setTypeIsLossOfPay(false);
+      setSuccess("The leave type was added with zero-entitlement safe policies for teaching, non-teaching and contract staff. Configure each policy before using it; contact your Admin if the defaults are unexpected.");
+      await load();
+    } catch (cause) {
+      const status = (cause as { response?: { status?: number } })?.response?.status;
+      setDenied(status === 403);
+      setError(status === 403
+        ? "You are not allowed to add leave types. Ask your Admin to review access, or contact EDU 360 support."
+        : "The leave type could not be added. Check that its code is unique and its name is valid, then retry or contact your Admin.");
+    } finally { setTypeSaving(false); }
+  }
+
+  async function renameLeaveType(item: StaffLeaveType) {
+    const leaveName = (typeNameDrafts[item.leaveTypeId] ?? "").trim();
+    if (!leaveName || leaveName.length > 60) {
+      setError("Enter a leave type name between 1 and 60 characters, then retry or contact your Admin.");
+      return;
+    }
+    setTypeSaving(true); setError(""); setSuccess("");
+    try {
+      await staffLeavePolicyService.renameLeaveType(tenantId, institutionId, item.leaveTypeId, leaveName);
+      setSuccess("The leave type name was updated. Existing leave history remains unchanged; contact your Admin if the name is incorrect.");
+      await load();
+    } catch (cause) {
+      const status = (cause as { response?: { status?: number } })?.response?.status;
+      setDenied(status === 403);
+      setError(status === 403
+        ? "You are not allowed to rename leave types. Ask your Admin to review access, or contact EDU 360 support."
+        : "The leave type name could not be updated. Retry or contact your Admin.");
+    } finally { setTypeSaving(false); }
+  }
+
+  async function deactivateLeaveType(item: StaffLeaveType) {
+    setTypeSaving(true); setError(""); setSuccess("");
+    try {
+      await staffLeavePolicyService.deactivateLeaveType(tenantId, institutionId, item.leaveTypeId);
+      setSuccess("The leave type was deactivated. New requests and accruals are stopped; past leave requests and balances are retained. Contact your Admin if this was unexpected.");
+      await load();
+    } catch (cause) {
+      const status = (cause as { response?: { status?: number } })?.response?.status;
+      setDenied(status === 403);
+      setError(status === 403
+        ? "You are not allowed to deactivate leave types. Ask your Admin to review access, or contact EDU 360 support."
+        : "The leave type could not be deactivated. Retry or contact your Admin.");
+    } finally { setTypeSaving(false); }
   }
 
   async function showPreview() {
@@ -186,6 +259,55 @@ export default function StaffLeavePolicyPage() {
         description="Set leave entitlements for teaching, non-teaching and contract staff. School and college teams use the same policy controls." />
       {success && <Notice tone="success" inline>{success}</Notice>}
       {error && <Notice tone="danger" inline>{error}</Notice>}
+      <Panel title="Manage leave types" description="Add custom staff leave types, rename them or deactivate them. Deactivation stops new requests but never deletes past leave or balances.">
+        <div className="app-grid app-grid--2">
+          <TextField id="new-leave-code" label="New leave code" value={typeCode}
+            onChange={(event) => setTypeCode(event.target.value.toUpperCase())} maxLength={30}
+            placeholder="SPECIAL_LEAVE" />
+          <TextField id="new-leave-name" label="New leave name" value={typeName}
+            onChange={(event) => setTypeName(event.target.value)} maxLength={60}
+            placeholder="Special leave" />
+        </div>
+        <div className="app-grid app-grid--2">
+          <CheckboxField id="new-leave-tracks-balance" label="Tracks a leave balance"
+            checked={typeIsLossOfPay ? false : typeTracksBalance}
+            disabled={typeIsLossOfPay}
+            onChange={(event) => setTypeTracksBalance(event.target.checked)} />
+          <CheckboxField id="new-leave-loss-of-pay" label="Loss-of-pay leave"
+            checked={typeIsLossOfPay}
+            onChange={(event) => { setTypeIsLossOfPay(event.target.checked); if (event.target.checked) setTypeTracksBalance(false); }} />
+        </div>
+        <Button onClick={() => void createLeaveType()} disabled={typeSaving || !tenantId || !institutionId}>
+          {typeSaving ? "Saving…" : "Add leave type"}
+        </Button>
+        {leaveTypes.length === 0 ? (
+          <EmptyState title="No staff leave types found." description="Add a leave type above or contact your Admin if standard types are missing." />
+        ) : (
+          <div className="app-stack">
+            {leaveTypes.map((item) => (
+              <div key={item.leaveTypeId} className="app-card app-stack">
+                <div className="app-inline-form">
+                  <strong>{item.leaveCode}</strong>
+                  <span>{item.status === "ACTIVE" ? "Active" : "Inactive"}{item.isDefault ? " · Standard type" : " · Custom type"}</span>
+                </div>
+                <TextField id={"leave-name-" + item.leaveTypeId} label="Leave type name"
+                  value={typeNameDrafts[item.leaveTypeId] ?? item.leaveName}
+                  onChange={(event) => setTypeNameDrafts((current) => ({ ...current, [item.leaveTypeId]: event.target.value }))} />
+                <div className="app-inline-form">
+                  <Button variant="secondary" onClick={() => void renameLeaveType(item)} disabled={typeSaving}>
+                    Save name
+                  </Button>
+                  {item.status === "ACTIVE" ? (
+                    <Button variant="danger" onClick={() => void deactivateLeaveType(item)} disabled={typeSaving}>
+                      Deactivate
+                    </Button>
+                  ) : <Notice tone="info" inline>Inactive. Historical leave and balances are retained.</Notice>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
       {loading ? <SkeletonTable rows={6} columns={4} /> : denied ? null : policies.length === 0 ? (
         <EmptyState title="No leave policies are configured."
           description="Create active staff leave types and configure a policy for each staff category. Contact your Admin or EDU 360 support if you need help." />
