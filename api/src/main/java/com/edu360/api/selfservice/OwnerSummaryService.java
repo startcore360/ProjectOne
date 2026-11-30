@@ -123,6 +123,10 @@ public class OwnerSummaryService {
         MapSqlParameterSource p = new MapSqlParameterSource("tenantId", tenantId);
         if (institutionId != null) p.addValue("institutionId", institutionId);
         return switch (key) {
+            case "students" -> gated(rbac, "STUDENT_SEARCH", institutionId, () -> count("SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p));
+            case "staff" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> count(institutionId == null
+                    ? "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'"
+                    : "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p));
             case "pendingAdmissions" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId), p));
             case "documentsPending" -> gated(rbac, "STUDENT_DOCUMENT_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId), p));
             case "staffAttendanceToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAttendanceCounts(tenantId, institutionId));
@@ -155,8 +159,10 @@ public class OwnerSummaryService {
     }
 
     private MetricResult metric(String name, Supplier<Object> query) {
-        try { return MetricResult.success(query.get()); }
-        catch (RuntimeException ex) {
+        try {
+            Object value = query.get();
+            return value == null ? MetricResult.error() : MetricResult.success(value);
+        } catch (RuntimeException ex) {
             log.warn("Dashboard metric '{}' could not be read: {}", name, ex.getMessage());
             return MetricResult.error();
         }
