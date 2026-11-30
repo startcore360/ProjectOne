@@ -558,7 +558,9 @@ public class TimetableGenerationService {
               LEFT JOIN app.subject_weekly_requirement r ON r.tenant_id=sa.tenant_id AND r.institution_id=sa.institution_id
                AND r.academic_session_id=co.academic_session_id AND r.subject_allocation_id=sa.subject_allocation_id
              WHERE sa.tenant_id=? AND sa.institution_id=? AND co.academic_session_id=?
-               AND sa.status='ACTIVE' AND st.status='ACTIVE'
+               AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+                AND sp.employment_status='ACTIVE' AND r.requirement_id IS NULL
+                AND sa.status='ACTIVE' AND st.status='ACTIVE'
             """ + scopeFilter + departmentFilter;
         List<Object> missingArgs = new ArrayList<>(List.of(tenantId, institutionId, sessionId, validFrom, validThrough));
         if ("SECTION".equals(scopeType)) missingArgs.add(sectionId);
@@ -577,13 +579,16 @@ public class TimetableGenerationService {
                JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
                 AND co.course_offering_id=sa.course_offering_id
                JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+                JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
                LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
                LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
                LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
                LEFT JOIN app.timetable_slot ts ON ts.tenant_id=r.tenant_id AND ts.institution_id=r.institution_id
                 AND ts.subject_allocation_id=r.subject_allocation_id AND ts.generation_run_id=?
               WHERE r.tenant_id=? AND r.institution_id=? AND r.academic_session_id=?
-            """ + scopeFilter + departmentFilter + """
+            AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
+                 AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+             """ + scopeFilter + departmentFilter + """
              GROUP BY r.subject_allocation_id,r.periods_per_week
              HAVING count(ts.timetable_slot_id)<>r.periods_per_week
             ) incomplete
