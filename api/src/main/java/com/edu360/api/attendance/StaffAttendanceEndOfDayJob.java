@@ -31,6 +31,7 @@ public class StaffAttendanceEndOfDayJob {
 
     /** Poll frequently so institutions in different time zones are evaluated on their own day. */
     @Scheduled(cron = "0 */5 * * * *")
+    @Transactional
     public void runInstitutionLocalDays() {
         List<InstitutionZone> institutions = jdbc.query("""
             SELECT tenant_id,institution_id,timezone
