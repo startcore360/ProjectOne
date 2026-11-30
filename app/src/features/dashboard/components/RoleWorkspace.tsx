@@ -43,7 +43,7 @@ const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "curre
 export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const pendingApprovalCount = useAppSelector(selectPendingApprovalCount);
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
-  const activeInstitutionId = useAppSelector((s) => s.tenantPermissions?.current?.institutionId ?? "");
+  const activeInstitutionId = useAppSelector((s) => s.tenantPermissions?.current?.institutionId ?? "");\n  const communityActions = useAppSelector((s) => s.tenantPermissions?.current?.allowedActions ?? []);
   // The server applies the authenticated tenant and institution RLS scope to every metric.
   // Institution-scoped roles load only their own figures; tenant-wide counts are omitted for LIST scope.
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -155,12 +155,16 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const workspaceQuickActions = pendingApprovalCount > 0
     ? [...quickActions, { label: "Approval inbox", href: "/approvals", description: "Review approval requests assigned to your active role" }]
     : quickActions;
-  // C18: small shared-dashboard entry point; event visibility and institution scope are enforced by Community APIs.
-  const dashboardQuickActions = [...workspaceQuickActions, {
+  // C18: show the small entry point only to roles granted at least one existing Community action.
+  const canOpenCommunity = communityActions.some((action) => [
+    "COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT",
+    "COMMUNITY_POST_APPROVE", "COMMUNITY_COMMENT_HIDE", "EVENT_PROPOSE", "EVENT_APPROVE", "EVENT_RSVP",
+  ].includes(action));
+  const dashboardQuickActions = canOpenCommunity ? [...workspaceQuickActions, {
     label: "Upcoming events",
     href: "/community",
     description: "See approved events for your permitted audiences and open the academic calendar",
-  }];
+  }] : workspaceQuickActions;
   const showHero = !TEACHING_ROLES.has(role.code) && !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
 
   const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
