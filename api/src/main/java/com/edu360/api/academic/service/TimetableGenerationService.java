@@ -274,12 +274,14 @@ public class TimetableGenerationService {
                AND co.course_offering_id=sa.course_offering_id
               JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
               JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+               JOIN app.academic_session ac ON ac.tenant_id=co.tenant_id AND ac.academic_session_id=co.academic_session_id
               LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
               LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
              WHERE sa.tenant_id=? AND sa.institution_id=? AND co.academic_session_id=?
                AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
-               AND (?::uuid IS NULL OR pr.department_id=?)
+               AND st.effective_from<=ac.end_date AND (st.effective_to IS NULL OR st.effective_to>=ac.start_date)
+                AND (?::uuid IS NULL OR pr.department_id=?)
              ORDER BY sp.full_name
             """, tenantId, institutionId, academicSessionId, department, department);
         return rows;
