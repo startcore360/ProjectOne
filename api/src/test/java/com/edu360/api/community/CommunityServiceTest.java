@@ -182,6 +182,31 @@ class CommunityServiceTest {
     }
 
     @Test
+    void eventRsvpUsesEventRsvpPermissionAndReliesOnCapacityTrigger(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),event=UUID.randomUUID();
+        Map<String,Object> audienceRow=new java.util.HashMap<>();
+        audienceRow.put("audience_kind","INSTITUTION");audienceRow.put("audience_target_id",null);
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"STUDENT_COLLEGE",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(audienceRow);
+        when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(
+                new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
+        when(jdbc.query(anyString(),any(org.springframework.jdbc.core.ResultSetExtractor.class),any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any(),any())).thenReturn("WAITLISTED");
+        try{
+            assertThat(service().rsvp(new RbacPrincipal(tenant,user),institution,event)).isEqualTo("WAITLISTED");
+            verify(permissions).authorize(new RbacPrincipal(tenant,user),"EVENT_RSVP",
+                    RbacScope.institution(institution),RbacTarget.of(event));
+            ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+            verify(jdbc).update(sql.capture(),any(Object[].class));
+            assertThat(sql.getValue()).contains("insert into app.community_event_rsvp")
+                    .contains("on conflict(tenant_id,community_event_id,user_id)");
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
+    @Test
     void reportCommentUsesLikeCommentPermissionAndPersistsCommentReport(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID(),comment=UUID.randomUUID();
         Map<String,Object> audienceRow=new java.util.HashMap<>();
