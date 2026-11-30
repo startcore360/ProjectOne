@@ -87,7 +87,7 @@ public class StaffAttendanceEndOfDayJob {
                  WHERE tenant_id=? AND institution_id=? AND staff_user_id=?
                    AND attendance_date=? AND status='PRESENT'
                  ORDER BY captured_at LIMIT 1
-                """, rs -> rs.next() ? new Capture(rs.getObject(1, UUID.class), rs.getTimestamp(2).toInstant()) : null,
+                """, rs -> rs.next() ? new Capture(rs.getObject(1, UUID.class), rs.getObject(2, java.time.OffsetDateTime.class).toInstant()) : null,
                     institution.tenantId(), institution.institutionId(), staffId, day);
 
             Instant checkIn = capture == null ? null : capture.capturedAt();
