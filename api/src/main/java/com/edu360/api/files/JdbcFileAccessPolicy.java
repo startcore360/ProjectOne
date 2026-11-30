@@ -21,6 +21,7 @@ import com.edu360.api.rbac.RbacTarget;
 import org.springframework.stereotype.Component;
 
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.payroll.PayrollOwnerAccessGuard;
 
 /**
  * Resolves the owning domain row before FileService performs the matching action/scope check.
@@ -187,6 +188,9 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
     @Autowired(required = false)
     private PermissionEvaluatorService permissions;
 
+    @Autowired(required = false)
+    private PayrollOwnerAccessGuard payrollOwnerAccess;
+
     // Optional like `permissions`: used only to recognise the routed approver of a check-in selfie.
     @Autowired(required = false)
     private ApprovalRouting approvalRouting;
@@ -217,6 +221,7 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
             case ASSIGNMENT_SUBMISSION -> exists(ASSIGNMENT_SUBMISSION, tenantId, fileId, userId, userId, userId);
             case SYLLABUS -> exists(SYLLABUS, tenantId, fileId);
             case STAFF_DOCUMENT -> exists(STAFF_DOCUMENT, tenantId, fileId);
+            case PAYSLIP -> canViewPayslip(file, principal);
             case LEAVE_DOCUMENT -> canViewLeaveDocument(file, principal);
             case ATTENDANCE_UPLOAD -> exists(ATTENDANCE_UPLOAD, tenantId, fileId);
             case ATTENDANCE_MEDICAL_EXEMPTION -> exists(MEDICAL_EXEMPTION, tenantId, fileId, userId, userId)
@@ -255,6 +260,43 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
      * never matches that). A selfie not linked to any check-in is the owner's alone.
      * Everything else, including the requester's peers, is denied.
      */
+    private boolean canViewPayslip(FileObject file, TenantPrincipal principal) {
+        PayslipOwner owner;
+        try {
+            owner = jdbc.query("""
+                    SELECT p.institution_id,p.staff_profile_id,sp.user_account_id
+                      FROM app.payroll_payslip p
+                      JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
+                       AND sp.staff_profile_id=p.staff_profile_id
+                     WHERE p.tenant_id=? AND p.file_object_id=?
+                    """, rs -> rs.next() ? new PayslipOwner(
+                        rs.getObject("institution_id",UUID.class),
+                        rs.getObject("staff_profile_id",UUID.class),
+                        rs.getObject("user_account_id",UUID.class)) : null,
+                    principal.tenantId(),file.getId().getFileId());
+        } catch (org.springframework.dao.DataAccessException ex) {
+            return false;
+        }
+        if (owner==null || owner.institutionId()==null || owner.staffProfileId()==null) return false;
+        if (principal.userAccountId().equals(owner.staffUserId())) return true;
+        if (permissions==null) return false;
+        RbacPrincipal caller=new RbacPrincipal(principal.tenantId(),principal.userAccountId());
+        if (permissions.isOwnerPost(caller)) {
+            if (payrollOwnerAccess==null) return false;
+            try {
+                payrollOwnerAccess.authorizeSalaryView(caller,owner.institutionId(),owner.staffProfileId());
+                return true;
+            } catch (RuntimeException denied) {
+                return false;
+            }
+        }
+        return permissions.can(caller,"SALARY_INDIVIDUAL_VIEW",
+                permissions.targetScope(caller,owner.institutionId(),null),
+                RbacTarget.of(owner.staffProfileId())).allowed();
+    }
+
+    private record PayslipOwner(UUID institutionId,UUID staffProfileId,UUID staffUserId) {}
+
     private boolean canViewLeaveDocument(FileObject file, TenantPrincipal principal) {
         UUID tenantId = principal.tenantId();
         UUID userId = principal.userAccountId();
