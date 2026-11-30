@@ -56,6 +56,11 @@ const StaffPeopleReadinessPage = lazy(() => import("../features/institution-admi
 const StaffLeavePolicyPage = lazy(() => import("../features/institution-admin/pages/StaffLeavePolicyPage"));
 const StaffLeaveCalendarPage = lazy(() => import("../features/institution-admin/pages/StaffLeaveCalendarPage"));
 const StaffAppraisalPage = lazy(() => import("../features/staff/pages/StaffAppraisalPage"));
+const StaffAttendanceCheckInPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceCheckInPage })));
+const StaffAttendanceRegisterPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceRegisterPage })));
+const StaffAttendanceMonthlyReportPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceMonthlyReportPage })));
+const StaffAttendanceRulesPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceRulesPage })));
+
 const TenantDataProtectionPage = lazy(() => import("../features/dataprotection/TenantDataProtectionPage"));
 
 // Lazy-loaded platform pages
@@ -218,6 +223,11 @@ export default function AppRoutes() {
               <Route path="/university/institutions/:institutionId/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><StaffLeavePolicyPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/people-readiness" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffPeopleReadinessPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/appraisals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffAppraisalPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/check-in" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_SUBMIT"]}><StaffAttendanceCheckInPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/register" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceRegisterPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/monthly-report" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceMonthlyReportPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/rules" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE"]}><StaffAttendanceRulesPage /></ActionGate>} />
               <Route path="/university/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
               <Route path="/university/roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.roles}><RolesPermissionsPage /></ActionGate>} />
               <Route path="/university/missing-roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.missingRoles}><MissingRolesPage /></ActionGate>} />
