@@ -896,7 +896,7 @@ public class T10DomainService {
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> transportStops(UUID tenant,TenantPrincipal p,UUID institution,UUID routeId) {
-        allow(tenant,p.userAccountId(),"DRIVER_ROUTE_VIEW",institution);
+        allowAny(tenant,p.userAccountId(),institution,"DRIVER_ROUTE_VIEW","TRANSPORT_MANAGE");
         return jdbc.queryForList("""
             SELECT id,route_id,stop_name,pickup_time,drop_time,fee_amount,stop_order
               FROM app.route_stop WHERE tenant_id=? AND institution_id=? AND route_id=?
