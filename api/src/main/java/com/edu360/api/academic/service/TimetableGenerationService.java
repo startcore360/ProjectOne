@@ -283,7 +283,8 @@ public class TimetableGenerationService {
                AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
                AND st.effective_from<=ac.end_date AND (st.effective_to IS NULL OR st.effective_to>=ac.start_date)
                 AND (?::uuid IS NULL OR pr.department_id=?)
-             ORDER BY sp.full_name
+             ORDER BY sp.staff_profile_id,st.effective_from DESC,st.staff_assignment_id
+            ) assigned_teachers ORDER BY full_name
             """, tenantId, institutionId, academicSessionId, department, department);
         return rows;
     }
