@@ -68,6 +68,7 @@ class OwnerSummaryServiceTest {
         assertThat(extras.money().collectedThisMonth()).isEqualByComparingTo("400");
         assertThat(extras.money().overdue()).isEqualByComparingTo("50");
         assertThat(extras.setup()).hasSize(12);
+        assertThat(extras.setup()).allMatch(OwnerSummaryService.SetupStep::done);
         assertThat(extras.setup().stream().filter(step -> step.key().equals("staff_category")).findFirst().orElseThrow().done()).isTrue();
         assertThat(extras.setup().stream().filter(step -> step.key().equals("attendance_location")).findFirst().orElseThrow().path())
                 .contains("/staff-attendance/rules");
@@ -79,6 +80,17 @@ class OwnerSummaryServiceTest {
                 .isEqualTo("/finance/structures");
         assertThat(extras.metrics()).containsKeys("pendingAdmissions", "documentsPending", "staffAttendanceToday",
                 "studentAttendanceToday", "pendingApprovals", "resultsAwaitingApproval", "staffOnLeave", "substitutesNeededToday");
+    }
+
+    @Test
+    void staffCategorySetupRemainsOpenWhenAnAssignedStaffMemberIsUncategorised() {
+        when(jdbc.queryForObject(contains("staff_category IS NULL"), any(SqlParameterSource.class), eq(Long.class)))
+                .thenReturn(1L);
+
+        var extras = service.compute(tenantId, caller, 4L);
+
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("staff_category"))
+                .findFirst().orElseThrow().done()).isFalse();
     }
 
     @Test
