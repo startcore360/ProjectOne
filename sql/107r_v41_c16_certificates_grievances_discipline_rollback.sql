@@ -12,6 +12,9 @@ DROP VIEW IF EXISTS app.v_grievance_escalation_due;
 DROP TRIGGER IF EXISTS trg_grievance_escalation_deadline ON app.grievance_case;
 DROP FUNCTION IF EXISTS app.fn_grievance_escalation_deadline();
 DROP INDEX IF EXISTS app.ix_grievance_escalation_due;
+ALTER TABLE app.grievance_action DROP CONSTRAINT IF EXISTS grievance_action_action_type_check;
+ALTER TABLE app.grievance_action ADD CONSTRAINT grievance_action_action_type_check
+ CHECK(action_type IN ('ASSIGNED','INVESTIGATION_STARTED','HEARING_SCHEDULED','NOTICE_ISSUED','MINUTES_RECORDED','PENALTY_ISSUED','RESOLVED','DISMISSED'));
 ALTER TABLE app.grievance_case DROP COLUMN IF EXISTS escalated_at;
 ALTER TABLE app.grievance_case DROP COLUMN IF EXISTS escalation_due_at;
 DROP TABLE IF EXISTS app.grievance_escalation_policy;
