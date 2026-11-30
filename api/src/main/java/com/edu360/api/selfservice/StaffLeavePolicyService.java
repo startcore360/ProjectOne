@@ -442,18 +442,9 @@ public class StaffLeavePolicyService {
                        COALESCE(sum(greatest(greatest(lb.credited_days-lb.used_days,0)-p.carry_forward_limit,0)),0) AS forfeited_days
                   FROM app.leave_balance lb
                   JOIN app.staff_profile sp ON sp.tenant_id=lb.tenant_id AND sp.staff_profile_id=lb.staff_profile_id
-                  JOIN LATERAL (
-                      SELECT sa.designation FROM app.staff_assignment sa
-                       WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
-                         AND sa.institution_id=lb.institution_id AND sa.status='ACTIVE'
-                       ORDER BY sa.effective_from DESC LIMIT 1
-                  ) sa ON true
                   JOIN app.staff_leave_policy p ON p.tenant_id=lb.tenant_id
                    AND p.institution_id=lb.institution_id AND p.leave_type_id=lb.leave_type_id
-                   AND p.staff_category=
-                     CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
-                          ELSE 'NON_TEACHING' END
+                   AND p.staff_category=sp.staff_category
                  WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=? AND lb.balance_state='ACTIVE' AND p.is_active
                    AND sp.employment_status='ACTIVE'
                 """, tenantId, institutionId, leaveYear);
