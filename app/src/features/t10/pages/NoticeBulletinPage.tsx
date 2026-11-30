@@ -178,8 +178,8 @@ export default function NoticeBulletinPage() {
 
       {canPublish && (
         <Panel
-          title="Publish a notice"
-          description="Draft and distribute a formal circular or urgent alert to target roles."
+          title="Create a notice or circular"
+          description="Save a draft, publish it, or submit it for independent approval."
         >
           <form
             className="app-form"
@@ -252,23 +252,18 @@ export default function NoticeBulletinPage() {
               />
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <Button
-                type="submit"
-                disabled={
-                  busy || !title.trim() || !body.trim() || !effectiveInstitution
-                }
-                busy={busy}
-              >
-                Publish notice
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="secondary" disabled={busy || !title.trim() || !body.trim()} busy={busy} onClick={() => void saveDraft()}>Save draft</Button>
+                <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{approvalRequired ? "Submit for approval" : "Publish notice"}</Button>
+              </div>
             </div>
           </form>
         </Panel>
       )}
 
       <Panel
-        title="Published notices"
-        description="Active circulars and bulletins for this institution."
+        title="Notices and circulars"
+        description="Published notices, saved drafts and pending approvals for this institution."
       >
         {loading ? (
           <div
@@ -282,8 +277,8 @@ export default function NoticeBulletinPage() {
           </div>
         ) : items.length === 0 ? (
           <EmptyState
-            title="No published notices"
-            description="Published notices will appear here."
+            title="No notices for this audience"
+            description="Published notices, saved drafts and pending approvals will appear here when available."
             icon="file-text"
           />
         ) : (
@@ -311,11 +306,8 @@ export default function NoticeBulletinPage() {
                     style={{ display: "flex", gap: "var(--space-2)" }}
                   >
                     {notice.is_urgent && <Badge tone="danger">Urgent</Badge>}
-                    {notice.published_at && (
-                      <Badge tone="neutral">
-                        {new Date(notice.published_at).toLocaleDateString()}
-                      </Badge>
-                    )}
+                    <Badge tone="neutral">{notice.status.replaceAll("_", " ")}</Badge>
+                    {notice.published_at && <Badge tone="neutral">{new Date(notice.published_at).toLocaleDateString()}</Badge>}
                   </div>
                 </div>
                 <p
@@ -328,7 +320,10 @@ export default function NoticeBulletinPage() {
                 >
                   {notice.body}
                 </p>
-                {notice.requires_acknowledgment && !notice.acknowledged && (
+                <p className="text-xs text-slate-500">Read receipts: {notice.read_receipt_count}</p>
+                {notice.status === "DRAFT" && notice.created_by === currentUserId && canPublish && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>Publish draft</Button>}
+                {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && <Button size="sm" onClick={() => void approve(notice)} busy={busy}>Approve and publish</Button>}
+                {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
                   <div style={{ marginTop: "var(--space-2)" }}>
                     <Button
                       size="sm"
@@ -352,7 +347,7 @@ export default function NoticeBulletinPage() {
                     </Button>
                   </div>
                 )}
-                {notice.requires_acknowledgment && notice.acknowledged && (
+                {notice.requires_acknowledgment && notice.status === "PUBLISHED" && notice.acknowledged && (
                   <Notice tone="success" style={{ marginTop: "var(--space-2)" }}>
                     Read acknowledgment recorded.
                   </Notice>
