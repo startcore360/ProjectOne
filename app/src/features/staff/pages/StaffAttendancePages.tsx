@@ -165,7 +165,7 @@ export function StaffAttendanceCheckInPage() {
           {busy && <Spinner label="Submitting attendance" />}
           {result && <p className="staff-attendance-result">Current status: <strong>{result.status.replaceAll("_", " ")}</strong></p>}
         </Panel>
-        <Panel title="Check out" description="Check out once at the end of your School day. Check-out is unavailable without a recorded check-in.">
+        <Panel title="Check out" description={`Check out once at the end of your ${facultyWord === "Faculty" ? "College" : "School"} day. Check-out is unavailable without a recorded check-in.`}>
           <p>Check-out saves your end time and worked minutes in the daily attendance record. Your original GPS/photo capture is not changed.</p>
           <Button variant="secondary" onClick={() => void checkOut()} disabled={busy}>{busy ? "Saving…" : "Check out"}</Button>
         </Panel>
@@ -193,7 +193,7 @@ export function StaffAttendanceRegisterPage() {
   useEffect(() => { void load(); }, [load]);
   return (
     <div className="page-container staff-attendance-page">
-      <PageHeader title="Today's staff register" description={`Daily attendance register for ${staffLabel.toLowerCase()} at this institution.`} />
+      <PageHeader title={`Today's ${staffLabel.toLowerCase()} register`} description={`Daily attendance register for ${staffLabel.toLowerCase()} at this institution.`} />
       <TextField id="attendance-date" label="School day" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       {error && errorState(error, () => void load())}
       {loading ? <Spinner label="Loading attendance register" /> : data ? <>
