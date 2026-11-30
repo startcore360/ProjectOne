@@ -325,6 +325,20 @@ public class T10DomainService {
         return Map.of("campaignId",campaign,"firstDispatchId",first,"status","QUEUED","fallbackOrder",configured);
     }
     @Transactional(readOnly=true)
+    public List<Map<String,Object>> messageAudienceOptions(UUID tenant,TenantPrincipal p,UUID institution,String kind) {
+        allow(tenant,p.userAccountId(),"MESSAGE_SEND",institution);
+        String sql=switch(kind==null?"":kind) {
+            case "CLASS" -> "SELECT class_id AS value,class_name AS label FROM app.school_class WHERE tenant_id=? AND institution_id=? ORDER BY class_name";
+            case "SECTION" -> "SELECT section_id AS value,section_name AS label FROM app.section WHERE tenant_id=? AND institution_id=? ORDER BY section_name";
+            case "DEPARTMENT" -> "SELECT department_id AS value,department_name AS label FROM app.department WHERE tenant_id=? AND institution_id=? ORDER BY department_name";
+            case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? ORDER BY program_name";
+            case "SEMESTER" -> "SELECT semester_id AS value,label FROM app.semester WHERE tenant_id=? AND institution_id=? ORDER BY label";
+            default -> "SELECT NULL::uuid AS value,NULL::text AS label WHERE false";
+        };
+        return jdbc.queryForList(sql,tenant,institution);
+    }
+
+    @Transactional(readOnly=true)
     public List<Map<String,Object>> messageTemplates(UUID tenant,TenantPrincipal p,UUID institution) {
         allow(tenant,p.userAccountId(),"MESSAGE_SEND",institution);
         return jdbc.queryForList("""
