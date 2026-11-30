@@ -26,7 +26,7 @@ BEGIN
  END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
   AND table_name='grievance_case' AND column_name='escalation_due_at')
- OR NOT EXISTS(SELECT 1 FROM app.grievance_case WHERE false) THEN
+ THEN
   RAISE EXCEPTION 'C16-107 grievance escalation timestamp missing';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
