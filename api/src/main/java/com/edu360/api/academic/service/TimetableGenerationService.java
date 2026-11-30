@@ -405,7 +405,7 @@ public class TimetableGenerationService {
                 ? "The draft is complete. Review the timetable and confirm publication when ready."
                 : "The draft needs attention. Review setup issues and every unplaced period before publishing.");
         String reportJson = writeJson(report);
-        String hash = inputsHash(input, scopeType, departmentFilter, demands,
+        String hash = inputsHash(input, effectiveThrough, scopeType, departmentFilter, demands,
                 cellsByAllocation, limits, pins, existing, rooms);
         UUID runId = UUID.randomUUID();
         jdbc.update("""
@@ -928,7 +928,7 @@ public class TimetableGenerationService {
         return result;
     }
 
-    private String inputsHash(GenerateInput input, String effectiveScopeType, UUID departmentScope,
+    private String inputsHash(GenerateInput input, LocalDate effectiveThrough, String effectiveScopeType, UUID departmentScope,
             List<TimetableConstraintSolver.Demand> demands,
             Map<UUID, List<TimetableConstraintSolver.Cell>> cells,
             Map<UUID, TimetableConstraintSolver.TeacherLimit> limits,
@@ -936,7 +936,7 @@ public class TimetableGenerationService {
             List<TimetableConstraintSolver.Room> rooms) {
         StringBuilder canonical = new StringBuilder().append(input.institutionId()).append('|')
                 .append(input.academicSessionId()).append('|').append(input.validFrom()).append('|')
-                .append(input.validTo()).append('|').append(input.seed()).append('|')
+                .append(effectiveThrough).append('|').append(input.seed()).append('|')
                 .append(effectiveScopeType).append('|').append(input.scopeId()).append('|').append(departmentScope);
         demands.stream().sorted(Comparator.comparing(d -> d.allocationId().toString()))
                 .forEach(d -> canonical.append('|').append(d));
