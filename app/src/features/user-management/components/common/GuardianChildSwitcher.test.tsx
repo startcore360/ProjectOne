@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
 import tenantPermissionsReducer, { setTenantPermissions } from "../../../../store/slices/tenantPermissionsSlice";
 import { GuardianChildSwitcher } from "./GuardianChildSwitcher";
 
@@ -12,7 +13,7 @@ vi.mock("../../../../services/axios", () => ({ default: { get } }));
 function renderGuardian(element:ReactElement, allowedActions:string[] = ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN"]) {
   const store=configureStore({ reducer:{ tenantPermissions:tenantPermissionsReducer } });
   store.dispatch(setTenantPermissions({ tenantId:"tenant-1",userAccountId:"guardian-1",activeRoleCode:"PARENT",activeRoleName:"PARENT",scopeType:"INSTITUTION",institutionId:"i1",departmentId:null,allowedActions }));
-  return render(<Provider store={store}>{element}</Provider>);
+  return render(<Provider store={store}><MemoryRouter>{element}</MemoryRouter></Provider>);
 }
 
 describe("GuardianChildSwitcher", () => {
