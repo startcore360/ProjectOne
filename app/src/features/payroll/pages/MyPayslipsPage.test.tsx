@@ -22,6 +22,12 @@ function renderPage(actions:string[]=["SELF_SERVICE_VIEW"]){
 describe("MyPayslipsPage",()=>{
   beforeEach(()=>vi.clearAllMocks());
 
+  it("shows a loading skeleton while the staff payslip list is pending",()=>{
+    vi.mocked(payrollService.myPayslips).mockReturnValue(new Promise(()=>{}));
+    renderPage();
+    expect(screen.getByText("Loading your payslips")).toBeInTheDocument();
+  });
+
   it("shows only the signed-in staff member's returned payslip rows",async()=>{
     vi.mocked(payrollService.myPayslips).mockResolvedValue([{
       payslipId:"slip-1",fileId:"file-1",staffProfileId:"staff-1",staffCode:"hidden",
