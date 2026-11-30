@@ -91,6 +91,8 @@ END $$;
 CREATE TRIGGER trg_payroll_unlock_request_guard BEFORE UPDATE OR DELETE ON app.payroll_unlock_request
  FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_unlock_request_guard();
 
+CREATE UNIQUE INDEX uq_payroll_unlock_open_run ON app.payroll_unlock_request(tenant_id,payroll_run_id) WHERE status IN ('PENDING','APPROVED');
+
 CREATE TABLE app.payroll_payslip (
  tenant_id uuid NOT NULL, payroll_payslip_id uuid NOT NULL, payroll_run_id uuid NOT NULL,
  payroll_line_id uuid NOT NULL, institution_id uuid NOT NULL, staff_profile_id uuid NOT NULL,
