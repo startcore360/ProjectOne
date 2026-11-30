@@ -430,21 +430,29 @@ public class T10DomainService {
         } else if("CLASS".equals(r.audienceKind())||"SECTION".equals(r.audienceKind())) {
             recipients=jdbc.queryForList("""
                 SELECT DISTINCT sp.user_account_id AS recipient_user_id,ua.email,ua.mobile,
-                       '' AS child_name,COALESCE(sc.class_name,'') AS class_name,
-                       '' AS program_name,'' AS semester_name
-                  FROM app.class_teacher_assignment cta
-                  JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
-                    AND sa.institution_id=cta.institution_id AND sa.status='ACTIVE'
-                    AND sa.effective_from<=current_date AND (sa.effective_to IS NULL OR sa.effective_to>=current_date)
+                       '' AS child_name,'' AS class_name,'' AS program_name,'' AS semester_name
+                  FROM app.staff_assignment sa
                   JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
                   JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id AND ua.status='ACTIVE'
-                  JOIN app.section sec ON sec.tenant_id=cta.tenant_id AND sec.institution_id=cta.institution_id AND sec.section_id=cta.section_id
-                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
-                 WHERE cta.tenant_id=? AND cta.institution_id=? AND cta.effective_from<=current_date
-                   AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
-                   AND """+audiencePredicate+"""
+                 WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.status='ACTIVE'
+                   AND sa.effective_from<=current_date AND (sa.effective_to IS NULL OR sa.effective_to>=current_date)
+                   AND (
+                     EXISTS(SELECT 1 FROM app.class_teacher_assignment cta
+                       JOIN app.section sec ON sec.tenant_id=cta.tenant_id AND sec.institution_id=cta.institution_id AND sec.section_id=cta.section_id
+                      WHERE cta.tenant_id=sa.tenant_id AND cta.institution_id=sa.institution_id
+                        AND cta.staff_assignment_id=sa.staff_assignment_id AND cta.effective_from<=current_date
+                        AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
+                        AND """+audiencePredicate+"""
+                     )
+                     OR EXISTS(SELECT 1 FROM app.subject_allocation al
+                       JOIN app.section sec ON sec.tenant_id=al.tenant_id AND sec.institution_id=al.institution_id AND sec.section_id=al.section_id
+                      WHERE al.tenant_id=sa.tenant_id AND al.institution_id=sa.institution_id
+                        AND al.staff_assignment_id=sa.staff_assignment_id AND al.status='ACTIVE'
+                        AND """+audiencePredicate+"""
+                     )
+                   )
                  ORDER BY sp.user_account_id
-                """,tenant,r.institutionId(),r.audienceId());
+                """,tenant,r.institutionId(),r.audienceId(),r.audienceId());
         } else {
             recipients=jdbc.queryForList("""
                 SELECT DISTINCT sp.user_account_id AS recipient_user_id,ua.email,ua.mobile,
