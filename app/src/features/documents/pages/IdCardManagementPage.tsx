@@ -192,12 +192,12 @@ export default function IdCardManagementPage() {
     if (!tenantId) return;
     const reason = window.prompt("Describe why this card needs replacement (lost, damaged, or incorrect):");
     if (!reason?.trim()) return;
-    const feeReceiptId = window.prompt("Enter the UUID of the paid, non-void fee receipt for this replacement:");
-    if (!feeReceiptId?.trim()) return;
+    const feeReceiptNumber = window.prompt("Enter the receipt number printed on the paid, non-void replacement receipt:");
+    if (!feeReceiptNumber?.trim()) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const replacement = await documentsApi.requestReplacement(tenantId, card.issuanceId, {
-        reason: reason.trim(), feeReceiptId: feeReceiptId.trim(),
+        reason: reason.trim(), feeReceiptNumber: feeReceiptNumber.trim(),
       });
       setNotice("Your replacement request was submitted for review.");
       await load();
