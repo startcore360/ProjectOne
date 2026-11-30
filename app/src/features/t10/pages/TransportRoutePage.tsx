@@ -218,7 +218,7 @@ export default function TransportRoutePage() {
       <div className="app-table-wrap"><table><thead><tr><th>Route</th><th>Stop</th><th>Passenger</th><th>Stop fee</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{allocations.map((allocation) => <tr key={allocation.id}>
           <td>{allocation.route_name}</td><td>{allocation.stop_name}</td><td>{passengers.find((person) => person.userAccountId === allocation.passenger_user_id)?.displayName ?? "Assigned passenger"}</td>
-          <td>INR {Number(allocation.fee_amount).toFixed(2)}</td><td>{allocation.status}</td>
+          <td>INR {Number(allocation.fee_amount).toFixed(2)}</td><td>{allocation.status.replaceAll("_", " ").toLowerCase()}</td>
           <td>{allocation.status === "ACTIVE" && <button type="button" disabled={busy} onClick={() => {
             setBusy(true); setError(""); setNotice("");
             void t10Api.cancelAllocation(tenant, institution, allocation.id).then(async () => { setNotice("Transport allocation cancelled."); await load(); })
