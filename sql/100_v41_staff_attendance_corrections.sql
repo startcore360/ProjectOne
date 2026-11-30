@@ -151,5 +151,6 @@ DROP POLICY IF EXISTS p_institution ON app.staff_daily_attendance_revision;
 CREATE POLICY p_tenant ON app.staff_daily_attendance_revision USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
 CREATE POLICY p_institution ON app.staff_daily_attendance_revision AS RESTRICTIVE USING (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[])) WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
 GRANT SELECT,INSERT ON app.staff_daily_attendance_revision TO edu_app;
+REVOKE UPDATE,DELETE ON app.staff_attendance_correction_request,app.staff_attendance_correction_decision,app.staff_daily_attendance_revision FROM edu_app;
 GRANT SELECT ON app.staff_daily_attendance_revision TO edu_report;
 COMMIT;
