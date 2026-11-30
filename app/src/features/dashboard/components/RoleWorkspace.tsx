@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon, type IconName } from "../../../components/ui/Icon";
 import { Button, EmptyState, PageHeader, Kpi, Panel, SkeletonCard } from "../../../design-system/components";
@@ -51,6 +51,8 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const [metricOverrides, setMetricOverrides] = useState<Record<string, DashboardMetricResult>>({});
 
   const role = roleDashboardByCode(roleCode);
+  const metricContextRef = useRef({ tenantId, roleCode: role?.code, refreshVersion });
+  metricContextRef.current = { tenantId, roleCode: role?.code, refreshVersion };
 
   const refresh = useCallback(() => setRefreshVersion((version) => version + 1), []);
 
@@ -229,11 +231,16 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
   const retryMetric = async (key: string) => {
     if (!tenantId) return;
+    const requestContext = { tenantId, roleCode: role?.code, refreshVersion };
+    const isCurrentContext = () => metricContextRef.current.tenantId === requestContext.tenantId
+      && metricContextRef.current.roleCode === requestContext.roleCode
+      && metricContextRef.current.refreshVersion === requestContext.refreshVersion;
     setMetricOverrides((current) => ({ ...current, [key]: { status: "LOADING" } }));
     try {
       const response = await dashboardService.getMetric(tenantId, key);
-      setMetricOverrides((current) => ({ ...current, [key]: response.data }));
+      if (isCurrentContext()) setMetricOverrides((current) => ({ ...current, [key]: response.data }));
     } catch (error) {
+      if (!isCurrentContext()) return;
       const status = (error as { response?: { status?: number } })?.response?.status;
       setMetricOverrides((current) => ({ ...current, [key]: {
         status: status === 403 ? "DENIED" : "ERROR",
