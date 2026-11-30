@@ -67,11 +67,11 @@ export default function MyBankAccountSection({ tenantId }: Props) {
       <label className="app-field"><span>Institution</span><select value={selectedInstitution} onChange={(event)=>setSelectedInstitution(event.target.value)} required>
         {rows.map((row)=><option key={row.institutionId} value={row.institutionId}>{row.institutionName}</option>)}
       </select></label>
-      <TextField label="Account holder name" required value={draft.accountHolderName} onChange={(event)=>setDraft((current)=>({...current,accountHolderName:event.target.value}))}/>
-      <TextField label="Bank name" required value={draft.bankName} onChange={(event)=>setDraft((current)=>({...current,bankName:event.target.value}))}/>
-      <TextField label="Account number" required value={draft.accountNumber} onChange={(event)=>setDraft((current)=>({...current,accountNumber:event.target.value}))}/>
-      <TextField label="IFSC code" required value={draft.ifscCode} onChange={(event)=>setDraft((current)=>({...current,ifscCode:event.target.value.toUpperCase()}))}/>
-      <DateField label="Effective from" required value={draft.effectiveFrom} onChange={(event)=>setDraft((current)=>({...current,effectiveFrom:event.target.value}))}/>
+      <TextField id="bank-account-holder" label="Account holder name" required value={draft.accountHolderName} onChange={(event)=>setDraft((current)=>({...current,accountHolderName:event.target.value}))}/>
+      <TextField id="bank-name" label="Bank name" required value={draft.bankName} onChange={(event)=>setDraft((current)=>({...current,bankName:event.target.value}))}/>
+      <TextField id="bank-account-number" label="Account number" required value={draft.accountNumber} onChange={(event)=>setDraft((current)=>({...current,accountNumber:event.target.value}))}/>
+      <TextField id="bank-ifsc" label="IFSC code" required value={draft.ifscCode} onChange={(event)=>setDraft((current)=>({...current,ifscCode:event.target.value.toUpperCase()}))}/>
+      <DateField id="bank-effective-from" label="Effective from" required value={draft.effectiveFrom} onChange={(event)=>setDraft((current)=>({...current,effectiveFrom:event.target.value}))}/>
       <Button type="submit" busy={saving} disabled={saving||rows.some((row)=>row.institutionId===selectedInstitution&&row.changePending)}>Send for approval</Button>
     </form>}
   </Panel>;
