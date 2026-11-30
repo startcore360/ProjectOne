@@ -1,8 +1,6 @@
-import { useEffect, useState } from "react";
 import { Icon } from "../../../components/ui/Icon";
-import { PageHeader, Kpi, Panel, SkeletonCard, SkeletonText } from "../../../design-system/components";
+import { PageHeader, Kpi, Panel } from "../../../design-system/components";
 import { DashboardPanel, QuietEmpty } from "./DashboardPanel";
-import { selfServiceApi, type NoticeItem, type LeaveBalanceItem } from "../../self-service/api/selfServiceApi";
 import { renderGreeting } from "../../../utils/greeting";
 
 export interface StudentDashboardProps {
@@ -11,38 +9,13 @@ export interface StudentDashboardProps {
 }
 
 export function StudentDashboard({ name, tenantId }: StudentDashboardProps) {
-  const [notices, setNotices] = useState<NoticeItem[]>([]);
-  const [noticesLoading, setNoticesLoading] = useState(Boolean(tenantId));
-  const [noticesError, setNoticesError] = useState(!tenantId);
 
-  const [leaveBalances, setLeaveBalances] = useState<LeaveBalanceItem[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    if (!tenantId) return () => { active = false; };
-    selfServiceApi.getNotices(tenantId)
-      .then((items) => { if (active) setNotices(Array.isArray(items) ? items.slice(0, 3) : []); })
-      .catch(() => { if (active) setNoticesError(true); })
-      .finally(() => { if (active) setNoticesLoading(false); });
-    return () => { active = false; };
-  }, [tenantId]);
-
-  useEffect(() => {
-    let active = true;
-    if (!tenantId) return () => { active = false; };
-    selfServiceApi.getLeaveBalances(tenantId)
-      .then((bals) => { if (active) setLeaveBalances(Array.isArray(bals) ? bals : []); })
-      .catch(() => { /* silent — the KPI stays at "—" */ });
-    return () => { active = false; };
-  }, [tenantId]);
-
-  const totalLeaveRemaining = leaveBalances.reduce((sum, b) => sum + b.remainingDays, 0);
 
   return (
     <div className="app-dashboard app-page">
       <PageHeader
         title={renderGreeting(name)}
-        description="Your overview for today: timetable, assignments, notices and published results in one place."
+        description="Your school or college day at a glance. Only information authorised for your own student account is shown."
       />
 
       <section className="hero" aria-labelledby="student-hero-title">
@@ -72,15 +45,8 @@ export function StudentDashboard({ name, tenantId }: StudentDashboardProps) {
       <Panel title="Your progress" description="AT A GLANCE · Key metrics for this term">
         <div className="app-panel__body">
           <div className="kpi-grid">
-            <Kpi label="Attendance" value="—" context="Term-to-date · awaiting timetable data" icon="calendar" />
-            <Kpi label="Current CGPA" value="—" context="Awaiting published results" icon="chart" />
-            <Kpi
-              label="Leave balance"
-              value={leaveBalances.length > 0 ? String(totalLeaveRemaining) : "—"}
-              context={leaveBalances.length > 0 ? `${leaveBalances.length} quota${leaveBalances.length !== 1 ? "s" : ""} · days remaining` : "Awaiting leave service"}
-              icon="clock"
-            />
-            <Kpi label="Fee status" value="—" context="Awaiting finance service" icon="wallet" />
+            <Kpi label="Attendance" value="—" context="Your attendance percentage is not available through the student read service yet." icon="calendar" />
+            <Kpi label="Published results" value="—" context="Only approved and published results will appear here." icon="chart" />
           </div>
         </div>
       </Panel>
@@ -110,36 +76,14 @@ export function StudentDashboard({ name, tenantId }: StudentDashboardProps) {
         </DashboardPanel>
         <DashboardPanel
           id="student-updates"
-          title="From your campus"
-          eyebrow="USEFUL UPDATES, IN ONE PLACE"
-          action={{ label: "All notices", href: "/self-service" }}
+          title="From your class"
+          eyebrow="CLASS OR PROGRAMME NOTICES"
         >
-          {noticesLoading ? (
-            <div className="app-stack--sm" role="status" aria-busy="true" aria-label="Loading campus notices">
-              <span className="sr-only">Loading published campus notices</span>
-              {Array.from({ length: 2 }, (_, index) => (
-                <SkeletonCard key={index} className="app-card app-card--notice">
-                  <SkeletonText height="1rem" width="55%" />
-                  <SkeletonText lines={2} height="0.875rem" />
-                </SkeletonCard>
-              ))}
-            </div>
-          ) : noticesError ? (
-            <p role="status">{tenantId ? "Campus notices could not be loaded. Open Self-Service to retry." : "Sign in as a student to view campus notices."}</p>
-          ) : notices.length === 0 ? (
-            <QuietEmpty title="No published campus notices" description="There are no published notices available to your account right now." />
-          ) : (
-            <div className="app-stack--sm">
-              {notices.map((notice) => (
-                <article key={notice.noticeId} className="app-card app-card--notice">
-                  <strong>{notice.title}</strong>
-                  <p>{notice.body}</p>
-                  <span className="app-card__meta">{notice.publishedAt ? new Date(notice.publishedAt).toLocaleDateString() : "Recently published"}</span>
-                </article>
-              ))}
-            </div>
-          )}
-        </DashboardPanel>
+          <QuietEmpty
+            title="Class notices are not connected yet"
+            description="Notices will appear here when the server can confirm the audience is your own Class and Section or Program and Semester. Contact your Class Teacher or institution Admin if you need an update today."
+          />
+        </DashboardPanel>rdPanel>
         <DashboardPanel
           id="student-results"
           title="Recent results"
@@ -173,17 +117,10 @@ export function StudentDashboard({ name, tenantId }: StudentDashboardProps) {
             </div>
           </div>
         </DashboardPanel>
-        <DashboardPanel id="student-study" title="Your learning rhythm" eyebrow="STUDY HABITS">
-          <QuietEmpty
-            title="Your weekly streak starts here"
-            description="Study goals and consistent learning activity will help you see your progress over time."
-          />
-        </DashboardPanel>
+        <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />rdPanel>
       </div>
       <p className="app-data-note">
-        <Icon name="info" size={16} /> Your dashboard shows information available to your signed-in
-        account. No sample scores, attendance figures or assignment counts are presented as live
-        data.
+        <Icon name="info" size={16} /> Your dashboard shows only information verified for your signed-in student account. Unavailable data is not replaced with sample scores, attendance figures or assignment counts.
       </p>
     </div>
   );
