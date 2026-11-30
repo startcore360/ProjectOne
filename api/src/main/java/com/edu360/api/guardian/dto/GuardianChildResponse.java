@@ -6,6 +6,7 @@ import java.util.UUID;
 public record GuardianChildResponse(
         UUID studentProfileId,
         UUID institutionId,
+        String institutionType,
         String studentCode,
         String fullName,
         String status) {}
