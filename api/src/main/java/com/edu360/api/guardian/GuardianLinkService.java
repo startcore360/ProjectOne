@@ -145,8 +145,17 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                         institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, s.getInstitutionId())
                                 .map(institution -> institution.getInstitutionType())
                                 .orElseThrow(() -> new ResourceNotFoundException("Linked child institution not found.")),
-                        s.getStudentCode(), s.getFullName(), s.getStatus()))
+                        s.getStudentCode(), s.getFullName(), s.getStatus(), isPrimaryGuardianForChild(tenantId, principal, s.getStudentProfileId())))
                 .toList();
+    }
+
+    private boolean isPrimaryGuardianForChild(UUID tenantId, TenantPrincipal principal, UUID studentProfileId) {
+        return linkRepository.findByIdTenantIdAndStudentProfileId(tenantId, studentProfileId).stream()
+                .filter(link -> "ACTIVE".equals(link.getStatus()) && Boolean.TRUE.equals(link.getIsPrimary()))
+                .anyMatch(link -> profileRepository.findByIdTenantIdAndIdGuardianProfileId(
+                                tenantId, link.getGuardianProfileId())
+                        .map(profile -> principal.userAccountId().equals(profile.getUserAccountId()))
+                        .orElse(false));
     }
 
     @Transactional
