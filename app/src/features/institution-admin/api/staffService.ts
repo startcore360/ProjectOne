@@ -12,6 +12,7 @@ export type StaffProfile = {
   photoFileId?: string | null;
   employmentStatus: "ACTIVE" | "INACTIVE" | "LEFT" | string;
   employmentType?: "PERMANENT" | "CONTRACT" | "PART_TIME" | "VISITING" | string | null;
+  staffCategory?: "TEACHING" | "NON_TEACHING" | "CONTRACT" | string | null;
   qualification?: string | null;
   experienceYears?: number | null;
   joinedOn?: string | null;
@@ -69,6 +70,7 @@ export type StaffProfilePayload = {
   personalMobile?: string;
   nationalIdLast4?: string;
   employmentStatus?: string;
+  staffCategory?: "TEACHING" | "NON_TEACHING" | "CONTRACT" | "";
   joinedOn?: string;
   leftOn?: string;
 };
