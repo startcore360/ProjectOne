@@ -906,13 +906,26 @@ public class T10DomainService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> transportManifest(UUID tenant,TenantPrincipal p,UUID institution,UUID routeId) {
         allowAny(tenant,p.userAccountId(),institution,"DRIVER_ROUTE_VIEW","TRANSPORT_MANAGE");
+        boolean staffAccess=permissions.can(new RbacPrincipal(tenant,p.userAccountId()),
+            "TRANSPORT_MANAGE",RbacScope.institution(institution),RbacTarget.NONE).allowed();
         return jdbc.queryForList("""
-            SELECT route_name,vehicle_number,driver_name,driver_phone,total_capacity,allocated_seats,
-                   stop_order,stop_name,pickup_time,drop_time,passenger_user_id,pickup_stop_id,drop_stop_id
-              FROM app.v_transport_route_manifest
-             WHERE tenant_id=? AND institution_id=? AND route_id=?
-             ORDER BY stop_order,passenger_user_id
-            """,tenant,institution,routeId);
+            SELECT m.route_name,m.vehicle_number,m.driver_name,m.driver_phone,m.total_capacity,m.allocated_seats,
+                   m.stop_id,m.stop_order,m.stop_name,m.pickup_time,m.drop_time,m.passenger_user_id,
+                   sp.full_name AS student_name,m.pickup_stop_id,m.drop_stop_id,
+                   CASE WHEN ? THEN guardian.mobile ELSE NULL END AS parent_phone
+              FROM app.v_transport_route_manifest m
+              LEFT JOIN app.student_profile sp ON sp.tenant_id=m.tenant_id
+                AND sp.institution_id=m.institution_id AND sp.user_account_id=m.passenger_user_id
+              LEFT JOIN LATERAL (
+                SELECT gp.mobile FROM app.student_guardian_link gl
+                JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
+                WHERE gl.tenant_id=sp.tenant_id AND gl.student_profile_id=sp.student_profile_id
+                  AND gl.status='ACTIVE' AND gp.mobile_verified_at IS NOT NULL
+                ORDER BY gl.is_primary DESC,gl.created_at LIMIT 1
+              ) guardian ON true
+             WHERE m.tenant_id=? AND m.institution_id=? AND m.route_id=?
+             ORDER BY m.stop_order,m.passenger_user_id
+            """,staffAccess,tenant,institution,routeId);
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> transportAllocations(UUID tenant,TenantPrincipal p,UUID institution) {
