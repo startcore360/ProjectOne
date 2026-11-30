@@ -15,6 +15,7 @@ DROP TRIGGER IF EXISTS trg_community_post_moderation_log ON app.community_post;
 DROP TRIGGER IF EXISTS trg_community_public_student_name_guard ON app.community_post;
 DROP TRIGGER IF EXISTS trg_community_post_word_filter ON app.community_post;
 DROP TRIGGER IF EXISTS trg_community_post_alias_guard ON app.community_post;
+DROP FUNCTION IF EXISTS app.fn_community_post_alias_guard();
 DROP FUNCTION IF EXISTS app.fn_community_resolve_post_queue();
 DROP FUNCTION IF EXISTS app.fn_community_resolve_comment_queue();
 DROP FUNCTION IF EXISTS app.fn_community_comment_report_moderation_log();
