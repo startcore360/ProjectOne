@@ -42,8 +42,9 @@ public class CommunityController {
 
     private final CommunityService service;
     private final CommunityAudienceResolver audiences;
+    private final FileService files;
 
-    public CommunityController(CommunityService service,CommunityAudienceResolver audiences){this.service=service;this.audiences=audiences;}
+    public CommunityController(CommunityService service,CommunityAudienceResolver audiences,FileService files){this.service=service;this.audiences=audiences;this.files=files;}
 
     private RbacPrincipal principal(UUID tenantId,Authentication auth){
         return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId,auth,"Community access");
