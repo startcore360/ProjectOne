@@ -25,7 +25,7 @@ function renderAt(path: string, page: ReactNode) {
     id: "staff-user", displayName: "Staff", roleCode: "STAFF", roleName: "Staff",
     tenantId: "tenant-1", userType: "STAFF", platformRole: null, photoUrl: null, mustChangePassword: false,
   }));
-  return render(<Provider store={store}><MemoryRouter initialEntries={[path]}>
+  return render(<Provider store={store}><MemoryRouter initialEntries={[path.replace(":institutionId", "institution-1")]}>
     <Routes><Route path={path} element={page} /></Routes>
   </MemoryRouter></Provider>);
 }
@@ -76,7 +76,7 @@ describe("C13 staff attendance screens", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit correction request" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       "/api/tenants/tenant-1/me/attendance-corrections",
-      expect.objectContaining({ attendanceDate: expect.any(String), reason: "The mobile network was unavailable during check-in." }),
+      expect.objectContaining({ institutionId: "institution-1", attendanceDate: expect.any(String), reason: "The mobile network was unavailable during check-in." }),
     ));
     expect(await screen.findByText("Attendance correction request submitted to the approval inbox.")).toBeInTheDocument();
   });
