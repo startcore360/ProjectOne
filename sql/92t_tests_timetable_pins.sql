@@ -12,6 +12,9 @@ BEGIN
  IF position('TIMETABLE_PIN_TARGET_SESSION' IN pg_get_functiondef('app.fn_timetable_pin_scope_guard()'::regprocedure))=0 THEN
   RAISE EXCEPTION 'C7_92_PIN_SESSION_GUARD: pin target must belong to the selected academic session';
  END IF;
+ IF position('NEW.status' IN pg_get_functiondef('app.fn_timetable_pin_scope_guard()'::regprocedure))=0 THEN
+  RAISE EXCEPTION 'C7_92_PIN_DEACTIVATION: inactive pins must remain deactivatable after allocation changes';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_timetable_pin_section_period')
     OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_timetable_pin_group_period')
     OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_timetable_pin_room_period') THEN
