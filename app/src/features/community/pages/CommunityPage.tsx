@@ -266,7 +266,7 @@ export default function CommunityPage() {
   const calendarCells=Array.from({length:Math.ceil((monthStart.getDay()+daysInMonth)/7)*7},(_,index)=>index-monthStart.getDay()+1);
   const monthLabel=calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"});
 
-  const currentEventManager=Boolean(currentEvent&&(canApproveEvent||(canProposeEvent&&currentEvent.proposed_by_user_id===signedInUserId)));
+  const currentEventManager=Boolean(currentEvent&&((canProposeEvent&&currentEvent.proposed_by_user_id===signedInUserId)||(canApproveEvent&&currentEvent.proposed_by_user_id!==signedInUserId)));
   useEffect(()=>{
     let active=true;
     if(!tenant||!institution||!currentEvent||!currentEventManager){setAttendees([]);return ()=>{active=false;};}
