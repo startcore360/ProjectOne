@@ -154,6 +154,12 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const workspaceQuickActions = pendingApprovalCount > 0
     ? [...quickActions, { label: "Approval inbox", href: "/approvals", description: "Review approval requests assigned to your active role" }]
     : quickActions;
+  // C18: small shared-dashboard entry point; event visibility and institution scope are enforced by Community APIs.
+  const dashboardQuickActions = [...workspaceQuickActions, {
+    label: "Upcoming events",
+    href: "/community",
+    description: "See approved events for your permitted audiences and open the academic calendar",
+  }];
   const showHero = !TEACHING_ROLES.has(role.code) && !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
 
   const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
@@ -391,7 +397,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         description="AVAILABLE WORKSPACES · Links remain subject to the permissions on each destination"
       >
         <div className="app-action-grid">
-          {workspaceQuickActions.map((action) => (
+          {dashboardQuickActions.map((action) => (
             <Link key={action.href} to={action.href} className="app-action-tile">
               <span className="app-action-tile__label">{action.label}</span>
               <span className="app-action-tile__desc">{action.description}</span>
