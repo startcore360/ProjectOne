@@ -297,10 +297,11 @@ describe("RoleWorkspace", () => {
     expect(screen.queryByText("College South")).not.toBeInTheDocument();
   });
 
-  it("keeps Professor Today free of generic metrics until personal feeds exist", () => {
+  it("shows Professor Today personal feeds without generic tenant metrics", () => {
     renderWorkspace("PROFESSOR");
 
-    expect(screen.getByRole("link", { name: /My leave balance/i })).toHaveAttribute("href", "/self-service");
+    expect(screen.getByRole("heading", { name: "My leave balance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Today’s timetable" })).toBeInTheDocument();
     expect(screen.queryByText("Live data not connected for this metric")).not.toBeInTheDocument();
     expect(screen.queryByText("Leave balance")).not.toBeInTheDocument();
     expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
