@@ -42,8 +42,8 @@ BEGIN
   INSERT INTO app.staff_profile(tenant_id,staff_profile_id,user_account_id,staff_code,full_name,created_by,updated_by)
     VALUES(t,s,u,'C6-BANK','C6 bank fixture',u,u);
   INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
-    subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
-    VALUES(t,a,i,'STAFF_BANK_CHANGE','STAFF_BANK_ACCOUNT_CHANGE',r,u,'STAFF','APPROVED',u,u);
+    subject_id,requested_by_user_id,requester_active_role,status,final_decided_at,created_by,updated_by)
+    VALUES(t,a,i,'STAFF_BANK_CHANGE','STAFF_BANK_ACCOUNT_CHANGE',r,u,'STAFF','APPROVED',now(),u,u);
   INSERT INTO app.staff_payout_bank_revision(tenant_id,staff_payout_bank_revision_id,institution_id,
     staff_profile_id,revision_no,account_holder_name,bank_name,account_number,ifsc_code,effective_from,
     approval_request_id,created_by)
