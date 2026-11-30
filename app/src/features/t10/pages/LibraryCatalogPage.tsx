@@ -241,6 +241,26 @@ export default function LibraryCatalogPage() {
     </section>}
 
     {can("LIBRARY_SETTINGS_SET") && <section className="app-panel">
+      <h2>Member-type fine rules</h2>
+      <p>Set grace days, daily fine, maximum fine and renewal limit separately for students and staff.</p>
+      {memberPolicies.map((item) => <form key={item.member_type} className="form-grid" onSubmit={(e) => {
+        e.preventDefault(); setBusy(true); setError(""); setNotice("");
+        void t10Api.updateMemberFinePolicy(tenant, { institutionId: institution, memberType: item.member_type, gracePeriodDays: item.grace_period_days, dailyAmount: item.daily_amount, maximumAmount: item.maximum_amount, maxRenewals: item.max_renewals })
+          .then(async () => { setNotice(item.member_type + " fine rules were saved."); await load(); })
+          .catch(() => setError("Member-type fine rules could not be saved. Check the values and permissions, then contact your Admin."))
+          .finally(() => setBusy(false));
+      }}>
+        <h3>{item.member_type === "STUDENT" ? "Students" : "Staff"}</h3>
+        <label>Grace days <input type="number" min="0" required value={item.grace_period_days} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, grace_period_days: Number(e.target.value) } : p))} /></label>
+        <label>Daily fine (INR) <input type="number" min="0" step="0.01" required value={item.daily_amount} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, daily_amount: Number(e.target.value) } : p))} /></label>
+        <label>Maximum fine (INR) <input type="number" min="0" step="0.01" required value={item.maximum_amount} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, maximum_amount: Number(e.target.value) } : p))} /></label>
+        <label>Maximum renewals <input type="number" min="0" required value={item.max_renewals} onChange={e => setMemberPolicies(current => current.map(p => p.member_type === item.member_type ? { ...p, max_renewals: Number(e.target.value) } : p))} /></label>
+        <button type="submit" disabled={busy}>Save {item.member_type.toLowerCase()} rules</button>
+      </form>)}
+      {memberPolicies.length === 0 && !loading && <p>No member-type fine rules are configured yet. Ask your Admin to review library settings.</p>}
+    </section>}
+
+    {can("LIBRARY_SETTINGS_SET") && <section className="app-panel">
       <h2>Overdue fine policy</h2>
       {policyValue?.is_placeholder_default && <p role="note">This is an unapproved placeholder policy. Review and save the institution's actual policy before relying on fine amounts.</p>}
       <form className="form-grid" onSubmit={(e) => submit(e, () => t10Api.updateFinePolicy(tenant, {
