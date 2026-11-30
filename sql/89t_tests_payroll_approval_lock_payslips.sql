@@ -7,6 +7,7 @@ DO $$ DECLARE n integer; BEGIN
       AND policyname IN ('p_tenant','p_institution')) <> 8 THEN
    RAISE EXCEPTION 'DB-C6-89-11: approval, payslip and audit tables need tenant and institution policies';
  END IF;
+ IF has_table_privilege('edu_report','app.payroll_payslip','SELECT') OR has_table_privilege('edu_report','app.payroll_salary_view_audit','SELECT') THEN RAISE EXCEPTION 'DB-C6-89-17: reporting role must never read payslips or salary-view audit data'; END IF;
  IF has_table_privilege('edu_app','app.payroll_salary_view_audit','UPDATE')
     OR has_table_privilege('edu_app','app.payroll_salary_view_audit','DELETE') OR has_table_privilege('edu_app','app.payroll_run_decision','UPDATE')
     OR has_table_privilege('edu_app','app.payroll_run_decision','DELETE') THEN
