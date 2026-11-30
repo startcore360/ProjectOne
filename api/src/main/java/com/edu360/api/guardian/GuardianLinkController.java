@@ -301,6 +301,114 @@ public class GuardianLinkController {
                 RbacScope.institution(institutionId),RbacTarget.NONE);
     }
 
+
+    // Teacher identity is resolved from staff_profile.user_account_id; no teacherId query parameter exists.
+    @GetMapping("/api/tenants/{tenantId}/portal/teacher/{feed}")
+    public ResponseEntity<List<Map<String,Object>>> teacherFeed(@PathVariable UUID tenantId,
+            @PathVariable String feed, Authentication authentication) {
+        TenantPrincipal actor=extractPrincipal(authentication,tenantId);
+        if (actor.userType()!=UserType.STAFF) throw new UnauthorizedException("A staff account is required.");
+        List<UUID> institutions=jdbc.queryForList("""
+            SELECT DISTINCT sa.institution_id FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+               AND sa.status='ACTIVE' AND sa.institution_id IS NOT NULL
+               AND sa.effective_from<=current_date AND (sa.effective_to IS NULL OR sa.effective_to>=current_date)
+            """,UUID.class,tenantId,actor.userAccountId());
+        if(institutions.isEmpty()) throw new com.edu360.api.exception.ResourceNotFoundException("No active teaching institution was found for your staff account.");
+        String action=switch(feed) {
+            case "timetable" -> "TIMETABLE_VIEW";
+            case "attendance-to-mark" -> "ATTENDANCE_MARK";
+            case "homework-to-check" -> "ASSIGNMENT_EVALUATE";
+            case "marks-due" -> "MARKS_ENTER";
+            default -> throw new com.edu360.api.exception.ResourceNotFoundException("Teacher portal feed not found.");
+        };
+        for(UUID institution:institutions) authorizePortal(tenantId,actor,action,institution);
+        UUID[] scope=institutions.toArray(UUID[]::new);
+        if ("timetable".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT ts.timetable_slot_id AS slot_key,ts.period_no,ts.start_time,ts.end_time,
+                   sec.section_name,coalesce(sc.class_name,pr.program_name) AS class_or_program,
+                   su.subject_name,CASE WHEN suba.substitute_assignment_id IS NULL THEN false ELSE true END AS substituted_today
+              FROM app.timetable_slot ts
+              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.subject_allocation_id=ts.subject_allocation_id
+              JOIN app.staff_assignment orig ON orig.tenant_id=sa.tenant_id AND orig.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile osp ON osp.tenant_id=orig.tenant_id AND osp.staff_profile_id=orig.staff_profile_id
+              LEFT JOIN app.substitute_assignment suba ON suba.tenant_id=sa.tenant_id
+                AND suba.subject_allocation_id=sa.subject_allocation_id AND current_date BETWEEN suba.start_date AND suba.end_date
+              LEFT JOIN app.staff_assignment subas ON subas.tenant_id=suba.tenant_id AND subas.staff_assignment_id=suba.substitute_staff_assignment_id
+              LEFT JOIN app.staff_profile ssp ON ssp.tenant_id=subas.tenant_id AND ssp.staff_profile_id=subas.staff_profile_id
+              JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.course_offering_id=sa.course_offering_id
+              JOIN app.subject su ON su.tenant_id=co.tenant_id AND su.subject_id=co.subject_id
+             WHERE ts.tenant_id=? AND ts.institution_id=ANY(?) AND ts.status='PUBLISHED'
+               AND ts.valid_from<=current_date AND (ts.valid_to IS NULL OR ts.valid_to>=current_date)
+               AND ts.day_of_week=extract(isodow from current_date)
+               AND coalesce(ssp.user_account_id,osp.user_account_id)=?
+             ORDER BY ts.period_no
+            """,tenantId,scope,actor.userAccountId()));
+        if ("attendance-to-mark".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT ts.timetable_slot_id AS slot_key,ts.period_no,ts.start_time,ts.end_time,sec.section_name,
+                   coalesce(sc.class_name,pr.program_name) AS class_or_program,su.subject_name,
+                   CASE WHEN suba.substitute_assignment_id IS NULL THEN false ELSE true END AS substituted_today
+              FROM app.timetable_slot ts
+              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.subject_allocation_id=ts.subject_allocation_id
+              JOIN app.staff_assignment orig ON orig.tenant_id=sa.tenant_id AND orig.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile osp ON osp.tenant_id=orig.tenant_id AND osp.staff_profile_id=orig.staff_profile_id
+              LEFT JOIN app.substitute_assignment suba ON suba.tenant_id=sa.tenant_id
+                AND suba.subject_allocation_id=sa.subject_allocation_id AND current_date BETWEEN suba.start_date AND suba.end_date
+              LEFT JOIN app.staff_assignment subas ON subas.tenant_id=suba.tenant_id AND subas.staff_assignment_id=suba.substitute_staff_assignment_id
+              LEFT JOIN app.staff_profile ssp ON ssp.tenant_id=subas.tenant_id AND ssp.staff_profile_id=subas.staff_profile_id
+              JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.course_offering_id=sa.course_offering_id
+              JOIN app.subject su ON su.tenant_id=co.tenant_id AND su.subject_id=co.subject_id
+             WHERE ts.tenant_id=? AND ts.institution_id=ANY(?) AND ts.status='PUBLISHED'
+               AND ts.valid_from<=current_date AND (ts.valid_to IS NULL OR ts.valid_to>=current_date)
+               AND ts.day_of_week=extract(isodow from current_date)
+               AND coalesce(ssp.user_account_id,osp.user_account_id)=?
+               AND NOT EXISTS (SELECT 1 FROM app.attendance_session ats WHERE ats.tenant_id=ts.tenant_id
+                 AND ats.timetable_slot_id=ts.timetable_slot_id AND ats.attendance_date=current_date AND ats.held_status='HELD')
+             ORDER BY ts.period_no
+            """,tenantId,scope,actor.userAccountId()));
+        if ("homework-to-check".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT a.assignment_id AS assignment_key,a.title,a.due_at,sec.section_name,
+                   count(aps.submission_id) AS submissions_to_check
+              FROM app.assignment a
+              JOIN app.subject_allocation sa ON sa.tenant_id=a.tenant_id AND sa.course_offering_id=a.course_offering_id
+               AND ((a.section_id IS NOT NULL AND sa.section_id=a.section_id)
+                 OR (a.subject_group_id IS NOT NULL AND sa.subject_group_id=a.subject_group_id))
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+              LEFT JOIN app.assignment_submission aps ON aps.tenant_id=a.tenant_id AND aps.assignment_id=a.assignment_id
+                AND aps.status='SUBMITTED'
+              LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.section_id=a.section_id
+             WHERE a.tenant_id=? AND a.institution_id=ANY(?) AND sp.user_account_id=?
+               AND a.status='PUBLISHED' AND a.due_at<=now()
+             GROUP BY a.assignment_id,a.title,a.due_at,sec.section_name
+            HAVING count(aps.submission_id)>0 ORDER BY a.due_at
+            """,tenantId,scope,actor.userAccountId()));
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT ms.marks_submission_id AS submission_key,ex.exam_name,sec.section_name,ms.status,ms.created_at
+              FROM app.marks_submission ms
+              JOIN app.subject_allocation sa ON sa.tenant_id=ms.tenant_id AND sa.course_offering_id=ms.course_offering_id
+               AND ((ms.section_id IS NOT NULL AND sa.section_id=ms.section_id)
+                 OR (ms.subject_group_id IS NOT NULL AND sa.subject_group_id=ms.subject_group_id))
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+              JOIN app.exam ex ON ex.tenant_id=ms.tenant_id AND ex.exam_id=ms.exam_id
+              LEFT JOIN app.section sec ON sec.tenant_id=ms.tenant_id AND sec.section_id=ms.section_id
+             WHERE ms.tenant_id=? AND ms.institution_id=ANY(?) AND sp.user_account_id=?
+               AND ms.status IN ('DRAFT','REJECTED') ORDER BY ms.created_at
+            """,tenantId,scope,actor.userAccountId()));
+    }
+
     private TenantPrincipal extractPrincipal(Authentication authentication, UUID pathTenantId) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal principal)) {
             throw new UnauthorizedException("Authenticated tenant principal required.");
