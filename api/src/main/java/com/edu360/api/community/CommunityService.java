@@ -459,7 +459,7 @@ public class CommunityService {
     public UUID addGalleryItem(RbacPrincipal p,UUID institution,UUID event,UUID file,String caption,boolean photoConsentDeclaration){
         authorizeEventManager(p,institution,event);
         if(!photoConsentDeclaration) throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","The gallery photo was not added because the uploader declaration is missing. Next: confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");
-        String contentType=jdbc.queryForObject("select content_type from app.file_object where tenant_id=? and file_id=? and institution_id=? and status='ACTIVE' and scan_status='CLEAN'",
+        String contentType=jdbc.queryForObject("select content_type from app.file_object where tenant_id=? and file_id=? and institution_id=? and purpose='COMMUNITY_MEDIA' and status='ACTIVE' and scan_status='CLEAN'",
                 String.class,p.tenantId(),file,institution);
         if(contentType==null||!contentType.toLowerCase(Locale.ROOT).startsWith("image/"))
             throw new BusinessRuleViolationException("COMMUNITY_GALLERY_IMAGE_REQUIRED","The gallery accepts only CLEAN image files. Choose an image that passed scanning; contact your institution Admin if the file type is incorrect.");
