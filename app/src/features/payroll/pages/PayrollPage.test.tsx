@@ -82,6 +82,18 @@ describe("PayrollPage",()=>{
     expect(await screen.findByText("Payroll could not be loaded")).toBeInTheDocument();
   });
 
+  it("lists missing staff payout details and links to the staff record without showing account numbers",async()=>{
+    vi.mocked(payrollService.bankAccounts).mockResolvedValue([{
+      staffProfileId:"staff-1",staffCode:"ST-1",staffName:"Staff member",
+      accountHolderName:null,bankName:null,maskedAccountNumber:null,ifscCode:null,effectiveFrom:null,status:"MISSING",
+    }]);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("tab",{name:"Bank export"}));
+    expect(await screen.findByText("Bank details missing")).toBeInTheDocument();
+    expect(screen.getByRole("link",{name:"Open staff record"})).toHaveAttribute("href","/school/staff/staff-1");
+    expect(screen.getByText(/left out of the CSV/i)).toBeInTheDocument();
+  });
+
   it("flags a run creator or staff payee line so a second approver is required",async()=>{
     vi.mocked(payrollService.createDraft).mockResolvedValue({
       ...run,
