@@ -332,11 +332,17 @@ export default function AppRoutes() {
             </Route>
           </Route>
         </Route>
+        <Route element={<PrivateRoute />}>
+          <Route element={<AppLayout />}>
+            <Route element={<LazyRouteView />}>
+              <Route path="/student/portal" element={<DashboardPage />} />
+              <Route path="/guardian/portal" element={<DashboardPage />} />
+            </Route>
+          </Route>
+        </Route>
         <Route element={<AppLayout />}>
           <Route element={<LazyRouteView />}>
             <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="/student/portal" element={<DashboardPage />} />
-            <Route path="/guardian/portal" element={<DashboardPage />} />
             <Route path="/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
             <Route path="/community" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.community}><CommunityPage /></ActionGate>} />
             <Route path="/admissions/apply" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicantPortal}><ApplicantPortalPage /></ActionGate>} />
