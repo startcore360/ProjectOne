@@ -220,7 +220,7 @@ export default function CertificateRequestPage() {
     <Panel title="Public certificate verification" description="Code possession returns only certificate status and minimal public metadata."><div className="flex flex-wrap items-end gap-3">
       <label className="min-w-[280px] flex-1"><span className={labelClass}>Verification code</span><input className={inputClass} value={verificationCode} onChange={e=>setVerificationCode(e.target.value)}/></label>
       <Button variant="secondary" onClick={()=>void verify()} busy={busy} disabled={!verificationCode.trim()}>Verify</Button></div>
-      {verification&&<dl className="mt-4 grid gap-2 rounded-lg border border-slate-200 p-3 text-sm md:grid-cols-2">
+      {verification&&<dl className="mt-4 grid gap-2 rounded-lg border border-[var(--color-border-subtle)] p-3 text-sm md:grid-cols-2">
         <div><dt className="text-[var(--color-text-muted)]">Status</dt><dd className="font-semibold capitalize">{verification.status.replaceAll("_"," ").toLowerCase()}</dd></div><div><dt className="text-[var(--color-text-muted)]">Type</dt><dd>{verification.certificateType}</dd></div>
         <div><dt className="text-[var(--color-text-muted)]">Student</dt><dd>{verification.studentName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Programme</dt><dd>{verification.programName}</dd></div>
         <div><dt className="text-[var(--color-text-muted)]">Institution</dt><dd>{verification.institutionName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Issued</dt><dd>{verification.issuedAt}</dd></div>
