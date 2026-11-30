@@ -1,0 +1,334 @@
+package com.edu360.api.portal;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.guardian.GuardianChildReadGuard;
+import com.edu360.api.identity.StudentProfile;
+import com.edu360.api.identity.StudentProfileRepository;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+
+/**
+ * Read-only C17 portal feeds. Identity and ownership always come from TenantPrincipal;
+ * child selectors are accepted only after GuardianChildReadGuard rechecks the ACTIVE link.
+ */
+@RestController
+@RequestMapping("/api/tenants/{tenantId}/portal")
+public class RolePortalReadController {
+    private final JdbcTemplate jdbc;
+    private final PermissionEvaluatorService permissions;
+    private final StudentProfileRepository students;
+    private final GuardianChildReadGuard guardianGuard;
+
+    public RolePortalReadController(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
+            StudentProfileRepository students, GuardianChildReadGuard guardianGuard) {
+        this.jdbc = jdbc;
+        this.permissions = permissions;
+        this.students = students;
+        this.guardianGuard = guardianGuard;
+    }
+
+    @GetMapping("/student/timetable")
+    public ResponseEntity<List<Map<String,Object>>> studentTimetable(@PathVariable UUID tenantId, Authentication auth) {
+        StudentProfile student = ownStudent(tenantId, principal(auth, tenantId));
+        authorize(tenantId, principal(auth, tenantId), "TIMETABLE_VIEW", student.getInstitutionId());
+        assertStudentLoginAllowed(tenantId, student);
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT ts.timetable_slot_id AS slot_key, ts.day_of_week, ts.period_no, ts.start_time, ts.end_time,
+                   ts.room_label, ts.is_online, COALESCE(sa.subject_name, sg.group_name) AS subject_name,
+                   CASE WHEN sub.substitute_assignment_id IS NOT NULL THEN true ELSE false END AS substituted
+              FROM app.student_enrollment e
+              JOIN app.timetable_slot ts ON ts.tenant_id=e.tenant_id AND ts.section_id=e.section_id
+              JOIN app.subject_allocation a ON a.tenant_id=ts.tenant_id AND a.subject_allocation_id=ts.subject_allocation_id AND a.status='ACTIVE'
+              LEFT JOIN app.subject_group sg ON sg.tenant_id=a.tenant_id AND sg.subject_group_id=a.subject_group_id
+              LEFT JOIN app.subject_allocation_subject_view sa ON false
+              LEFT JOIN app.substitute_assignment sub ON sub.tenant_id=a.tenant_id
+                   AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
+             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+               AND ts.status='PUBLISHED' AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to, DATE '9999-12-31')
+               AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
+             ORDER BY ts.period_no
+            """, tenantId, student.getStudentProfileId()));
+    }
+
+    @GetMapping("/student/homework")
+    public ResponseEntity<List<Map<String,Object>>> studentHomework(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorize(tenantId,p,"ASSIGNMENT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT a.assignment_id AS item_key,a.title,a.assignment_kind,a.due_at,a.status
+              FROM app.student_enrollment e
+              JOIN app.assignment a ON a.tenant_id=e.tenant_id AND a.section_id=e.section_id
+             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+               AND a.status='PUBLISHED' AND a.due_at::date=CURRENT_DATE
+             ORDER BY a.due_at,a.title
+            """,tenantId,s.getStudentProfileId()));
+    }
+
+    @GetMapping("/student/attendance")
+    public ResponseEntity<Map<String,Object>> studentAttendance(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorize(tenantId,p,"ATTENDANCE_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(jdbc.queryForMap("""
+            SELECT COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS marked_sessions,
+                   COUNT(*) FILTER (WHERE ae.status='PRESENT') AS present_sessions,
+                   CASE WHEN COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT'))=0 THEN NULL
+                        ELSE ROUND(100.0*COUNT(*) FILTER (WHERE ae.status='PRESENT') /
+                          COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')),2) END AS attendance_percentage
+              FROM app.student_enrollment e
+              JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.enrollment_id=e.enrollment_id
+              JOIN app.attendance_session ses ON ses.tenant_id=ae.tenant_id
+                   AND ses.attendance_session_id=ae.attendance_session_id
+             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+               AND ses.held_status='HELD'
+            """,tenantId,s.getStudentProfileId()));
+    }
+
+    @GetMapping("/student/results")
+    public ResponseEntity<List<Map<String,Object>>> studentResults(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorize(tenantId,p,"RESULT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(publishedResults(tenantId,s));
+    }
+
+    @GetMapping("/student/notices")
+    public ResponseEntity<List<Map<String,Object>>> studentNotices(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(classNotices(tenantId,s,"STUDENTS"));
+    }
+
+    @GetMapping("/student/fees")
+    public ResponseEntity<List<Map<String,Object>>> studentFees(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorize(tenantId,p,"FEE_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(feeDues(tenantId,s));
+    }
+
+    @GetMapping("/teacher/timetable")
+    public ResponseEntity<List<Map<String,Object>>> teacherTimetable(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId);
+        authorizeTeacherAcrossOwnInstitutions(tenantId,p,"TIMETABLE_VIEW");
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT ts.timetable_slot_id AS slot_key,ts.institution_id,ts.day_of_week,ts.period_no,
+                   ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,
+                   sub.substitute_assignment_id IS NOT NULL AS substituted
+              FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+              JOIN app.subject_allocation a ON a.tenant_id=sa.tenant_id AND a.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.timetable_slot ts ON ts.tenant_id=a.tenant_id AND ts.subject_allocation_id=a.subject_allocation_id
+              LEFT JOIN app.substitute_assignment sub ON sub.tenant_id=a.tenant_id
+                   AND sub.subject_allocation_id=a.subject_allocation_id
+                   AND sub.substitute_staff_assignment_id=sa.staff_assignment_id
+                   AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+               AND sa.status='ACTIVE' AND a.status='ACTIVE' AND ts.status='PUBLISHED'
+               AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
+               AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
+               AND (sub.substitute_assignment_id IS NULL OR sub.substitute_staff_assignment_id=sa.staff_assignment_id)
+             ORDER BY ts.start_time
+            """,tenantId,p.userAccountId()));
+    }
+
+    @GetMapping("/teacher/attendance-to-mark")
+    public ResponseEntity<List<Map<String,Object>>> teacherAttendanceToMark(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); authorizeTeacherAcrossOwnInstitutions(tenantId,p,"ATTENDANCE_MARK");
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT DISTINCT ts.section_id,ts.institution_id,ts.period_no,ts.start_time,ts.end_time
+              FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+              JOIN app.subject_allocation a ON a.tenant_id=sa.tenant_id AND a.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.timetable_slot ts ON ts.tenant_id=a.tenant_id AND ts.subject_allocation_id=a.subject_allocation_id
+              LEFT JOIN app.attendance_session ses ON ses.tenant_id=ts.tenant_id
+                   AND ses.timetable_slot_id=ts.timetable_slot_id AND ses.attendance_date=CURRENT_DATE
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+               AND sa.status='ACTIVE' AND a.status='ACTIVE' AND ts.status='PUBLISHED'
+               AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
+               AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE) AND ses.attendance_session_id IS NULL
+             ORDER BY ts.start_time
+            """,tenantId,p.userAccountId()));
+    }
+
+    @GetMapping("/teacher/homework-to-check")
+    public ResponseEntity<List<Map<String,Object>>> teacherHomework(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); authorizeTeacherAcrossOwnInstitutions(tenantId,p,"ASSIGNMENT_EVALUATE");
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT a.assignment_id AS item_key,a.institution_id,a.section_id,a.title,a.due_at,
+                   COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED') AS awaiting_check
+              FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+              JOIN app.subject_allocation al ON al.tenant_id=sa.tenant_id AND al.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.assignment a ON a.tenant_id=al.tenant_id AND a.course_offering_id=al.course_offering_id
+              LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.assignment_id=a.assignment_id
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+               AND sa.status='ACTIVE' AND al.status='ACTIVE' AND a.status='PUBLISHED'
+             GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at
+            HAVING COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED')>0
+             ORDER BY a.due_at
+            """,tenantId,p.userAccountId()));
+    }
+
+    @GetMapping("/teacher/marks-due")
+    public ResponseEntity<List<Map<String,Object>>> teacherMarksDue(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); authorizeTeacherAcrossOwnInstitutions(tenantId,p,"MARKS_ENTER");
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT DISTINCT ms.marks_submission_id AS item_key,ms.institution_id,ms.exam_id,ms.section_id,ms.status
+              FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+              JOIN app.subject_allocation al ON al.tenant_id=sa.tenant_id AND al.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.marks_submission ms ON ms.tenant_id=al.tenant_id AND ms.course_offering_id=al.course_offering_id
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+               AND sa.status='ACTIVE' AND al.status='ACTIVE'
+               AND ms.status IN ('DRAFT','REJECTED')
+             ORDER BY ms.exam_id
+            """,tenantId,p.userAccountId()));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/attendance")
+    public ResponseEntity<Map<String,Object>> guardianAttendance(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorize(tenantId,principal(auth,tenantId),"ATTENDANCE_VIEW_OWN",s.getInstitutionId());
+        return ResponseEntity.ok(jdbc.queryForMap("""
+            SELECT COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')) AS marked_sessions,
+                   COUNT(*) FILTER (WHERE ae.status='PRESENT') AS present_sessions,
+                   CASE WHEN COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT'))=0 THEN NULL
+                        ELSE ROUND(100.0*COUNT(*) FILTER (WHERE ae.status='PRESENT')/
+                          COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')),2) END AS attendance_percentage
+              FROM app.student_enrollment e JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.enrollment_id=e.enrollment_id
+             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+            """,tenantId,s.getStudentProfileId()));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/results")
+    public ResponseEntity<List<Map<String,Object>>> guardianResults(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorize(tenantId,principal(auth,tenantId),"RESULT_VIEW_OWN",s.getInstitutionId());
+        return ResponseEntity.ok(publishedResults(tenantId,s));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/notices")
+    public ResponseEntity<List<Map<String,Object>>> guardianNotices(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId);
+        return ResponseEntity.ok(classNotices(tenantId,s,"PARENTS"));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/fees")
+    public ResponseEntity<List<Map<String,Object>>> guardianFees(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorize(tenantId,principal(auth,tenantId),"FEE_VIEW_OWN",s.getInstitutionId());
+        return ResponseEntity.ok(feeDues(tenantId,s));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/receipts")
+    public ResponseEntity<List<Map<String,Object>>> guardianReceipts(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorize(tenantId,principal(auth,tenantId),"FEE_VIEW_OWN",s.getInstitutionId());
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT r.receipt_id AS item_key,r.receipt_label,r.amount,r.issued_at,r.status
+              FROM app.student_fee_account fa JOIN app.payment p ON p.tenant_id=fa.tenant_id AND p.student_fee_account_id=fa.student_fee_account_id
+              JOIN app.receipt r ON r.tenant_id=p.tenant_id AND r.payment_id=p.payment_id
+             WHERE fa.tenant_id=? AND fa.student_profile_id=? AND p.status='PAID'
+             ORDER BY r.issued_at DESC
+            """,tenantId,s.getStudentProfileId()));
+    }
+
+    private List<Map<String,Object>> publishedResults(UUID tenantId,StudentProfile s) {
+        return jdbc.queryForList("""
+            SELECT r.result_id AS item_key,e.exam_name,r.total_marks,r.max_total_marks,r.percentage,
+                   r.overall_outcome,r.semester_gpa,r.cgpa,r.calculated_at
+              FROM app.student_enrollment en
+              JOIN app.result r ON r.tenant_id=en.tenant_id AND r.enrollment_id=en.enrollment_id
+              JOIN app.exam e ON e.tenant_id=r.tenant_id AND e.exam_id=r.exam_id
+              JOIN app.result_publication pub ON pub.tenant_id=r.tenant_id AND pub.exam_id=r.exam_id
+                   AND pub.institution_id=r.institution_id AND pub.status='PUBLISHED'
+                   AND (pub.section_id IS NULL OR pub.section_id=en.section_id)
+             WHERE en.tenant_id=? AND en.student_profile_id=? AND en.outcome='IN_PROGRESS'
+               AND r.status='PUBLISHED'
+             ORDER BY pub.published_at DESC
+            """,tenantId,s.getStudentProfileId());
+    }
+
+    private List<Map<String,Object>> classNotices(UUID tenantId,StudentProfile s,String audience) {
+        return jdbc.queryForList("""
+            SELECT DISTINCT n.notice_id AS item_key,n.title,n.body,n.notice_kind,n.published_at
+              FROM app.student_enrollment e JOIN app.notice n ON n.tenant_id=e.tenant_id
+                   AND n.section_id=e.section_id AND n.institution_id=e.institution_id
+              JOIN app.notice_audience a ON a.tenant_id=n.tenant_id AND a.notice_id=n.notice_id
+             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS'
+               AND n.notice_level='CLASS' AND n.status='PUBLISHED'
+               AND a.audience_group IN (?, 'ALL')
+             ORDER BY n.published_at DESC
+            """,tenantId,s.getStudentProfileId(),audience);
+    }
+
+    private List<Map<String,Object>> feeDues(UUID tenantId,StudentProfile s) {
+        return jdbc.queryForList("""
+            SELECT i.student_installment_id AS item_key,i.installment_no,i.due_date,i.billed_amount,
+                   i.status,fa.currency_code
+              FROM app.student_fee_account fa JOIN app.fee_assignment f ON f.tenant_id=fa.tenant_id
+                   AND f.student_fee_account_id=fa.student_fee_account_id AND f.status='ACTIVE'
+              JOIN app.student_installment i ON i.tenant_id=f.tenant_id
+                   AND i.fee_assignment_id=f.fee_assignment_id AND i.student_fee_account_id=fa.student_fee_account_id
+             WHERE fa.tenant_id=? AND fa.student_profile_id=? AND fa.status='ACTIVE'
+               AND i.status='UNPAID'
+             ORDER BY i.due_date,i.installment_no
+            """,tenantId,s.getStudentProfileId());
+    }
+
+    private StudentProfile ownStudent(UUID tenantId,TenantPrincipal p) {
+        return students.findByTenantIdAndUserAccountId(tenantId,p.userAccountId())
+                .filter(s -> "ACTIVE".equals(s.getStatus()))
+                .orElseThrow(() -> new ResourceNotFoundException("Active student profile not found."));
+    }
+
+    private StudentProfile linkedChild(UUID tenantId,Authentication auth,UUID studentId) {
+        TenantPrincipal p=principal(auth,tenantId);
+        try { return guardianGuard.requireActiveGuardianChild(tenantId,p,studentId); }
+        catch(ResourceNotFoundException ex) { throw new ResourceNotFoundException("This child is not linked to your guardian account."); }
+    }
+
+    private void assertStudentLoginAllowed(UUID tenantId,StudentProfile s) {
+        Boolean enabled=jdbc.queryForObject("""
+            SELECT CASE WHEN sec.class_id IS NULL THEN true ELSE COALESCE(sc.student_login_enabled,false) END
+              FROM app.student_enrollment e JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+             ORDER BY e.started_on DESC LIMIT 1
+            """,Boolean.class,tenantId,s.getStudentProfileId());
+        if(!Boolean.TRUE.equals(enabled)) throw new UnauthorizedException("Student portal access is turned off for this Class. Contact your School Admin.");
+    }
+
+    private void authorizeTeacherAcrossOwnInstitutions(UUID tenantId,TenantPrincipal p,String action) {
+        List<UUID> institutions=jdbc.queryForList("""
+            SELECT DISTINCT sa.institution_id FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE' AND sa.status='ACTIVE'
+               AND sa.institution_id IS NOT NULL
+            """,UUID.class,tenantId,p.userAccountId());
+        if(institutions.isEmpty()) throw new ResourceNotFoundException("No active staff allocation was found for this account.");
+        for(UUID institution:institutions) authorize(tenantId,p,action,institution);
+    }
+
+    private void authorize(UUID tenantId,TenantPrincipal p,String action,UUID institutionId) {
+        permissions.authorize(new RbacPrincipal(tenantId,p.userAccountId()),action,
+                RbacScope.institution(institutionId),RbacTarget.NONE);
+    }
+
+    private TenantPrincipal principal(Authentication auth,UUID tenantId) {
+        if(auth==null || !(auth.getPrincipal() instanceof TenantPrincipal p))
+            throw new UnauthorizedException("Authenticated tenant principal required.");
+        if(!tenantId.equals(p.tenantId())) throw new UnauthorizedException("Tenant mismatch between path and authentication.");
+        return p;
+    }
+}
