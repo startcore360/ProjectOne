@@ -66,6 +66,18 @@ class RolePortalReadControllerTest {
     }
 
     @Test
+    void studentTimetableAndHomeworkUseOnlyTheAuthenticatedStudentsEnrollment() {
+        when(jdbc.queryForList(contains("app.timetable_slot"),eq(tenant),eq(institution),eq(child))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("app.assignment a"),eq(tenant),eq(institution),eq(child))).thenReturn(List.of());
+        controller.studentTimetable(tenant,authentication);
+        controller.studentHomework(tenant,authentication);
+        verify(jdbc).queryForList(contains("app.timetable_slot"),eq(tenant),eq(institution),eq(child));
+        verify(jdbc).queryForList(contains("app.assignment a"),eq(tenant),eq(institution),eq(child));
+        verify(permissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
+        verify(permissions).authorize(any(),eq("ASSIGNMENT_VIEW_OWN"),any(),any());
+    }
+
+    @Test
     void schoolStudentWithLoginSwitchOffIsDeniedBeforeFeedQuery() {
         when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(institution),eq(child))).thenReturn(false);
         assertThrows(com.edu360.api.exception.UnauthorizedException.class,
