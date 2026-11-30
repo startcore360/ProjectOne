@@ -23,6 +23,7 @@ import com.edu360.api.config.TenantPrincipal;
 class StatutoryComponentServiceTest {
     @Mock JdbcTemplate jdbc;
     @Mock PayrollOwnerAccessGuard access;
+    @Mock PayrollSensitiveAccessAudit audit;
     @InjectMocks StatutoryComponentService service;
 
     @Test
