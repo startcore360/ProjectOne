@@ -262,7 +262,7 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
-CREATE TRIGGER trg_community_event_moderation_log AFTER UPDATE OF status ON app.community_event
+CREATE TRIGGER trg_community_event_moderation_log AFTER UPDATE OF status ON app.event
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_moderation_log();
 
 DO $$
