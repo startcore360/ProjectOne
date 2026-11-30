@@ -1,0 +1,55 @@
+-- C18 / 110 SQL contract tests. Authored for sql/run_all.sh; intentionally not executed here.
+DO $$
+DECLARE t text; v_definition text;
+BEGIN
+ FOREACH t IN ARRAY ARRAY['community_event','community_event_rsvp','community_event_notification',
+  'community_event_attendance','community_event_gallery_item','community_event_gallery_student_tag'] LOOP
+  IF to_regclass('app.'||t) IS NULL THEN RAISE EXCEPTION 'C18_110_MISSING_TABLE: %',t; END IF;
+  IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=to_regclass('app.'||t)) THEN
+   RAISE EXCEPTION 'C18_110_RLS_NOT_FORCED: %',t;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_tenant')
+   OR NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_institution') THEN
+   RAISE EXCEPTION 'C18_110_SCOPE_POLICIES_MISSING: %',t;
+  END IF;
+ END LOOP;
+ SELECT pg_get_constraintdef(oid) INTO v_definition FROM pg_constraint
+  WHERE conrelid='app.academic_calendar_event'::regclass AND conname='ck_academic_calendar_event_event_type';
+ IF v_definition IS NULL OR position('COMMUNITY_EVENT' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_EXISTING_CALENDAR_NOT_EXTENDED';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_rsvp'::regclass
+  AND tgname='trg_community_event_rsvp_capacity' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_rsvp'::regclass
+  AND tgname='trg_community_event_promote_waitlist' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_110_CAPACITY_OR_WAITLIST_PROMOTION_MISSING';
+ END IF;
+ IF to_regprocedure('app.fn_community_event_promote_waitlist()') IS NULL THEN
+  RAISE EXCEPTION 'C18_110_WAITLIST_PROMOTION_FUNCTION_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_gallery_item'::regclass
+  AND tgname='trg_community_event_gallery_scan_guard' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_gallery_student_tag'::regclass
+  AND tgname='trg_community_event_photo_consent_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_110_GALLERY_SCAN_OR_CONSENT_GUARD_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
+  AND tgname='trg_community_event_calendar_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_110_CALENDAR_APPROVAL_GUARD_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+  AND conname='community_event_approved_by_user_id_check') THEN
+  -- PostgreSQL auto-names CHECK constraints; use the actual definition as a stable contract fallback.
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+   AND contype='c' AND pg_get_constraintdef(oid) LIKE '%approved_by_user_id%proposed_by_user_id%') THEN
+   RAISE EXCEPTION 'C18_110_SELF_APPROVAL_GUARD_MISSING';
+  END IF;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+  AND contype='f' AND confrelid='app.approval_request'::regclass)
+  OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+  AND contype='f' AND confrelid='app.academic_calendar_event'::regclass) THEN
+  RAISE EXCEPTION 'C18_110_APPROVAL_OR_CALENDAR_LINK_MISSING';
+ END IF;
+ RAISE NOTICE 'C18_110 contract checks passed';
+END $$;
