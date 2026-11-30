@@ -58,6 +58,7 @@ CREATE OR REPLACE FUNCTION app.fn_timetable_pin_scope_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $$
 DECLARE v_section uuid; v_group uuid; v_session uuid; v_target_session uuid; v_target_status text;
 BEGIN
+ IF NEW.status<>'ACTIVE' THEN RETURN NEW; END IF;
  IF NEW.section_id IS NOT NULL THEN
   SELECT academic_session_id,status INTO v_target_session,v_target_status FROM app.section
    WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id AND section_id=NEW.section_id;
@@ -72,7 +73,7 @@ BEGIN
   RAISE EXCEPTION 'TIMETABLE_PIN_TARGET_SESSION: choose an active class/group in the selected academic session'
    USING ERRCODE='23514';
  END IF;
- IF NEW.status<>'ACTIVE' OR NEW.subject_allocation_id IS NULL THEN RETURN NEW; END IF;
+ IF NEW.subject_allocation_id IS NULL THEN RETURN NEW; END IF;
  SELECT section_id,subject_group_id,co.academic_session_id
   INTO v_section,v_group,v_session
   FROM app.subject_allocation sa
