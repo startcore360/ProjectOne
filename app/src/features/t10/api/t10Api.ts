@@ -38,7 +38,7 @@ export type RouteStop = {
 };
 export type TransportAllocation = {
   id: string; route_id: string; route_name: string; stop_id: string; stop_name: string;
-  passenger_user_id: string; status: string; allocated_at: string;
+  pickup_stop_id?: string; drop_stop_id?: string; passenger_user_id: string; status: string; allocated_at: string;
   fee_amount: number; transport_fee_code: string | null;
 };
 export const t10Api = {
@@ -85,6 +85,8 @@ export const t10Api = {
     (await api.get<TransportRoute[]>(`/tenants/${tenant}/transport/routes`, { params: { institutionId: institution } })).data,
   routeStops: async (tenant: string, institution: string, routeId: string) =>
     (await api.get<RouteStop[]>(`/tenants/${tenant}/transport/routes/${routeId}/stops`, { params: { institutionId: institution } })).data,
+  routeManifest: async (tenant: string, institution: string, routeId: string) =>
+    (await api.get<Array<{ route_name: string; vehicle_number: string; driver_name: string; driver_phone: string | null; total_capacity: number; allocated_seats: number; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; pickup_stop_id: string | null; drop_stop_id: string | null }>>(`/tenants/${tenant}/transport/routes/${routeId}/manifest`, { params: { institutionId: institution } })).data,
   createRoute: async (tenant: string, body: {
     institutionId: string; routeName: string; vehicleNumber: string; driverName: string; driverPhone: string;
     capacity: number; transportFeeCode: string; stops: { name: string; pickupTime: string; dropTime: string; feeAmount: number; order: number }[];
@@ -93,7 +95,7 @@ export const t10Api = {
     (await api.post(`/tenants/${tenant}/transport/routes/${routeId}/cancel`, null, { params: { institutionId: institution } })).data,
   allocations: async (tenant: string, institution: string) =>
     (await api.get<TransportAllocation[]>(`/tenants/${tenant}/transport/allocations`, { params: { institutionId: institution } })).data,
-  allocate: async (tenant: string, body: { institutionId: string; routeId: string; stopId: string; passengerUserId: string }) =>
+  allocate: async (tenant: string, body: { institutionId: string; routeId: string; stopId: string; pickupStopId?: string; dropStopId?: string; passengerUserId: string }) =>
     (await api.post(`/tenants/${tenant}/transport/allocations`, body)).data,
   cancelAllocation: async (tenant: string, institution: string, id: string) =>
     (await api.post(`/tenants/${tenant}/transport/allocations/${id}/cancel`, null, { params: { institutionId: institution } })).data,
