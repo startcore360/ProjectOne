@@ -79,13 +79,13 @@ BEGIN
     approval_request_id,reason,status,requested_by)
     VALUES(t,unlock_id,locked_run,i,unlock_approval,'C6 SQL unlock fixture','PENDING',creator);
 
-  INSERT INTO app.payroll_run(tenant_id,payroll_run_id,institution_id,payroll_month,status,created_by,
-    approval_request_id)
-    VALUES(t,submitted_run,i,DATE '2026-03-01','SUBMITTED',creator,payroll_approval);
   INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
     subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
     VALUES(t,payroll_approval,i,'PAYROLL_RUN_SCHOOL','PAYROLL_RUN',submitted_run,
       creator,'SCHOOL_ADMIN','PENDING',creator,creator);
+  INSERT INTO app.payroll_run(tenant_id,payroll_run_id,institution_id,payroll_month,status,created_by,
+    approval_request_id)
+    VALUES(t,submitted_run,i,DATE '2026-03-01','SUBMITTED',creator,payroll_approval);
   INSERT INTO app.payroll_line(tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
     working_days,basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note)
     VALUES(t,submitted_line,submitted_run,i,staff,20,1000,0,0,0,1000,1000,'C6 submitted fixture');
