@@ -156,9 +156,14 @@ CREATE INDEX ix_community_moderation_queue ON app.community_moderation_queue(ten
 
 CREATE OR REPLACE FUNCTION app.fn_community_has_photo_consent(p_tenant uuid,p_institution uuid,p_student uuid,p_scope text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=app,pg_temp AS $$
- SELECT COALESCE((SELECT consent_status='GRANTED' FROM app.community_photo_consent_event
-  WHERE tenant_id=p_tenant AND institution_id=p_institution AND student_profile_id=p_student
-   AND consent_scope IN(p_scope,'ALL_PHOTOS') ORDER BY recorded_at DESC,consent_event_id DESC LIMIT 1),false)
+ SELECT COALESCE(
+  (SELECT consent_status='GRANTED' FROM app.community_photo_consent_event
+   WHERE tenant_id=p_tenant AND institution_id=p_institution AND student_profile_id=p_student
+    AND consent_scope=p_scope ORDER BY recorded_at DESC,consent_event_id DESC LIMIT 1),
+  (SELECT consent_status='GRANTED' FROM app.community_photo_consent_event
+   WHERE tenant_id=p_tenant AND institution_id=p_institution AND student_profile_id=p_student
+    AND consent_scope='ALL_PHOTOS' ORDER BY recorded_at DESC,consent_event_id DESC LIMIT 1),
+  false)
 $$;
 REVOKE ALL ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,uuid,text) TO edu_app,edu_report;
