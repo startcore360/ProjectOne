@@ -361,9 +361,11 @@ public class IdCardService {
               JOIN app.student_fee_account sfa ON sfa.tenant_id=si.tenant_id AND sfa.student_fee_account_id=si.student_fee_account_id
               JOIN app.student_profile sp ON sp.tenant_id=sfa.tenant_id AND sp.student_profile_id=sfa.student_profile_id
              WHERE r.tenant_id=? AND r.institution_id=? AND r.receipt_number=? AND r.status='ISSUED'
-               AND p.status='PAID' AND sp.student_profile_id=?
+               AND p.status='PAID' AND (?::uuid IS NULL OR sp.student_profile_id=?)
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,
-            principal.tenantId(),original.institutionId(),receiptNumber.trim(),original.profileId());
+            principal.tenantId(),original.institutionId(),receiptNumber.trim(),
+            "STUDENT".equals(original.subjectType())?original.profileId():null,
+            "STUDENT".equals(original.subjectType())?original.profileId():null);
         if(receiptId==null) throw new BusinessRuleViolationException("REPLACEMENT_FEE_RECEIPT_INVALID",
             "No paid, issued receipt matching that number belongs to this cardholder. Check the printed receipt or contact your Admin.");
         return requestReplacement(principal,issuanceId,reason,receiptId);
