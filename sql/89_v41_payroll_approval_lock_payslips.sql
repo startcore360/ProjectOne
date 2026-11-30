@@ -24,6 +24,25 @@ CREATE TABLE app.payroll_payslip (
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT
 );
+CREATE OR REPLACE FUNCTION app.fn_payroll_line_lock_guard() RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE v_tenant uuid; v_run uuid; v_status text;
+BEGIN
+ IF TG_OP='DELETE' THEN v_tenant:=OLD.tenant_id; v_run:=OLD.payroll_run_id;
+ ELSE v_tenant:=NEW.tenant_id; v_run:=NEW.payroll_run_id; END IF;
+ SELECT status INTO v_status FROM app.payroll_run WHERE tenant_id=v_tenant AND payroll_run_id=v_run;
+ IF v_status IS NULL THEN RAISE EXCEPTION 'PAYROLL_RUN_REQUIRED: Payroll run is unavailable.' USING ERRCODE='23503'; END IF;
+ IF v_status<>'DRAFT' AND NOT EXISTS (
+   SELECT 1 FROM app.payroll_unlock_request u WHERE u.tenant_id=v_tenant AND u.payroll_run_id=v_run AND u.status='APPROVED'
+ ) THEN
+   RAISE EXCEPTION 'PAYROLL_MONTH_LOCKED: This payroll has been submitted; request an audited unlock with a reason before changing it.' USING ERRCODE='23514';
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
+END $;
+CREATE TRIGGER trg_payroll_line_lock_guard BEFORE INSERT OR UPDATE OR DELETE ON app.payroll_line
+ FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_line_lock_guard();
+CREATE TRIGGER trg_payroll_adjustment_lock_guard BEFORE INSERT OR UPDATE OR DELETE ON app.payroll_adjustment
+ FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_line_lock_guard();
+
 CREATE TABLE app.payroll_salary_view_audit (
  tenant_id uuid NOT NULL, payroll_salary_view_audit_id uuid NOT NULL, institution_id uuid NOT NULL,
  staff_profile_id uuid NOT NULL, viewer_user_id uuid NOT NULL, view_kind text NOT NULL CHECK(view_kind IN ('SALARY_ASSIGNMENT','PAYROLL_LINE','PAYSLIP','BANK_EXPORT')),
@@ -56,6 +75,17 @@ BEGIN
  END IF;
  IF NEW.status='PAID' AND (NULLIF(btrim(NEW.payment_reference),'') IS NULL OR NEW.payment_date IS NULL) THEN
    RAISE EXCEPTION 'PAYROLL_PAYMENT_REFERENCE_REQUIRED: Enter the payment reference and date.' USING ERRCODE='23514';
+ END IF;
+ IF NEW.status<>OLD.status AND NOT (
+   (OLD.status='DRAFT' AND NEW.status='SUBMITTED') OR
+   (OLD.status='SUBMITTED' AND NEW.status='APPROVED') OR
+   (OLD.status='APPROVED' AND NEW.status='LOCKED') OR
+   (OLD.status='LOCKED' AND NEW.status='PAID') OR
+   (OLD.status IN ('LOCKED','PAID') AND NEW.status='DRAFT'
+      AND EXISTS (SELECT 1 FROM app.payroll_unlock_request u
+                   WHERE u.tenant_id=OLD.tenant_id AND u.payroll_run_id=OLD.payroll_run_id AND u.status='APPROVED'))
+ ) THEN
+   RAISE EXCEPTION 'PAYROLL_INVALID_TRANSITION: Payroll must follow draft, submitted, approved, locked and paid; locked changes require an approved unlock.' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
 END $$;
