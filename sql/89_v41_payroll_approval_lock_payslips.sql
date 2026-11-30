@@ -6,7 +6,7 @@ ALTER TABLE app.payroll_line ADD COLUMN is_run_creator_payee boolean NOT NULL DE
 
 CREATE TABLE app.payroll_unlock_request (
  tenant_id uuid NOT NULL, payroll_unlock_request_id uuid NOT NULL, payroll_run_id uuid NOT NULL,
- institution_id uuid NOT NULL, reason text NOT NULL, status text NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED')),
+ institution_id uuid NOT NULL, reason text NOT NULL, status text NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','APPROVED','REJECTED','USED')),
  requested_at timestamptz NOT NULL DEFAULT now(), requested_by uuid NOT NULL,
  decided_at timestamptz, decided_by uuid, decision_note text,
  PRIMARY KEY(tenant_id,payroll_unlock_request_id),
@@ -86,6 +86,10 @@ BEGIN
                    WHERE u.tenant_id=OLD.tenant_id AND u.payroll_run_id=OLD.payroll_run_id AND u.status='APPROVED'))
  ) THEN
    RAISE EXCEPTION 'PAYROLL_INVALID_TRANSITION: Payroll must follow draft, submitted, approved, locked and paid; locked changes require an approved unlock.' USING ERRCODE='23514';
+ END IF;
+ IF OLD.status IN ('LOCKED','PAID') AND NEW.status='DRAFT' THEN
+   UPDATE app.payroll_unlock_request SET status='USED'
+    WHERE tenant_id=OLD.tenant_id AND payroll_run_id=OLD.payroll_run_id AND status='APPROVED';
  END IF;
  RETURN NEW;
 END $$;
