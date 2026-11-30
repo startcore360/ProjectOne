@@ -1,0 +1,75 @@
+package com.edu360.api.community;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.rbac.PermissionDecision;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.rbac.ScopeType;
+import com.edu360.api.tenant.IsolationMode;
+import com.edu360.api.tenant.TenantContext;
+
+@ExtendWith(MockitoExtension.class)
+class CommunityAudienceResolverTest {
+    private static final UUID TENANT=UUID.randomUUID();
+    private static final UUID USER=UUID.randomUUID();
+    private static final UUID INSTITUTION=UUID.randomUUID();
+
+    @Mock JdbcTemplate jdbc;
+    @Mock PermissionEvaluatorService permissions;
+
+    @AfterEach void clearTenant(){TenantContext.clear();}
+
+    @Test
+    void schoolStudentIsDeniedBeforeAnyAudienceLookup(){
+        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"SCHOOL_STUDENT",ScopeType.INSTITUTION);
+        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
+
+        assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),INSTITUTION))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("School students do not have access");
+        verifyNoInteractions(jdbc,permissions);
+    }
+
+    @Test
+    void collegeStudentGetsInstitutionAudienceOnlyFromTheirVerifiedEnrollment(){
+        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"COLLEGE_STUDENT",ScopeType.INSTITUTION);
+        when(permissions.can(any(),anyString(),any(RbacScope.class),any(RbacTarget.class))).thenReturn(PermissionDecision.allow());
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,1,0);
+        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
+
+        var result=resolver.resolve(new RbacPrincipal(TENANT,USER),INSTITUTION);
+
+        assertThat(result).contains(new CommunityAudienceResolver.Audience(INSTITUTION,"INSTITUTION",null));
+        assertThat(result).doesNotContain(new CommunityAudienceResolver.Audience(INSTITUTION,"STAFF",null));
+        assertThat(result).doesNotContain(new CommunityAudienceResolver.Audience(INSTITUTION,"PARENTS",null));
+    }
+
+    @Test
+    void callerCannotAskForAnInstitutionOutsideTheAuthenticatedScope(){
+        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"COLLEGE_STUDENT",ScopeType.INSTITUTION);
+        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
+        assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),UUID.randomUUID()))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("outside your assigned access");
+        verifyNoInteractions(jdbc,permissions);
+    }
+}
