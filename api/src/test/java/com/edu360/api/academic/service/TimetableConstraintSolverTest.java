@@ -17,6 +17,7 @@ class TimetableConstraintSolverTest {
     private static final UUID TEACHER_B = UUID.fromString("20000000-0000-0000-0000-000000000002");
     private static final UUID ALLOCATION_A = UUID.fromString("30000000-0000-0000-0000-000000000001");
     private static final UUID ALLOCATION_B = UUID.fromString("30000000-0000-0000-0000-000000000002");
+    private static final UUID ROOM_A = UUID.fromString("40000000-0000-0000-0000-000000000001");
 
     @Test
     void sameInputsAndSeedProduceTheSameDraft() {
