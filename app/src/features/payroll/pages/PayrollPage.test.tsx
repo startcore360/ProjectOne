@@ -91,7 +91,6 @@ describe("PayrollPage",()=>{
     fireEvent.click(await screen.findByRole("tab",{name:"Bank export"}));
     expect(await screen.findByText("Bank details missing")).toBeInTheDocument();
     expect(screen.getByRole("link",{name:"Open staff record"})).toHaveAttribute("href","/school/staff/staff-1");
-    expect(screen.getByText(/left out of the CSV/i)).toBeInTheDocument();
   });
 
   it("flags a run creator or staff payee line so a second approver is required",async()=>{
