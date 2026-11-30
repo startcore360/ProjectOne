@@ -389,7 +389,7 @@ public class CommunityService {
     public void cancelRsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience. Next: choose an event in your permitted calendar. Contact your institution Admin if the event should be visible.");
-        int n=jdbc.update("update app.community_event_rsvp set status='CANCELLED',cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
+        int n=jdbc.update("update app.community_event_rsvp set status='CANCELLED',waitlist_position=NULL,cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
                 Instant.now(),Instant.now(),p.tenantId(),institution,event,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("Your registration was not cancelled because no active RSVP was found. Next: refresh the event details and check your registration status. Contact your institution Admin if it is still shown as active.");
         if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED");
