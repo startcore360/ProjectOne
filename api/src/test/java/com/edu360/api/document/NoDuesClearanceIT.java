@@ -117,7 +117,7 @@ class NoDuesClearanceIT {
             SELECT string_agg(column_name,',') FROM information_schema.columns
              WHERE table_schema='app' AND table_name='certificate_no_dues_override_audit'
             """,String.class);
-        assertThat(auditColumns).contains("tenant_id","institution_id","reason","requested_by_user_id","approved_by_user_id");
+        assertThat(auditColumns).contains("tenant_id","institution_id","override_reason","overridden_by_user_id","student_id","certificate_request_id");
     }
 
     @Test
