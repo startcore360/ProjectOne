@@ -46,6 +46,7 @@ public class StaffAttendanceCorrectionService {
     private final InstitutionRepository institutions;
     private final InstitutionAttendanceLocationRepository locations;
     private final StaffCheckinApproverResolver approvers;
+    private final StaffAttendancePolicyService policies;
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
 
@@ -97,6 +98,13 @@ public class StaffAttendanceCorrectionService {
                 .findFirst().orElseThrow(() -> new BusinessRuleViolationException("STAFF_ASSIGNMENT_REQUIRED",
                         "An active institution assignment is required to request an attendance correction."));
         UUID institutionId = assignment.getInstitutionId();
+        StaffAttendancePolicyService.Policy attendancePolicy = policies.get(tenantId,institutionId,staffUserId,request.attendanceDate());
+        java.time.Instant shiftEndInstant = request.attendanceDate().atTime(attendancePolicy.shiftEnd())
+                .atZone(java.time.ZoneId.of(attendancePolicy.timezone())).toInstant();
+        if (java.time.Instant.now().isBefore(shiftEndInstant)) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_DAY_NOT_COMPLETE",
+                    "Attendance corrections can be requested after the institution day has ended.");
+        }
         Institution institution = institutions.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Institution not found"));
         InstitutionAttendanceLocation location = locations.findByTenantIdAndInstitutionId(tenantId, institutionId)
