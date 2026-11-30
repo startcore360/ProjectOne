@@ -28,6 +28,9 @@ ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS notice_target_check;
 ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_kind;
 ALTER TABLE app.notice_target ADD CONSTRAINT ck_notice_target_kind
  CHECK(target_kind IN ('ROLE','DEPARTMENT','CLASS','SECTION','PROGRAM','SEMESTER','INSTITUTION','STAFF','PARENTS'));
+ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_reference;
+ALTER TABLE app.notice_target ADD CONSTRAINT ck_notice_target_reference
+ CHECK((target_kind='ROLE' AND role_code IS NOT NULL) OR (target_kind<>'ROLE' AND target_id IS NOT NULL));
 
 CREATE INDEX IF NOT EXISTS ix_notice_audience
  ON app.notice_bulletin(tenant_id,institution_id,audience_kind,audience_id,status,expires_at);
