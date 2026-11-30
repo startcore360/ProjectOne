@@ -142,6 +142,23 @@ class CommunityServiceTest {
                 RbacScope.institution(institution),RbacTarget.of(post));
     }
     @Test
+    void schoolParentCannotPublishWhenNeitherPostActionIsGranted(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"PARENT_SCHOOL",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        doThrow(new com.edu360.api.exception.UnauthorizedException("not allowed"))
+                .when(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_POST_DIRECT",
+                        RbacScope.institution(institution),RbacTarget.NONE);
+        try{
+            org.assertj.core.api.Assertions.assertThatThrownBy(()->service().createPost(new RbacPrincipal(tenant,user),
+                    new CommunityService.PostCommand(institution,"Parent post","INSTITUTION",null,List.of(),List.of(),true,false)))
+                    .isInstanceOf(com.edu360.api.exception.UnauthorizedException.class);
+            verifyNoInteractions(audiences);
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
+    @Test
     void directPostUsesDirectPermissionAndPublishesImmediately(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
         com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
