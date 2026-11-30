@@ -20,7 +20,7 @@ public class AcademicCalendarReadAdapter implements AcademicCalendarReadPort {
         Boolean result = jdbc.queryForObject("""
             SELECT EXISTS (
                 SELECT 1 FROM app.academic_calendar_event event
-                 WHERE event.tenant_id=? AND (event.institution_id=? OR event.institution_id IS NULL)
+                 WHERE event.tenant_id=? AND (event.institution_id=? OR (event.institution_id IS NULL AND event.source_level='UNIVERSITY'))
                    AND event.start_date<=? AND event.end_date>=?
                    AND event.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
             )
