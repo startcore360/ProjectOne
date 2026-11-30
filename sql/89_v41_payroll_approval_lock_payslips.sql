@@ -145,7 +145,7 @@ CREATE TRIGGER trg_payroll_adjustment_lock_guard BEFORE INSERT OR UPDATE OR DELE
 
 CREATE TABLE app.payroll_salary_view_audit (
  tenant_id uuid NOT NULL, payroll_salary_view_audit_id uuid NOT NULL, institution_id uuid NOT NULL,
- staff_profile_id uuid NOT NULL, viewer_user_id uuid NOT NULL, view_kind text NOT NULL CHECK(view_kind IN ('SALARY_ASSIGNMENT','PAYROLL_LINE','PAYSLIP','BANK_EXPORT')),
+ staff_profile_id uuid, viewer_user_id uuid NOT NULL, view_kind text NOT NULL CHECK(view_kind IN ('SALARY_COMPONENTS','SALARY_TEMPLATES','SALARY_ASSIGNMENT','PAYROLL_LINE','PAYSLIP','BANK_EXPORT')),
  viewed_at timestamptz NOT NULL DEFAULT now(), correlation_id text,
  PRIMARY KEY(tenant_id,payroll_salary_view_audit_id),
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
