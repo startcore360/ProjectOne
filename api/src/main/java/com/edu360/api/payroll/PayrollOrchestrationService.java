@@ -78,7 +78,7 @@ public class PayrollOrchestrationService {
     @Transactional
     public PayrollRunPreview preview(UUID tenantId, TenantPrincipal principal, UUID institutionId, YearMonth month) {
         RbacPrincipal caller = new RbacPrincipal(tenantId, principal.userAccountId());
-        access.authorize(caller, institutionId, "STAFF_RECORD_VIEW", "PAYROLL_VERIFY", RbacTarget.NONE);
+        access.authorize(caller, institutionId, "STAFF_RECORD_VIEW", "SALARY_INDIVIDUAL_VIEW", RbacTarget.NONE);
         UUID runId = jdbc.query("""
                 SELECT payroll_run_id FROM app.payroll_run
                  WHERE tenant_id=? AND institution_id=? AND payroll_month=?
