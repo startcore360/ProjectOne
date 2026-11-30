@@ -252,6 +252,14 @@ export default function PayrollPage() {
     try {
       const result = await payrollService.createDraft(tenantId, institutionId, month);
       setPreview(result);
+      if (result.status === "LOCKED" || result.status === "PAID") {
+        const [slipRows,bankRows]=await Promise.all([
+          payrollService.adminPayslips(tenantId,institutionId,result.payrollRunId),
+          payrollService.bankAccountsForRun(tenantId,institutionId,result.payrollRunId),
+        ]);
+        setPayslips(slipRows);
+        setBankAccounts(bankRows);
+      }
       setTab("run");
       setFeedback({ tone: "success", message: "Payroll draft prepared. Review every staff breakdown before submitting it for approval." });
     } catch (err) { setError(getApiErrorMessage(err)); }
