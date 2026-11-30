@@ -147,7 +147,7 @@ CREATE TABLE app.community_moderation_log (
  PRIMARY KEY(tenant_id,moderation_log_id),
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,actor_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
- CHECK(object_type IN('POST','COMMENT','REPORT')),
+ CHECK(object_type IN('POST','COMMENT','REPORT','EVENT')),
  CHECK(outcome IN('FLAGGED','HIDDEN','UNHIDDEN','REJECTED','REPORT_ACTIONED','REPORT_DISMISSED','PINNED','UNPINNED')),
  CHECK(char_length(reason) BETWEEN 1 AND 1000)
 );
