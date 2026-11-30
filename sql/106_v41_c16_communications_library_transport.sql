@@ -96,12 +96,13 @@ END $;
 REVOKE ALL ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) TO edu_app,edu_report;
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_library_fine_scope_c16 ON app.library_fine(tenant_id,institution_id,id);
 CREATE TABLE app.library_fine_waiver (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  fine_id uuid NOT NULL, requested_by_user_id uuid NOT NULL, reason text NOT NULL,
  requested_at timestamptz NOT NULL DEFAULT now(), status text NOT NULL DEFAULT 'PENDING',
  decided_by_user_id uuid, decided_at timestamptz, decision_reason text,
- CONSTRAINT fk_library_fine_waiver_fine FOREIGN KEY(fine_id) REFERENCES app.library_fine(id) ON DELETE RESTRICT,
+ CONSTRAINT fk_library_fine_waiver_fine FOREIGN KEY(tenant_id,institution_id,fine_id) REFERENCES app.library_fine(tenant_id,institution_id,id) ON DELETE RESTRICT,
  CHECK(char_length(reason) BETWEEN 1 AND 1000),
  CHECK(status IN ('PENDING','APPROVED','REJECTED')),
  CHECK((status='PENDING')=(decided_by_user_id IS NULL AND decided_at IS NULL)),
