@@ -125,7 +125,7 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                         leave.get("leave_type_id"), leaveYear, actorId, actorId, actorId);
                 balance = jdbc.queryForMap("""
                         SELECT leave_balance_id,credited_days,used_days FROM app.leave_balance
-                         WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
+                         WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE' FOR UPDATE
                         """, tenantId, leave.get("for_staff_profile_id"), leave.get("leave_type_id"), leaveYear);
             }
             BigDecimal available = balance == null ? BigDecimal.ZERO
