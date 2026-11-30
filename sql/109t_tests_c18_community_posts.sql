@@ -17,6 +17,11 @@ BEGIN
   END IF;
  END LOOP;
 
+ SELECT pg_get_functiondef('app.fn_community_photo_consent_guard()'::regprocedure) INTO v_definition;
+ IF position('student_guardian_link' IN v_definition)=0 OR position('consent_giver_user_id' IN v_definition)=0
+  OR position('WITHDRAWN' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_109_GUARDIAN_GRANT_AND_WITHDRAWAL_AUTHORITY_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_photo_consent_event'::regclass
    AND tgname='trg_community_photo_consent_append_only' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_CONSENT_NOT_APPEND_ONLY';
