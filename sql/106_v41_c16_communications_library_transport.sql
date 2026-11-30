@@ -142,7 +142,6 @@ ALTER TABLE app.transport_route ADD COLUMN IF NOT EXISTS fee_structure_reference
 ALTER TABLE app.transport_allocation ADD COLUMN IF NOT EXISTS pickup_stop_id uuid;
 ALTER TABLE app.transport_allocation ADD COLUMN IF NOT EXISTS drop_stop_id uuid;
 UPDATE app.transport_allocation SET pickup_stop_id=stop_id WHERE pickup_stop_id IS NULL;
-ALTER TABLE app.transport_allocation ALTER COLUMN pickup_stop_id SET NOT NULL;
 ALTER TABLE app.transport_allocation ADD CONSTRAINT fk_allocation_pickup_stop_scope
  FOREIGN KEY(tenant_id,institution_id,pickup_stop_id)
  REFERENCES app.route_stop(tenant_id,institution_id,id);
@@ -158,13 +157,13 @@ CREATE OR REPLACE VIEW app.v_transport_route_manifest AS
  SELECT r.tenant_id,r.institution_id,r.id AS route_id,r.route_name,r.vehicle_number,
         r.driver_name,r.driver_phone,r.total_capacity,r.allocated_seats,
         s.id AS stop_id,s.stop_name,s.stop_order,s.pickup_time,s.drop_time,
-        a.passenger_user_id,a.pickup_stop_id,a.drop_stop_id
+        a.passenger_user_id,COALESCE(a.pickup_stop_id,a.stop_id) AS pickup_stop_id,a.drop_stop_id
  FROM app.transport_route r
  JOIN app.route_stop s ON s.tenant_id=r.tenant_id AND s.institution_id=r.institution_id
   AND s.route_id=r.id
  LEFT JOIN app.transport_allocation a ON a.tenant_id=r.tenant_id
   AND a.institution_id=r.institution_id AND a.route_id=r.id AND a.status='ACTIVE'
-  AND (a.pickup_stop_id=s.id OR a.drop_stop_id=s.id);
+  AND (COALESCE(a.pickup_stop_id,a.stop_id)=s.id OR a.drop_stop_id=s.id);
 GRANT SELECT ON app.v_transport_route_manifest TO edu_app,edu_report;
 
 COMMIT;
