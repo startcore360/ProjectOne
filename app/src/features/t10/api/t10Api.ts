@@ -34,7 +34,7 @@ export type TransportRoute = {
 };
 export type RouteStop = {
   id: string; route_id: string; stop_name: string; pickup_time: string | null;
-  drop_time: string | null; fee_amount: number; stop_order: number;
+  drop_time: string | null; fee_amount: number; stop_order: number; fee_structure_reference?: string | null;
 };
 export type TransportAllocation = {
   id: string; route_id: string; route_name: string; stop_id: string; stop_name: string;
@@ -97,7 +97,7 @@ export const t10Api = {
     (await api.get<Array<{ route_name: string; vehicle_number: string; driver_name: string; driver_phone: string | null; total_capacity: number; allocated_seats: number; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; pickup_stop_id: string | null; drop_stop_id: string | null }>>(`/tenants/${tenant}/transport/routes/${routeId}/manifest`, { params: { institutionId: institution } })).data,
   createRoute: async (tenant: string, body: {
     institutionId: string; routeName: string; vehicleNumber: string; driverName: string; driverPhone: string;
-    capacity: number; transportFeeCode: string; stops: { name: string; pickupTime: string; dropTime: string; feeAmount: number; order: number }[];
+    capacity: number; transportFeeCode: string; stops: { name: string; pickupTime: string; dropTime: string; feeAmount: number; order: number; feeStructureReference?: string }[];
   }) => (await api.post(`/tenants/${tenant}/transport/routes`, body)).data,
   cancelRoute: async (tenant: string, institution: string, routeId: string) =>
     (await api.post(`/tenants/${tenant}/transport/routes/${routeId}/cancel`, null, { params: { institutionId: institution } })).data,
