@@ -46,6 +46,11 @@ BEGIN
   AND table_name='message_template' AND column_name='supported_variables') THEN
   RAISE EXCEPTION 'C16-106 message template variables missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.communication_opt_out'::regclass
+  AND pg_get_constraintdef(oid) LIKE '%IN_APP%' AND pg_get_constraintdef(oid) LIKE '%SMS%'
+  AND pg_get_constraintdef(oid) LIKE '%EMAIL%') THEN
+  RAISE EXCEPTION 'C16-106 channel opt-out must include all supported channels';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.message_dispatch'::regclass AND conname='ck_message_dispatch_provider_state') THEN
   RAISE EXCEPTION 'C16-106 dispatch must distinguish provider-not-configured from delivery';
  END IF;
