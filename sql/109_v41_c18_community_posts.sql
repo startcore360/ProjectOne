@@ -276,6 +276,8 @@ CREATE TRIGGER trg_community_attachment_scan_guard BEFORE INSERT OR UPDATE ON ap
 CREATE OR REPLACE FUNCTION app.fn_community_public_student_name_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
+ IF TG_OP='UPDATE' AND NEW.post_text IS NOT DISTINCT FROM OLD.post_text
+  AND NEW.status IS NOT DISTINCT FROM OLD.status AND NEW.audience_kind IS NOT DISTINCT FROM OLD.audience_kind THEN RETURN NEW; END IF;
  IF NEW.status='PUBLISHED' AND NEW.audience_kind='INSTITUTION' AND EXISTS(
   SELECT 1 FROM app.student_profile s WHERE s.tenant_id=NEW.tenant_id
    AND s.institution_id=NEW.institution_id AND s.status='ACTIVE'
@@ -387,7 +389,8 @@ CREATE OR REPLACE FUNCTION app.fn_community_public_student_name_comment_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
 DECLARE v_audience_kind text;
 BEGIN
- IF TG_OP='UPDATE' AND NEW.comment_text IS NOT DISTINCT FROM OLD.comment_text THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' AND NEW.comment_text IS NOT DISTINCT FROM OLD.comment_text AND NEW.status IS NOT DISTINCT FROM OLD.status THEN RETURN NEW; END IF;
+ IF NEW.status='HIDDEN' THEN RETURN NEW; END IF;
  SELECT audience_kind INTO v_audience_kind FROM app.community_post
   WHERE tenant_id=NEW.tenant_id AND community_post_id=NEW.community_post_id;
  IF v_audience_kind='INSTITUTION' AND EXISTS(
