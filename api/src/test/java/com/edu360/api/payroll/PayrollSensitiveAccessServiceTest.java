@@ -98,8 +98,12 @@ class PayrollSensitiveAccessServiceTest {
         UUID staff=UUID.randomUUID(),run=UUID.randomUUID();
         TenantPrincipal principal=new TenantPrincipal(tenant,user,null,null,false);
         service.setBankDetailsReadPort(bankDetails);
-        when(jdbc.query(anyString(),any(org.springframework.jdbc.core.ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT status")),
+                any(org.springframework.jdbc.core.ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
                 .thenReturn("LOCKED");
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT payroll_month")),
+                any(org.springframework.jdbc.core.ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
+                .thenReturn(java.time.LocalDate.of(2026,11,1));
         when(jdbc.query(anyString(),any(RowMapper.class),eq(tenant),eq(institution),eq(run)))
                 .thenAnswer(invocation->{
                     @SuppressWarnings("unchecked") RowMapper<Object> mapper=invocation.getArgument(1);
@@ -110,7 +114,7 @@ class PayrollSensitiveAccessServiceTest {
                     when(rs.getBigDecimal("net_amount")).thenReturn(new BigDecimal("5000"));
                     return List.of(mapper.mapRow(rs,0));
                 });
-        when(bankDetails.findForStaff(tenant,institution,staff)).thenReturn(Optional.empty());
+        when(bankDetails.findForStaff(tenant,institution,staff,java.time.LocalDate.of(2026,11,30))).thenReturn(Optional.empty());
 
         var export=service.bankCsv(tenant,principal,institution,run);
 
@@ -127,8 +131,12 @@ class PayrollSensitiveAccessServiceTest {
         UUID staff=UUID.randomUUID(),run=UUID.randomUUID();
         TenantPrincipal principal=new TenantPrincipal(tenant,user,null,null,false);
         service.setBankDetailsReadPort(bankDetails);
-        when(jdbc.query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT status")),
+                any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
                 .thenReturn("LOCKED");
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT payroll_month")),
+                any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
+                .thenReturn(java.time.LocalDate.of(2026,11,1));
         when(jdbc.query(anyString(),any(RowMapper.class),eq(tenant),eq(institution),eq(run)))
                 .thenAnswer(invocation->{
                     @SuppressWarnings("unchecked") RowMapper<Object> mapper=invocation.getArgument(1);
@@ -139,7 +147,7 @@ class PayrollSensitiveAccessServiceTest {
                     when(rs.getBigDecimal("net_amount")).thenReturn(new BigDecimal("123456.50"));
                     return List.of(mapper.mapRow(rs,0));
                 });
-        when(bankDetails.findForStaff(tenant,institution,staff)).thenReturn(Optional.of(
+        when(bankDetails.findForStaff(tenant,institution,staff,java.time.LocalDate.of(2026,11,30))).thenReturn(Optional.of(
                 new PayrollBankDetailsReadPort.BankDetails("Taylor Reed","Example Bank","00012345","IFSC0001")));
 
         var export=service.bankCsv(tenant,principal,institution,run);
