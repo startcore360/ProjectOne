@@ -167,7 +167,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
  @Transactional(readOnly=true) public List<Map<String,Object>> shortage(UUID tenant,TenantPrincipal actor,UUID institution,UUID classId,UUID programId){
   UUID department=programId==null?null:jdbc.query("SELECT department_id FROM app.program WHERE tenant_id=? AND institution_id=? AND program_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,programId);
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,department);
-  if(classId!=null&&programId!=null)throw new IllegalArgumentException("Choose either a class or a program, not both.");
+  if(classId!=null&&programId!=null)throw new BusinessRuleViolationException("ATTENDANCE_SHORTAGE_SCOPE_INVALID","Choose either a school class or a college program, not both.");
   return jdbc.queryForList("""
    SELECT p.full_name,p.student_code,p.admission_id,sec.section_name,
           sc.class_name,pr.program_name,sem.label AS semester_label,
