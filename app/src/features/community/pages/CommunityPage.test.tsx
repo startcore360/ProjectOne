@@ -40,6 +40,13 @@ describe("CommunityPage",()=>{
     expect(screen.queryByRole("heading",{name:"Create a post"})).not.toBeInTheDocument();
   });
 
+  it("uses College event wording for a College institution",async()=>{
+    renderCommunity(["COMMUNITY_LIKE_COMMENT"],"COLLEGE");
+    expect(await screen.findByText("Welcome back")).toBeInTheDocument();
+    expect(screen.getByText(/Institution updates, academic community discussions and college events/)).toBeInTheDocument();
+    expect(screen.getByRole("tab",{name:/College events/})).toBeInTheDocument();
+  });
+
   it("requires the child-photo declaration before a selected file can be attached",async()=>{
     vi.mocked(communityApi.upload).mockResolvedValue({fileId:"file-1"});
     vi.mocked(communityApi.createPost).mockResolvedValue({message:"Your post was submitted."});
