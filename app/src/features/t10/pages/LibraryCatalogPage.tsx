@@ -12,6 +12,15 @@ const NO_ACTIONS: string[] = [];
 const weekdays = [{ id: 1, label: "Mon" }, { id: 2, label: "Tue" }, { id: 3, label: "Wed" },
   { id: 4, label: "Thu" }, { id: 5, label: "Fri" }, { id: 6, label: "Sat" }, { id: 7, label: "Sun" }];
 
+function libraryStatusLabel(value: string): string {
+  const labels: Record<string,string> = {
+    AVAILABLE:"Available",ISSUED:"Issued",OVERDUE:"Overdue",LOST:"Lost",WITHDRAWN:"Withdrawn",
+    PENDING:"Awaiting approval",APPROVED:"Approved",REJECTED:"Not approved",WAIVED:"Waived",
+    OUTSTANDING:"Outstanding",PAID:"Paid",WAITING:"Waiting"
+  };
+  return labels[value] ?? "Status update";
+}
+
 export default function LibraryCatalogPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
   const institution = useActiveInstitutionId();
@@ -173,7 +182,7 @@ export default function LibraryCatalogPage() {
           <button type="submit" disabled={busy || !manageBookId || !accessionNumber.trim()}>Add copy</button>
         </form>
         {managedCopies.length === 0 ? <p>No individual copies recorded for this item.</p> :
-          <ul>{managedCopies.map((copy) => <li key={copy.id}>{copy.accession_number} — {copy.status}
+          <ul>{managedCopies.map((copy) => <li key={copy.id}>{copy.accession_number} — {libraryStatusLabel(copy.status)}
             {copy.status === "AVAILABLE" && <button type="button" disabled={busy} onClick={() => {
               setBusy(true); setError(""); setNotice("");
               void t10Api.withdrawCopy(tenant, institution, copy.id).then(async () => { setNotice("The available copy was withdrawn from circulation. Refresh the catalogue and contact your Library Admin if the copy still appears."); await loadManagedCopies(); await load(); })
@@ -313,7 +322,7 @@ export default function LibraryCatalogPage() {
         <div className="app-table-wrap"><table><thead><tr><th>Book</th><th>Member type</th><th>Reason</th><th>Status</th><th>Waived</th><th>Remaining</th></tr></thead>
           <tbody>{fineWaivers.map((item,index) => <tr key={item.requested_at + index}>
             <td>{item.title}</td><td>{item.borrower_role === "STUDENT" ? "Student" : "Staff"}</td><td>{item.reason}</td>
-            <td>{item.status}</td><td>INR {Number(item.waived_amount).toFixed(2)}</td><td>INR {Number(item.outstanding_balance).toFixed(2)}</td>
+            <td>{libraryStatusLabel(item.status)}</td><td>INR {Number(item.waived_amount).toFixed(2)}</td><td>INR {Number(item.outstanding_balance).toFixed(2)}</td>
           </tr>)}</tbody></table></div>
       </section>}
     </section>}
