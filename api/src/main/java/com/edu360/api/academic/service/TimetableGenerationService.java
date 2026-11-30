@@ -942,7 +942,9 @@ public class TimetableGenerationService {
                 .forEach(d -> canonical.append('|').append(d));
         cells.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .forEach(e -> e.getValue().stream().sorted(Comparator.comparingInt(TimetableConstraintSolver.Cell::dayOfWeek)
-                        .thenComparingInt(TimetableConstraintSolver.Cell::periodNo)).forEach(c -> canonical.append('|').append(e.getKey()).append(':').append(c)));
+                        .thenComparingInt(TimetableConstraintSolver.Cell::periodNo)
+                        .thenComparing(TimetableConstraintSolver.Cell::startTime)
+                        .thenComparing(TimetableConstraintSolver.Cell::endTime)).forEach(c -> canonical.append('|').append(e.getKey()).append(':').append(c)));
         limits.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> {
             canonical.append('|').append(e.getKey()).append(':')
                     .append(e.getValue().workingDays().stream().sorted().toList()).append(':')
@@ -951,13 +953,18 @@ public class TimetableGenerationService {
         });
         pins.stream().sorted(Comparator.comparing((TimetableConstraintSolver.Pin p) -> String.valueOf(p.allocationId()))
                 .thenComparingInt(TimetableConstraintSolver.Pin::dayOfWeek)
-                .thenComparingInt(TimetableConstraintSolver.Pin::periodNo)).forEach(p -> canonical.append('|').append(p));
+                .thenComparingInt(TimetableConstraintSolver.Pin::periodNo)
+                .thenComparing(p -> String.valueOf(p.roomId()))
+                .thenComparing(p -> String.valueOf(p.sectionId()))
+                .thenComparing(p -> String.valueOf(p.subjectGroupId()))).forEach(p -> canonical.append('|').append(p));
         existing.stream().sorted(Comparator.comparingInt(TimetableConstraintSolver.Existing::dayOfWeek)
                 .thenComparingInt(TimetableConstraintSolver.Existing::periodNo)
                 .thenComparing(s -> String.valueOf(s.teacherId()))
                 .thenComparing(s -> String.valueOf(s.roomId()))
                 .thenComparing(s -> String.valueOf(s.sectionId()))
-                .thenComparing(s -> String.valueOf(s.subjectGroupId()))).forEach(s -> canonical.append('|').append(s));
+                .thenComparing(s -> String.valueOf(s.subjectGroupId()))
+                .thenComparing(TimetableConstraintSolver.Existing::startTime)
+                .thenComparing(TimetableConstraintSolver.Existing::endTime)).forEach(s -> canonical.append('|').append(s));
         rooms.stream().sorted(Comparator.comparing(r -> r.roomId().toString()))
                 .forEach(room -> canonical.append('|').append(room));
         try {
