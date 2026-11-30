@@ -78,16 +78,27 @@ public class DisciplinaryIncidentService {
 
     @Transactional
     public List<Incident> list(TenantPrincipal principal, UUID institutionId) {
-        authorize(principal, institutionId, "DISCIPLINARY_INCIDENT_VIEW");
-        List<Incident> rows = jdbc.query("""
+        boolean guardian = isGuardian(principal);
+        if (!guardian) authorize(principal, institutionId, "DISCIPLINARY_INCIDENT_VIEW");
+        String sql = """
                 SELECT di.disciplinary_incident_id,di.institution_id,di.student_id,sp.full_name,
                        di.incident_date,di.severity,di.description,di.action_taken,di.status,di.created_at
                   FROM app.disciplinary_incident di
                   JOIN app.student_profile sp ON sp.tenant_id=di.tenant_id
                    AND sp.student_profile_id=di.student_id
                  WHERE di.tenant_id=? AND di.institution_id=?
-                 ORDER BY di.incident_date DESC,di.created_at DESC
-                """, this::mapIncident, principal.tenantId(), institutionId);
+                """ + (guardian ? """
+                   AND EXISTS (
+                     SELECT 1 FROM app.student_guardian_link gl
+                     JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id
+                       AND gp.guardian_profile_id=gl.guardian_profile_id
+                     WHERE gl.tenant_id=di.tenant_id AND gl.student_profile_id=di.student_id
+                       AND gl.status='ACTIVE' AND gp.user_account_id=?
+                   )
+                """ : "") + " ORDER BY di.incident_date DESC,di.created_at DESC";
+        List<Incident> rows = guardian
+                ? jdbc.query(sql, this::mapIncident, principal.tenantId(), institutionId, principal.userAccountId())
+                : jdbc.query(sql, this::mapIncident, principal.tenantId(), institutionId);
         rows.forEach(row -> audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW,
                 "DISCIPLINARY_INCIDENT_VIEW", "DISCIPLINARY_INCIDENT", row.incidentId(),
                 institutionId, null, Map.of("view", "LIST"), 1, "P", "SUCCESS")));
@@ -105,7 +116,13 @@ public class DisciplinaryIncidentService {
                  WHERE di.tenant_id=? AND di.disciplinary_incident_id=?
                 """, rs -> rs.next() ? mapIncident(rs, 0) : null, principal.tenantId(), incidentId);
         if (row == null) throw new ResourceNotFoundException("Disciplinary incident not found.");
-        authorize(principal, row.institutionId(), "DISCIPLINARY_INCIDENT_VIEW");
+        if (isGuardian(principal)) {
+            if (!guardianOwnsStudent(principal, row.studentId())) {
+                throw new ResourceNotFoundException("Disciplinary incident not found.");
+            }
+        } else {
+            authorize(principal, row.institutionId(), "DISCIPLINARY_INCIDENT_VIEW");
+        }
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "DISCIPLINARY_INCIDENT_VIEW",
                 "DISCIPLINARY_INCIDENT", incidentId, row.institutionId(), null,
                 Map.of("view", "DETAIL"), 1, "P", "SUCCESS"));
@@ -229,6 +246,22 @@ public class DisciplinaryIncidentService {
         if (row == null) throw new ResourceNotFoundException("Disciplinary incident not found.");
         authorize(principal, row.institutionId(), action);
         return row;
+    }
+
+    private boolean isGuardian(TenantPrincipal principal) {
+        return principal.userType() != null && "GUARDIAN".equals(principal.userType().name());
+    }
+
+    private boolean guardianOwnsStudent(TenantPrincipal principal, UUID studentId) {
+        Integer linked = jdbc.queryForObject("""
+                SELECT count(*)
+                  FROM app.student_guardian_link gl
+                  JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id
+                   AND gp.guardian_profile_id=gl.guardian_profile_id
+                 WHERE gl.tenant_id=? AND gl.student_profile_id=?
+                   AND gl.status='ACTIVE' AND gp.user_account_id=?
+                """, Integer.class, principal.tenantId(), studentId, principal.userAccountId());
+        return linked != null && linked > 0;
     }
 
     private UUID studentInstitution(UUID tenantId, UUID studentId) {
