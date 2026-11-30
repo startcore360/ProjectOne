@@ -167,8 +167,8 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     }
     if (institutionSummary && role.code === "UNIVERSITY_ADMIN") {
       return [
-        { label: "Institutions", value: String(institutionSummary.total), context: "All colleges in your university scope", icon: "building", href: "/university/institutions" },
-        { label: "Active institutions", value: String(institutionSummary.active), context: "Active colleges in your university scope", icon: "check-circle", href: "/university/institutions" },
+        { label: "All colleges", value: String(institutionSummary.total), context: "Tenant-wide institution total", icon: "building", href: "/university/institutions" },
+        { label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions" },
         { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text", href: "/approvals" },
       ];
     }
@@ -229,6 +229,11 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
               </Link>
             ))}
           </div>
+          {role.code === "UNIVERSITY_ADMIN" && institutionSummary && (
+            <p className="app-dashboard__data-status" role="note">
+              These are tenant-wide totals for all colleges, not per-college figures. Per-college figures need institution scope.
+            </p>
+          )}
           {isLeadershipDashboard && (
             <div className="app-dashboard__data-status" aria-live="polite">
               <span>
