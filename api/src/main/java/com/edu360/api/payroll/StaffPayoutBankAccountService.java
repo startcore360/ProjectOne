@@ -126,7 +126,8 @@ public class StaffPayoutBankAccountService {
                 SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?
                 """,rs->rs.next()?rs.getString(1):null,tenantId,institutionId);
         if(institutionType==null) throw new ResourceNotFoundException("The selected institution could not be found.");
-        String approverRole="SCHOOL".equalsIgnoreCase(institutionType)?"SCHOOL_PRINCIPAL":"FINANCE_DIRECTOR";
+        String approverRole="SCHOOL".equalsIgnoreCase(institutionType)?"SCHOOL_PRINCIPAL":"PRINCIPAL_COLLEGE";
+        if(approverRole.equalsIgnoreCase(activeRole)) approverRole="FINANCE_DIRECTOR";
         if(approverRole.equalsIgnoreCase(activeRole)) approverRole="MANAGEMENT";
         if(approverRole.equalsIgnoreCase(activeRole)) throw new BusinessRuleViolationException(
                 "INDEPENDENT_BANK_APPROVER_REQUIRED","A different authorised approver is required. Ask the institution Management post to review this request.");
