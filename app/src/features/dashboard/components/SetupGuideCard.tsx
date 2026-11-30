@@ -37,14 +37,19 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: D
               program: "Program",
               semester: "Semester",
               classes: "Program and Semester",
-              subjects: "Courses",
-              staff: "Faculty",
-              students: "Students",
+              subjects: "Course",
+              staff: "Faculty added",
+              staff_category: "Staff category set",
+              principal_approver: "Principal’s approver assigned",
+              attendance_location: "Attendance location set",
+              leave_policy: "Leave policy set",
+              fees: "First fee structure",
+              students: "Students added",
             };
             const schoolLabels: Record<string, string> = {
-              classes: "Classes and sections",
-              subjects: "Subjects",
-              staff: "Staff",
+              classes: "Class and Section",
+              subjects: "Subject",
+              staff: "Staff added",
               students: "Students",
             };
             const label = (institutionType === "COLLEGE" ? collegeLabels : schoolLabels)[step.key] ?? step.label;
