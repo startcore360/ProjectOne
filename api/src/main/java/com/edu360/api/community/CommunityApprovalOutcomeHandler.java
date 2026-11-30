@@ -19,7 +19,8 @@ import com.edu360.api.institution.AcademicCalendarEventRepository;
 public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
     private final JdbcTemplate jdbc;
     private final AcademicCalendarEventRepository calendar;
-    private final CommunityMessagePort messages;\n    private final CommunityFeePort fees;
+    private final CommunityMessagePort messages;
+    private final CommunityFeePort fees;
 
     @org.springframework.beans.factory.annotation.Autowired
     public CommunityApprovalOutcomeHandler(JdbcTemplate jdbc,AcademicCalendarEventRepository calendar,
