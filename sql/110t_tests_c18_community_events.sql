@@ -2,7 +2,7 @@
 DO $$
 DECLARE t text; v_definition text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['community_event','community_event_rsvp','community_event_notification',
+ FOREACH t IN ARRAY ARRAY['community_event_rsvp','community_event_notification',
   'community_event_attendance','community_event_gallery_item','community_event_gallery_student_tag'] LOOP
   IF to_regclass('app.'||t) IS NULL THEN RAISE EXCEPTION 'C18_110_MISSING_TABLE: %',t; END IF;
   IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=to_regclass('app.'||t)) THEN
@@ -13,6 +13,17 @@ BEGIN
    RAISE EXCEPTION 'C18_110_SCOPE_POLICIES_MISSING: %',t;
   END IF;
  END LOOP;
+ IF to_regclass('app.event') IS NULL OR to_regclass('app.community_event') IS NOT NULL
+  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='event' AND column_name='community_event_id')
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event'::regclass
+   AND tgname='trg_community_event_alias_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_110_EXISTING_EVENT_EXTENSION_MISSING';
+ END IF;
+ IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid='app.event'::regclass)
+  OR NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='event' AND policyname='p_tenant')
+  OR NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='event' AND policyname='p_institution') THEN
+  RAISE EXCEPTION 'C18_110_EXISTING_EVENT_RLS_MISSING';
+ END IF;
  SELECT pg_get_constraintdef(oid) INTO v_definition FROM pg_constraint
   WHERE conrelid='app.academic_calendar_event'::regclass AND conname='ck_academic_calendar_event_event_type';
  IF v_definition IS NULL OR position('COMMUNITY_EVENT' IN v_definition)=0 THEN
@@ -61,11 +72,11 @@ BEGIN
  IF position('COMPLETED' IN v_definition)=0 THEN
   RAISE EXCEPTION 'C18_110_COMPLETED_EVENT_CALENDAR_GUARD_MUST_ALLOW_COMPLETION';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event'::regclass
   AND tgname='trg_community_event_calendar_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_CALENDAR_APPROVAL_GUARD_MISSING';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event'::regclass
   AND tgname='trg_community_event_moderation_log' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_EVENT_REJECTION_AUDIT_MISSING';
  END IF;
@@ -75,27 +86,27 @@ BEGIN
   OR position('REJECTED' IN v_definition)=0 THEN
   RAISE EXCEPTION 'C18_110_EVENT_REJECTION_REASON_AUDIT_MISSING';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event'::regclass
   AND tgname='trg_community_event_moderation_log' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_EVENT_REJECTION_MODERATION_LOG_MISSING';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.event'::regclass
   AND conname='community_event_approved_by_user_id_check') THEN
   -- PostgreSQL auto-names CHECK constraints; use the actual definition as a stable contract fallback.
-  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.event'::regclass
    AND contype='c' AND pg_get_constraintdef(oid) LIKE '%approved_by_user_id%proposed_by_user_id%') THEN
    RAISE EXCEPTION 'C18_110_SELF_APPROVAL_GUARD_MISSING';
   END IF;
  END IF;
  SELECT pg_get_constraintdef(oid) INTO v_definition FROM pg_constraint
-  WHERE conrelid='app.community_event'::regclass AND contype='c'
+  WHERE conrelid='app.event'::regclass AND contype='c'
     AND pg_get_constraintdef(oid) LIKE '%calendar_event_id%';
  IF v_definition IS NULL OR position('COMPLETED' IN v_definition)=0 THEN
   RAISE EXCEPTION 'C18_110_COMPLETED_EVENT_MUST_RETAIN_CALENDAR_LINK';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.event'::regclass
   AND contype='f' AND confrelid='app.approval_request'::regclass)
-  OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
+  OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.event'::regclass
   AND contype='f' AND confrelid='app.academic_calendar_event'::regclass) THEN
   RAISE EXCEPTION 'C18_110_APPROVAL_OR_CALENDAR_LINK_MISSING';
  END IF;
