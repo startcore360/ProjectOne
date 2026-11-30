@@ -27,6 +27,18 @@ BEGIN
  IF to_regprocedure('app.fn_community_event_promote_waitlist()') IS NULL THEN
   RAISE EXCEPTION 'C18_110_WAITLIST_PROMOTION_FUNCTION_MISSING';
  END IF;
+ SELECT pg_get_functiondef('app.fn_community_event_rsvp_capacity()'::regprocedure) INTO v_definition;
+ IF position('FOR UPDATE' IN v_definition)=0 OR position('WAITLISTED' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_CAPACITY_SERIALIZATION_OR_WAITLIST_ASSIGNMENT_MISSING';
+ END IF;
+ SELECT pg_get_functiondef('app.fn_community_event_promote_waitlist()'::regprocedure) INTO v_definition;
+ IF position('SKIP LOCKED' IN v_definition)=0 OR position('WAITLIST_PROMOTED' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_FIRST_WAITLIST_PROMOTION_OR_NOTIFICATION_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM ref.approval_process WHERE process_code='EVENT')
+  OR NOT EXISTS(SELECT 1 FROM ref.approval_chain_step WHERE process_code='EVENT' AND action_code='EVENT_APPROVE') THEN
+  RAISE EXCEPTION 'C18_110_EXISTING_EVENT_APPROVAL_CHAIN_MISSING';
+ END IF;
  SELECT pg_get_functiondef('app.fn_community_event_gallery_guard()'::regprocedure) INTO v_definition;
  IF position('COMPLETED' IN v_definition)=0 THEN
   RAISE EXCEPTION 'C18_110_GALLERY_MUST_WAIT_FOR_EVENT_COMPLETION';
