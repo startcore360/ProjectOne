@@ -2,6 +2,7 @@ package com.edu360.api.academic.service;
 
 import com.edu360.api.attendance.SubstitutePlanningAttendanceReadPort;
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.institution.dto.AcademicSessionResponse;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.exception.UnauthorizedException;
@@ -144,6 +145,31 @@ public class TimetableGenerationService {
               FROM app.subject_weekly_requirement
              WHERE tenant_id=? AND institution_id=? AND subject_allocation_id=?
             """, tenantId, input.institutionId(), input.subjectAllocationId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AcademicSessionResponse> sessionsForTimetable(UUID tenantId, TenantPrincipal actor,
+            UUID institutionId) {
+        UUID department = activeDepartment(tenantId, actor);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
+        return jdbc.query("""
+            SELECT academic_session_id,tenant_id,institution_id,session_label,start_date,end_date,
+                   academic_year,status,row_version,is_current
+              FROM app.academic_session
+             WHERE tenant_id=? AND (institution_id=? OR institution_id IS NULL)
+             ORDER BY academic_year DESC,start_date DESC
+            """, (rs, n) -> new AcademicSessionResponse(
+                rs.getObject("academic_session_id", UUID.class),
+                rs.getObject("tenant_id", UUID.class),
+                rs.getObject("institution_id", UUID.class),
+                rs.getString("session_label"),
+                rs.getDate("start_date").toLocalDate(),
+                rs.getDate("end_date").toLocalDate(),
+                rs.getInt("academic_year"),
+                rs.getString("status"),
+                rs.getInt("row_version"),
+                rs.getBoolean("is_current")),
+            tenantId, institutionId);
     }
 
     @Transactional(readOnly = true)
