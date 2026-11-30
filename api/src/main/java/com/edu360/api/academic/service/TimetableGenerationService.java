@@ -554,11 +554,24 @@ public class TimetableGenerationService {
         authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", departmentId);
         run.put("report_json", readJsonMap(run.get("report_json")));
         run.put("slots", jdbc.queryForList("""
-            SELECT timetable_slot_id,section_id,subject_group_id,subject_allocation_id,teacher_id,
-                   room_id,day_of_week,period_no,start_time,end_time,status
-              FROM app.timetable_slot
-             WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
-             ORDER BY day_of_week,period_no,section_id,subject_group_id
+            SELECT ts.timetable_slot_id,ts.section_id,ts.subject_group_id,ts.subject_allocation_id,ts.teacher_id,
+                   ts.room_id,ts.day_of_week,ts.period_no,ts.start_time,ts.end_time,ts.status,
+                   sub.subject_name,sp.full_name AS teacher_name,
+                   COALESCE(sec.section_name,sg.group_name,'Teaching group') AS target_name,
+                   COALESCE(rm.name,rm.room_number,'No room assigned') AS room_name
+              FROM app.timetable_slot ts
+              LEFT JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
+               AND sa.subject_allocation_id=ts.subject_allocation_id
+              LEFT JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
+               AND co.course_offering_id=sa.course_offering_id
+              LEFT JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+              LEFT JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              LEFT JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+              LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id
+              LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
+              LEFT JOIN app.room rm ON rm.tenant_id=ts.tenant_id AND rm.institution_id=ts.institution_id AND rm.room_id=ts.room_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
+             ORDER BY ts.day_of_week,ts.period_no,ts.section_id,ts.subject_group_id
             """, tenantId, institutionId, runId));
         return run;
     }
