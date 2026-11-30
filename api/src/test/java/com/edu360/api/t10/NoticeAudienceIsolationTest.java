@@ -14,6 +14,10 @@ import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.PermissionDecision;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -22,8 +26,10 @@ class NoticeAudienceIsolationTest {
     @Test
     void nonGuardianAudienceQueryIsBoundToTenantInstitutionAndActiveUserScope() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        T10DomainService service = new T10DomainService(jdbc,
-                mock(PermissionEvaluatorService.class), mock(AuditLogService.class));
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        when(permissions.can(any(RbacPrincipal.class),anyString(),any(RbacScope.class),any(RbacTarget.class)))
+                .thenReturn(PermissionDecision.allow());
+        T10DomainService service = new T10DomainService(jdbc,permissions,mock(AuditLogService.class));
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), student = UUID.randomUUID();
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
         TenantPrincipal principal = new TenantPrincipal(tenant, student, UserType.STUDENT, "Student", false);
@@ -43,8 +49,10 @@ class NoticeAudienceIsolationTest {
     @Test
     void guardianAudienceCannotMatchClassWithoutAnActiveLinkInSameTenantAndInstitution() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        T10DomainService service = new T10DomainService(jdbc,
-                mock(PermissionEvaluatorService.class), mock(AuditLogService.class));
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        when(permissions.can(any(RbacPrincipal.class),anyString(),any(RbacScope.class),any(RbacTarget.class)))
+                .thenReturn(PermissionDecision.allow());
+        T10DomainService service = new T10DomainService(jdbc,permissions,mock(AuditLogService.class));
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), guardian = UUID.randomUUID();
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
         TenantPrincipal parent = new TenantPrincipal(tenant, guardian, UserType.GUARDIAN, "Parent", false);
@@ -62,8 +70,10 @@ class NoticeAudienceIsolationTest {
     @Test
     void guardianNoticeQueryRequiresOwnActiveLinkAndMatchingInstitutionAndChildAcademicScope() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        T10DomainService service = new T10DomainService(jdbc,
-                mock(PermissionEvaluatorService.class), mock(AuditLogService.class));
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        when(permissions.can(any(RbacPrincipal.class),anyString(),any(RbacScope.class),any(RbacTarget.class)))
+                .thenReturn(PermissionDecision.allow());
+        T10DomainService service = new T10DomainService(jdbc,permissions,mock(AuditLogService.class));
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), guardian = UUID.randomUUID();
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
         TenantPrincipal parent = new TenantPrincipal(tenant, guardian, UserType.GUARDIAN, "Parent", false);
