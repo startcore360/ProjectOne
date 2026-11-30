@@ -44,5 +44,7 @@ class AcademicYearRolloverServiceTest {
         assertEquals(3,response.copied().get("unpaidDuesCarried"));
         assertTrue(response.message().contains("Nothing new was created"));
         verify(jdbc,times(2)).update(anyString(),any(Object[].class));
+        verify(jdbc,never()).update(contains("INSERT INTO app.section"),any(Object[].class));
+        verify(jdbc,never()).update(contains("INSERT INTO app.academic_year_dues_carry"),any(Object[].class));
     }
 }
