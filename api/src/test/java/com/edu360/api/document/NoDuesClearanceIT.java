@@ -95,6 +95,30 @@ class NoDuesClearanceIT {
     }
 
     @Test
+    void bonafideAndTransferCertificateTemplatesAreSupported() {
+        String check=jdbc.queryForObject("""
+            SELECT pg_get_constraintdef(oid) FROM pg_constraint
+             WHERE conrelid='app.certificate_template'::regclass
+               AND contype='c' AND pg_get_constraintdef(oid) LIKE '%BONAFIDE%'
+            """,String.class);
+        assertThat(check).contains("BONAFIDE","TRANSFER_CERTIFICATE");
+    }
+
+    @Test
+    void noDuesOverrideTriggerAuditsActorReasonAndCertificateRequestScope() {
+        String function=jdbc.queryForObject("""
+            SELECT pg_get_functiondef(tgfoid) FROM pg_trigger
+             WHERE tgrelid='app.certificate_request'::regclass
+               AND tgname='trg_audit_certificate_no_dues_override' AND NOT tgisinternal
+            """,String.class);
+        assertThat(function).contains("certificate_no_dues_override_audit",
+                "no_dues_override_by_user_id","no_dues_override_reason");
+        String auditDefinition=jdbc.queryForObject(
+                "SELECT pg_get_tabledef('app.certificate_no_dues_override_audit'::regclass)",String.class);
+        assertThat(auditDefinition).contains("tenant_id","institution_id","reason","requested_by_user_id","approved_by_user_id");
+    }
+
+    @Test
     void noDuesViewIsSecurityInvokerAndDoesNotTreatUnavailableFeeDataAsClear() {
         String definition = jdbc.queryForObject("""
             SELECT pg_get_viewdef('app.v_fee_invoice'::regclass,true)
