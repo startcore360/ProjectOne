@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import api from "../../../services/axios";
 import { RolePortalFeed } from "./RolePortalFeed";
 
@@ -47,4 +47,17 @@ describe("RolePortalFeed", () => {
     expect(screen.queryByText("secret-uuid")).not.toBeInTheDocument();
     expect(screen.queryByText("secret-student")).not.toBeInTheDocument();
   });
+  it("does not let a slow response for a previously selected child replace the current child's data", async () => {
+    let resolveOld: ((value: unknown) => void) | undefined;
+    const oldResponse = new Promise((resolve) => { resolveOld = resolve; });
+    vi.mocked(api.get).mockReturnValueOnce(oldResponse as never)
+      .mockResolvedValueOnce({ data: [{ title: "Current child result" }] } as never);
+    const view = render(<RolePortalFeed title="Results" endpoint="/guardian/children/old/results" emptyTitle="No results" emptyMessage="None." description="RESULTS" />);
+    view.rerender(<RolePortalFeed title="Results" endpoint="/guardian/children/current/results" emptyTitle="No results" emptyMessage="None." description="RESULTS" />);
+    expect(await screen.findByText("Current child result")).toBeInTheDocument();
+    await act(async () => { resolveOld?.({ data: [{ title: "Previous child result" }] }); });
+    expect(screen.getByText("Current child result")).toBeInTheDocument();
+    expect(screen.queryByText("Previous child result")).not.toBeInTheDocument();
+  });
+
 });
