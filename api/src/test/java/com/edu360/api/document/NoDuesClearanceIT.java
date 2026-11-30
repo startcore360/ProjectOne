@@ -113,9 +113,11 @@ class NoDuesClearanceIT {
             """,String.class);
         assertThat(function).contains("certificate_no_dues_override_audit",
                 "no_dues_override_by_user_id","no_dues_override_reason");
-        String auditDefinition=jdbc.queryForObject(
-                "SELECT pg_get_tabledef('app.certificate_no_dues_override_audit'::regclass)",String.class);
-        assertThat(auditDefinition).contains("tenant_id","institution_id","reason","requested_by_user_id","approved_by_user_id");
+        String auditColumns=jdbc.queryForObject("""
+            SELECT string_agg(column_name,',') FROM information_schema.columns
+             WHERE table_schema='app' AND table_name='certificate_no_dues_override_audit'
+            """,String.class);
+        assertThat(auditColumns).contains("tenant_id","institution_id","reason","requested_by_user_id","approved_by_user_id");
     }
 
     @Test
