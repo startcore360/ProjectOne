@@ -85,7 +85,8 @@ public class StatutoryComponentService {
 
     private static void validate(ComponentCommand command) {
         if(command==null || command.componentCode()==null || command.componentCode().isBlank()
-                || command.componentKind()==null || command.calculationBasis()==null) {
+                || command.componentKind()==null || command.calculationBasis()==null
+                || (!command.statutory() && (command.componentName()==null || command.componentName().isBlank()))) {
             throw new IllegalArgumentException("Enter a component code, kind and calculation rule.");
         }
         if(!List.of("EARNING","DEDUCTION").contains(command.componentKind())
