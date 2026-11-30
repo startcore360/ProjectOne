@@ -152,6 +152,25 @@ class CommunityServiceTest {
     }
 
     @Test
+    void postPhotoDeclarationIsRecordedWithActorAndTimestamp(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),file=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"SCHOOL_ADMIN",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        try{
+            service().createPost(new RbacPrincipal(tenant,user),
+                    new CommunityService.PostCommand(institution,"Photo update","INSTITUTION",null,List.of(file),List.of(),true,true));
+            org.mockito.ArgumentCaptor<com.edu360.api.audit.AuditEntry> entry=
+                    org.mockito.ArgumentCaptor.forClass(com.edu360.api.audit.AuditEntry.class);
+            verify(audit).record(entry.capture());
+            assertThat(entry.getValue().newValues()).containsEntry("photo_consent_declaration",true);
+            assertThat(entry.getValue().newValues()).containsKey("actor").containsKey("recorded_at");
+            assertThat(entry.getValue().newValues().get("actor")).isEqualTo(user.toString());
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
+    @Test
     void photoConsentUsesTheAuthenticatedGuardianAsGiverAndRecorder(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),student=UUID.randomUUID();
         com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
