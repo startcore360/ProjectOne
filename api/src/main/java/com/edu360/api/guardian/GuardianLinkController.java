@@ -398,6 +398,7 @@ public class GuardianLinkController {
                    sec.section_name,sc.class_name AS class_or_program,v.label AS subject_name,false AS substituted_today
               FROM app.class_teacher_assignment cta
               JOIN app.staff_assignment st ON st.tenant_id=cta.tenant_id AND st.staff_assignment_id=cta.staff_assignment_id
+               AND st.status='ACTIVE' AND st.effective_from<=current_date AND (st.effective_to IS NULL OR st.effective_to>=current_date)
               JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
               JOIN app.section sec ON sec.tenant_id=cta.tenant_id AND sec.section_id=cta.section_id
               JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
