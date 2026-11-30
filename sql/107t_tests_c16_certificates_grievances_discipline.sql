@@ -29,6 +29,11 @@ BEGIN
  THEN
   RAISE EXCEPTION 'C16-107 grievance escalation timestamp missing';
  END IF;
+ IF to_regclass('app.v_grievance_escalation_due') IS NULL
+ OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.grievance_case'::regclass
+  AND tgname='trg_grievance_escalation_deadline' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C16-107 grievance escalation deadline workflow missing';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
   AND table_name='disciplinary_incident' AND column_name='incident_number') THEN
   RAISE EXCEPTION 'C16-107 disciplinary incident number missing';
