@@ -659,7 +659,7 @@ public class TimetableGenerationService {
                AND r.subject_allocation_id=ts.subject_allocation_id
               LEFT JOIN app.room rm ON rm.tenant_id=ts.tenant_id AND rm.institution_id=ts.institution_id AND rm.room_id=ts.room_id
              WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
-               AND r.required_room_kind IS NOT NULL AND (rm.room_id IS NULL OR rm.kind<>r.required_room_kind)
+               AND r.required_room_kind IS NOT NULL AND (rm.room_id IS NULL OR rm.kind IS DISTINCT FROM r.required_room_kind)
             """, Integer.class, tenantId, institutionId, runId);
         if (wrongRoom != null && wrongRoom > 0) {
             throw rule("TIMETABLE_ROOM_REQUIREMENT", "One or more draft lessons do not use the required room type. Assign a suitable room and try again.");
