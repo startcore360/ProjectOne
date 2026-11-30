@@ -19,7 +19,7 @@ import com.edu360.api.institution.AcademicCalendarEventRepository;
 public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
     private final JdbcTemplate jdbc;
     private final AcademicCalendarEventRepository calendar;
-    private final CommunityMessagePort messages;
+    private final CommunityMessagePort messages;\n    private final CommunityFeePort fees;
 
     public CommunityApprovalOutcomeHandler(JdbcTemplate jdbc,AcademicCalendarEventRepository calendar,
             @org.springframework.beans.factory.annotation.Autowired(required=false) CommunityMessagePort messages){
@@ -46,8 +46,8 @@ public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
             if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_APPROVAL_STATE","The post is no longer awaiting approval or cannot be approved by its author.");
         } else {
             if(approved){
-                var event=jdbc.query("select institution_id,title,starts_at,ends_at from app.community_event where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
-                        rs->rs.next()?new EventRow(rs.getObject(1,UUID.class),rs.getString(2),rs.getTimestamp(3).toInstant(),rs.getTimestamp(4).toInstant()):null,
+                var event=jdbc.query("select institution_id,title,starts_at,ends_at,fee_amount from app.community_event where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
+                        rs->rs.next()?new EventRow(rs.getObject(1,UUID.class),rs.getString(2),rs.getTimestamp(3).toInstant(),rs.getTimestamp(4).toInstant(),rs.getBigDecimal(5)):null,
                         tenantId,subject,actorUserId);
                 if(event==null) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event is no longer awaiting approval or cannot be approved by its organiser.");
                 UUID session=jdbc.query("select academic_session_id from app.academic_session where tenant_id=? and institution_id=? and is_current=true order by start_date desc limit 1",
@@ -64,14 +64,20 @@ public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
                 int changed=jdbc.update("update app.community_event set status='APPROVED',approved_by_user_id=?,approved_at=?,approval_reason=null,calendar_event_id=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
                         actorUserId,now,calendarEvent.getAcademicCalendarEventId(),actorUserId,tenantId,subject,actorUserId);
                 if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event changed while approval was being completed.");
+                jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_APPROVED')",
+                        tenantId,UUID.randomUUID(),event.institutionId(),subject,request.getRequestedByUserId());
+                if(event.feeAmount()!=null&&event.feeAmount().signum()>0&&fees!=null)
+                    fees.requestEventFee(tenantId,event.institutionId(),subject,event.feeAmount());
                 if(messages!=null) messages.enqueue(tenantId,event.institutionId(),subject,"EVENT_APPROVED");
             }else{
                 int changed=jdbc.update("update app.community_event set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
                         actorUserId,now,reason,actorUserId,tenantId,subject,actorUserId);
                 if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event is no longer awaiting approval or cannot be rejected by its organiser.");
+                jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_REJECTED')",
+                        tenantId,UUID.randomUUID(),request.getInstitutionId(),subject,request.getRequestedByUserId());
                 if(messages!=null) messages.enqueue(tenantId,request.getInstitutionId(),subject,"EVENT_REJECTED");
             }
         }
     }
-    private record EventRow(UUID institutionId,String title,Instant startsAt,Instant endsAt){}
+    private record EventRow(UUID institutionId,String title,Instant startsAt,Instant endsAt,java.math.BigDecimal feeAmount){}
 }
