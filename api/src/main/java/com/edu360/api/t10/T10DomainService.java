@@ -239,7 +239,8 @@ public class T10DomainService {
         return jdbc.queryForList("""
             SELECT c.id,c.book_id,b.title,c.copy_id,cp.accession_number,c.borrower_user_id,
                    c.borrower_role,c.issued_at,c.due_date,c.returned_at,c.status,
-                   CASE WHEN c.returned_at IS NULL THEN app.fn_library_fine_amount(c.tenant_id,c.institution_id,c.due_date)
+                   CASE WHEN c.returned_at IS NULL THEN app.fn_library_fine_amount(c.tenant_id,c.institution_id,c.due_date,
+                            CASE WHEN c.borrower_role='STUDENT' THEN 'STUDENT' ELSE 'STAFF' END)
                         ELSE c.accrued_fine END AS current_fine
               FROM app.book_circulation c
               JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
@@ -347,20 +348,67 @@ public class T10DomainService {
     @Transactional
     public Map<String,Object> returnBook(UUID tenant,TenantPrincipal p,UUID institution,UUID circulation) {
         allow(tenant,p.userAccountId(),"BOOK_ISSUE_RETURN",institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("SELECT book_id,copy_id,due_date,borrower_user_id FROM app.book_circulation WHERE id=? AND tenant_id=? AND institution_id=? AND returned_at IS NULL FOR UPDATE",circulation,tenant,institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT book_id,copy_id,due_date,borrower_user_id,borrower_role FROM app.book_circulation WHERE id=? AND tenant_id=? AND institution_id=? AND returned_at IS NULL FOR UPDATE",circulation,tenant,institution);
         if(rows.isEmpty()) throw new BusinessRuleViolationException("CIRCULATION_NOT_OPEN","Open circulation not found.");
         Map<String,Object> row=rows.get(0);
         jdbc.update("UPDATE app.book_circulation SET returned_at=now(),status='RETURNED' WHERE id=? AND tenant_id=? AND institution_id=?",circulation,tenant,institution);
         if(row.get("copy_id")!=null) jdbc.update("UPDATE app.book_copy SET status='AVAILABLE' WHERE id=? AND tenant_id=? AND institution_id=?",row.get("copy_id"),tenant,institution);
         int catalogChanged=jdbc.update("UPDATE app.library_catalog SET available_copies=LEAST(total_copies,available_copies+1) WHERE id=? AND tenant_id=? AND institution_id=?",row.get("book_id"),tenant,institution);
         if(catalogChanged!=1) throw new BusinessRuleViolationException("CATALOG_ITEM_NOT_FOUND","The circulation catalog item is no longer available.");
-        BigDecimal fine=jdbc.queryForObject("SELECT app.fn_library_fine_amount(?,?,?)",BigDecimal.class,tenant,institution,row.get("due_date"));
+        BigDecimal fine=jdbc.queryForObject("SELECT app.fn_library_fine_amount(?,?,?,?)",BigDecimal.class,tenant,institution,row.get("due_date"),"STUDENT".equals(row.get("borrower_role"))?"STUDENT":"STAFF");
         if(fine!=null&&fine.signum()>0) {
             UUID fineId=UUID.randomUUID();
             jdbc.update("INSERT INTO app.library_fine(id,tenant_id,institution_id,circulation_id,amount,status) VALUES (?,?,?, ?,?,'OUTSTANDING')",fineId,tenant,institution,circulation,fine);
             jdbc.update("UPDATE app.book_circulation SET accrued_fine=? WHERE id=?",fine,circulation);
         }
         return Map.of("circulationId",circulation,"status","RETURNED","fineAssessed",fine==null?BigDecimal.ZERO:fine);
+    }
+    @Transactional
+    public Map<String,Object> renewBook(UUID tenant,TenantPrincipal p,UUID institution,UUID circulation,LocalDate newDueDate) {
+        allow(tenant,p.userAccountId(),"BOOK_ISSUE_RETURN",institution);
+        if(newDueDate==null||!newDueDate.isAfter(LocalDate.now()))
+            throw new BusinessRuleViolationException("INVALID_DUE_DATE","Renewal due date must be after today.");
+        Map<String,Object> row=jdbc.query("""
+            SELECT book_id,borrower_role,renewal_count FROM app.book_circulation
+             WHERE id=? AND tenant_id=? AND institution_id=? AND returned_at IS NULL
+             FOR UPDATE
+            """,rs->rs.next()?Map.of("bookId",rs.getObject("book_id",UUID.class),
+                "borrowerRole",rs.getString("borrower_role"),"renewalCount",rs.getInt("renewal_count")):null,
+                circulation,tenant,institution);
+        if(row==null) throw new BusinessRuleViolationException("CIRCULATION_NOT_OPEN","Only an open circulation can be renewed.");
+        String memberType="STUDENT".equals(row.get("borrowerRole"))?"STUDENT":"STAFF";
+        Integer maximum=jdbc.query("""
+            SELECT max_renewals FROM app.library_member_fine_policy
+             WHERE tenant_id=? AND institution_id=? AND member_type=?
+            """,rs->rs.next()?rs.getInt(1):0,tenant,institution,memberType);
+        if(((Number)row.get("renewalCount")).intValue()>=maximum)
+            throw new BusinessRuleViolationException("RENEWAL_LIMIT_REACHED","The renewal limit for this borrower type has been reached. Ask the Library Admin for help.");
+        Integer waiting=jdbc.queryForObject("SELECT count(*) FROM app.library_reservation WHERE tenant_id=? AND institution_id=? AND book_id=? AND status='WAITING'",Integer.class,tenant,institution,row.get("bookId"));
+        if(waiting!=null&&waiting>0) throw new BusinessRuleViolationException("BOOK_RESERVED_BY_ANOTHER_MEMBER","This title is reserved by another member and cannot be renewed.");
+        jdbc.update("UPDATE app.book_circulation SET due_date=?,renewal_count=renewal_count+1 WHERE id=? AND tenant_id=? AND institution_id=?",newDueDate,circulation,tenant,institution);
+        return Map.of("status","RENEWED","dueDate",newDueDate);
+    }
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> libraryOverdue(UUID tenant,TenantPrincipal p,UUID institution) {
+        allow(tenant,p.userAccountId(),"BOOK_ISSUE_RETURN",institution);
+        return jdbc.queryForList("SELECT circulation_id,title,copy_id,borrower_user_id,borrower_role,due_date,calendar_days_overdue,accrued_fine FROM app.v_library_overdue WHERE tenant_id=? AND institution_id=? ORDER BY due_date",tenant,institution);
+    }
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> memberFinePolicies(UUID tenant,TenantPrincipal p,UUID institution) {
+        allow(tenant,p.userAccountId(),"LIBRARY_SETTINGS_SET",institution);
+        return jdbc.queryForList("SELECT member_type,grace_period_days,daily_amount,maximum_amount,max_renewals FROM app.library_member_fine_policy WHERE tenant_id=? AND institution_id=? ORDER BY member_type",tenant,institution);
+    }
+    @Transactional
+    public Map<String,Object> updateMemberFinePolicy(UUID tenant,TenantPrincipal p,LibraryController.MemberFinePolicyRequest r) {
+        allow(tenant,p.userAccountId(),"LIBRARY_SETTINGS_SET",r.institutionId());
+        if(!List.of("STUDENT","STAFF").contains(r.memberType())||r.gracePeriodDays()<0||r.dailyAmount()==null||r.dailyAmount().signum()<0||r.maximumAmount()==null||r.maximumAmount().signum()<0||r.maxRenewals()<0)
+            throw new BusinessRuleViolationException("INVALID_MEMBER_FINE_POLICY","Borrower type, grace days, daily fine, maximum fine and renewal limit must be valid.");
+        jdbc.update("""
+            INSERT INTO app.library_member_fine_policy(id,tenant_id,institution_id,member_type,grace_period_days,daily_amount,maximum_amount,max_renewals,updated_by)
+            VALUES (?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(tenant_id,institution_id,member_type) DO UPDATE SET grace_period_days=EXCLUDED.grace_period_days,daily_amount=EXCLUDED.daily_amount,maximum_amount=EXCLUDED.maximum_amount,max_renewals=EXCLUDED.max_renewals,updated_at=now(),updated_by=EXCLUDED.updated_by
+            """,UUID.randomUUID(),tenant,r.institutionId(),r.memberType(),r.gracePeriodDays(),r.dailyAmount(),r.maximumAmount(),r.maxRenewals(),p.userAccountId());
+        return Map.of("memberType",r.memberType(),"gracePeriodDays",r.gracePeriodDays(),"dailyAmount",r.dailyAmount(),"maximumAmount",r.maximumAmount(),"maxRenewals",r.maxRenewals());
     }
     @Transactional
     public Map<String,Object> reserveBook(UUID tenant,TenantPrincipal p,LibraryController.ReservationRequest r) {
