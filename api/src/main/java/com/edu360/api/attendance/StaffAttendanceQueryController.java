@@ -29,6 +29,15 @@ public class StaffAttendanceQueryController {
     private final StaffAttendanceQueryService service;
     private final PermissionEvaluatorService permissions;
 
+    @GetMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/staff-attendance/dashboard",
+            "/api/tenants/{tenantId}/institutions/{institutionId}/staff-attendance/dashboard"})
+    public ResponseEntity<PrincipalAttendanceDashboardReadPort.DashboardCounts> dashboard(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @RequestParam LocalDate date, Authentication authentication) {
+        authorize(authentication,tenantId,institutionId);
+        return ResponseEntity.ok(service.dashboardCounts(tenantId,institutionId,date));
+    }
+
     @GetMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/staff-attendance/register",
             "/api/tenants/{tenantId}/institutions/{institutionId}/staff-attendance/register"})
     public ResponseEntity<StaffAttendanceQueryService.Register> register(@PathVariable UUID tenantId,
