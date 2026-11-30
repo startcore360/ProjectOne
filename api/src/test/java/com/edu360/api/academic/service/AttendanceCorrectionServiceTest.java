@@ -17,6 +17,23 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 
 class AttendanceCorrectionServiceTest {
     @Test
+    void missingCorrectionStatusIsRejectedBeforeAnyRecordLookup() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        AttendanceCorrectionService service=new AttendanceCorrectionService(jdbc,
+                mock(PermissionEvaluatorService.class),mock(ApprovalRequestRepository.class),
+                mock(ApprovalStepRepository.class));
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+
+        assertThatThrownBy(()->service.request(tenant,new TenantPrincipal(tenant,user,null,"Teacher",false),
+                institution,UUID.randomUUID(),UUID.randomUUID(),null,"Reason required"))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("valid attendance status");
+
+        verify(jdbc,never()).queryForMap(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.<Object[]>any());
+    }
+
+    @Test
     void correctionReasonIsRequiredBeforeAnyRecordLookup() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         AttendanceCorrectionService service=new AttendanceCorrectionService(jdbc,
