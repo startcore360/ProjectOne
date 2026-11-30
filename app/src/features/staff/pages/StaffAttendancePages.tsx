@@ -197,7 +197,7 @@ export function StaffAttendanceCheckInPage() {
           <TextField id="correctionCheckIn" label="Correct check-in time" type="time" value={correctionIn} onChange={(e) => setCorrectionIn(e.target.value)} />
           <TextField id="correctionCheckOut" label="Correct check-out time" type="time" value={correctionOut} onChange={(e) => setCorrectionOut(e.target.value)} />
           <TextAreaField id="correctionReason" label="Reason for correction" rows={3} value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} required />
-          <div className="staff-attendance-form-actions"><Button type="submit" disabled={busy || (!correctionIn && !correctionOut) || correctionReason.trim().length < 10}>{busy ? "Submitting…" : "Submit correction request"}</Button></div>
+          <div className="staff-attendance-form-actions"><Button type="submit" disabled={busy || !correctionIn || correctionReason.trim().length < 10}>{busy ? "Submitting…" : "Submit correction request"}</Button></div>
         </form>
       </Panel>
       <p className="muted">If you are denied access, cannot use location services, or your institution area appears incorrect, contact your School Admin or College Admin.</p>
