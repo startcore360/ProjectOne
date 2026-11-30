@@ -49,6 +49,9 @@ export default function IdCardManagementPage() {
   const [subjectType, setSubjectType] = useState<"STUDENT" | "STAFF">("STUDENT");
   const [profileId, setProfileId] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const [batchAudienceKind, setBatchAudienceKind] = useState<"CLASS" | "SECTION">("CLASS");
+  const [batchAudienceId, setBatchAudienceId] = useState("");
+  const [batchAudiences, setBatchAudiences] = useState<Array<{ value: string; label: string }>>([]);
   const [expiryDate, setExpiryDate] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewSvg, setPreviewSvg] = useState("");
@@ -87,6 +90,15 @@ export default function IdCardManagementPage() {
     setSelectedIds([]);
     setPreviewSvg("");
   }, [institutionId]);
+
+  useEffect(() => {
+    if (!tenantId || !institutionId || !canIssue) { setBatchAudiences([]); setBatchAudienceId(""); return; }
+    let active = true;
+    documentsApi.idCardBatchAudiences(tenantId, institutionId, batchAudienceKind)
+      .then((items) => { if (active) { setBatchAudiences(items); setBatchAudienceId(items[0]?.value ?? ""); } })
+      .catch((cause) => { if (active) { setBatchAudiences([]); setBatchAudienceId(""); setError(messageOf(cause, "Class or section choices could not be loaded. Check institution access and contact your Admin.")); } });
+    return () => { active = false; };
+  }, [tenantId, institutionId, batchAudienceKind, canIssue]);
 
   async function createTemplate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
