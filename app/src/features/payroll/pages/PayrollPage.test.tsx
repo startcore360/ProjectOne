@@ -93,6 +93,18 @@ describe("PayrollPage",()=>{
     expect(screen.getByRole("link",{name:"Open staff record"})).toHaveAttribute("href","/school/staff/staff-1");
   });
 
+  it("shows only the masked last four digits in the Admin bank details table",async()=>{
+    vi.mocked(payrollService.bankAccounts).mockResolvedValue([{
+      staffProfileId:"staff-1",staffCode:"ST-1",staffName:"Staff member",
+      accountHolderName:"Staff member",bankName:"Example Bank",maskedAccountNumber:"•••• 9012",
+      ifscCode:"ABCD0123456",effectiveFrom:"2026-01-01",status:"AVAILABLE",
+    }]);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("tab",{name:"Bank export"}));
+    expect(await screen.findByText("•••• 9012")).toBeInTheDocument();
+    expect(screen.queryByText("123456789012")).not.toBeInTheDocument();
+  });
+
   it("flags a run creator or staff payee line so a second approver is required",async()=>{
     vi.mocked(payrollService.createDraft).mockResolvedValue({
       ...run,
