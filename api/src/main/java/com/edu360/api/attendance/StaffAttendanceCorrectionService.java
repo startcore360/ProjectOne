@@ -76,9 +76,14 @@ public class StaffAttendanceCorrectionService {
         List<StaffAssignment> active = assignments.findByTenantIdAndStaffProfileIdOrderByEffectiveFromDesc(
                 tenantId, profile.getId().getStaffProfileId()).stream()
                 .filter(a -> "ACTIVE".equalsIgnoreCase(a.getStatus()))
+                .filter(a -> a.getEffectiveFrom() == null || !a.getEffectiveFrom().isAfter(request.attendanceDate()))
                 .filter(a -> a.getEffectiveTo() == null || !a.getEffectiveTo().isBefore(request.attendanceDate()))
                 .toList();
         UUID scopedInstitution = TenantContext.isSet() ? TenantContext.currentInstitutionIds().stream().findFirst().orElse(null) : null;
+        if (scopedInstitution == null && active.stream().map(StaffAssignment::getInstitutionId).distinct().count() > 1) {
+            throw new BusinessRuleViolationException("INSTITUTION_SCOPE_REQUIRED",
+                    "Choose the institution for this attendance correction before submitting it.");
+        }
         StaffAssignment assignment = active.stream()
                 .filter(a -> scopedInstitution == null || scopedInstitution.equals(a.getInstitutionId()))
                 .findFirst().orElseThrow(() -> new BusinessRuleViolationException("STAFF_ASSIGNMENT_REQUIRED",
