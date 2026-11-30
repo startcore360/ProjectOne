@@ -82,6 +82,19 @@ class TimetableConstraintSolverTest {
     }
 
     @Test
+    void optionalRoomIsAssignedWhenAnActiveRoomIsAvailable() {
+        var demand = demand(ALLOCATION_A, TEACHER_A, 1, false);
+        var room = new TimetableConstraintSolver.Room(ROOM_A, "CLASSROOM");
+        var result = solver.solve(List.of(demand),
+                Map.of(ALLOCATION_A, List.of(cell(1, 1, "09:00", "10:00"))),
+                Map.of(TEACHER_A, limit()), List.of(room), List.of(), List.of(),
+                73L, Duration.ofSeconds(2));
+
+        assertThat(result.placements()).hasSize(1);
+        assertThat(result.placements().get(0).roomId()).isEqualTo(ROOM_A);
+    }
+
+    @Test
     void teacherTimeOverlapIsBlockedEvenWhenPeriodNumbersDiffer() {
         var demand = demand(ALLOCATION_A, TEACHER_A, 1, false);
         var existing = new TimetableConstraintSolver.Existing(null, null, TEACHER_A, null,
