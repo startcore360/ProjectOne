@@ -177,6 +177,14 @@ public class PayrollController {
         return ResponseEntity.ok(bankAccounts.adminAccounts(tenantId,principal(tenantId,authentication),institutionId));
     }
 
+    @GetMapping("/drafts/{runId}/bank-accounts")
+    public ResponseEntity<java.util.List<StaffPayoutBankAccountService.AdminBankAccountView>> bankAccountsForRun(
+            @PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable UUID runId,
+            Authentication authentication) {
+        return ResponseEntity.ok(bankAccounts.adminAccountsForRun(
+                tenantId,principal(tenantId,authentication),institutionId,runId));
+    }
+
     @GetMapping("/bank-accounts/missing")
     public ResponseEntity<java.util.List<StaffPayoutBankAccountService.AdminBankAccountView>> missingBankAccounts(
             @PathVariable UUID tenantId,@PathVariable UUID institutionId,Authentication authentication) {
