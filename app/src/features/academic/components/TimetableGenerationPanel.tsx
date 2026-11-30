@@ -34,8 +34,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false),[substituteSearched,setSubstituteSearched]=useState(false);
  const allocationOptions=generationAllocations.length>0?generationAllocations:allocations;
  const activeAllocations=useMemo(()=>allocationOptions.filter(a=>a.status==="ACTIVE"),[allocationOptions]);
- const sectionOptions=useMemo(()=>sections.length>0?sections:Array.from(new Map(activeAllocations.filter(a=>a.sectionId).map(a=>[a.sectionId!,{sectionId:a.sectionId!,sectionName:a.sectionName??a.label}])).values()),[sections,activeAllocations]);
- const groupOptions=useMemo(()=>Array.from(new Map(activeAllocations.filter(a=>a.subjectGroupId).map(a=>[a.subjectGroupId!,{subjectGroupId:a.subjectGroupId!,groupName:a.groupName??a.label}])).values()),[activeAllocations]);
+ const sectionOptions=useMemo(()=>sections.length>0?sections:Array.from(new Map(activeAllocations.filter(a=>a.sectionId).map(a=>[a.sectionId!,{sectionId:a.sectionId!,sectionName:a.sectionName??a.label}] as const)).values()),[sections,activeAllocations]);
+ const groupOptions=useMemo(()=>Array.from(new Map(activeAllocations.filter(a=>a.subjectGroupId).map(a=>[a.subjectGroupId!,{subjectGroupId:a.subjectGroupId!,groupName:a.groupName??a.label}] as const)).values()),[activeAllocations]);
  const pinTargets=useMemo(()=>pinTargetType==="SECTION"
   ?sectionOptions.map(s=>({id:s.sectionId,label:s.sectionName}))
   :groupOptions.map(g=>({id:g.subjectGroupId,label:g.groupName})),[pinTargetType,sectionOptions,groupOptions]);
