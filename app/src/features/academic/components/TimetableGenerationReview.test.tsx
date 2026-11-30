@@ -8,9 +8,9 @@ vi.mock("../../../services/axios", () => ({ default: { get: vi.fn(), post: vi.fn
 const draft = { generation_run_id:"run-internal", status:"DRAFT", seed:41027, placed_period_count:2,
  unplaced_period_count:0, report_json:{feasible:true,summary:"The draft is complete.",unplaced:[]},
  slots:[
-  {timetable_slot_id:"slot-internal-1",subject_name:"Mathematics",target_name:"Class 8A",teacher_name:"Asha Rao",
+  {timetable_slot_id:"slot-internal-1",section_id:"section-internal-1",subject_group_id:null,teacher_id:"staff-internal-1",room_id:"room-internal-1",subject_name:"Mathematics",target_name:"Class 8A",teacher_name:"Asha Rao",
    room_name:"Room 12",day_of_week:1,period_no:1,start_time:"09:00:00",end_time:"10:00:00",status:"DRAFT"},
-  {timetable_slot_id:"slot-internal-2",subject_name:"Science",target_name:"Class 8B",teacher_name:"Ravi Kumar",
+  {timetable_slot_id:"slot-internal-2",section_id:"section-internal-2",subject_group_id:null,teacher_id:"staff-internal-2",room_id:"room-internal-2",subject_name:"Science",target_name:"Class 8B",teacher_name:"Ravi Kumar",
    room_name:"Laboratory",day_of_week:2,period_no:2,start_time:"10:00:00",end_time:"11:00:00",status:"DRAFT"}
  ]};
 const props = { tenantId:"tenant-1", institutionId:"institution-1", academicSessionId:"session-1",
@@ -34,6 +34,11 @@ describe("TimetableGenerationReview", () => {
   for(let step=0;step<4;step++) fireEvent.click(screen.getByRole("button",{name:"Continue"}));
   fireEvent.click(screen.getByRole("button",{name:"Generate draft timetable"}));
   expect(await screen.findByText("The draft is complete.")).toBeInTheDocument();
+  expect(screen.getByLabelText("View by")).toHaveValue("SECTION");
+  fireEvent.change(screen.getByLabelText("View by"),{target:{value:"TEACHER"}});
+  expect(screen.getByRole("option",{name:"Asha Rao"})).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("View by"),{target:{value:"ROOM"}});
+  expect(screen.getByRole("option",{name:"Room 12"})).toBeInTheDocument();
   expect(screen.getByText(/Mathematics · Class 8A · Asha Rao · Monday P1/)).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/run-internal|slot-internal|allocation-internal|staff-internal/);
 
