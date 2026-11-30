@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader, Button, SelectField, TextAreaField, CheckboxField, Notice, Spinner, Panel } from "../../../design-system/components";
+import { PageHeader, Button, SelectField, TextAreaField, TextField, CheckboxField, Notice, Spinner, Panel } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { t10Api } from "../api/t10Api";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
@@ -14,12 +14,23 @@ export default function MessageComposerPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
   const institution = useActiveInstitutionId();
   const [recipient, setRecipient] = useState("");
+  const [mode, setMode] = useState<"INDIVIDUAL" | "GROUP">("INDIVIDUAL");
+  const [groupType, setGroupType] = useState<"PARENT" | "STAFF">("PARENT");
+  const [audienceKind, setAudienceKind] = useState<"CLASS" | "SECTION" | "DEPARTMENT" | "PROGRAM" | "SEMESTER">("CLASS");
+  const [audienceId, setAudienceId] = useState("");
+  const [audienceOptions, setAudienceOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [templates, setTemplates] = useState<Array<{ id: string; template_code: string; channel: string; subject: string | null; body: string }>>([]);
+  const [templateId, setTemplateId] = useState("");
+  const [templateCode, setTemplateCode] = useState("");
+  const [templateChannel, setTemplateChannel] = useState<Channel>("IN_APP");
+  const [templateSubject, setTemplateSubject] = useState("");
+  const [templateBody, setTemplateBody] = useState("");
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [body, setBody] = useState("");
   const [channels, setChannels] = useState<Channel[]>([...availableChannels]);
   const [status, setStatus] = useState("");
-  const [statusTone, setStatusTone] = useState<"info" | "warning" | "danger">("info");
+  const [statusTone, setStatusTone] = useState<"info" | "warning" | "danger" | "success">("info");
   const [usersError, setUsersError] = useState("");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? NO_ACTIONS);
   const canSend = actions.includes("MESSAGE_SEND");
@@ -45,6 +56,19 @@ export default function MessageComposerPage() {
     return () => { active = false; };
   }, [tenant, institution]);
 
+  useEffect(() => {
+    if (!tenant || !institution || !canSend) return;
+    t10Api.messageTemplates(tenant, institution).then((items) => setTemplates(items))
+      .catch(() => { setStatus("Message templates could not be loaded. Check your institution access and contact your Admin."); setStatusTone("danger"); });
+  }, [tenant, institution, canSend]);
+
+  useEffect(() => {
+    if (!tenant || !institution || mode !== "GROUP") return;
+    t10Api.messageAudiences(tenant, institution, audienceKind).then((items) => {
+      setAudienceOptions(items); setAudienceId(items[0]?.value ?? "");
+    }).catch(() => { setAudienceOptions([]); setAudienceId(""); setStatus("Audience choices could not be loaded. Check institution access and contact your Admin."); setStatusTone("danger"); });
+  }, [tenant, institution, mode, audienceKind]);
+
   const loadHistory = useCallback(async () => {
     if (!tenant || !institution || !actions.includes("DELIVERY_FAILURES_VIEW")) { setHistoryLoading(false); return; }
     setHistoryLoading(true); setHistory([]); setHistoryError("");
@@ -54,32 +78,33 @@ export default function MessageComposerPage() {
   }, [tenant, institution, actions]);
   useEffect(() => { void loadHistory(); }, [loadHistory]);
 
-  const send = async () => {
-    if (!tenant || !institution || !recipient.trim() || !body.trim() || channels.length === 0) return;
-    setBusy(true);
-    setStatus("");
+  const saveTemplate = async () => {
+    if (!tenant || !institution || !templateCode.trim() || !templateBody.trim()) return;
+    setBusy(true); setStatus(""); setStatusTone("info");
     try {
-      const result = await t10Api.dispatch(tenant, {
-        institutionId: institution,
-        recipientUserId: recipient.trim(),
-        body: body.trim(),
-        channels,
-      });
-      if (result.status === "WAITING_PROVIDER") {
-        setStatus("Messages are saved but not sent yet. Ask your Admin to connect a provider.");
-        setStatusTone("warning");
-      } else {
-        setStatus("Message saved to the dispatch queue. Delivery is pending and is not yet confirmed.");
-        setStatusTone("info");
-      }
-      setBody("");
+      await t10Api.saveMessageTemplate(tenant, { institutionId: institution, templateCode: templateCode.trim().toUpperCase(), channel: templateChannel, subject: templateSubject.trim() || undefined, body: templateBody.trim() });
+      const items = await t10Api.messageTemplates(tenant, institution); setTemplates(items);
+      const saved = items.find((item) => item.template_code === templateCode.trim().toUpperCase() && item.channel === templateChannel);
+      if (saved) { setTemplateId(saved.id); setBody(saved.body); }
+      setStatus("The message template was saved. Select an audience and send it when ready."); setStatusTone("success");
+    } catch { setStatus("The template could not be saved. Use only child_name, class_name, program_name and semester_name variables, then contact your Admin if it continues."); setStatusTone("danger"); }
+    finally { setBusy(false); }
+  };
+  const send = async () => {
+    if (!tenant || !institution || !body.trim() || channels.length === 0) return;
+    if (mode === "INDIVIDUAL" && !recipient) return;
+    if (mode === "GROUP" && (!audienceId || !templateId)) { setStatus("Choose a group, audience and saved template before sending."); setStatusTone("danger"); return; }
+    setBusy(true); setStatus(""); setStatusTone("info");
+    try {
+      const result = mode === "GROUP"
+        ? await t10Api.dispatchGroup(tenant, { institutionId: institution, groupType, audienceKind, audienceId, templateId, channels })
+        : await t10Api.dispatch(tenant, { institutionId: institution, recipientUserId: recipient, body: body.trim(), channels });
+      if (result.status === "WAITING_PROVIDER") { setStatus("Messages are saved but not sent yet. Ask your Admin to connect a provider."); setStatusTone("warning"); }
+      else { setStatus(mode === "GROUP" ? "Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed." : "Message saved to the dispatch queue. Delivery is pending and is not yet confirmed."); setStatusTone("success"); }
+      if (mode === "INDIVIDUAL") setBody("");
       await loadHistory();
-    } catch {
-      setStatus("The message could not be saved. Check the recipient, selected channels and your access, then try again or contact your Admin.");
-      setStatusTone("danger");
-    } finally {
-      setBusy(false);
-    }
+    } catch { setStatus("The message could not be saved. Check the recipient or group audience, selected channels and your access, then try again or contact your Admin."); setStatusTone("danger"); }
+    finally { setBusy(false); }
   };
 
   return <main className="app-page">
