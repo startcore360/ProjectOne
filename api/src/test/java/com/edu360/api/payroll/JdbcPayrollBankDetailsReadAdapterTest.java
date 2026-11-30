@@ -41,7 +41,7 @@ class JdbcPayrollBankDetailsReadAdapterTest {
         assertTrue(result.get().accountNumber().endsWith("9012"));
         verify(jdbc).query(org.mockito.ArgumentMatchers.argThat(sql ->
                 sql.contains("d.decision='APPROVED'") && sql.contains("d.approval_request_id=b.approval_request_id")
-                    && sql.contains("b.effective_from<=CURRENT_DATE")),
+                    && sql.contains("b.effective_from<=?")),
                 any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff),eq(LocalDate.of(2026,11,30)));
     }
 
