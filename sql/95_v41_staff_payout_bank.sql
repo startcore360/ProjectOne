@@ -10,7 +10,7 @@ CREATE TABLE app.staff_payout_bank_revision (
   revision_no integer NOT NULL CHECK (revision_no > 0),
   account_holder_name text NOT NULL CHECK (length(btrim(account_holder_name)) BETWEEN 2 AND 160),
   bank_name text NOT NULL CHECK (length(btrim(bank_name)) BETWEEN 2 AND 120),
-  account_number text NOT NULL CHECK (btrim(account_number) ~ '^[0-9]{6,34}
+  account_number text NOT NULL CHECK (length(btrim(account_number)) BETWEEN 6 AND 34 AND btrim(account_number) !~ '[^0-9]'),
   ifsc_code text NOT NULL CHECK (ifsc_code ~ '^[A-Z]{4}0[A-Z0-9]{6}$'),
   effective_from date NOT NULL,
   approval_request_id uuid NOT NULL,
@@ -49,7 +49,7 @@ CREATE TABLE app.staff_payout_bank_decision (
 );
 
 CREATE OR REPLACE FUNCTION app.fn_staff_payout_bank_decision_guard()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $bank_guard$
 DECLARE
   v_created_by uuid;
   v_requester uuid;
@@ -80,17 +80,17 @@ BEGIN
       USING ERRCODE='23514';
   END IF;
   RETURN NEW;
-END $;
+END $bank_guard$;
 CREATE TRIGGER trg_staff_payout_bank_decision_guard
   BEFORE INSERT ON app.staff_payout_bank_decision
   FOR EACH ROW EXECUTE FUNCTION app.fn_staff_payout_bank_decision_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_staff_payout_bank_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $bank_immutable$
 BEGIN
   RAISE EXCEPTION 'STAFF_PAYOUT_BANK_IMMUTABLE: Payout account revisions and decisions are append-only.'
     USING ERRCODE='23514';
-END $$;
+END $bank_immutable$;
 CREATE TRIGGER trg_staff_payout_bank_revision_immutable
   BEFORE UPDATE OR DELETE ON app.staff_payout_bank_revision
   FOR EACH ROW EXECUTE FUNCTION app.fn_staff_payout_bank_immutable();
