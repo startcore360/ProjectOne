@@ -5,8 +5,8 @@ DECLARE
  v_capacity_definition text;
 BEGIN
  IF to_regclass('app.room') IS NULL THEN RAISE EXCEPTION 'C2_80_ROOM_TABLE: app.room missing'; END IF;
- IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='name' AND is_nullable='NO') THEN RAISE EXCEPTION 'C2_80_ROOM_NAME: required name column missing'; END IF;
- IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='kind' AND is_nullable='NO') THEN RAISE EXCEPTION 'C2_80_ROOM_KIND: required kind column missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='name') THEN RAISE EXCEPTION 'C2_80_ROOM_NAME: required name column missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='kind') THEN RAISE EXCEPTION 'C2_80_ROOM_KIND: required kind column missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='timetable_slot' AND column_name='room_id') THEN RAISE EXCEPTION 'C2_80_ROOM_LINK: room_id missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='timetable_slot' AND column_name='room_label') THEN RAISE EXCEPTION 'C2_80_LEGACY_LABEL: room_label must remain'; END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='subject' AND column_name='category' AND is_nullable='NO') THEN RAISE EXCEPTION 'C2_80_SUBJECT_CATEGORY: missing'; END IF;
@@ -16,6 +16,10 @@ BEGIN
     OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.room'::regclass AND conname='ck_room_kind')
     OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.room'::regclass AND conname='uq_room_name') THEN
   RAISE EXCEPTION 'C2_80_ROOM_CONSTRAINTS: name/kind constraints missing';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.room'::regclass AND conname='fk_room_tenant')
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.room'::regclass AND conname='ck_room_updated') THEN
+  RAISE EXCEPTION 'C2_80_ROOM_AUDIT: tenant foreign key or audit timestamp check missing';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.timetable_slot'::regclass AND conname='fk_timetable_slot_room') THEN RAISE EXCEPTION 'C2_80_ROOM_FK: institution-scoped room link missing'; END IF;
  SELECT relrowsecurity AND relforcerowsecurity INTO v_forced FROM pg_class WHERE oid='app.room'::regclass;
@@ -27,8 +31,13 @@ BEGIN
 
  -- When 65 ran first, its schema must remain intact alongside the C2 columns.
  IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number') THEN
-  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_type') THEN
-   RAISE EXCEPTION 'C2_80_65_COMPAT: legacy room_type column was lost';
+  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number')
+     OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='building')
+     OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_type') THEN
+   RAISE EXCEPTION 'C2_80_65_COMPAT: legacy room_number/building/room_type columns were not preserved';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='capacity' AND is_nullable='NO') THEN
+   RAISE EXCEPTION 'C2_80_65_COMPAT: migration 65 positive mandatory capacity semantics were changed';
   END IF;
   IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.room'::regclass AND conname='uq_room_number') THEN
    RAISE EXCEPTION 'C2_80_65_COMPAT: legacy room-number uniqueness was lost';
