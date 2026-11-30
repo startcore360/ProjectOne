@@ -76,6 +76,7 @@ export default function CommunityPage() {
   const canRsvp = actions.includes("EVENT_RSVP");
   const isParent = activeRole === "PARENT_SCHOOL" || activeRole === "PARENT_COLLEGE";
   const school = institutionType === "SCHOOL" || activeRole.includes("SCHOOL");
+  const currentEvent=events.find((event)=>event.community_event_id===selectedEvent);
 
   const audienceOptions = useMemo(() => audiences.map((a, index) => ({
     value: `${a.kind}|${a.targetId ?? ""}`,
@@ -252,7 +253,6 @@ export default function CommunityPage() {
     catch{setError("The moderation filter could not be saved. Check your moderation permission; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
 
-  const currentEvent=events.find((event)=>event.community_event_id===selectedEvent);
   const monthStart=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1);
   const daysInMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
   const calendarCells=Array.from({length:Math.ceil((monthStart.getDay()+daysInMonth)/7)*7},(_,index)=>index-monthStart.getDay()+1);
