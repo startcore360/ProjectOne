@@ -255,7 +255,7 @@ class CommunityServiceTest {
         when(jdbc.query(anyString(),any(org.springframework.jdbc.core.ResultSetExtractor.class),any(Object[].class)))
                 .thenReturn(List.of());
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
-        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any(),any())).thenReturn("WAITLISTED");
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any(),any())).thenReturn("APPROVED","WAITLISTED");
         try{
             assertThat(service().rsvp(new RbacPrincipal(tenant,user),institution,event)).isEqualTo("WAITLISTED");
             verify(permissions).authorize(new RbacPrincipal(tenant,user),"EVENT_RSVP",
