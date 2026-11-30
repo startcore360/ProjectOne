@@ -1,5 +1,13 @@
 BEGIN;
 
+ALTER TABLE app.staff_profile
+    ADD COLUMN staff_category text;
+ALTER TABLE app.staff_profile
+    ADD CONSTRAINT ck_staff_profile_staff_category
+    CHECK (staff_category IS NULL OR staff_category IN ('TEACHING','NON_TEACHING','CONTRACT'));
+COMMENT ON COLUMN app.staff_profile.staff_category IS
+    'Explicit staff leave category; set by an institution Admin. NULL blocks leave-policy actions until classified.';
+
 -- C5: leave policy is owned by an institution and staff category.
 -- CONTRACT is separate from teaching/non-teaching so contract staff can receive
 -- a distinct policy regardless of their teaching assignment.
@@ -296,29 +304,22 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    SELECT CASE
-             WHEN upper(COALESCE(p.employment_type, '')) = 'CONTRACT' THEN 'CONTRACT'
-             WHEN upper(COALESCE(sa.designation, '')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
-             ELSE 'NON_TEACHING'
-           END
-      INTO v_category
-      FROM app.staff_profile p
-      JOIN app.staff_assignment sa
-        ON sa.tenant_id = p.tenant_id AND sa.staff_profile_id = p.staff_profile_id
-       AND sa.institution_id = NEW.institution_id AND sa.status = 'ACTIVE'
-     WHERE p.tenant_id = NEW.tenant_id AND p.staff_profile_id = NEW.staff_profile_id
-     ORDER BY sa.effective_from DESC
-     LIMIT 1;
+    SELECT staff_category INTO v_category
+      FROM app.staff_profile
+     WHERE tenant_id = NEW.tenant_id AND staff_profile_id = NEW.staff_profile_id;
 
-    IF v_category IS NOT NULL THEN
-        SELECT policy.can_go_negative INTO v_can_go_negative
-          FROM app.staff_leave_policy policy
-         WHERE policy.tenant_id = NEW.tenant_id
-           AND policy.institution_id = NEW.institution_id
-           AND policy.leave_type_id = NEW.leave_type_id
-           AND policy.staff_category = v_category
-           AND policy.is_active;
+    IF v_category IS NULL THEN
+        RAISE EXCEPTION 'STAFF_CATEGORY_REQUIRED: Set the staff category first on the staff profile before using this leave policy.'
+            USING ERRCODE = '23514';
     END IF;
+
+    SELECT policy.can_go_negative INTO v_can_go_negative
+      FROM app.staff_leave_policy policy
+     WHERE policy.tenant_id = NEW.tenant_id
+       AND policy.institution_id = NEW.institution_id
+       AND policy.leave_type_id = NEW.leave_type_id
+       AND policy.staff_category = v_category
+       AND policy.is_active;
 
     IF COALESCE(v_can_go_negative, false) IS NOT TRUE THEN
         RAISE EXCEPTION 'LEAVE_BALANCE_NEGATIVE_NOT_ALLOWED: policy does not allow a negative balance'
