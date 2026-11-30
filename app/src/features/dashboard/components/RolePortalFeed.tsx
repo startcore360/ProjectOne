@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, Panel } from "../../../design-system/components";
 import api from "../../../services/axios";
@@ -19,21 +19,24 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState<string|null>(null);
   const [denied,setDenied]=useState(false);
+  const requestVersion=useRef(0);
   const load=useCallback(async()=>{
+    const version=++requestVersion.current;
     setLoading(true); setError(null); setDenied(false);
     try {
       const response=await api.get<FeedRow[]|FeedRow>(endpoint);
       const data=response.data;
-      setRows(Array.isArray(data) ? data : data && typeof data==="object" ? [data] : []);
+      if (version===requestVersion.current) setRows(Array.isArray(data) ? data : data && typeof data==="object" ? [data] : []);
     } catch(cause) {
       const status=(cause as {response?:{status?:number}})?.response?.status;
+      if (version!==requestVersion.current) return;
       setDenied(status===401 || status===403);
       setError(status===401 || status===403
         ? "Your account is not authorised to view this information. Contact your institution Admin if you believe this is incorrect."
         : "This information could not be loaded. Check your connection and retry; contact your institution Admin if the problem continues.");
-    } finally { setLoading(false); }
+    } finally { if (version===requestVersion.current) setLoading(false); }
   },[endpoint]);
-  useEffect(()=>{ void load(); },[load]);
+  useEffect(()=>{ void load(); return ()=>{ requestVersion.current += 1; }; },[load]);
 
   return (
     <Panel title={title} description={`${description} · READ ONLY`}>
