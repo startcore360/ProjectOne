@@ -12,28 +12,40 @@ export type GuardianChild = {
 type GuardianChildSwitcherProps = {
   value: string;
   onChange: (studentProfileId: string) => void;
+  tenantId: string;
 };
 
-export function GuardianChildSwitcher({ value, onChange }: GuardianChildSwitcherProps) {
+export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChildSwitcherProps) {
   const [children, setChildren] = useState<GuardianChild[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [denied, setDenied] = useState(false);
 
   const loadChildren = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setDenied(false);
+    if (!tenantId) {
+      setError("Your tenant session is unavailable. Sign in again, or contact your institution Admin if the problem continues.");
+      setLoading(false);
+      return;
+    }
     try {
-      const { data } = await api.get<GuardianChild[]>("/guardian/children");
+      const { data } = await api.get<GuardianChild[]>(`/api/tenants/${tenantId}/guardian/children`);
       const activeChildren = Array.isArray(data)
         ? data.filter((child) => child.status === "ACTIVE")
         : [];
       setChildren(activeChildren);
-    } catch {
-      setError("Linked children could not be loaded. Check your connection and try again.");
+    } catch (cause) {
+      const status = (cause as { response?: { status?: number } })?.response?.status;
+      setDenied(status === 403);
+      setError(status === 403
+        ? "This account is not authorised to view linked children. Contact your institution Admin to verify the guardian account."
+        : "Linked children could not be loaded. Check your connection and try again, or contact your institution Admin if the problem continues.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantId]);
 
   useEffect(() => {
     void loadChildren();
@@ -57,7 +69,7 @@ export function GuardianChildSwitcher({ value, onChange }: GuardianChildSwitcher
     <ErrorState
       title="Could not load linked children"
       message={error}
-      action={<Button variant="secondary" onClick={() => void loadChildren()}>Retry</Button>}
+      action={!denied ? <Button variant="secondary" onClick={() => void loadChildren()}>Retry</Button> : undefined}
     />
   );
   if (children.length === 0) return (
@@ -99,8 +111,9 @@ export function GuardianChildSwitcher({ value, onChange }: GuardianChildSwitcher
             <Badge tone="success">{selected.status === "ACTIVE" ? "Active" : selected.status}</Badge>
           </div>
           <Notice tone="info">
-            Academic progress, attendance, fee details and notices are not yet available through the guardian dashboard. This screen shows only the linked student code and status returned by the current service.
+            This child is linked to your guardian account. Attendance, published results, class notices and fee details will appear when the guardian-scoped read services are available. No child details are loaded from a browser-supplied student reference.
           </Notice>
+          <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
         </Panel>
       )}
     </div>
