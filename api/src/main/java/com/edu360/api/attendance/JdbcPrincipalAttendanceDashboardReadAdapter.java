@@ -46,6 +46,15 @@ public class JdbcPrincipalAttendanceDashboardReadAdapter implements PrincipalAtt
                           WHERE lr.tenant_id=? AND lr.institution_id=? AND sp.user_account_id=e.user_account_id
                             AND lr.status='APPROVED' AND lr.start_date<=? AND lr.end_date>=?)
                        AND NOT EXISTS (
+                         SELECT 1 FROM app.staff_attendance_rule rule
+                          WHERE rule.tenant_id=? AND rule.institution_id=?
+                            AND rule.effective_from<=? AND (rule.effective_to IS NULL OR rule.effective_to>=?)
+                            AND (extract(isodow FROM ?::date)::smallint=ANY(rule.weekly_off_days)
+                              OR (rule.alternate_saturday_off
+                                  AND extract(isodow FROM ?::date)=6
+                                  AND mod(((?::date-rule.alternate_saturday_anchor)/7),2)=1))
+                       )
+                       AND NOT EXISTS (
                          SELECT 1 FROM app.academic_calendar_event ev
                           WHERE ev.tenant_id=? AND (ev.institution_id=? OR ev.institution_id IS NULL)
                             AND ev.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
@@ -57,6 +66,6 @@ public class JdbcPrincipalAttendanceDashboardReadAdapter implements PrincipalAtt
                 return new DashboardCounts(rs.getInt("late_count"),rs.getInt("absent_count"),
                         rs.getInt("leave_count"),rs.getInt("not_yet_in"));
             }, tenantId,institutionId,date,tenantId,institutionId,date,date,
-                tenantId,institutionId,date,date,tenantId,institutionId,date,date);
+                tenantId,institutionId,date,date,tenantId,institutionId,date,date,date,date,date,tenantId,institutionId,date,date);
     }
 }
