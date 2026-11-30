@@ -10,7 +10,8 @@ BEGIN
      || replace(v_def,'ARRAY[''PAYSLIP''::text, ','ARRAY[');
  END IF;
 END $purpose$;
-DO $$ BEGIN
+DO $ BEGIN
+ IF EXISTS(SELECT 1 FROM app.payroll_run) THEN RAISE EXCEPTION 'Rollback refused: payroll runs exist; preserve their approval, lock and payment history.'; END IF;
  IF EXISTS(SELECT 1 FROM app.payroll_payslip) OR EXISTS(SELECT 1 FROM app.payroll_salary_view_audit) THEN RAISE EXCEPTION 'Rollback refused: payslip or salary-access audit history exists.'; END IF;
  IF EXISTS(SELECT 1 FROM app.file_object WHERE purpose='PAYSLIP') THEN RAISE EXCEPTION 'Rollback refused: generated payslip files exist.'; END IF;
  IF EXISTS(SELECT 1 FROM app.payroll_unlock_request) THEN RAISE EXCEPTION 'Rollback refused: unlock request history exists.'; END IF;
