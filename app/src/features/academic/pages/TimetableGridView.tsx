@@ -9,6 +9,7 @@ import { staffService } from "../../institution-admin/api/staffService";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { institutionService, type InstitutionItem, type AcademicSessionItem, type SectionItem } from "../../institution-admin/api/institutionService";
 import { academicService, type SubjectAllocationItem } from "../../institution-admin/api/academicService";
+import { TimetableGenerationPanel } from "../components/TimetableGenerationPanel";
 
 type Slot={timetable_slot_id:string;section_id:string|null;subject_group_id:string|null;subject_allocation_id:string;
  course_offering_id:string;teacher_id:string|null;teacher_name?:string;room_id:string|null;room_number?:string;
@@ -332,6 +333,11 @@ export default function TimetableGridView(){
     )}
     {!institutionId&&<EmptyState title="Choose an institution" icon="building" description="Pick the institution above to see its timetable."/>}
    </Panel>
+  {canBuild&&tenantId&&sessionId&&institutionId&&(
+   <TimetableGenerationPanel tenantId={tenantId} institutionId={institutionId} academicSessionId={sessionId}
+    allocations={allocations.map(item=>({...item,label:allocationLabel(item)}))} sections={sections}
+    onRefresh={()=>{void load();}}/>
+  )}
   </div>
 
   {canBuild&&(
