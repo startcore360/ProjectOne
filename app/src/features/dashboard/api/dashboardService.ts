@@ -32,6 +32,7 @@ export type DashboardSummary = {
   money?: DashboardMoney | null;
   setup?: DashboardSetupStep[] | null;
   metrics?: Record<string, DashboardMetricResult>;
+  institutionId?: string | null;
 };
 
 export const dashboardService = {
