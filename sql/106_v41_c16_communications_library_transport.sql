@@ -168,7 +168,7 @@ END $$;
 -- Driver and allocation details; the existing stop_id remains the pickup stop for compatibility.
 ALTER TABLE app.vehicle ADD COLUMN IF NOT EXISTS driver_user_id uuid;
 ALTER TABLE app.transport_route ADD COLUMN IF NOT EXISTS driver_user_id uuid;
-ALTER TABLE app.transport_route ADD COLUMN IF NOT EXISTS fee_structure_reference text;
+ALTER TABLE app.route_stop ADD COLUMN IF NOT EXISTS fee_structure_reference text;
 ALTER TABLE app.transport_allocation ADD COLUMN IF NOT EXISTS pickup_stop_id uuid;
 ALTER TABLE app.transport_allocation ADD COLUMN IF NOT EXISTS drop_stop_id uuid;
 UPDATE app.transport_allocation SET pickup_stop_id=stop_id WHERE pickup_stop_id IS NULL;
