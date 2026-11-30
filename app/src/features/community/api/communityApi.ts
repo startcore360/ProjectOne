@@ -2,7 +2,7 @@ import api from "../../../services/axios";
 
 export type Audience = { institutionId: string; kind: string; targetId: string | null };
 export type CommunityPost = {
-  community_post_id: string; author_user_id: string; post_text: string; status: string;
+  community_post_id: string; author_user_id: string; post_text: string; status: string; attachments?: Array<{file_id:string;original_filename:string;content_type:string}>;
   audience_kind: string; audience_target_id: string | null; published_at: string | null;
   created_at: string; is_pinned: boolean; likes: number; comments: number;
 };
@@ -24,6 +24,8 @@ export const communityApi = {
       params: { institutionId: institution }, headers: { "Content-Type": "multipart/form-data" },
     })).data as { fileId?: string; file_id?: string };
   },
+  download: async (tenant: string, fileId: string) =>
+    (await api.get(`/tenants/${tenant}/files/${fileId}/download`,{responseType:"blob"})).data as Blob,
   createPost: async (tenant: string, body: {
     institutionId: string; text: string; audienceKind: string; audienceTargetId: string | null;
     fileIds: string[]; studentTags: string[]; direct: boolean; photoConsentDeclaration: boolean;
