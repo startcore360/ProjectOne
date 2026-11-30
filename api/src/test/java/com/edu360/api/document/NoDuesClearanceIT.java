@@ -19,7 +19,8 @@ class NoDuesClearanceIT {
     void feeLibraryAndDepartmentEquipmentIntegrationsArePresent() {
         for (String relation : new String[]{"app.v_fee_invoice", "app.book_circulation",
                 "app.library_fine", "app.v_student_library_dues_flag",
-                "app.department_equipment_clearance"}) {
+                "app.department_equipment_clearance", "app.transport_fee_link",
+                "app.v_student_transport_dues_flag", "app.v_student_transport_unlinked_dues"}) {
             Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, relation);
             assertThat(exists).as(relation + " is required for No-Dues").isTrue();
         }
@@ -35,6 +36,26 @@ class NoDuesClearanceIT {
               FROM pg_class WHERE oid='app.v_student_library_dues_flag'::regclass
             """, Boolean.class);
         assertThat(securityInvoker).isTrue();
+    }
+
+    @Test
+    void transportNoDuesUsesC8InstallmentsAndFailsClosedForUnlinkedAllocations() {
+        for (String view : new String[]{"app.v_student_transport_dues_flag",
+                "app.v_student_transport_unlinked_dues"}) {
+            Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, view);
+            assertThat(exists).as(view + " is required for certificate No-Dues").isTrue();
+            Boolean securityInvoker = jdbc.queryForObject("""
+                SELECT COALESCE('security_invoker=true'=ANY(reloptions),false)
+                  FROM pg_class WHERE oid=to_regclass(?)
+                """, Boolean.class, view);
+            assertThat(securityInvoker).as(view + " must respect caller RLS").isTrue();
+        }
+        String linkedDefinition = jdbc.queryForObject(
+                "SELECT pg_get_viewdef('app.v_student_transport_dues_flag'::regclass,true)", String.class);
+        assertThat(linkedDefinition).contains("v_fee_invoice", "outstanding_amount", "student_installment_id");
+        String unlinkedDefinition = jdbc.queryForObject(
+                "SELECT pg_get_viewdef('app.v_student_transport_unlinked_dues'::regclass,true)", String.class);
+        assertThat(unlinkedDefinition).contains("transport_allocation", "fee_amount", "transport_fee_link");
     }
 
     @Test
