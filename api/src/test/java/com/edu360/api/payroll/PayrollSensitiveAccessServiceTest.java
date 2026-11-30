@@ -48,6 +48,50 @@ class PayrollSensitiveAccessServiceTest {
     }
 
     @Test
+    @DisplayName("Staff self-service list returns only the signed-in account's payslips and audits each row")
+    void ownPayslipListIsAccountScopedAndAudited() throws Exception {
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        UUID staff=UUID.randomUUID(),payslip=UUID.randomUUID(),file=UUID.randomUUID();
+        when(jdbc.query(anyString(),any(RowMapper.class),eq(tenant),eq(user)))
+                .thenAnswer(invocation->{
+                    @SuppressWarnings("unchecked") RowMapper<Object> mapper=invocation.getArgument(1);
+                    ResultSet rs=mock(ResultSet.class);
+                    when(rs.getObject("payroll_payslip_id",UUID.class)).thenReturn(payslip);
+                    when(rs.getObject("file_object_id",UUID.class)).thenReturn(file);
+                    when(rs.getObject("staff_profile_id",UUID.class)).thenReturn(staff);
+                    when(rs.getObject("institution_id",UUID.class)).thenReturn(institution);
+                    when(rs.getString("staff_code")).thenReturn("OWN-1");
+                    when(rs.getString("full_name")).thenReturn("Staff member");
+                    when(rs.getDate("payroll_month")).thenReturn(java.sql.Date.valueOf("2026-11-01"));
+                    return List.of(mapper.mapRow(rs,0));
+                });
+        var rows=service.ownPayslips(tenant,new TenantPrincipal(tenant,user,null,null,false));
+        assertEquals(1,rows.size());
+        assertEquals(payslip,rows.get(0).payslipId());
+        verify(permissions).authorize(any(),eq("SELF_SERVICE_VIEW"),any(),any());
+        verify(audit).record(tenant,institution,staff,user,"PAYSLIP");
+    }
+
+    @Test
+    @DisplayName("Staff file lookup is restricted to their own user account and returns the stored file identifier")
+    void ownPayslipFileLookupIsAccountScoped() {
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        UUID payslip=UUID.randomUUID(),file=UUID.randomUUID();
+        when(jdbc.query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(payslip),eq(user)))
+                .thenAnswer(invocation->{
+                    @SuppressWarnings("unchecked") ResultSetExtractor<Object> extractor=invocation.getArgument(1);
+                    ResultSet rs=mock(ResultSet.class);
+                    when(rs.next()).thenReturn(true);
+                    when(rs.getObject("file_object_id",UUID.class)).thenReturn(file);
+                    when(rs.getObject("institution_id",UUID.class)).thenReturn(institution);
+                    return extractor.extractData(rs);
+                });
+        assertEquals(file,service.ownPayslipFileId(tenant,
+                new TenantPrincipal(tenant,user,null,null,false),payslip));
+        verify(permissions).authorize(any(),eq("SELF_SERVICE_VIEW"),any(),any());
+    }
+
+    @Test
     @DisplayName("Bank CSV contains quoted staff and bank columns with whole-rupee INR formatting")
     void bankCsvUsesWholeRupeesAndAuditsEachStaffRow() throws Exception {
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),user=UUID.randomUUID();
