@@ -212,7 +212,7 @@ public class TimetableService {
                 
                 visibilitySql="""
                   AND EXISTS (SELECT 1 FROM app.staff_profile p WHERE p.tenant_id=ts.tenant_id
-                   AND p.user_account_id=? AND p.staff_profile_id=ts.teacher_id AND p.employment_status='ACTIVE')
+                   AND p.user_account_id=? AND p.user_account_id=? AND p.employment_status='ACTIVE')
                 """;
                 params.add(actor.userAccountId());
             }
@@ -220,7 +220,7 @@ public class TimetableService {
                 
                 visibilitySql="""
                   AND (EXISTS (SELECT 1 FROM app.staff_profile p WHERE p.tenant_id=ts.tenant_id
-                    AND p.user_account_id=? AND p.staff_profile_id=ts.teacher_id AND p.employment_status='ACTIVE')
+                    AND p.user_account_id=? AND p.user_account_id=? AND p.employment_status='ACTIVE')
                    OR EXISTS (SELECT 1 FROM app.section s WHERE s.tenant_id=ts.tenant_id
                     AND s.institution_id=ts.institution_id AND s.section_id=ts.section_id
                     AND s.class_teacher_user_id=?))
@@ -232,14 +232,17 @@ public class TimetableService {
         String statusFilter=buildView?"AND ts.status IN ('DRAFT','PUBLISHED')":"AND ts.status='PUBLISHED'";
         String sql="""
             SELECT ts.timetable_slot_id,ts.institution_id,ts.academic_session_id,ts.section_id,ts.subject_group_id,
-                   ts.subject_allocation_id,ts.period_no,ts.teacher_id,sp.full_name AS teacher_name,
+                   ts.subject_allocation_id,ts.period_no,sp.user_account_id AS teacher_id,sp.full_name AS teacher_name,
                    sa.course_offering_id,ts.room_id,COALESCE(r.name,ts.room_label) AS room_number,NULL::text AS building,ts.day_of_week,ts.start_time,ts.end_time,
                    ts.is_online,ts.valid_from,ts.valid_to,ts.status,ts.row_version,
                    ml.meeting_link_id,ml.provider,ml.occurrence_date,ml.status AS meeting_status
               FROM app.timetable_slot ts
               JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
                AND sa.subject_allocation_id=ts.subject_allocation_id
-              LEFT JOIN app.staff_profile sp ON sp.tenant_id=ts.tenant_id AND sp.staff_profile_id=ts.teacher_id
+              JOIN app.staff_assignment staff_sa ON staff_sa.tenant_id=sa.tenant_id AND staff_sa.institution_id=sa.institution_id
+               AND staff_sa.staff_assignment_id=sa.staff_assignment_id AND staff_sa.status='ACTIVE'
+               AND CURRENT_DATE BETWEEN staff_sa.effective_from AND COALESCE(staff_sa.effective_to,DATE '9999-12-31')
+              LEFT JOIN app.staff_profile sp ON sp.tenant_id=staff_sa.tenant_id AND sp.staff_profile_id=staff_sa.staff_profile_id
               LEFT JOIN app.room r ON r.tenant_id=ts.tenant_id AND r.institution_id=ts.institution_id AND r.room_id=ts.room_id
               LEFT JOIN LATERAL (
                 SELECT m.meeting_link_id,m.provider,m.occurrence_date,m.status
