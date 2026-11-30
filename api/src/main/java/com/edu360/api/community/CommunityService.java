@@ -348,6 +348,8 @@ public class CommunityService {
         List<Object> parameters=new ArrayList<>(List.of(p.userAccountId(),p.tenantId(),institution));
         String predicate=audiencePredicate(membership,"e",parameters);
         return jdbc.queryForList("select e.community_event_id,e.proposed_by_user_id,e.title,e.description,e.starts_at,e.ends_at,e.place,e.audience_kind,e.audience_target_id,e.capacity,e.status,e.fee_amount,e.calendar_event_id,"+
+                "(select count(*) from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='CONFIRMED') as confirmed_rsvp_count,"+
+                "(select count(*) from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='WAITLISTED') as waitlist_count,"+
                 "(select r.status from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.user_id=?) as my_rsvp_status "+
                 "from app.community_event e where e.tenant_id=? and e.institution_id=? and e.status in('APPROVED','COMPLETED') and ("+predicate+") order by e.starts_at",
                 parameters.toArray());
