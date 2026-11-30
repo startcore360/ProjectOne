@@ -91,6 +91,25 @@ class CommunityServiceTest {
     }
 
     @Test
+    void commentReportUsesLikeCommentPermissionAndStoresCommentReport(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID(),comment=UUID.randomUUID();
+        doReturn(post).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+        Map<String,Object> audienceRow=new java.util.HashMap<>();
+        audienceRow.put("audience_kind","INSTITUTION");audienceRow.put("audience_target_id",null);
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(audienceRow));
+        when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+
+        service().reportComment(new RbacPrincipal(tenant,user),institution,comment,"Abusive comment");
+
+        verify(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_LIKE_COMMENT",
+                RbacScope.institution(institution),RbacTarget.of(comment));
+        org.mockito.ArgumentCaptor<String> sql=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc,org.mockito.atLeastOnce()).update(sql.capture(),any(Object[].class));
+        assertThat(sql.getAllValues()).anyMatch(value->value.contains("insert into app.community_comment_report"));
+    }
+
+    @Test
     void eventAttendanceUsesTheOrganiserIdentityAsTheApprovalTarget(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),organiser=UUID.randomUUID(),institution=UUID.randomUUID(),event=UUID.randomUUID(),attendee=UUID.randomUUID();
         doReturn(List.of(organiser)).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
