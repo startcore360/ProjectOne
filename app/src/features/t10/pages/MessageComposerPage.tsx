@@ -32,7 +32,7 @@ export default function MessageComposerPage() {
     if (!tenant) return;
     let active = true;
     setUsersLoading(true);
-    userManagementService.listUsers(tenant, { scopeType: "TENANT" })
+    userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((res) => {
         if (active) { setUsers(res.data?.users ?? []); setUsersError(""); }
       })
