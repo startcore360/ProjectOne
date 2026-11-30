@@ -404,7 +404,7 @@ public class OwnerSummaryService {
         steps.add(new SetupStep("attendance_location", "Attendance location set", location,
                 institutionId == null ? institutionList : "/university/institutions/" + institutionId + "/staff-attendance/rules",
                 "Set the institution's GPS attendance area and time zone."));
-        steps.add(new SetupStep("leave_policy", "Leave policy set", leavePolicy, leavePolicyPath, "Configure leave entitlements for each staff category."));
+        steps.add(new SetupStep("leave_policy", "Leave policy set", leavePolicy, leavePolicyPath, "Configure leave entitlements for each staff category. Contact your Admin if this screen is unavailable."));
         steps.add(new SetupStep("fees", "First fee structure", fees, "/finance/structures", "Create the first fee structure."));
         steps.add(new SetupStep("students", "Students added", students != null && students > 0, "/tenants/students", "Add students and their guardians."));
         steps.add(new SetupStep("timetable", "Timetable", timetable, "/academic/timetable", "Plan classes, courses and teaching periods."));
