@@ -120,6 +120,12 @@ public class CommunityController {
         return ResponseEntity.ok(Map.of("reportId",service.report(principal(tenantId,auth),institutionId,postId,body.reason())));
     }
 
+    @PostMapping("/comments/{commentId}/reports")
+    public ResponseEntity<Map<String,UUID>> reportComment(@PathVariable UUID tenantId,@PathVariable UUID commentId,
+            @RequestParam UUID institutionId,@Valid @RequestBody ReasonBody body,Authentication auth){
+        return ResponseEntity.ok(Map.of("reportId",service.reportComment(principal(tenantId,auth),institutionId,commentId,body.reason())));
+    }
+
     @PutMapping("/moderation/reports/{reportId}")
     public ResponseEntity<Void> resolveReport(@PathVariable UUID tenantId,@PathVariable UUID reportId,
             @RequestParam UUID institutionId,@RequestParam String decision,@Valid @RequestBody ReasonBody body,Authentication auth){
