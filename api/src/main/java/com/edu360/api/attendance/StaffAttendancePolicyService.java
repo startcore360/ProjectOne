@@ -65,11 +65,15 @@ public class StaffAttendancePolicyService {
                         rs.getString("timezone"));
             }, tenantId, institutionId, date, date);
         if (stored == null) stored = Policy.defaults();
-        var shift = bellSchedule.shiftFor(tenantId, institutionId, staffUserId, date)
-                .orElseThrow(() -> new BusinessRuleViolationException("BELL_SCHEDULE_NOT_CONFIGURED",
-                        "No active bell schedule is configured for this institution day."));
-        LocalTime start = stored.shiftStart() == null ? shift.start() : stored.shiftStart();
-        LocalTime end = stored.shiftEnd() == null ? shift.end() : stored.shiftEnd();
+        LocalTime start = stored.shiftStart();
+        LocalTime end = stored.shiftEnd();
+        if (start == null || end == null) {
+            var shift = bellSchedule.shiftFor(tenantId, institutionId, staffUserId, date)
+                    .orElseThrow(() -> new BusinessRuleViolationException("BELL_SCHEDULE_NOT_CONFIGURED",
+                            "No active C2 bell schedule or institution shift override is configured for this day."));
+            if (start == null) start = shift.start();
+            if (end == null) end = shift.end();
+        }
         String zone = stored.timezone();
         if (zone == null || zone.isBlank()) {
             zone = jdbc.query("""
