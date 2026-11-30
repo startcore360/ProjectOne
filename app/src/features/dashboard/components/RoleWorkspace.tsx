@@ -163,7 +163,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   ].includes(action));
   const dashboardQuickActions = canOpenCommunity ? [...workspaceQuickActions, {
     label: "Upcoming events",
-    href: "/community",
+    href: "/community?view=events",
     description: "See approved events for your permitted audiences and open the academic calendar",
   }] : workspaceQuickActions;
   const showHero = !TEACHING_ROLES.has(role.code) && !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
