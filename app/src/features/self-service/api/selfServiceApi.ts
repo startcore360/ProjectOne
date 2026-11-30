@@ -81,10 +81,11 @@ export const selfServiceApi = {
   submitLeaveRequest: async (tenantId: string, request: LeaveRequestCreateInput): Promise<void> => {
     await api.post(`/tenants/${tenantId}/me/leave-requests`, request);
   },
-  uploadLeaveDocument: async (tenantId: string, file: File): Promise<StaffLeaveDocumentUpload> => {
+  uploadLeaveDocument: async (tenantId: string, institutionId: string, file: File): Promise<StaffLeaveDocumentUpload> => {
     const form = new FormData();
     form.append("file", file);
     form.append("purpose", "LEAVE_DOCUMENT");
+    form.append("institutionId", institutionId);
     const response = await api.post<StaffLeaveDocumentUpload>(`/api/tenants/${tenantId}/files`, form);
     return response.data;
   },
