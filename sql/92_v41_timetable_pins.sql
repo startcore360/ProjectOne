@@ -72,7 +72,7 @@ BEGIN
   RAISE EXCEPTION 'TIMETABLE_PIN_TARGET_SESSION: choose a class/group in the selected academic session'
    USING ERRCODE='23514';
  END IF;
- IF NEW.subject_allocation_id IS NULL THEN RETURN NEW; END IF;
+ IF NEW.status<>'ACTIVE' OR NEW.subject_allocation_id IS NULL THEN RETURN NEW; END IF;
  SELECT section_id,subject_group_id,co.academic_session_id
   INTO v_section,v_group,v_session
   FROM app.subject_allocation sa
