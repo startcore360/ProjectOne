@@ -423,7 +423,7 @@ public class T10DomainService {
                   LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
                  WHERE gl.tenant_id=? AND gl.status='ACTIVE' AND sp.institution_id=?
                    AND """+audiencePredicate+"""
-                 ORDER BY gp.user_account_id,sp.full_name
+                 ORDER BY gp.user_account_id,child_name
                 """,tenant,r.institutionId(),r.audienceId());
         } else if("CLASS".equals(r.audienceKind())||"SECTION".equals(r.audienceKind())) {
             recipients=jdbc.queryForList("""
