@@ -134,8 +134,11 @@ public class SalaryAssignmentService {
         String approverRole = school ? "SCHOOL_PRINCIPAL"
                 : ("UNIVERSITY".equalsIgnoreCase(institutionType) ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
         if (approverRole.equalsIgnoreCase(activeRole)) {
+            approverRole = "FINANCE_DIRECTOR";
+        }
+        if (approverRole.equalsIgnoreCase(activeRole)) {
             throw new BusinessRuleViolationException("SECOND_SALARY_APPROVER_REQUIRED",
-                    "A different authorised person must approve this salary change. Add a Principal or Management user first.");
+                    "A different authorised Finance Director or institution approver must approve this salary change.");
         }
         jdbc.update("""
                 INSERT INTO app.approval_request
