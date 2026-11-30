@@ -621,11 +621,30 @@ public class ApprovalInboxService {
                 step.getActedByUserId(), step.getActedActiveRole(), step.getRemark(), step.getSkipReason(), step.getDecidedAt());
     }
 
+    private ApprovalSummaryDto.SubjectRef subjectRef(ApprovalRequest request) {
+        UUID documentFileId = null;
+        String documentScanStatus = null;
+        if (jdbcTemplate != null && "LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+            List<Map<String, Object>> documents = jdbcTemplate.queryForList("""
+                    SELECT lr.document_file_id,fo.scan_status
+                      FROM app.leave_request lr
+                      LEFT JOIN app.file_object fo
+                        ON fo.tenant_id=lr.tenant_id AND fo.file_id=lr.document_file_id
+                     WHERE lr.tenant_id=? AND lr.leave_request_id=?
+                    """, request.getId().getTenantId(), request.getSubjectId());
+            if (!documents.isEmpty()) {
+                documentFileId = (UUID) documents.get(0).get("document_file_id");
+                documentScanStatus = (String) documents.get(0).get("scan_status");
+            }
+        }
+        return new ApprovalSummaryDto.SubjectRef(request.getSubjectType(), request.getSubjectId(),
+                subjectDisplay(request), documentFileId, documentScanStatus);
+    }
+
     private ApprovalSummaryDto toSummaryDto(ApprovalRequest request, List<ApprovalStep> steps) {
         return new ApprovalSummaryDto(
                 request.getId().getApprovalRequestId(), request.getProcessCode(), request.getStatus(),
-                request.getCurrentStepNo(),
-                new ApprovalSummaryDto.SubjectRef(request.getSubjectType(), request.getSubjectId(), subjectDisplay(request)),
+                request.getCurrentStepNo(), subjectRef(request),
                 steps.stream().map(this::toStepDto).toList());
     }
 }
