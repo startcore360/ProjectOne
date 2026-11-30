@@ -417,6 +417,10 @@ public class ApprovalInboxService {
             // Closest existing Action Register permission; no new action code is introduced by C6.
             return "PAYROLL_VERIFY";
         }
+        if ("PAYROLL_RUN".equalsIgnoreCase(subjectType)
+                || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(subjectType)) {
+            return "PAYROLL_VERIFY";
+        }
         if (isStaffAttendanceCheckinReview(request)) {
             return "STAFF_ATTENDANCE_CHECKIN_REVIEW";
         }
@@ -519,7 +523,9 @@ public class ApprovalInboxService {
                 || "FEE_STRUCTURE".equalsIgnoreCase(request.getProcessCode())
                 || "RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(request.getSubjectType())
                 || "CERTIFICATE_REQUEST".equalsIgnoreCase(request.getSubjectType())
-                || "SALARY_CHANGE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                || "SALARY_CHANGE_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                || "PAYROLL_RUN".equalsIgnoreCase(request.getSubjectType())
+                || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
             ApprovalOutcomeHandler handler = outcomeHandlers.stream().filter(candidate -> candidate.supports(request))
                     .findFirst().orElseThrow(() -> new BusinessRuleViolationException(
                             "APPROVAL_HANDLER_NOT_REGISTERED",
