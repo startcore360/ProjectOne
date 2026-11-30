@@ -115,6 +115,22 @@ CREATE TABLE app.community_post_report (
  CHECK(status='OPEN' OR outcome_reason IS NOT NULL)
 );
 
+CREATE TABLE app.community_comment_report (
+ tenant_id uuid NOT NULL, community_comment_report_id uuid NOT NULL, institution_id uuid NOT NULL,
+ community_comment_id uuid NOT NULL, reported_by_user_id uuid NOT NULL, report_reason text NOT NULL,
+ status text NOT NULL DEFAULT 'OPEN', outcome_reason text, resolved_by_user_id uuid, resolved_at timestamptz,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(tenant_id,community_comment_report_id),
+ FOREIGN KEY(tenant_id,institution_id,community_comment_id) REFERENCES app.community_comment(tenant_id,institution_id,community_comment_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,reported_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,resolved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
+ CHECK(char_length(report_reason) BETWEEN 1 AND 1000),
+ CHECK(status IN('OPEN','ACTIONED','DISMISSED')),
+ CHECK((status='OPEN' AND resolved_by_user_id IS NULL AND resolved_at IS NULL) OR (status<>'OPEN' AND resolved_by_user_id IS NOT NULL AND resolved_at IS NOT NULL)),
+ CHECK(outcome_reason IS NULL OR char_length(outcome_reason) BETWEEN 1 AND 1000),
+ CHECK(status='OPEN' OR outcome_reason IS NOT NULL)
+);
+
 CREATE TABLE app.community_word_filter (
  tenant_id uuid NOT NULL, institution_id uuid NOT NULL, word_filter_id uuid NOT NULL,
  match_text text NOT NULL, is_active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(),
@@ -295,6 +311,8 @@ BEGIN
 END $;
 CREATE TRIGGER trg_community_report_moderation_log AFTER UPDATE OF status ON app.community_post_report
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_report_moderation_log();
+CREATE TRIGGER trg_community_comment_report_moderation_log AFTER UPDATE OF status ON app.community_comment_report
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_report_moderation_log();
 
 CREATE OR REPLACE FUNCTION app.fn_community_comment_rate_limit()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -349,7 +367,7 @@ DO $$
 DECLARE t text;
 BEGIN
  FOREACH t IN ARRAY ARRAY['community_post','community_post_attachment','community_photo_consent_event',
-  'community_post_student_tag','community_post_reaction','community_comment','community_post_report',
+  'community_post_student_tag','community_post_reaction','community_comment','community_post_report','community_comment_report',
   'community_word_filter','community_moderation_log','community_moderation_queue'] LOOP
   EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
   EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
@@ -359,11 +377,11 @@ BEGIN
 END $$;
 GRANT SELECT,INSERT,UPDATE ON app.community_post TO edu_app;
 GRANT SELECT,INSERT ON app.community_post_attachment,app.community_photo_consent_event,app.community_post_student_tag,app.community_post_reaction TO edu_app;
-GRANT SELECT,INSERT,UPDATE ON app.community_comment,app.community_post_report,app.community_word_filter,app.community_moderation_queue TO edu_app;
+GRANT SELECT,INSERT,UPDATE ON app.community_comment,app.community_post_report,app.community_comment_report,app.community_word_filter,app.community_moderation_queue TO edu_app;
 GRANT SELECT,INSERT ON app.community_moderation_log TO edu_app;
 GRANT SELECT ON app.community_post,app.community_post_attachment,app.community_photo_consent_event,
  app.community_post_student_tag,app.community_post_reaction,app.community_comment,
- app.community_post_report,app.community_word_filter,app.community_moderation_log,
+ app.community_post_report,app.community_comment_report,app.community_word_filter,app.community_moderation_log,
  app.community_moderation_queue TO edu_report;
 
 COMMIT;
