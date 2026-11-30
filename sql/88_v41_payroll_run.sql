@@ -29,12 +29,13 @@ CREATE TABLE app.payroll_line (
  CHECK (basic_amount>=0 AND earnings>=0 AND deductions>=0 AND loss_of_pay_amount>=0 AND gross_amount>=0 AND net_amount>=0)
 );
 CREATE TABLE app.payroll_adjustment (
- tenant_id uuid NOT NULL, payroll_adjustment_id uuid NOT NULL, payroll_line_id uuid NOT NULL,
+ tenant_id uuid NOT NULL, payroll_adjustment_id uuid NOT NULL, payroll_line_id uuid NOT NULL, institution_id uuid NOT NULL,
  adjustment_kind text NOT NULL CHECK (adjustment_kind IN ('BONUS','ADVANCE_RECOVERY','ARREARS','OTHER')),
  amount numeric(14,2) NOT NULL CHECK (amount>0), reason text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,payroll_adjustment_id),
- FOREIGN KEY(tenant_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,payroll_line_id) ON DELETE RESTRICT
+ FOREIGN KEY(tenant_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,payroll_line_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT
 );
 CREATE TABLE app.payroll_ledger_entry (
  tenant_id uuid NOT NULL, payroll_ledger_entry_id uuid NOT NULL, payroll_run_id uuid NOT NULL,
