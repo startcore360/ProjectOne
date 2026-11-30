@@ -171,7 +171,7 @@ public class StaffPayoutBankAccountService {
         RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
         List<AdminBankAccountView> rows=jdbc.query("""
                 SELECT sp.staff_profile_id,sp.staff_code,sp.full_name,b.account_holder_name,b.bank_name,
-                       b.ifsc_code,b.account_number,b.effective_from
+                       b.ifsc_code,right(b.account_number,4) AS account_last4,b.effective_from
                   FROM app.staff_assignment sa
                   JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
                   LEFT JOIN LATERAL (
@@ -189,13 +189,13 @@ public class StaffPayoutBankAccountService {
                    AND sp.employment_status='ACTIVE'
                  ORDER BY sp.staff_code
                 """,(rs,row)->{
-                    String number=rs.getString("account_number");
-                    String masked=number==null?null:"•••• "+number.substring(Math.max(0,number.length()-4));
+                    String lastFour=rs.getString("account_last4");
+                    String masked=lastFour==null?null:"•••• "+lastFour;
                     return new AdminBankAccountView(rs.getObject("staff_profile_id",UUID.class),
                         rs.getString("staff_code"),rs.getString("full_name"),rs.getString("account_holder_name"),
                         rs.getString("bank_name"),masked,rs.getString("ifsc_code"),
                         rs.getDate("effective_from")==null?null:rs.getDate("effective_from").toLocalDate(),
-                        number==null?"MISSING":"AVAILABLE");
+                        lastFour==null?"MISSING":"AVAILABLE");
                 },tenantId,institutionId);
         for(AdminBankAccountView row:rows) access.authorizeSalaryView(caller,institutionId,row.staffProfileId());
         return rows;
