@@ -31,6 +31,17 @@ export type Payslip = {
   month: string; institutionId: string;
 };
 
+export type AdminBankAccount = {
+  staffProfileId: string; staffCode: string; staffName: string; accountHolderName: string | null;
+  bankName: string | null; maskedAccountNumber: string | null; ifscCode: string | null;
+  effectiveFrom: string | null; status: "AVAILABLE" | "MISSING";
+};
+export type OwnBankAccount = {
+  institutionId: string; institutionName: string; accountHolderName: string | null; bankName: string | null;
+  accountNumber: string | null; ifscCode: string | null; effectiveFrom: string | null;
+  status: "AVAILABLE" | "MISSING"; changePending: boolean;
+};
+
 const base = (tenantId: string, institutionId: string) =>
   `/api/tenants/${tenantId}/institutions/${institutionId}/payroll`;
 
@@ -117,6 +128,20 @@ export const payrollService = {
   },
   async bankExport(tenantId: string, institutionId: string, runId: string) {
     const response = await api.get<Blob>(`${base(tenantId, institutionId)}/drafts/${runId}/bank-export`, { responseType: "blob" });
+    return response.data;
+  },
+  async bankAccounts(tenantId: string, institutionId: string) {
+    const response = await api.get<AdminBankAccount[]>(`${base(tenantId,institutionId)}/bank-accounts`);
+    return response.data;
+  },
+  async myBankAccounts(tenantId: string) {
+    const response = await api.get<OwnBankAccount[]>(`/api/tenants/${tenantId}/self-service/payslips/bank-account`);
+    return response.data;
+  },
+  async requestBankAccountChange(tenantId: string,institutionId: string,payload: {
+    accountHolderName: string; bankName: string; accountNumber: string; ifscCode: string; effectiveFrom: string;
+  }) {
+    const response = await api.post(`/api/tenants/${tenantId}/self-service/payslips/bank-account/${institutionId}/change`,payload);
     return response.data;
   },
 };
