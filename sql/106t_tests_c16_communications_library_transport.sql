@@ -36,6 +36,16 @@ BEGIN
  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='message_dispatch' AND column_name='provider_state') THEN
   RAISE EXCEPTION 'C16-106 dispatch actor/provider audit fields missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.message_dispatch'::regclass
+  AND conname='ck_message_dispatch_recipient_group'
+  AND pg_get_constraintdef(oid) LIKE '%PARENT_GROUP%'
+  AND pg_get_constraintdef(oid) LIKE '%STAFF_GROUP%') THEN
+  RAISE EXCEPTION 'C16-106 parent/staff group dispatch metadata missing';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
+  AND table_name='message_template' AND column_name='supported_variables') THEN
+  RAISE EXCEPTION 'C16-106 message template variables missing';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.message_dispatch'::regclass AND conname='ck_message_dispatch_provider_state') THEN
   RAISE EXCEPTION 'C16-106 dispatch must distinguish provider-not-configured from delivery';
  END IF;
