@@ -81,14 +81,15 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
     public Map<String, Object> completeYearEndWithdrawal(TenantPrincipal actor, UUID requestId,
             String reason, String noDuesOverrideReason) {
         Map<String, Object> request = jdbc.query("""
-                SELECT institution_id,student_id,status,no_dues_override_at
+                SELECT institution_id,student_id,status,no_dues_override_at,withdrawal_applied_at
                   FROM app.certificate_request
                  WHERE tenant_id=? AND certificate_request_id=? FOR UPDATE
                 """, rs -> rs.next() ? Map.of(
                         "institutionId", rs.getObject("institution_id", UUID.class),
                         "studentId", rs.getObject("student_id", UUID.class),
                         "status", rs.getString("status"),
-                        "overrideAt", rs.getObject("no_dues_override_at") == null ? "" : rs.getObject("no_dues_override_at").toString())
+                        "overrideAt", rs.getObject("no_dues_override_at") == null ? "" : rs.getObject("no_dues_override_at").toString(),
+                        "withdrawalAppliedAt", rs.getObject("withdrawal_applied_at") == null ? "" : rs.getObject("withdrawal_applied_at").toString())
                         : null, actor.tenantId(), requestId);
         if (request == null) {
             throw new BusinessRuleViolationException("CERTIFICATE_REQUEST_NOT_FOUND",
@@ -111,7 +112,7 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
             throw new BusinessRuleViolationException("CERTIFICATE_ISSUANCE_MISSING",
                     "The existing certificate workflow has not recorded an issued transfer certificate. Return to Certificates and contact the institution office if the issue action is unavailable.");
         }
-        if (request.get("withdrawal_applied_at") != null) {
+        if (!String.valueOf(request.get("withdrawalAppliedAt")).isBlank()) {
             throw new BusinessRuleViolationException("WITHDRAWAL_ALREADY_APPLIED",
                     "This year-end withdrawal has already been applied.");
         }
