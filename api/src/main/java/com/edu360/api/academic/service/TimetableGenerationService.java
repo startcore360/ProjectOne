@@ -1314,6 +1314,10 @@ public class TimetableGenerationService {
     }
 
     private BusinessRuleViolationException rule(String code, String message) {
-        return new BusinessRuleViolationException(code, message);
+        String detail = message == null ? "The timetable action could not be completed." : message;
+        if (!detail.toLowerCase(java.util.Locale.ROOT).contains("contact")) {
+            detail += " If you cannot resolve this, contact your institution Admin.";
+        }
+        return new BusinessRuleViolationException(code, detail);
     }
 }
