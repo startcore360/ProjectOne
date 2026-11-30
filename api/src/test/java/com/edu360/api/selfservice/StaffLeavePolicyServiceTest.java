@@ -11,6 +11,24 @@ import org.junit.jupiter.api.Test;
 class StaffLeavePolicyServiceTest {
 
     @Test
+    void documentIsNotRequiredWhenDaysEqualConfiguredThreshold() {
+        assertEquals(false, StaffLeavePolicyService.documentRequired(
+                new BigDecimal("2.0"), new BigDecimal("2.0")));
+    }
+
+    @Test
+    void documentIsRequiredOnlyWhenDaysExceedConfiguredThreshold() {
+        assertEquals(true, StaffLeavePolicyService.documentRequired(
+                new BigDecimal("2.5"), new BigDecimal("2.0")));
+    }
+
+    @Test
+    void documentIsNotRequiredWhenPolicyHasNoThreshold() {
+        assertEquals(false, StaffLeavePolicyService.documentRequired(
+                new BigDecimal("12.0"), null));
+    }
+
+    @Test
     void monthlyAccrualIsProratedForMidMonthJoiner() {
         BigDecimal credit = StaffLeavePolicyService.prorate(
                 new BigDecimal("1.0"), LocalDate.of(2026, 3, 16),
