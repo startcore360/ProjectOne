@@ -152,14 +152,15 @@ public class SalaryAssignmentService {
         }
 
         String process = school ? "SALARY_CHANGE_SCHOOL" : "SALARY_CHANGE_COLLEGE";
+        boolean university = "UNIVERSITY".equalsIgnoreCase(institutionType);
         String approverRole = school ? "SCHOOL_PRINCIPAL"
-                : ("UNIVERSITY".equalsIgnoreCase(institutionType) ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
+                : (university ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
         if (approverRole.equalsIgnoreCase(activeRole)) {
-            approverRole = "FINANCE_DIRECTOR";
+            approverRole = university ? "MANAGEMENT" : "FINANCE_DIRECTOR";
         }
         if (approverRole.equalsIgnoreCase(activeRole)) {
             throw new BusinessRuleViolationException("SECOND_SALARY_APPROVER_REQUIRED",
-                    "A different authorised Finance Director or institution approver must approve this salary change.");
+                    "A different authorised institution approver must approve this salary change. Ask the Management or Finance Director post to review it.");
         }
         jdbc.update("""
                 INSERT INTO app.approval_request
