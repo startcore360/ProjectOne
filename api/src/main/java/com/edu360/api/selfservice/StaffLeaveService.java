@@ -150,7 +150,7 @@ public class StaffLeaveService {
         RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
         permissions.authorize(actor, "LEAVE_TYPES_SET", RbacScope.institution(institutionId), RbacTarget.NONE);
         int changed = jdbc.update("""
-                UPDATE app.leave_type SET status='INACTIVE',updated_by=?,updated_at=now()
+                UPDATE app.leave_type SET status='RETIRED',updated_by=?,updated_at=now()
                  WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND audience='STAFF'
                    AND status='ACTIVE'
                 """, actorId, tenantId, institutionId, leaveTypeId);
