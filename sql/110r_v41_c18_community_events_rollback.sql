@@ -7,12 +7,16 @@ DROP TABLE IF EXISTS app.community_event_gallery_student_tag;
 DROP TABLE IF EXISTS app.community_event_gallery_item;
 DROP TABLE IF EXISTS app.community_event_attendance;
 DROP TABLE IF EXISTS app.community_event_notification;
-DROP TABLE IF EXISTS app.community_event_rsvp;
 
 DROP TRIGGER IF EXISTS trg_community_event_moderation_log ON app.event;
+DROP TRIGGER IF EXISTS trg_community_event_rsvp_capacity ON app.event_rsvp;
+DROP TRIGGER IF EXISTS trg_community_event_promote_waitlist ON app.event_rsvp;
+DROP TRIGGER IF EXISTS trg_community_event_rsvp_alias_guard ON app.event_rsvp;
 DROP TRIGGER IF EXISTS trg_community_event_calendar_guard ON app.event;
 DROP TRIGGER IF EXISTS trg_community_event_alias_guard ON app.event;
 
+DELETE FROM app.event_rsvp r USING c18_rollback_events x
+ WHERE r.tenant_id=x.tenant_id AND r.community_event_id=x.community_event_id;
 DELETE FROM app.event e USING c18_rollback_events x
  WHERE e.tenant_id=x.tenant_id AND e.community_event_id=x.community_event_id;
 DELETE FROM app.academic_calendar_event cal USING c18_rollback_events x
@@ -23,6 +27,7 @@ DELETE FROM app.approval_request r USING c18_rollback_events x
  WHERE r.tenant_id=x.tenant_id AND r.approval_request_id=x.approval_request_id;
 
 DROP FUNCTION IF EXISTS app.fn_community_event_moderation_log();
+DROP FUNCTION IF EXISTS app.fn_community_event_rsvp_alias_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_alias_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_photo_consent_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_gallery_guard();
@@ -30,6 +35,19 @@ DROP FUNCTION IF EXISTS app.fn_community_event_calendar_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_promote_waitlist();
 DROP FUNCTION IF EXISTS app.fn_community_event_rsvp_capacity();
 
+DROP INDEX IF EXISTS app.ix_community_event_waitlist;
+DROP INDEX IF EXISTS app.ix_community_event_confirmed;
+ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS ck_community_event_rsvp_waitlist_position;
+ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS fk_community_event_rsvp_event;
+ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS uq_community_event_rsvp_user;
+ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS ck_event_rsvp_status;
+ALTER TABLE app.event_rsvp ADD CONSTRAINT ck_event_rsvp_status
+ CHECK(status IN('REGISTERED','CANCELLED'));
+ALTER TABLE app.event_rsvp
+ DROP COLUMN IF EXISTS cancelled_at,
+ DROP COLUMN IF EXISTS waitlist_position,
+ DROP COLUMN IF EXISTS user_id,
+ DROP COLUMN IF EXISTS community_event_id;
 DROP INDEX IF EXISTS app.ix_community_event_list;
 DROP INDEX IF EXISTS app.ix_community_event_audience;
 ALTER TABLE app.event DROP CONSTRAINT IF EXISTS ck_community_event_duration;
