@@ -197,7 +197,7 @@ export default function CommunityPage() {
   };
   const cancelRsvp = async (event:CommunityEvent) => {
     if(!tenant||!institution)return;setBusy(true);setError("");try{await communityApi.cancelRsvp(tenant,institution,event.community_event_id);setSuccess("Your registration was cancelled. If you held a confirmed place, the first waiting person is promoted automatically; contact your institution Admin if your cancellation is not reflected.");await load();}
-    catch{setError("Your registration could not be cancelled. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
+    catch{setError("Your registration was not cancelled because the RSVP may have changed or the event is no longer available. Next: refresh the event details and try again. Contact your institution Admin if the registration still appears active.");}finally{setBusy(false);}
   };
   useEffect(()=>{
     let active=true;
@@ -212,7 +212,7 @@ export default function CommunityPage() {
         }));
         if(active)setGalleryItems(enriched);else previewUrls.forEach((url)=>URL.revokeObjectURL(url));
       })
-      .catch(()=>{if(active)setError("The event gallery could not be loaded. Refresh and retry; contact your institution Admin if it continues.");});
+      .catch(()=>{if(active)setError("The event gallery was not loaded because the request failed or the event is not available to your audience. Next: refresh the completed event details. Contact your institution Admin if the gallery should be visible.");});
     return ()=>{active=false;previewUrls.forEach((url)=>URL.revokeObjectURL(url));};
   },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status]);
 
