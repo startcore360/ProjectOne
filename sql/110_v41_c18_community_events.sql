@@ -175,9 +175,8 @@ BEGIN
  IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' THEN
   RAISE EXCEPTION 'COMMUNITY_GALLERY_SCAN_PENDING: gallery images require a CLEAN scan' USING ERRCODE='23514';
  END IF;
- SELECT e.status INTO v_event_status FROM app.community_event e
-  JOIN app.community_event_gallery_item g ON g.tenant_id=e.tenant_id AND g.community_event_id=e.community_event_id
-  WHERE g.tenant_id=NEW.tenant_id AND g.gallery_item_id=NEW.gallery_item_id;
+ SELECT status INTO v_event_status FROM app.community_event
+  WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id;
  IF v_event_status NOT IN('APPROVED','COMPLETED') THEN
   RAISE EXCEPTION 'COMMUNITY_GALLERY_EVENT_STATE: gallery items require an approved event' USING ERRCODE='23514';
  END IF;
@@ -188,10 +187,7 @@ CREATE TRIGGER trg_community_event_gallery_scan_guard BEFORE INSERT OR UPDATE ON
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_photo_consent_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
-DECLARE v_scope uuid;
 BEGIN
- SELECT institution_id INTO v_scope FROM app.community_event_gallery_item
-  WHERE tenant_id=NEW.tenant_id AND gallery_item_id=NEW.gallery_item_id;
  IF NOT app.fn_community_has_photo_consent(NEW.tenant_id,NEW.student_profile_id,'EVENT_GALLERY') THEN
   RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: current guardian consent is required before tagging an event gallery photo'
    USING ERRCODE='23514';
