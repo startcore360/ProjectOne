@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-import java.util.UUID;
+import java.util.UUID;\nimport java.util.Map;\nimport java.util.List;\n\nimport org.springframework.jdbc.core.ResultSetExtractor;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -62,10 +62,11 @@ class CommunityServiceTest {
     @Test
     void reportUsesTheLikeCommentPermissionMapping(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID();
-        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(
-                java.util.Map.of("audience_kind","INSTITUTION","audience_target_id", ""));
+        Map<String,Object> audienceRow=new java.util.HashMap<>();
+        audienceRow.put("audience_kind","INSTITUTION");audienceRow.put("audience_target_id",null);
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(audienceRow));
         when(audiences.resolve(any(),eq(institution))).thenReturn(
-                java.util.List.of(new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
+                List.of(new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
         service().report(new RbacPrincipal(tenant,user),institution,post,"Abusive content");
 
