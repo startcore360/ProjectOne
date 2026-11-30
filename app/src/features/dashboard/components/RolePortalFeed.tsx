@@ -52,7 +52,7 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
       {!loading && !error && rows.length>0 && (
         <ul className="app-dashboard__feed-list">
           {rows.map((row,index)=>{
-            const titleText=displayValue(row.title ?? row.examName ?? row.subjectName ?? row.subject_name ?? row.class_or_program ?? row.sectionName ?? row.receiptLabel ?? (row.installment_no ? "Installment " + row.installment_no : row.attendance_percentage != null ? "Attendance summary" : "Portal item"));
+            const titleText=displayValue(row.title ?? row.examName ?? row.exam_name ?? row.subjectName ?? row.subject_name ?? row.class_or_program ?? row.sectionName ?? row.receiptLabel ?? (row.installment_no ? "Installment " + row.installment_no : row.attendance_percentage != null ? "Attendance summary" : "Portal item"));
             const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id|_key|Key)$/i.test(key) && key.toLowerCase()!=="id" && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
             return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && (!actionHrefField || row[actionHrefField] != null) && <Link className="app-action-tile" to={actionHrefField ? `${actionHref}${actionQueryParam ? `?${actionQueryParam}=${encodeURIComponent(String(row[actionHrefField]))}` : ""}` : actionHref}>{actionLabel ?? "Open"}</Link>}</li>;
           })}
