@@ -38,14 +38,16 @@ public final class PayrollCalculationService {
         BigDecimal monthlyRecurringGross = input.monthlyBasic().add(componentTotal(input.earnings(), input.monthlyBasic(), BigDecimal.ONE));
         BigDecimal dailyLossRate = monthlyRecurringGross.divide(BigDecimal.valueOf(input.workingDays()), 0, RoundingMode.HALF_UP);
         BigDecimal lossDays = eligible.subtract(paid);
-        BigDecimal lossOfPay = money(dailyLossRate.multiply(lossDays));
         BigDecimal gross = money(basic.add(earnings));
+        // Rounding the daily rate can make a full-month deduction exceed monthly pay by a rupee or two.
+        // Cap loss of pay at this month's gross so zero attendance cannot create negative earnings.
+        BigDecimal lossOfPay = money(dailyLossRate.multiply(lossDays)).min(gross);
         BigDecimal totalDeductions = money(deductions.add(lossOfPay).add(input.adjustmentDeductions()));
         BigDecimal totalEarnings = money(input.adjustmentEarnings());
         BigDecimal net = money(gross.add(totalEarnings).subtract(totalDeductions));
 
         return new PayrollResult(input.workingDays(), input.eligibleWorkingDays(), paid,
-                lossDays, dailyLossRate, gross, totalDeductions, totalEarnings, net);
+                lossDays, dailyLossRate, gross, deductions, lossOfPay, totalDeductions, totalEarnings, net);
     }
 
     private static BigDecimal componentTotal(List<SalaryComponent> components, BigDecimal basic, BigDecimal proration) {
@@ -87,5 +89,6 @@ public final class PayrollCalculationService {
 
     public record PayrollResult(int workingDays, int eligibleWorkingDays, BigDecimal paidDays,
             BigDecimal lossOfPayDays, BigDecimal roundedDailyLossRate, BigDecimal gross,
-            BigDecimal deductions, BigDecimal adjustmentEarnings, BigDecimal net) {}
+            BigDecimal componentDeductions, BigDecimal lossOfPayAmount, BigDecimal deductions,
+            BigDecimal adjustmentEarnings, BigDecimal net) {}
 }
