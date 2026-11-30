@@ -14,6 +14,7 @@ import java.util.HexFormat;
 import java.time.LocalDate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.edu360.api.config.TenantPrincipal;
@@ -159,12 +160,12 @@ class IdCardRendererTest {
         PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
         var expected=new IdCardService.PublicVerification(true,"VALID","Asha Rao","Example School",
                 "EDU-12345678",LocalDate.parse("2026-12-01"),LocalDate.parse("2027-12-01"));
-        doReturn(expected).when(jdbc).query(contains("fn_public_id_card_verify"),any(RowMapper.class),eq(hash));
+        doReturn(expected).when(jdbc).query(contains("fn_public_id_card_verify"),any(ResultSetExtractor.class),eq(hash));
         IdCardService service=new IdCardService(jdbc,permissions,mock(AuditLogService.class),
                 renderer,new ObjectMapper(),mock(FileObjectRepository.class),mock(LocalFileStorage.class),secret);
 
         assertThat(service.verifyPublic(token)).isEqualTo(expected);
-        verify(jdbc).query(contains("fn_public_id_card_verify"),any(RowMapper.class),eq(hash));
+        verify(jdbc).query(contains("fn_public_id_card_verify"),any(ResultSetExtractor.class),eq(hash));
         assertThat(service.verifyPublic(token.substring(0,token.length()-1)+"x")).isNull();
     }
 
