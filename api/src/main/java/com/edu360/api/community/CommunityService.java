@@ -113,6 +113,7 @@ public class CommunityService {
     @Transactional
     public Map<String,Object> createPost(RbacPrincipal p, PostCommand command) {
         requireInstitution(p,command.institutionId());
+        audiences.resolve(p,command.institutionId());
         String action=command.direct()?"COMMUNITY_POST_DIRECT":"COMMUNITY_POST_SUBMIT";
         authorize(p,command.institutionId(),action,null);
         requireAudience(p.tenantId(),command.institutionId(),command.audienceKind(),command.audienceTargetId());
@@ -130,7 +131,7 @@ public class CommunityService {
                 command.direct()?null:now,command.direct()?now:null,p.userAccountId(),p.userAccountId());
         if(command.photoConsentDeclaration()){
             audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_PHOTO_DECLARATION",id,command.institutionId(),
-                    null,Map.of("confirmed",true,"file_count",command.fileIds()==null?0:command.fileIds().size(),
+                    null,Map.of("confirmed",true,"photo_consent_declaration",true,"file_count",command.fileIds()==null?0:command.fileIds().size(),
                     "actor",p.userAccountId().toString(),"recorded_at",now.toString()),1,"P","SUCCESS"));
         }
         if(command.fileIds()!=null) for(UUID file:command.fileIds()){
@@ -334,7 +335,7 @@ public class CommunityService {
 
     @Transactional
     public UUID proposeEvent(RbacPrincipal p,EventCommand c){
-        requireInstitution(p,c.institutionId()); authorize(p,c.institutionId(),"EVENT_PROPOSE",null);
+        requireInstitution(p,c.institutionId()); audiences.resolve(p,c.institutionId()); authorize(p,c.institutionId(),"EVENT_PROPOSE",null);
         requireAudience(p.tenantId(),c.institutionId(),c.audienceKind(),c.audienceTargetId());
         if(!Set.of("INSTITUTION","STAFF","PARENTS").contains(c.audienceKind())
                 && !audiences.canSee(p,c.institutionId(),c.audienceKind(),c.audienceTargetId()))
@@ -387,6 +388,7 @@ public class CommunityService {
     @Transactional
     public void cancelRsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
+        if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience. Next: choose an event in your permitted calendar. Contact your institution Admin if the event should be visible.");
         int n=jdbc.update("update app.community_event_rsvp set status='CANCELLED',cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
                 Instant.now(),Instant.now(),p.tenantId(),institution,event,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("Your registration was not cancelled because no active RSVP was found. Next: refresh the event details and check your registration status. Contact your institution Admin if it is still shown as active.");
