@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Badge, Button, CheckboxField, EmptyState, Notice, PageHeader, Panel, SelectField,
   Spinner, StatusBadge, Tabs, TextAreaField, TextField,
@@ -19,6 +19,7 @@ export default function CommunityPage() {
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? []);
   const activeRole = useAppSelector((s) => s.tenantPermissions.current?.activeRoleCode ?? "");
   const institution = useActiveInstitutionId();
+  const [searchParams] = useSearchParams();
   const [institutionType, setInstitutionType] = useState<"SCHOOL" | "COLLEGE">("COLLEGE");
   const [audiences, setAudiences] = useState<Audience[]>([]);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
@@ -27,7 +28,7 @@ export default function CommunityPage() {
   const [hiddenComments, setHiddenComments] = useState<Array<{community_comment_id:string;comment_text:string;hidden_at:string;hide_reason:string}>>([]);
   const [children, setChildren] = useState<Array<{student_profile_id:string;full_name:string;community_consent:boolean;event_gallery_consent:boolean}>>([]);
   const [consentReason, setConsentReason] = useState("");
-  const [section, setSection] = useState<Section>("feed");
+  const [section, setSection] = useState<Section>(() => searchParams.get("view") === "events" ? "events" : "feed");
   const [eventView, setEventView] = useState<"list"|"calendar">("list");
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [loading, setLoading] = useState(true);
