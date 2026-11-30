@@ -59,7 +59,7 @@ public class RolePortalReadController {
               JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id AND co.institution_id=ts.institution_id
               JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id AND subj.institution_id=co.institution_id
               LEFT JOIN app.substitute_assignment sub ON sub.tenant_id=a.tenant_id
-                   AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
+                   AND sub.institution_id=ts.institution_id AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND ts.institution_id=e.institution_id
                AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND ts.status='PUBLISHED' AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to, DATE '9999-12-31')
