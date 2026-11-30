@@ -62,23 +62,38 @@ function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" |
 
 describe("RoleWorkspace", () => {
   beforeEach(() => vi.clearAllMocks());
-  it("shows real active-user and active-section counts for School Admin once loaded", async () => {
+  it("shows the six priority School Admin metrics and clickable lists", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({
-      data: { activeUsers: 12, activeSections: 7, totalStudents: 80, totalStaff: 14 },
+      data: {
+        totalStudents: 80, totalStaff: 14,
+        metrics: {
+          pendingAdmissions: { status: "SUCCESS", value: 3 },
+          documentsPending: { status: "SUCCESS", value: 5 },
+          staffAttendanceToday: { status: "SUCCESS", value: { present: 10, late: 1, absent: 2, onLeave: 1, notYetIn: 3 } },
+          studentAttendanceToday: { status: "SUCCESS", value: { present: 70, absent: 10, onLeave: 0, marked: 80 } },
+          pendingApprovals: { status: "SUCCESS", value: 2 },
+          feesCollectedThisMonth: { status: "SUCCESS", value: 50000 },
+          feesDueToday: { status: "SUCCESS", value: { invoices: 5, amount: 2000 } },
+          overdueFees: { status: "SUCCESS", value: { invoices: 2, amount: 1000 } },
+          revenueTrend: { status: "SUCCESS", value: [{ month: "Jun 2026", amount: 50000 }] },
+        },
+      },
     } as never);
 
     renderWorkspace("SCHOOL_ADMIN");
 
     await waitFor(() => {
-      expect(screen.getByText("12")).toBeInTheDocument();
-      expect(screen.getByText("7")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Students: 80/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Staff: 14/ })).toBeInTheDocument();
     });
-    expect(screen.getByText("Active accounts in this institution")).toBeInTheDocument();
-    expect(screen.getByText("Configured active sections")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Pending admissions: 3/ })).toHaveAttribute("href", "/admissions/scrutiny");
+    expect(screen.getByRole("link", { name: /Documents pending: 5/ })).toHaveAttribute("href", "/admissions/scrutiny");
+    expect(screen.getByRole("link", { name: /Staff attendance today/ })).toHaveAttribute("href", "/university/institutions");
+    expect(screen.getByRole("link", { name: /Student attendance today/ })).toHaveAttribute("href", "/academic/attendance");
     expect(screen.getByRole("link", { name: /Students: 80/ })).toHaveAttribute("href", "/tenants/students");
     expect(screen.getByRole("link", { name: /Teachers and staff: 14/ })).toHaveAttribute("href", "/university/staff");
-    expect(screen.getByRole("link", { name: /Fees overdue/ })).toHaveAttribute("href", "/finance/invoices");
-    expect(screen.getByText("Approvals assigned")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Overdue fees/ })).toHaveAttribute("href", "/finance/invoices");
+    expect(screen.getByRole("link", { name: /Pending approvals: 2/ })).toHaveAttribute("href", "/approvals");
   });
 
 
@@ -86,11 +101,11 @@ describe("RoleWorkspace", () => {
   it("shows a plain page error and retries the dashboard request", async () => {
     vi.mocked(dashboardService.getSummary)
       .mockRejectedValueOnce({ response: { status: 503 } })
-      .mockResolvedValueOnce({ data: { activeUsers: 4, activeSections: 2 } } as never);
+      .mockResolvedValueOnce({ data: { totalStudents: 4, totalStaff: 2, metrics: {} } } as never);
     renderWorkspace("SCHOOL_ADMIN");
     expect(await screen.findByText("Could not load this. Try again, or contact your Admin.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Refresh data/i }));
-    await waitFor(() => expect(screen.getByText("4")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Try again/i }));
+    await waitFor(() => expect(screen.getByRole("link", { name: /Students: 4/ })).toBeInTheDocument());
   });
 
   it("loads the live tenant summary for College Admin", async () => {
