@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { SetupGuideCard } from "./SetupGuideCard";
 
@@ -19,12 +19,18 @@ const steps = [
   { key: "notice", label: "First notice", done: false, path: "/notices", hint: "Publish a notice." },
 ];
 
+function CurrentPath() {
+  const location = useLocation();
+  return <output>{location.pathname}</output>;
+}
+
 function renderCard(list = steps, institutionType: "SCHOOL" | "COLLEGE" = "SCHOOL") {
   return render(
     <MemoryRouter>
       <Routes>
-        <Route path="/" element={<SetupGuideCard steps={list} institutionType={institutionType} />} />
-        <Route path="/tenants/students" element={<p>Students screen</p>} />
+        <Route path="/" element={<><SetupGuideCard steps={list} institutionType={institutionType} /><CurrentPath /></>} />
+        <Route path="/tenants/students" element={<><p>Students screen</p><CurrentPath /></>} />
+        <Route path="*" element={<CurrentPath />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -45,6 +51,24 @@ describe("SetupGuideCard", () => {
     renderCard(steps.map((step) => ({ ...step, done: step.key !== "students" })));
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
     expect(screen.getByText("Students screen")).toBeInTheDocument();
+  });
+
+  it("links attendance location to the C13 rules screen", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "attendance_location" })));
+    fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
+    expect(screen.getByText("/university/institutions/inst-1/staff-attendance/rules")).toBeInTheDocument();
+  });
+
+  it("links Principal approver setup to the institution register", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "principal_approver" })));
+    fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
+    expect(screen.getByText("/university/institutions")).toBeInTheDocument();
+  });
+
+  it("links leave policy setup to the existing institution leave policy screen", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "leave_policy" })));
+    fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
+    expect(screen.getByText("/university/institutions/inst-1/leave-policy")).toBeInTheDocument();
   });
 
   it("uses college Program, Semester, Course and Faculty wording", () => {
