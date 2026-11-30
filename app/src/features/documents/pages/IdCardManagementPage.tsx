@@ -112,7 +112,7 @@ export default function IdCardManagementPage() {
       const template = await documentsApi.createIdCardTemplate(tenantId, institutionId, {
         name: templateName, layout, fieldsConfigJson,
       });
-      setNotice("Identity-card template created.");
+      setNotice("Identity-card template created. Select it when issuing a single card or a batch; contact your Admin if it does not appear.");
       setTemplateId(template.templateId);
       await load();
     } catch (cause) { setError(messageOf(cause, "The identity-card template could not be created. Check the template fields and your access, then contact your Admin if it continues.")); }
@@ -128,10 +128,10 @@ export default function IdCardManagementPage() {
         institutionId, subjectType, profileId, templateId,
         expiryDate: expiryDate || null,
       });
-      setNotice(`The identity card was issued to ${card.fullName}. Its QR code can be scanned to verify the card through the public verification route.`);
+      setNotice(`The identity card was issued to ${card.fullName}. Scan its QR code to verify it publicly, then download the PDF; contact your Admin if verification fails.`);
       await load();
       await showCard(card);
-    } catch (cause) { setError(messageOf(cause, "Unable to issue this identity card.")); }
+    } catch (cause) { setError(messageOf(cause, "The identity card was not issued. Check that the profile is active in this institution and the template is valid, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
@@ -141,7 +141,7 @@ export default function IdCardManagementPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const issued=await documentsApi.issueIdCardBatch(tenantId,{ institutionId, scopeType: batchScopeType, scopeId: batchScopeId, templateId, expiryDate: expiryDate || null });
-      setNotice(`Issued ${issued.length} identity cards for the selected academic group. Cards without a stored photo show the standard photo placeholder. Select cards below to download a PDF batch.`);
+      setNotice(`Issued ${issued.length} identity cards for the selected academic group. Cards without a stored photo show the standard photo placeholder. Select the issued cards below to download a PDF batch; contact your Admin if a student is missing.`);
       await load();
     } catch (cause) {
       setError(messageOf(cause,"The batch could not be issued. Check the selected academic group, template and existing active cards, then contact your Admin."));
@@ -182,7 +182,7 @@ export default function IdCardManagementPage() {
       });
       setNotice("Your replacement request was submitted for review.");
       await load();
-    } catch (cause) { setError(messageOf(cause, "Unable to submit the replacement request.")); }
+    } catch (cause) { setError(messageOf(cause, "The replacement request was not submitted. Check the loss or damage reason and paid, non-void receipt number, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
@@ -193,7 +193,7 @@ export default function IdCardManagementPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       await documentsApi.decideReplacement(tenantId, replacement.replacementId, { approve, note: note.trim() });
-      setNotice(approve ? "Replacement approved and a new card issued." : "Replacement request rejected.");
+      setNotice(approve ? "Replacement approved and a new card issued. Download the new card PDF and return the invalid card to your Admin." : "Replacement request rejected with the recorded reason. Contact your Admin if you need to submit corrected evidence.");
       await load();
     } catch (cause) { setError(messageOf(cause, "Unable to process the replacement request.")); }
     finally { setBusy(false); }
@@ -206,9 +206,9 @@ export default function IdCardManagementPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       await documentsApi.revokeIdCard(tenantId, card.issuanceId, reason.trim());
-      setNotice(`Card ${card.cardNumber} revoked.`);
+      setNotice(`Card ${card.cardNumber} was revoked and can no longer be used for verification. Ask your Admin for a replacement if needed.`);
       await load();
-    } catch (cause) { setError(messageOf(cause, "Unable to revoke this card.")); }
+    } catch (cause) { setError(messageOf(cause, "The identity card was not revoked. Check the card status and your revoke permission, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
@@ -218,6 +218,7 @@ export default function IdCardManagementPage() {
     try {
       const blob = await documentsApi.idCardsPdf(tenantId, institutionId, selectedIds);
       downloadBlob(blob, "edu360-identity-cards.pdf");
+      setNotice("The selected identity-card PDF batch was prepared. Check your browser downloads; contact your Admin if the file is missing.");
     } catch (cause) { setError(messageOf(cause, "Unable to create the identity-card PDF batch.")); }
     finally { setBusy(false); }
   }
@@ -227,7 +228,7 @@ export default function IdCardManagementPage() {
     const blob = new Blob([previewSvg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const opened = window.open(url, "_blank", "noopener,noreferrer");
-    if (!opened) setError("Your browser blocked the print preview. Allow pop-ups and try again.");
+    if (!opened) setError("Your browser blocked the identity-card print preview. Allow pop-ups and try again; contact your Admin if the browser still blocks it.");
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
@@ -236,9 +237,11 @@ export default function IdCardManagementPage() {
   if (!tenantId) return <main className="page-container"><p>Loading account…</p></main>;
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <PageHeader title="Identity card management" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches." />
-      {error && <p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {notice && <p role="status" className="rounded-lg border border-[var(--color-status-success-border)] bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+      <PageHeader title="Identity card management" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges." />
+      {!canView && <p role="alert" className="rounded-lg border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to view identity-card records for this institution. Ask your Admin to grant the appropriate card access.</p>}
+      {busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">Identity-card records are loading or an operation is being saved…</p>}
+      {error && <p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
 
       <Panel title="Institution scope" description="All card operations are restricted to the selected institution.">
         <div className="flex flex-wrap items-end gap-3">
@@ -256,8 +259,9 @@ export default function IdCardManagementPage() {
           <label className="md:col-span-2"><span className={labelClass}>Fields and theme configuration (JSON)</span><textarea className={inputClass + " min-h-24 font-mono"} value={fieldsConfigJson} onChange={e => setFieldsConfigJson(e.target.value)} /></label>
           <div><Button type="submit" busy={busy}>Create template</Button></div>
         </form>
-        <ul className="mt-4 divide-y divide-slate-100">
+        <ul className="mt-4 divide-y divide-[var(--color-border-subtle)]">
           {templates.map(template => <li key={template.templateId} className="py-2 text-sm">{template.name} · {template.layout} · {template.status}</li>)}
+          {templates.length === 0 && <li className="py-2 text-sm text-[var(--color-text-muted)]">No identity-card templates are available. Create a template or contact your Admin.</li>}
         </ul>
       </Panel>}
 
@@ -292,8 +296,8 @@ export default function IdCardManagementPage() {
       {(canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead><tr className="border-b border-slate-200 text-[var(--color-text-muted)]"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
-            <tbody>{cards.map(card => <tr key={card.issuanceId} className="border-b border-slate-100">
+            <thead><tr className="border-b border-[var(--color-border-subtle)] text-[var(--color-text-muted)]"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
+            <tbody>{cards.map(card => <tr key={card.issuanceId} className="border-b border-[var(--color-border-subtle)]">
               <td className="p-2"><input aria-label={`Select ${card.cardNumber}`} type="checkbox" disabled={card.status!=="ACTIVE" || (!!card.expiryDate && card.expiryDate < new Date().toISOString().slice(0,10))} checked={selectedIds.includes(card.issuanceId)} onChange={e => setSelectedIds(ids => e.target.checked ? [...ids, card.issuanceId] : ids.filter(id => id !== card.issuanceId))} /></td>
               <td className="p-2 font-medium">{card.cardNumber}</td><td className="p-2">{card.fullName}</td><td className="p-2">{card.profileCode}</td><td className="p-2">{card.status}</td><td className="p-2">{card.expiryDate ?? "No expiry"}</td>
               <td className="p-2"><div className="flex flex-wrap gap-2">
