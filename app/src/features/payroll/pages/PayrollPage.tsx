@@ -487,7 +487,7 @@ export default function PayrollPage() {
                   <DataTable headers={["Staff member", "Attendance", "Basic", "Earnings", "Deductions", "Loss of pay", "Gross", "Net"]} loading={working} empty={preview.lines.length === 0}
                     emptyMessage="No staff lines have an approved salary revision covering this month. Approve salary changes before creating payroll." pagination={false}>
                     {preview.lines.map((line) => <tr key={line.payrollLineId}>
-                      <td><strong>{line.staffName}</strong>{line.runCreatorPayee && <small className="payroll-warning-line">Run creator is also on payroll — independent approver required</small>}
+                      <td><strong>{line.staffName}</strong>{(line.runCreatorPayee || line.currentViewerPayee) && <small className="payroll-warning-line">This line belongs to the run creator or current viewer. A different approver must approve the run.</small>}
                         {line.adjustments.map((adjustment, index) => <small key={index}>{humanize(adjustment.kind)}: {money(adjustment.amount)} · {adjustment.reason}</small>)}</td>
                       <td>{line.presentDays} present · {line.halfDays} half · {line.paidLeaveDays} paid leave · {line.lossOfPayDays} unpaid</td>
                       <td>{money(line.basic)}</td><td>{money(line.earnings)}</td><td>{money(line.deductions)}</td>
