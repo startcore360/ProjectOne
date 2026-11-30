@@ -177,8 +177,8 @@ BEGIN
  END IF;
  SELECT status INTO v_event_status FROM app.community_event
   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id;
- IF v_event_status NOT IN('APPROVED','COMPLETED') THEN
-  RAISE EXCEPTION 'COMMUNITY_GALLERY_EVENT_STATE: gallery items require an approved event' USING ERRCODE='23514';
+ IF v_event_status IS DISTINCT FROM 'COMPLETED' THEN
+  RAISE EXCEPTION 'COMMUNITY_GALLERY_EVENT_STATE: gallery items are available only after the event is completed' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
 END $$;
