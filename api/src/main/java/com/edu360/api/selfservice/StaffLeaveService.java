@@ -317,11 +317,7 @@ public class StaffLeaveService {
                 || !institutionId.equals(type.get("institution_id"))) {
             throw new BusinessRuleViolationException("INVALID_STAFF_LEAVE_TYPE", "Select an active staff leave type for your institution.");
         }
-        String staffCategory = staff.getStaffCategory();
-        if (staffCategory == null || staffCategory.isBlank()) {
-            throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
-                    "Set the staff category first on the staff profile before applying for leave. Ask your institution Admin to update it.");
-        }
+        String staffCategory = StaffLeavePolicyService.requireStaffCategory(staff.getStaffCategory());
         Map<String, Object> policy;
         try {
             policy = jdbc.queryForMap("""
@@ -632,10 +628,7 @@ public class StaffLeaveService {
                 SELECT staff_category FROM app.staff_profile
                  WHERE tenant_id=? AND staff_profile_id=?
                 """, String.class, tenantId, staffProfileId);
-        if (staffCategory == null || staffCategory.isBlank()) {
-            throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
-                    "Set the staff category first on the staff profile before using this leave policy. Ask your institution Admin to update it.");
-        }
+        staffCategory = StaffLeavePolicyService.requireStaffCategory(staffCategory);
         return jdbc.queryForMap("""
                 SELECT can_go_negative,leave_year_start_month
                   FROM app.staff_leave_policy
