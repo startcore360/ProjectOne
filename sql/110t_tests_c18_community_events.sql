@@ -35,6 +35,11 @@ BEGIN
  IF position('SKIP LOCKED' IN v_definition)=0 OR position('WAITLIST_PROMOTED' IN v_definition)=0 THEN
   RAISE EXCEPTION 'C18_110_FIRST_WAITLIST_PROMOTION_OR_NOTIFICATION_MISSING';
  END IF;
+ IF position('ORDER BY waitlist_position' IN v_definition)=0
+  OR position('registered_at' IN v_definition)=0
+  OR position('community_event_notification' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_FIFO_WAITLIST_NOTIFICATION_PORT_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM ref.approval_process WHERE process_code='EVENT')
   OR NOT EXISTS(SELECT 1 FROM ref.approval_chain_step WHERE process_code='EVENT' AND action_code='EVENT_APPROVE') THEN
   RAISE EXCEPTION 'C18_110_EXISTING_EVENT_APPROVAL_CHAIN_MISSING';
