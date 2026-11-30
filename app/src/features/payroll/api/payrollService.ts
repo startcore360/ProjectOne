@@ -20,7 +20,7 @@ export type PayrollLine = {
   payrollLineId: string; staffProfileId: string; staffName: string; presentDays: number; halfDays: number;
   paidLeaveDays: number; lossOfPayDays: number; workingDays: number; basic: number; earnings: number;
   deductions: number; lossOfPay: number; gross: number; net: number; plainBreakdown: string;
-  runCreatorPayee: boolean; adjustments: Array<{ kind: string; amount: number; reason: string }>;
+  runCreatorPayee: boolean; currentViewerPayee: boolean; adjustments: Array<{ kind: string; amount: number; reason: string }>;
 };
 export type PayrollRunPreview = {
   payrollRunId: string; institutionId: string; month: string; status: PayrollStatus; lines: PayrollLine[];
