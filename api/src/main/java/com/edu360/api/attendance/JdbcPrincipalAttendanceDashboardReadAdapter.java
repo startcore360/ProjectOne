@@ -45,6 +45,10 @@ public class JdbcPrincipalAttendanceDashboardReadAdapter implements PrincipalAtt
                            ON sp.tenant_id=lr.tenant_id AND sp.staff_profile_id=lr.for_staff_profile_id
                           WHERE lr.tenant_id=? AND lr.institution_id=? AND sp.user_account_id=e.user_account_id
                             AND lr.status='APPROVED' AND lr.start_date<=? AND lr.end_date>=?)
+                       AND NOT (extract(isodow FROM ?::date)=7 AND NOT EXISTS (
+                            SELECT 1 FROM app.staff_attendance_rule default_rule
+                             WHERE default_rule.tenant_id=? AND default_rule.institution_id=?
+                               AND default_rule.effective_from<=? AND (default_rule.effective_to IS NULL OR default_rule.effective_to>=?)))
                        AND NOT EXISTS (
                          SELECT 1 FROM app.staff_attendance_rule rule
                           WHERE rule.tenant_id=? AND rule.institution_id=?
@@ -66,6 +70,7 @@ public class JdbcPrincipalAttendanceDashboardReadAdapter implements PrincipalAtt
                 return new DashboardCounts(rs.getInt("late_count"),rs.getInt("absent_count"),
                         rs.getInt("leave_count"),rs.getInt("not_yet_in"));
             }, tenantId,institutionId,date,tenantId,institutionId,date,date,
-                tenantId,institutionId,date,date,tenantId,institutionId,date,date,date,date,date,tenantId,institutionId,date,date);
+                tenantId,institutionId,date,date,date,tenantId,institutionId,date,date,
+                tenantId,institutionId,date,date,date,date,date,tenantId,institutionId,date,date);
     }
 }
