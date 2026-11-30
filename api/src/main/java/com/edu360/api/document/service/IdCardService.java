@@ -66,6 +66,8 @@ public class IdCardService {
             String fullName, String profileCode, String institutionName, String layout, String fieldsConfigJson) { }
     public record Replacement(UUID replacementId, UUID originalIssuanceId, String reason,
             String status, UUID replacementIssuanceId) { }
+    public record PublicVerification(boolean valid,String verificationStatus,String cardholderName,
+            String institutionName,String cardNumber,LocalDate issueDate,LocalDate expiryDate) { }
     private record Profile(UUID userId, UUID institutionId, UUID studentProfileId,
             UUID staffProfileId, String fullName, String profileCode) { }
 
@@ -496,6 +498,32 @@ public class IdCardService {
                 Map.of("recordCount", cards.size()), cards.size(), "P", "SUCCESS"));
         return renderer.toPdf(cards.stream().map(card -> cardData(principal.tenantId(),card)).toList(),
                 cards.stream().map(Card::qrToken).toList());
+    }
+
+    @Transactional(readOnly=true)
+    public PublicVerification verifyPublic(String token) {
+        if(token==null||token.length()<40||token.length()>512||!token.matches("[A-Za-z0-9_.-]+")
+                ||signingSecret==null||signingSecret.length()<32) return null;
+        try {
+            String[] parts=token.split("\\.",-1);
+            if(parts.length!=2) return null;
+            byte[] payloadBytes=Base64.getUrlDecoder().decode(parts[0]);
+            byte[] supplied=Base64.getUrlDecoder().decode(parts[1]);
+            Mac mac=Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(signingSecret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+            if(!MessageDigest.isEqual(mac.doFinal(payloadBytes),supplied)) return null;
+            String[] payload=new String(payloadBytes,StandardCharsets.UTF_8).split("\\|",-1);
+            if(payload.length!=8) return null;
+            UUID.fromString(payload[0]); UUID.fromString(payload[1]); UUID.fromString(payload[3]); UUID.fromString(payload[4]);
+            return jdbc.query("""
+                SELECT is_valid,verification_status,cardholder_name,institution_name,card_number,issue_date,expiry_date
+                  FROM app.fn_public_id_card_verify(?::char(64))
+                """,rs->rs.next()?new PublicVerification(rs.getBoolean(1),rs.getString(2),rs.getString(3),
+                    rs.getString(4),rs.getString(5),rs.getObject(6,LocalDate.class),rs.getObject(7,LocalDate.class)):null,
+                sha256(token));
+        } catch(Exception ignored) {
+            return null;
+        }
     }
 
     private void verifyReplacementFeeReceipt(UUID tenantId, UUID institutionId,
