@@ -70,7 +70,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   e.preventDefault();setBusy(true);setError("");setFeedback("");
   try{await api.put(apiPath(tenantId)+"/teacher-availability",{institutionId,academicSessionId,staffProfileId:teacherId,
    workingDays,unavailableSlots:unavailable,maxPeriodsPerDay:Number(maxDaily),maxPeriodsPerWeek:Number(maxWeekly)});
-   await reload();setFeedback("Teacher availability saved. Approved leave is also checked during generation.");}
+   await reload();setFeedback("Teacher availability saved. Approved leave and daily attendance are checked for substitute suggestions.");}
   catch(ex){setError(err(ex,"Unable to save teacher availability."));}finally{setBusy(false);}
  }
  function addUnavailable(){const next={dayOfWeek:Number(unavailableDay),periodNo:Number(unavailablePeriod)};
