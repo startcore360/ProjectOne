@@ -98,6 +98,49 @@ public class GrievanceService {
     }
 
     @Transactional
+    public int escalateOverdue(TenantPrincipal principal, UUID institutionId) {
+        authorize(principal, institutionId, "GRIEVANCE_CASE_ASSIGN", RbacTarget.NONE);
+        List<Map<String, Object>> due = jdbc.query("""
+                SELECT grievance_case_id,case_number,escalation_due_at,submitted_at
+                  FROM app.grievance_case
+                 WHERE tenant_id=? AND institution_id=? AND escalation_due_at<=now()
+                   AND escalated_at IS NULL AND status NOT IN ('RESOLVED','DISMISSED')
+                 ORDER BY escalation_due_at,submitted_at
+                 FOR UPDATE
+                """, (rs, n) -> Map.of(
+                    "caseId", rs.getObject("grievance_case_id", UUID.class),
+                    "caseNumber", rs.getString("case_number"),
+                    "dueAt", rs.getObject("escalation_due_at", OffsetDateTime.class),
+                    "submittedAt", rs.getObject("submitted_at", OffsetDateTime.class)),
+                principal.tenantId(), institutionId);
+        for (Map<String, Object> item : due) {
+            UUID caseId = (UUID) item.get("caseId");
+            int changed = jdbc.update("""
+                    UPDATE app.grievance_case
+                       SET escalated_at=now(),updated_at=now(),updated_by=?,row_version=row_version+1
+                     WHERE tenant_id=? AND institution_id=? AND grievance_case_id=?
+                       AND escalated_at IS NULL AND escalation_due_at<=now()
+                       AND status NOT IN ('RESOLVED','DISMISSED')
+                    """, principal.userAccountId(), principal.tenantId(), institutionId, caseId);
+            if (changed == 1) {
+                jdbc.update("""
+                        INSERT INTO app.grievance_action
+                          (tenant_id,grievance_action_id,grievance_case_id,action_type,action_notes,
+                           action_at,performed_by_user_id,created_by)
+                        VALUES (?,?,?,'ESCALATED',?,now(),?,?)
+                        """, principal.tenantId(), UUID.randomUUID(), caseId,
+                        "Case " + item.get("caseNumber") + " escalated after the institution's configured response period.",
+                        principal.userAccountId(), principal.userAccountId());
+                audit.record(new AuditEntry(AuditEventType.EDIT, "GRIEVANCE_CASE_ASSIGN",
+                        "GRIEVANCE_CASE", caseId, institutionId, null,
+                        Map.of("actionType", "ESCALATED", "dueAt", item.get("dueAt").toString()),
+                        1, "H", "SUCCESS"));
+            }
+        }
+        return due.size();
+    }
+
+    @Transactional
     public CaseView get(TenantPrincipal principal, UUID caseId) {
         Map<String, Object> scopeRow = jdbc.query("""
                 SELECT institution_id FROM app.grievance_case
