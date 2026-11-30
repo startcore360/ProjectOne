@@ -245,9 +245,10 @@ public class TimetableGenerationService {
         return department == null ? rows : rows.stream().filter(row -> {
             UUID allocation = (UUID) row.get("subject_allocation_id");
             UUID section = (UUID) row.get("section_id");
-            UUID targetDepartment = allocation != null
-                    ? allocationDepartment(tenantId, institutionId, allocation, academicSessionId)
-                    : section == null ? null : sectionDepartment(tenantId, institutionId, section);
+            UUID group = (UUID) row.get("subject_group_id");
+            UUID targetDepartment = section != null ? sectionDepartment(tenantId, institutionId, section)
+                    : group != null ? groupDepartment(tenantId, institutionId, group)
+                    : allocation == null ? null : allocationDepartment(tenantId, institutionId, allocation, academicSessionId);
             return department.equals(targetDepartment);
         }).toList();
     }
@@ -293,9 +294,9 @@ public class TimetableGenerationService {
         UUID section = (UUID) pin.get("section_id");
         UUID session = (UUID) pin.get("academic_session_id");
         UUID group = (UUID) pin.get("subject_group_id");
-        UUID department = allocation != null ? allocationDepartment(tenantId, institutionId, allocation, session)
-                : section != null ? sectionDepartment(tenantId, institutionId, section)
-                : groupDepartment(tenantId, institutionId, group);
+        UUID department = section != null ? sectionDepartment(tenantId, institutionId, section)
+                : group != null ? groupDepartment(tenantId, institutionId, group)
+                : allocation == null ? null : allocationDepartment(tenantId, institutionId, allocation, session);
         authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
         if (jdbc.update("""
             UPDATE app.timetable_pin SET status='INACTIVE',updated_by=?
