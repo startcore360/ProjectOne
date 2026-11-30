@@ -1,0 +1,62 @@
+import { useCallback, useEffect, useState } from "react";
+import { Button, Panel } from "../../../design-system/components";
+import api from "../../../services/axios";
+
+type FeedRow = Record<string, unknown>;
+
+function displayValue(value: unknown): string {
+  if (value == null || value === "") return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return new Date(value).toLocaleString();
+  return String(value);
+}
+
+export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, description }:{
+  title:string; endpoint:string; emptyTitle:string; emptyMessage:string; description:string;
+}) {
+  const [rows,setRows]=useState<FeedRow[]>([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState<string|null>(null);
+  const [denied,setDenied]=useState(false);
+  const load=useCallback(async()=>{
+    setLoading(true); setError(null); setDenied(false);
+    try {
+      const response=await api.get<FeedRow[]|FeedRow>(endpoint);
+      const data=response.data;
+      setRows(Array.isArray(data) ? data : data && typeof data==="object" ? [data] : []);
+    } catch(cause) {
+      const status=(cause as {response?:{status?:number}})?.response?.status;
+      setDenied(status===401 || status===403);
+      setError(status===401 || status===403
+        ? "Your account is not authorised to view this information. Contact your institution Admin if you believe this is incorrect."
+        : "This information could not be loaded. Check your connection and retry; contact your institution Admin if the problem continues.");
+    } finally { setLoading(false); }
+  },[endpoint]);
+  useEffect(()=>{ void load(); },[load]);
+
+  return (
+    <Panel title={title} description={description}>
+      {loading && <div role="status" aria-busy="true" className="app-dashboard__data-status">Loading {title.toLowerCase()}…</div>}
+      {!loading && error && (
+        <div role="alert" className="app-dashboard__data-status">
+          <p>{error}</p>
+          {!denied && <Button size="sm" variant="secondary" onClick={()=>void load()}>Retry</Button>}
+        </div>
+      )}
+      {!loading && !error && rows.length===0 && (
+        <div className="app-dashboard__data-status" role="status">
+          <strong>{emptyTitle}</strong><p>{emptyMessage}</p>
+        </div>
+      )}
+      {!loading && !error && rows.length>0 && (
+        <ul className="app-dashboard__feed-list">
+          {rows.map((row,index)=>{
+            const titleText=displayValue(row.title ?? row.examName ?? row.subjectName ?? row.sectionName ?? row.receiptLabel ?? row.item_key ?? "Item");
+            const detail=Object.entries(row).filter(([key,value])=>!["item_key","slot_key","result_id","assignment_id","student_installment_id","receipt_id","timetable_slot_id"].includes(key) && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
+            return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}</li>;
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
