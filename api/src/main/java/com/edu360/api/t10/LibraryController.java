@@ -70,6 +70,12 @@ public class LibraryController {
     @PostMapping("/fines/{fineId}/pay") public Map<String,Object> payFine(@PathVariable UUID tenantId,@PathVariable UUID fineId,@RequestParam UUID institutionId,Authentication auth) {
         return service.payFine(tenantId,principal(auth,tenantId),institutionId,fineId);
     }
+    @GetMapping("/fine-waivers") public List<Map<String,Object>> fineWaivers(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.libraryFineWaivers(tenantId,principal(auth,tenantId),institutionId);
+    }
+    @PostMapping("/fines/{fineId}/waiver") public Map<String,Object> requestWaiver(@PathVariable UUID tenantId,@PathVariable UUID fineId,@RequestBody WaiverRequest r,Authentication auth) {
+        return service.requestLibraryFineWaiver(tenantId,principal(auth,tenantId),r.institutionId(),fineId,r.reason());
+    }
     private TenantPrincipal principal(Authentication a,UUID t) {
         if(a==null || !(a.getPrincipal() instanceof TenantPrincipal p)) throw new AccessDeniedException("Tenant authentication required");
         if(!t.equals(p.tenantId())) throw new AccessDeniedException("Cross-tenant access forbidden");
@@ -82,4 +88,5 @@ public class LibraryController {
     public record FinePolicyRequest(UUID institutionId,int gracePeriodDays,String calculationMode,BigDecimal dailyAmount,String dayBasis,BigDecimal fineCap,List<Integer> workingDays) {}
     public record MemberFinePolicyRequest(UUID institutionId,String memberType,int gracePeriodDays,BigDecimal dailyAmount,BigDecimal maximumAmount,int maxRenewals) {}
     public record RenewRequest(LocalDate dueDate) {}
+    public record WaiverRequest(UUID institutionId,String reason) {}
 }
