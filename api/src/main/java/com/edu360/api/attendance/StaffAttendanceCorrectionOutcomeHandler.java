@@ -102,6 +102,9 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
                     rs.getObject(3, java.time.OffsetDateTime.class) == null ? null : rs.getObject(3, java.time.OffsetDateTime.class).toInstant(),
                     rs.getInt(4)) : null, tenantId, request.institutionId(), request.staffUserId(), request.day());
         }
+        if (base == null) throw new BusinessRuleViolationException(
+                "STAFF_ATTENDANCE_DAY_ALREADY_RECORDED_IN_ANOTHER_INSTITUTION",
+                "This staff member already has an attendance record for another institution on this day.");
         Instant checkIn = request.checkIn() == null ? base.checkInAt() : request.checkIn();
         Instant checkOut = request.checkOut() == null ? base.checkOutAt() : request.checkOut();
         if (checkIn == null || (checkOut != null && checkOut.isBefore(checkIn))) {
