@@ -91,6 +91,26 @@ class CommunityServiceTest {
     }
 
     @Test
+    void photoConsentUsesTheAuthenticatedGuardianAsGiverAndRecorder(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),student=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"PARENT_SCHOOL",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        try {
+            service().recordPhotoConsent(new RbacPrincipal(tenant,user),institution,student,"COMMUNITY","GRANTED",null);
+            org.mockito.ArgumentCaptor<String> sql=org.mockito.ArgumentCaptor.forClass(String.class);
+            org.mockito.ArgumentCaptor<Object[]> args=org.mockito.ArgumentCaptor.forClass(Object[].class);
+            verify(jdbc).update(sql.capture(),args.capture());
+            assertThat(sql.getValue()).contains("insert into app.community_photo_consent_event");
+            assertThat(java.util.Arrays.asList(args.getValue())).contains(tenant,institution,student,user,"GRANTED","COMMUNITY");
+            assertThat(java.util.Arrays.asList(args.getValue()).stream().filter(user::equals).count()).isEqualTo(2);
+        } finally {
+            com.edu360.api.tenant.TenantContext.clear();
+        }
+    }
+
+    @Test
     void reportUsesTheLikeCommentPermissionMapping(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID();
         Map<String,Object> audienceRow=new java.util.HashMap<>();
