@@ -137,7 +137,7 @@ public class SalaryAssignmentService {
 
         String process = school ? "SALARY_CHANGE_SCHOOL" : "SALARY_CHANGE_COLLEGE";
         String approverRole = school ? "SCHOOL_PRINCIPAL"
-                : ("UNIVERSITY".equalsIgnoreCase(institutionType) ? "MANAGEMENT" : "PRINCIPAL_COLLEGE");
+                : ("UNIVERSITY".equalsIgnoreCase(institutionType) ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
         if (approverRole.equalsIgnoreCase(activeRole)) {
             throw new BusinessRuleViolationException("SECOND_SALARY_APPROVER_REQUIRED",
                     "A different authorised person must approve this salary change. Add a Principal or Management user first.");
