@@ -80,7 +80,7 @@ public final class TimetableConstraintSolver {
         if (search.timedOut && search.bestScore == Integer.MAX_VALUE) {
             unplaced = safeDemands.stream().flatMap(d -> java.util.stream.IntStream.rangeClosed(1, d.periodsPerWeek())
                     .mapToObj(ordinal -> new Unplaced(d.allocationId(), d.subjectName(), ordinal,
-                            "The generator reached its fixed search limit before it could place this period. Reduce the generation scope or review the scheduling constraints.")))
+                            "The generator reached its time limit before it could place this period. Reduce the generation scope or review the scheduling constraints.")))
                     .toList();
         }
         return new Result(List.copyOf(improvedPlacements), List.copyOf(unplaced),
