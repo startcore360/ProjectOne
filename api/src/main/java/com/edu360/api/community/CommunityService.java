@@ -360,6 +360,11 @@ public class CommunityService {
     @Transactional
     public void sendEventReminder(RbacPrincipal p,UUID institution,UUID event){
         authorizeEventManager(p,institution,event);
+        List<Map<String,Object>> eventRows=jdbc.queryForList("select status,starts_at from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+                p.tenantId(),institution,event);
+        if(eventRows.isEmpty()||!"APPROVED".equals(eventRows.get(0).get("status"))
+                ||!((java.sql.Timestamp)eventRows.get(0).get("starts_at")).toInstant().isAfter(Instant.now()))
+            throw new BusinessRuleViolationException("COMMUNITY_EVENT_REMINDER_WINDOW","Reminders can be sent only for approved upcoming events.");
         List<UUID> recipients=jdbc.query("select user_id from app.community_event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and status='CONFIRMED'",
                 rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
                 p.tenantId(),institution,event);
@@ -393,8 +398,9 @@ public class CommunityService {
         UUID id=UUID.randomUUID(); Instant now=Instant.now();
         jdbc.update("insert into app.community_event_gallery_item(tenant_id,gallery_item_id,institution_id,community_event_id,file_id,caption,created_by) values(?,?,?,?,?,?,?)",
                 p.tenantId(),id,institution,event,file,caption,p.userAccountId());
-        String action=permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.of(event)).allowed()
-                ?"EVENT_PROPOSE":"EVENT_APPROVE";
+        UUID organiser=jdbc.query("select proposed_by_user_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,event);
+        String action=p.userAccountId().equals(organiser)?"EVENT_PROPOSE":"EVENT_APPROVE";
         audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_EVENT_PHOTO_DECLARATION",id,institution,
                 null,Map.of("confirmed",true,"actor",p.userAccountId().toString(),"recorded_at",now.toString()),1,"P","SUCCESS"));
         return id;
