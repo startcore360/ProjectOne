@@ -68,6 +68,8 @@ export const communityApi = {
     (await api.post<{ status: string }>(`${base(tenant)}/events/${event}/rsvp`, null, { params: { institutionId: institution } })).data,
   cancelRsvp: async (tenant: string, institution: string, event: string) =>
     api.delete(`${base(tenant)}/events/${event}/rsvp`, { params: { institutionId: institution } }),
+  sendReminder: async (tenant: string, institution: string, event: string) =>
+    api.post(`${base(tenant)}/events/${event}/reminders`,null,{params:{institutionId:institution}}),
   attendees: async (tenant: string, institution: string, event: string) =>
     (await api.get<Array<{user_account_id:string;display_name:string;status:string}>>(`${base(tenant)}/events/${event}/attendees`,{params:{institutionId:institution}})).data,
   completeEvent: async (tenant: string, institution: string, event: string) =>
