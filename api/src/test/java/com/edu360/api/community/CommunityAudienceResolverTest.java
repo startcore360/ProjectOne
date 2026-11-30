@@ -53,6 +53,7 @@ class CommunityAudienceResolverTest {
     void collegeStudentGetsInstitutionAudienceOnlyFromTheirVerifiedEnrollment(){
         TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"STUDENT_COLLEGE",ScopeType.INSTITUTION);
         when(permissions.can(any(),anyString(),any(RbacScope.class),any(RbacTarget.class))).thenReturn(PermissionDecision.allow());
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("COLLEGE");
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,1,0);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
 
@@ -67,6 +68,7 @@ class CommunityAudienceResolverTest {
     void schoolParentReceivesParentAudienceOnlyAfterVerifiedGuardianLinkLookup(){
         TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"PARENT_SCHOOL",ScopeType.INSTITUTION);
         when(permissions.can(any(),anyString(),any(RbacScope.class),any(RbacTarget.class))).thenReturn(PermissionDecision.allow());
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("SCHOOL");
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,0,1);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
 
@@ -81,6 +83,7 @@ class CommunityAudienceResolverTest {
     void staffAudienceRequiresAnActiveStaffAssignment(){
         TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"TEACHER",ScopeType.INSTITUTION);
         when(permissions.can(any(),anyString(),any(RbacScope.class),any(RbacTarget.class))).thenReturn(PermissionDecision.allow());
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("SCHOOL");
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(1,0,0);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
 
