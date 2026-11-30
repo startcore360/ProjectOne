@@ -29,6 +29,7 @@ class IdCardRendererTest {
                 .contains("fill=\"#112233\"")
                 .contains("Asha Rao")
                 .contains("EDU-12345678")
+                .contains("PHOTO")
                 .doesNotContain("Example College")
                 .doesNotContain("STU-01")
                 .doesNotContain("Scan to verify identity")
@@ -46,6 +47,19 @@ class IdCardRendererTest {
 
         assertThat(svg).contains("<path d=\"M")
                 .contains("Scan to verify identity");
+    }
+
+    @Test
+    void svgEmbedsAvailablePhotoInsteadOfPlaceholder() {
+        IdCardRenderer.CardData card = new IdCardRenderer.CardData(
+                "EDU-33333333", "Mira Das", "STU-03", "Example College",
+                "2026-12-01", null, "PORTRAIT", "{\"showPhoto\":true}",
+                "data:image/png;base64,aGVsbG8=");
+
+        String svg=renderer.toSvg(card,"signed-token");
+
+        assertThat(svg).contains("<image href=\"data:image/png;base64,aGVsbG8=\"")
+                .doesNotContain(">PHOTO</text>");
     }
 
     @Test
