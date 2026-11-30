@@ -266,10 +266,7 @@ public class TimetableService {
         String roleCode = jdbc.queryForObject(
                 "SELECT role_code FROM app.role_definition WHERE tenant_id=? AND role_definition_id=?",
                 String.class, tenantId, active.getRoleDefinitionId());
-        if (Set.of("CLASS_TEACHER", "SUBJECT_TEACHER", "PROFESSOR",
-                "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR").contains(roleCode)) {
-            effectiveTeacherFilter = null;
-        }
+        effectiveTeacherFilter = teacherFilterForRole(roleCode, teacherId);
         final UUID teacherFilter = effectiveTeacherFilter;
         return list(tenantId,actor,institutionId,sectionId,subjectGroupId,academicSessionId).stream()
             .filter(row -> teacherFilter==null || teacherFilter.equals(row.get("teacher_id")))
@@ -281,6 +278,12 @@ public class TimetableService {
     }
 
     @Transactional
+    static UUID teacherFilterForRole(String roleCode, UUID requestedTeacherId) {
+        return Set.of("CLASS_TEACHER", "SUBJECT_TEACHER", "PROFESSOR",
+                "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR").contains(roleCode)
+                ? null : requestedTeacherId;
+    }
+
     public void deleteSlot(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID slotId) {
         Map<String,Object> row;
         try { row=jdbc.queryForMap("SELECT section_id,subject_allocation_id,status FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=?",tenantId,institutionId,slotId); }
