@@ -1,5 +1,5 @@
 import { describe,it,expect,vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import MessageComposerPage from "./MessageComposerPage";
 const mockState = vi.hoisted(() => ({ auth: { user: { tenantId: "tenant-1" } }, tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["MESSAGE_SEND","DELIVERY_FAILURES_VIEW"] } } }));
 vi.mock("../../../store/hooks",()=>({useAppSelector:(fn:(state:typeof mockState)=>unknown)=>fn(mockState)}));
