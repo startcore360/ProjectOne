@@ -122,23 +122,23 @@ export default function LibraryCatalogPage() {
     if (!tenant || !institution || !manageBookId) { setManagedCopies([]); return; }
     setManagedCopies([]);
     try { setManagedCopies(await t10Api.copies(tenant, institution, manageBookId)); }
-    catch { setManagedCopies([]); setError("Book copies could not be loaded."); }
+    catch { setManagedCopies([]); setError("Book copies could not be loaded. Check the selected catalogue title and institution access, then contact your Library Admin."); }
   }, [tenant, institution, manageBookId]);
   useEffect(() => { void loadManagedCopies(); }, [loadManagedCopies]);
 
   async function submit(event: FormEvent, task: () => Promise<unknown>, success: string) {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
-    try { await task(); setNotice(success); await load(); }
+    try { await task(); setNotice(success + " Check the updated library register; contact your Library Admin if the change does not appear."); await load(); }
     catch { setError("The operation could not be completed. Check the selected records and permissions, then contact your Admin if it continues."); }
     finally { setBusy(false); }
   }
 
   const policyValue = policy;
   return <main className="app-page">
-    <PageHeader title="Library Operations" description="Manage the catalogue, circulation, reservations and member-specific fines for this institution." />
+    <PageHeader title="Library Operations" description="Manage the catalogue, circulation, reservations and member-specific fines for this institution. Borrower rules distinguish students and staff." />
     {!canView && <p role="alert" className="text-amber-700 dark:text-amber-300">You do not have permission to view library operations for this institution. Ask your Admin to grant the appropriate library access.</p>}
-    {loading && <p role="status">Loading library data…</p>}
+    {loading && <p role="status">Loading library data…</p>}{busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">A library operation is being saved…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
 
@@ -176,8 +176,8 @@ export default function LibraryCatalogPage() {
           <ul>{managedCopies.map((copy) => <li key={copy.id}>{copy.accession_number} — {copy.status}
             {copy.status === "AVAILABLE" && <button type="button" disabled={busy} onClick={() => {
               setBusy(true); setError(""); setNotice("");
-              void t10Api.withdrawCopy(tenant, institution, copy.id).then(async () => { setNotice("Available copy withdrawn."); await loadManagedCopies(); await load(); })
-                .catch(() => setError("Copy could not be withdrawn. Only available copies can be withdrawn.")).finally(() => setBusy(false));
+              void t10Api.withdrawCopy(tenant, institution, copy.id).then(async () => { setNotice("The available copy was withdrawn from circulation. Refresh the catalogue and contact your Library Admin if the copy still appears."); await loadManagedCopies(); await load(); })
+                .catch(() => setError("The copy was not withdrawn because it may already be issued or unavailable. Refresh the copy list and contact your Library Admin if the status looks incorrect.")).finally(() => setBusy(false));
             }}>Withdraw</button>}
           </li>)}</ul>}
       </section>}
@@ -206,8 +206,8 @@ export default function LibraryCatalogPage() {
       <div className="app-table-wrap"><table><thead><tr><th>Book / Copy</th><th>Borrower</th><th>Due</th><th>Status</th><th>Accrued fine</th><th>Action</th></tr></thead>
         <tbody>{circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td><td>{item.status.replaceAll("_", " ").toLowerCase()}</td><td>{Number(item.current_fine).toFixed(2)}</td><td>{!item.returned_at && <button type="button" disabled={busy} onClick={() => {
           setBusy(true); setError(""); setNotice("");
-          void t10Api.returnBook(tenant, institution, item.id).then(async () => { setNotice("Book returned; applicable overdue fine assessed."); await load(); })
-            .catch(() => setError("Book return failed.")).finally(() => setBusy(false));
+          void t10Api.returnBook(tenant, institution, item.id).then(async () => { setNotice("The book was returned and any applicable overdue fine was assessed. Review the outstanding fines register; contact your Library Admin if the amount looks incorrect."); await load(); })
+            .catch(() => setError("The book was not returned. Check that its circulation is still open and the copy belongs to this institution, then contact your Library Admin.")).finally(() => setBusy(false));
         }}>Return</button>}</td></tr>)}</tbody>
       </table></div>
     </section>}
@@ -222,8 +222,8 @@ export default function LibraryCatalogPage() {
             <button type="button" disabled={busy || !renewalDueDates[item.circulation_id]} onClick={() => {
               setBusy(true); setError(""); setNotice("");
               void t10Api.renewBook(tenant,institution,item.circulation_id,renewalDueDates[item.circulation_id])
-                .then(async () => { setNotice("The book renewal was recorded with the new due date."); await load(); })
-                .catch(() => setError("The book could not be renewed. Check the member renewal limit and reservation queue, then contact your Library Admin."))
+                .then(async () => { setNotice("The book renewal was recorded with the new due date. Confirm the updated circulation entry; contact your Library Admin if it does not appear."); await load(); })
+                .catch(() => setError("The book was not renewed. Check the member-type renewal limit, any waiting reservation and the new due date, then contact your Library Admin."))
                 .finally(() => setBusy(false));
             }}>Renew</button>
           </td>
@@ -251,7 +251,7 @@ export default function LibraryCatalogPage() {
         e.preventDefault(); setBusy(true); setError(""); setNotice("");
         void t10Api.updateMemberFinePolicy(tenant, { institutionId: institution, memberType: item.member_type, gracePeriodDays: item.grace_period_days, dailyAmount: item.daily_amount, maximumAmount: item.maximum_amount, maxRenewals: item.max_renewals })
           .then(async () => { setNotice(item.member_type + " fine rules were saved."); await load(); })
-          .catch(() => setError("Member-type fine rules could not be saved. Check the values and permissions, then contact your Admin."))
+          .catch(() => setError("The member-type fine rules were not saved. Check grace days, daily fine, maximum fine and renewal limit, then contact your Library Admin."))
           .finally(() => setBusy(false));
       }}>
         <h3>{item.member_type === "STUDENT" ? "Students" : "Staff"}</h3>
@@ -291,8 +291,8 @@ export default function LibraryCatalogPage() {
         <tbody>{fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine.borrower_user_id)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
           {can("FINE_COLLECT") && <button type="button" disabled={busy} onClick={() => {
             setBusy(true); setError(""); setNotice("");
-            void t10Api.payFine(tenant, institution, fine.id).then(async () => { setNotice("The fine payment was recorded. The outstanding balance is now settled."); await load(); })
-              .catch(() => setError("The fine payment could not be recorded. Check the fine status and contact your Library Admin if it continues.")).finally(() => setBusy(false));
+            void t10Api.payFine(tenant, institution, fine.id).then(async () => { setNotice("The fine payment was recorded and the assessed balance is settled. Refresh the fine register; contact your Library Admin if the balance remains outstanding."); await load(); })
+              .catch(() => setError("The fine payment was not recorded. Check that the fine is still outstanding and refresh the register, then contact your Library Admin if it continues.")).finally(() => setBusy(false));
           }}>Collect full fine</button>}
           {can("CONCESSION_REQUEST") && <div className="app-stack">
             <input className="app-input" aria-label={"Reason for waiver for " + fine.title} value={waiverReasons[fine.id] ?? ""} maxLength={1000}
@@ -300,8 +300,8 @@ export default function LibraryCatalogPage() {
             <button type="button" disabled={busy || !waiverReasons[fine.id]?.trim()} onClick={() => {
               setBusy(true); setError(""); setNotice("");
               void t10Api.requestFineWaiver(tenant,institution,fine.id,waiverReasons[fine.id].trim())
-                .then(async () => { setWaiverReasons((current) => ({ ...current, [fine.id]: "" })); setNotice("The reasoned waiver request was saved and sent to the existing approval inbox. A different authorised approver must decide it before the balance changes."); await load(); })
-                .catch(() => setError("The waiver request could not be submitted. A reason is required and only an outstanding fine can be waived; contact your Admin if the problem continues."))
+                .then(async () => { setWaiverReasons((current) => ({ ...current, [fine.id]: "" })); setNotice("The reasoned waiver request was saved and sent to the existing approval inbox. A different authorised approver must decide it before the balance changes; check the approval inbox for its outcome."); await load(); })
+                .catch(() => setError("The waiver request was not submitted. Enter a reason and confirm the fine is still outstanding; contact your Library Admin if it continues."))
                 .finally(() => setBusy(false));
             }}>Request waiver approval</button>
           </div>}
