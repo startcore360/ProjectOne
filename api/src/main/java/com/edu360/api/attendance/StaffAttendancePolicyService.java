@@ -68,11 +68,20 @@ public class StaffAttendancePolicyService {
         LocalTime start = stored.shiftStart();
         LocalTime end = stored.shiftEnd();
         if (start == null || end == null) {
-            var shift = bellSchedule.shiftFor(tenantId, institutionId, staffUserId, date)
-                    .orElseThrow(() -> new BusinessRuleViolationException("BELL_SCHEDULE_NOT_CONFIGURED",
-                            "No active C2 bell schedule or institution shift override is configured for this day."));
-            if (start == null) start = shift.start();
-            if (end == null) end = shift.end();
+            var shift = bellSchedule.shiftFor(tenantId, institutionId, staffUserId, date);
+            if (shift.isPresent()) {
+                if (start == null) start = shift.get().start();
+                if (end == null) end = shift.get().end();
+            } else {
+                boolean nonWorkingDay = calendar.isHoliday(tenantId,institutionId,date)
+                        || StaffDailyAttendanceService.isWeeklyOff(stored.weeklyOffDays(),
+                            stored.alternateSaturdayOff(),stored.alternateSaturdayAnchor(),date)
+                        || (staffUserId != null && leave.hasApprovedLeave(tenantId,institutionId,staffUserId,date));
+                if (!nonWorkingDay) throw new BusinessRuleViolationException("BELL_SCHEDULE_NOT_CONFIGURED",
+                        "No active C2 bell schedule or institution shift override is configured for this working day.");
+                if (start == null) start = LocalTime.MIDNIGHT;
+                if (end == null) end = LocalTime.of(23,59);
+            }
         }
         String zone = jdbc.query("""
             SELECT timezone FROM app.institution_attendance_location
