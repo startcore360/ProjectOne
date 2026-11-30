@@ -206,7 +206,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <PageHeader title={renderGreeting(name)} description={`${role.name} · ${content.focus}`} />
       )}
 
-      {summary?.setup && <SetupGuideCard steps={summary.setup} />}
+      {summary?.setup && <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />}
 
       <Panel
         title={content.title}
