@@ -309,7 +309,7 @@ public class TimetableGenerationService {
              WHERE EXISTS(SELECT 1 FROM app.staff_assignment st JOIN app.staff_profile sp
                ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
                JOIN app.academic_session ac ON ac.tenant_id=st.tenant_id AND ac.academic_session_id=?
-               WHERE st.tenant_id=? AND st.institution_id=? AND st.staff_profile_id=?
+               WHERE st.tenant_id=? AND (st.institution_id IS NULL OR st.institution_id=?) AND st.staff_profile_id=?
                 AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
                 AND st.effective_from<=ac.end_date AND (st.effective_to IS NULL OR st.effective_to>=ac.start_date))
             ON CONFLICT(tenant_id,institution_id,academic_session_id,staff_profile_id) DO UPDATE SET
