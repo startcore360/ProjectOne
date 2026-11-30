@@ -371,10 +371,17 @@ export default function PayrollPage() {
               <div className="payroll-two-column">
                 <Panel title="Salary components" description="Create earnings and deductions as fixed amounts or percentages of basic salary.">
                   <form className="payroll-form-grid" onSubmit={saveComponent}>
-                    <TextField id="salary-component-code" label="Component code" value={componentDraft.componentCode}
-                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentCode: e.target.value }))} required />
-                    <TextField id="salary-component-name" label="Component name" value={componentDraft.componentName}
-                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentName: e.target.value }))} />
+                    {componentDraft.statutory
+                      ? <SelectField id="salary-component-code" label="Statutory deduction" value={componentDraft.componentCode}
+                          onChange={(e) => setComponentDraft((current) => ({ ...current, componentCode: e.target.value, componentKind: "DEDUCTION" }))}
+                          options={[{ value: "", label: "Choose statutory item" },
+                            { value: "PROVIDENT_FUND", label: "Provident fund" },
+                            { value: "PROFESSIONAL_TAX", label: "Professional tax" },
+                            { value: "TAX_DEDUCTED_AT_SOURCE", label: "Tax deducted at source" }]} />
+                      : <TextField id="salary-component-code" label="Component code" value={componentDraft.componentCode}
+                          onChange={(e) => setComponentDraft((current) => ({ ...current, componentCode: e.target.value }))} required />}
+                    {!componentDraft.statutory && <TextField id="salary-component-name" label="Component name" value={componentDraft.componentName}
+                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentName: e.target.value }))} />}
                     <SelectField id="salary-component-kind" label="Type" value={componentDraft.componentKind}
                       onChange={(e) => setComponentDraft((current) => ({ ...current, componentKind: e.target.value as "EARNING" | "DEDUCTION" }))}
                       options={[{ value: "EARNING", label: "Earning" }, { value: "DEDUCTION", label: "Deduction" }]} />
