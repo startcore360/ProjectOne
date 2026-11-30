@@ -295,6 +295,7 @@ public class TimetableGenerationService {
         UserRoleAssignment active = permissions.activeAssignment(new RbacPrincipal(tenantId, actor.userAccountId()))
                 .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable generation."));
         UUID departmentFilter = "DEPARTMENT".equals(active.getScopeType().name()) ? active.getDepartmentId() : null;
+        if (departmentFilter != null && "ALL".equals(scopeType)) scopeType = "DEPARTMENT";
         authorize(tenantId, actor, input.institutionId(), "TIMETABLE_BUILD", departmentFilter);
         LocalDate sessionEnd = validateSessionWindow(tenantId, input.institutionId(), input.academicSessionId(), input.validFrom(), input.validTo());
         LocalDate effectiveThrough = input.validTo() == null ? sessionEnd : input.validTo();
@@ -347,7 +348,7 @@ public class TimetableGenerationService {
                 tenantId, input.institutionId());
         List<TimetableConstraintSolver.Pin> pins = loadPinsForSolver(tenantId, input.institutionId(), input.academicSessionId(), demands);
         List<TimetableConstraintSolver.Existing> existing = existingSlots(tenantId, input.institutionId(),
-                input.academicSessionId(), input.validFrom(), effectiveThrough, scopeType, requestedSection, requestedTeacher);
+                input.academicSessionId(), input.validFrom(), effectiveThrough, scopeType, requestedSection, requestedTeacher, departmentFilter);
         TimetableFeasibilityService.Report feasibilityReport = feasibility.analyze(demands, cellsByAllocation,
                 limits, rooms, pins, existing, teacherNames);
         TimetableConstraintSolver.Result solved = solver.solve(demands, cellsByAllocation, limits,
@@ -465,7 +466,7 @@ public class TimetableGenerationService {
                 ? validateSessionWindow(tenantId, institutionId, sessionId, validFrom, null)
                 : ((Date) run.get("valid_to")).toLocalDate();
         validateDraftConflicts(tenantId, institutionId, runId, sessionId, scopeType, sectionId, teacherId,
-                validFrom, validTo);
+                departmentId, validFrom, validTo);
         jdbc.update("""
             UPDATE app.timetable_slot n
                SET supersedes_slot_id=(
@@ -479,11 +480,12 @@ public class TimetableGenerationService {
                  LIMIT 1)
              WHERE n.tenant_id=? AND n.institution_id=? AND n.generation_run_id=? AND n.status='DRAFT'
             """, tenantId, institutionId, runId);
-        String replaceSql = replacementPredicate(scopeType);
+        String replaceSql = replacementPredicate(scopeType, departmentId);
         jdbc.update("""
-            UPDATE app.timetable_slot SET status='SUPERSEDED',updated_by=?
-             WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND status='PUBLISHED'
-            """ + replaceSql, replacementArgs(actor.userAccountId(), tenantId, institutionId, sessionId, scopeType, sectionId, teacherId));
+            UPDATE app.timetable_slot ts SET status='SUPERSEDED',updated_by=?
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED'
+            """ + replaceSql, replacementArgs(actor.userAccountId(), tenantId, institutionId, sessionId,
+                scopeType, sectionId, teacherId, departmentId));
         try {
             jdbc.update("""
                 UPDATE app.timetable_slot SET status='PUBLISHED',updated_by=?
@@ -552,7 +554,7 @@ public class TimetableGenerationService {
     }
 
     private void validateDraftConflicts(UUID tenantId, UUID institutionId, UUID runId, UUID sessionId,
-            String scopeType, UUID sectionId, UUID teacherId, LocalDate from, LocalDate through) {
+            String scopeType, UUID sectionId, UUID teacherId, UUID departmentId, LocalDate from, LocalDate through) {
         Integer internal = jdbc.queryForObject("""
             SELECT count(*) FROM (
              SELECT teacher_id,day_of_week,period_no FROM app.timetable_slot
@@ -575,7 +577,7 @@ public class TimetableGenerationService {
             tenantId, institutionId, runId, tenantId, institutionId, runId,
             tenantId, institutionId, runId, tenantId, institutionId, runId);
         if (internal != null && internal > 0) throw rule("TIMETABLE_DRAFT_CONFLICT", "The draft contains overlapping teacher, room or class periods. Generate a new draft before publishing.");
-        String replacement = replacementConflictPredicate(scopeType);
+        String replacement = replacementConflictPredicate(scopeType, departmentId);
         String clashSql = """
             SELECT count(*) FROM app.timetable_slot n JOIN app.timetable_slot o
               ON o.tenant_id=n.tenant_id AND o.institution_id=n.institution_id
@@ -591,7 +593,9 @@ public class TimetableGenerationService {
                AND o.generation_run_id IS DISTINCT FROM n.generation_run_id
             """ + replacement;
         List<Object> args = new ArrayList<>(List.of(tenantId, institutionId, runId));
-        args.addAll(replacementArgs(null, tenantId, institutionId, sessionId, scopeType, sectionId, teacherId));
+        if ("SECTION".equals(scopeType)) args.add(sectionId);
+        if ("TEACHER".equals(scopeType)) args.add(teacherId);
+        if (departmentId != null && !"ALL".equals(scopeType)) args.add(departmentId);
         Integer external = jdbc.queryForObject(clashSql, Integer.class, args.toArray());
         if (external != null && external > 0) throw rule("TIMETABLE_DRAFT_CONFLICT", "A teacher, room or class is already booked outside the selected regeneration scope. Keep the existing period or choose another slot.");
         Integer pinned = jdbc.queryForObject("""
@@ -805,22 +809,35 @@ public class TimetableGenerationService {
     }
 
     private List<TimetableConstraintSolver.Existing> existingSlots(UUID tenantId, UUID institutionId,
-            UUID sessionId, LocalDate from, LocalDate through, String scopeType, UUID sectionScope, UUID teacherScope) {
+            UUID sessionId, LocalDate from, LocalDate through, String scopeType, UUID sectionScope,
+            UUID teacherScope, UUID departmentScope) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT section_id,subject_group_id,teacher_id,room_id,day_of_week,period_no,status
-              FROM app.timetable_slot
-             WHERE tenant_id=? AND institution_id=? AND academic_session_id=?
-               AND status IN ('DRAFT','PUBLISHED') AND valid_from<=?
-               AND (valid_to IS NULL OR valid_to>=?)
+            SELECT ts.section_id,ts.subject_group_id,ts.teacher_id,ts.room_id,ts.day_of_week,ts.period_no,ts.status,
+                   pr.department_id
+              FROM app.timetable_slot ts
+              LEFT JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
+               AND sa.subject_allocation_id=ts.subject_allocation_id
+              LEFT JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
+               AND co.course_offering_id=sa.course_offering_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=?
+               AND ts.status IN ('DRAFT','PUBLISHED') AND ts.valid_from<=?
+               AND (ts.valid_to IS NULL OR ts.valid_to>=?)
             """, tenantId, institutionId, sessionId, through == null ? from : through, from);
         List<TimetableConstraintSolver.Existing> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             String status = String.valueOf(row.get("status"));
             UUID section = (UUID) row.get("section_id");
             UUID teacher = (UUID) row.get("teacher_id");
-            boolean replacing = "PUBLISHED".equals(status) && ("ALL".equals(scopeType)
-                    || ("SECTION".equals(scopeType) && sectionScope != null && sectionScope.equals(section))
-                    || ("TEACHER".equals(scopeType) && teacherScope != null && teacherScope.equals(teacher)));
+            UUID slotDepartment = (UUID) row.get("department_id");
+            boolean sameDepartment = departmentScope == null || departmentScope.equals(slotDepartment);
+            boolean replacing = "PUBLISHED".equals(status) && (
+                    ("ALL".equals(scopeType) && departmentScope == null)
+                    || ("DEPARTMENT".equals(scopeType) && sameDepartment)
+                    || ("SECTION".equals(scopeType) && sameDepartment && sectionScope != null && sectionScope.equals(section))
+                    || ("TEACHER".equals(scopeType) && sameDepartment && teacherScope != null && teacherScope.equals(teacher)));
             if (replacing) continue;
             result.add(new TimetableConstraintSolver.Existing(section, (UUID) row.get("subject_group_id"),
                     teacher, (UUID) row.get("room_id"), ((Number) row.get("day_of_week")).intValue(),
@@ -991,20 +1008,39 @@ public class TimetableGenerationService {
         }
     }
 
-    private String replacementPredicate(String scopeType) {
-        return switch (scopeType) {
-            case "SECTION" -> " AND section_id=?";
-            case "TEACHER" -> " AND teacher_id=?";
+    private String replacementPredicate(String scopeType, UUID departmentId) {
+        String target = switch (scopeType) {
+            case "SECTION" -> " AND ts.section_id=?";
+            case "TEACHER" -> " AND ts.teacher_id=?";
             default -> "";
         };
+        if (departmentId == null) return target;
+        return target + " AND EXISTS(SELECT 1 FROM app.subject_allocation sa"
+                + " JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id AND co.course_offering_id=sa.course_offering_id"
+                + " LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id"
+                + " LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id"
+                + " LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id"
+                + " WHERE sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id"
+                + " AND sa.subject_allocation_id=ts.subject_allocation_id AND pr.department_id=?)";
     }
 
-    private String replacementConflictPredicate(String scopeType) {
-        return switch (scopeType) {
-            case "SECTION" -> " AND NOT (o.status='PUBLISHED' AND o.section_id=?)";
-            case "TEACHER" -> " AND NOT (o.status='PUBLISHED' AND o.teacher_id=?)";
-            default -> " AND o.status<>'PUBLISHED'";
+    private String replacementConflictPredicate(String scopeType, UUID departmentId) {
+        String target = switch (scopeType) {
+            case "SECTION" -> " AND o.section_id=?";
+            case "TEACHER" -> " AND o.teacher_id=?";
+            case "DEPARTMENT" -> "";
+            default -> "";
         };
+        if ("ALL".equals(scopeType) && departmentId == null) return " AND o.status<>'PUBLISHED'";
+        if (departmentId == null) return " AND o.status<>'PUBLISHED'";
+        return " AND NOT (o.status='PUBLISHED'" + target
+                + " AND EXISTS(SELECT 1 FROM app.subject_allocation sa"
+                + " JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id AND co.course_offering_id=sa.course_offering_id"
+                + " LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id"
+                + " LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id"
+                + " LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id"
+                + " WHERE sa.tenant_id=o.tenant_id AND sa.institution_id=o.institution_id"
+                + " AND sa.subject_allocation_id=o.subject_allocation_id AND pr.department_id=?))";
     }
 
     private UUID activeDepartment(UUID tenantId, TenantPrincipal actor) {
@@ -1023,12 +1059,13 @@ public class TimetableGenerationService {
     }
 
     private Object[] replacementArgs(Object actor, UUID tenantId, UUID institutionId, UUID sessionId,
-            String scopeType, UUID sectionId, UUID teacherId) {
+            String scopeType, UUID sectionId, UUID teacherId, UUID departmentId) {
         List<Object> args = new ArrayList<>();
         if (actor != null) args.add(actor);
         args.add(tenantId); args.add(institutionId); args.add(sessionId);
         if ("SECTION".equals(scopeType)) args.add(sectionId);
         if ("TEACHER".equals(scopeType)) args.add(teacherId);
+        if (departmentId != null) args.add(departmentId);
         return args.toArray();
     }
 
