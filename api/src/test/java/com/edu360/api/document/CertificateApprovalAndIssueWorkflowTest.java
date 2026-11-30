@@ -22,6 +22,7 @@ import com.edu360.api.rbac.RbacScope;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.time.OffsetDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,20 @@ class CertificateApprovalAndIssueWorkflowTest {
     }
 
     @Test
+    void issuedBonafideAndTransferCertificatesUseTheExistingPublicVerificationFunction() {
+        for(String type:List.of("BONAFIDE","TRANSFER_CERTIFICATE")) {
+            Fixture f=new Fixture(type,"APPROVED",true);
+            CertificateService.Issuance issuance=f.service.prepare(f.principal,f.requestId);
+            CertificateService.PublicVerification verified=f.service.verifyPublic(issuance.verificationCode());
+            assertThat(verified.status()).isEqualTo("VALID");
+            assertThat(verified.certificateType()).isEqualTo(type);
+            verify(f.jdbc).query(org.mockito.ArgumentMatchers.contains("fn_public_certificate_verify"),
+                    any(ResultSetExtractor.class),org.mockito.ArgumentMatchers.argThat(
+                            hash -> hash instanceof String value && value.matches("[a-f0-9]{64}")));
+        }
+    }
+
+    @Test
     void bonafideAndTransferNoDuesOverridesRequireReasonAndAreAudited() {
         for(String type:List.of("BONAFIDE","TRANSFER_CERTIFICATE")) {
             Fixture f=new Fixture(type,"NO_DUES_PENDING",false);
@@ -85,7 +100,14 @@ class CertificateApprovalAndIssueWorkflowTest {
                 String sql=invocation.getArgument(0);
                 ResultSet rs=mock(ResultSet.class);
                 when(rs.next()).thenReturn(true);
-                if(sql.contains("SELECT user_account_id FROM app.student_profile")) {
+                if(sql.contains("fn_public_certificate_verify")) {
+                    when(rs.getString(1)).thenReturn("VALID");
+                    when(rs.getString(2)).thenReturn("Student Name");
+                    when(rs.getString(3)).thenReturn("Program / Semester");
+                    when(rs.getString(4)).thenReturn(type);
+                    when(rs.getObject(5,OffsetDateTime.class)).thenReturn(OffsetDateTime.parse("2026-12-01T10:00:00Z"));
+                    when(rs.getString(6)).thenReturn("Example Institution");
+                } else if(sql.contains("SELECT user_account_id FROM app.student_profile")) {
                     when(rs.getObject(1,UUID.class)).thenReturn(studentUser);
                 } else {
                     when(rs.getObject(1,UUID.class)).thenReturn(institution);
