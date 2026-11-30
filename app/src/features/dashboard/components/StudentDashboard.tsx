@@ -45,7 +45,7 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
       <div className="app-content-grid">
         <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage={`No held attendance sessions have been recorded for your enrollment. Contact your ${teacherLabel} if this seems incorrect.`} description="YOUR ATTENDANCE · TERM TO DATE" />
         <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="APPROVED AND PUBLISHED ASSESSMENTS ONLY" />
-        {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="YOUR OWN FEE ACCOUNT" actionHref={can("FEE_PAY_ONLINE") ? "/finance/payments" : undefined} actionLabel="Pay fees" />}
+        {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="YOUR OWN FEE ACCOUNT" actionHref={can("FEE_PAY_ONLINE") ? "/student/payments" : undefined} actionLabel="Pay fees" />}
       </div>
       </Panel>
 
