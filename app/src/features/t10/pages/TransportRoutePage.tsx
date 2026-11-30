@@ -107,7 +107,7 @@ export default function TransportRoutePage() {
               catch { setError("The driver manifest could not be loaded. Check that the route is active and you have transport access, then contact your Admin if it continues."); }
               finally { setBusy(false); }
             }}>Driver manifest</button>
-            {route.active ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNotice(""); try { await t10Api.cancelRoute(tenant,institution,route.id); setNotice("The route was cancelled and its active passenger allocations were released. Ask your Admin if this was unexpected."); await load(); } catch { setError("The route could not be cancelled. Check permissions and active allocations, then contact your Admin."); } finally { setBusy(false); } }}>Cancel route</button> : "Cancelled"}
+            {route.active ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNotice(""); try { await t10Api.cancelRoute(tenant,institution,route.id); setNotice("The route was cancelled and its active passenger allocations were released. Ask your Admin if this was unexpected."); await load(); } catch { setError("The route could not be cancelled. Check your transport permissions and whether active passenger allocations remain, then contact your Admin."); } finally { setBusy(false); } }}>Cancel route</button> : "Cancelled"}
           </td>}
         </tr>)}</tbody>
       </table></div>
@@ -161,7 +161,7 @@ export default function TransportRoutePage() {
           <option value="">Select drop stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name}</option>)}
         </select></label>
         <label>Passenger <select className="app-input" required value={passengerId} onChange={(e) => setPassengerId(e.target.value)}>
-          <option value="">Select a student or staff member</option>{passengers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}
+          <option value="">Select a student or staff member</option>{passengers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType === "STUDENT" ? "Student" : "Staff"})</option>)}
         </select></label>
         <button type="submit" disabled={busy || !selectedRoute || !selectedStop || !selectedDropStop || !passengerId.trim()}>Allocate seat</button>
       </form>
