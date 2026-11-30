@@ -42,6 +42,8 @@ public class CommunityService {
     private final PermissionEvaluatorService permissions;
     private final AuditLogService audit;
     private final AcademicCalendarEventRepository calendar;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private CommunityMessagePort messages;
 
     public CommunityService(JdbcTemplate jdbc, CommunityAudienceResolver audiences,
             PermissionEvaluatorService permissions, AuditLogService audit,
@@ -332,6 +334,19 @@ public class CommunityService {
         int n=jdbc.update("update app.community_event_rsvp set status='CANCELLED',cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
                 Instant.now(),Instant.now(),p.tenantId(),institution,event,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("Your active registration could not be found.");
+        if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED");
+    }
+
+    @Transactional
+    public void sendEventReminder(RbacPrincipal p,UUID institution,UUID event){
+        authorizeEventManager(p,institution,event);
+        List<UUID> recipients=jdbc.query("select user_id from app.community_event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and status='CONFIRMED'",
+                rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
+                p.tenantId(),institution,event);
+        if(recipients.isEmpty()) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NO_CONFIRMED_RSVPS","There are no confirmed attendees to remind.");
+        for(UUID recipient:recipients) jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_REMINDER')",
+                p.tenantId(),UUID.randomUUID(),institution,event,recipient);
+        if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"EVENT_REMINDER");
     }
 
     @Transactional(readOnly=true)
