@@ -15,9 +15,9 @@ ALTER TABLE app.room ADD COLUMN IF NOT EXISTS kind text;
 ALTER TABLE app.room ADD COLUMN IF NOT EXISTS capacity integer;
 ALTER TABLE app.room ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'ACTIVE';
 ALTER TABLE app.room ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
-ALTER TABLE app.room ADD COLUMN IF NOT EXISTS created_by uuid;
+ALTER TABLE app.room ADD COLUMN IF NOT EXISTS created_by uuid NOT NULL;
 ALTER TABLE app.room ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
-ALTER TABLE app.room ADD COLUMN IF NOT EXISTS updated_by uuid;
+ALTER TABLE app.room ADD COLUMN IF NOT EXISTS updated_by uuid NOT NULL;
 ALTER TABLE app.room ADD COLUMN IF NOT EXISTS row_version integer NOT NULL DEFAULT 1;
 
 -- Keep the 65 room vocabulary intact. C2's display name and kind are separate
