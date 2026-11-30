@@ -44,6 +44,7 @@ DECLARE
   i uuid := '44444444-4444-4444-8444-444444444442';
   creator uuid := '44444444-4444-4444-8444-444444444443';
   payee uuid := '44444444-4444-4444-8444-444444444444';
+  approver uuid := '44444444-4444-4444-8444-444444444456';
   staff uuid := '44444444-4444-4444-8444-444444444445';
   locked_run uuid := '44444444-4444-4444-8444-444444444446';
   locked_line uuid := '44444444-4444-4444-8444-444444444447';
@@ -61,7 +62,8 @@ BEGIN
   INSERT INTO app.tenant_local(tenant_id,tenant_type) VALUES(t,'STANDALONE_SCHOOL');
   INSERT INTO app.user_account(tenant_id,user_account_id,user_type,display_name,created_by,updated_by)
     VALUES(t,creator,'STAFF','C6 payroll creator',creator,creator),
-          (t,payee,'STAFF','C6 payroll payee',creator,creator);
+          (t,payee,'STAFF','C6 payroll payee',creator,creator),
+          (t,approver,'STAFF','C6 payroll approver',creator,creator);
   INSERT INTO app.institution(tenant_id,institution_id,institution_type,institution_code,institution_name,
     created_by,updated_by) VALUES(t,i,'SCHOOL','C6LOCK','C6 lock fixture',creator,creator);
   INSERT INTO app.staff_profile(tenant_id,staff_profile_id,user_account_id,staff_code,full_name,created_by,updated_by)
@@ -92,7 +94,7 @@ BEGIN
   INSERT INTO app.payroll_run_decision(tenant_id,payroll_run_decision_id,institution_id,
     payroll_run_id,approval_request_id,decision,decision_note,decided_by)
     VALUES(t,'44444444-4444-4444-8444-444444444455',i,submitted_run,payroll_approval,
-      'APPROVED','C6 SQL decision fixture',creator);
+      'APPROVED','C6 SQL decision fixture',approver);
   INSERT INTO app.payroll_payslip(tenant_id,payroll_payslip_id,payroll_run_id,payroll_line_id,
     institution_id,staff_profile_id,generated_by)
     VALUES(t,payslip_id,locked_run,locked_line,i,staff,creator);
@@ -136,8 +138,15 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 
+  BEGIN
+    UPDATE app.payroll_unlock_request SET status='APPROVED',decided_at=now(),
+      decided_by=payee,decision_note='C6 SQL payee approval attempt'
+     WHERE tenant_id=t AND payroll_unlock_request_id=unlock_id;
+    RAISE EXCEPTION 'DB-C6-89-31: a staff payee approved their own unlock';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   UPDATE app.payroll_unlock_request SET status='APPROVED',decided_at=now(),
-    decided_by=payee,decision_note='Independent C6 SQL approval'
+    decided_by=approver,decision_note='Independent C6 SQL approval'
    WHERE tenant_id=t AND payroll_unlock_request_id=unlock_id;
   UPDATE app.payroll_run SET status='DRAFT',row_version=row_version+1
    WHERE tenant_id=t AND payroll_run_id=locked_run;
