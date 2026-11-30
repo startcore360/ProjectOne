@@ -14,7 +14,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.contains;
-import com.edu360.api.guardian.GuardianChildReadGuard;
 import com.edu360.api.guardian.GuardianLinkService;
 import com.edu360.api.identity.StudentProfileRepository;
 import com.edu360.api.rbac.PermissionEvaluatorService;
@@ -48,7 +47,6 @@ class GuardianLinkControllerTest {
     private JdbcTemplate portalJdbc;
     private PermissionEvaluatorService portalPermissions;
     private StudentProfileRepository portalStudents;
-    private GuardianChildReadGuard childGuard;
     private UUID inst;
     private UUID admin;
     private StudentProfile student;
@@ -60,7 +58,6 @@ class GuardianLinkControllerTest {
         portalJdbc = mock(JdbcTemplate.class);
         portalPermissions = mock(PermissionEvaluatorService.class);
         portalStudents = mock(StudentProfileRepository.class);
-        childGuard = mock(GuardianChildReadGuard.class);
         portalController = new GuardianLinkController(t.guardian, portalJdbc, portalPermissions, portalStudents);
         inst = t.institution("COLLEGE", "ACTIVE");
         admin = t.staff("College Admin", "COLLEGE_ADMIN", ScopeType.INSTITUTION, inst);
