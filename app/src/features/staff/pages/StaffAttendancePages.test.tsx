@@ -8,6 +8,7 @@ import authReducer, { setUser } from "../../../store/slices/authSlice";
 import api from "../../../services/axios";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import {
+  StaffAttendanceCheckInPage,
   StaffAttendanceRegisterPage,
   StaffAttendanceMonthlyReportPage,
   StaffAttendanceRulesPage,
@@ -49,6 +50,35 @@ describe("C13 staff attendance screens", () => {
     await waitFor(() => expect(screen.getByText("No attendance rows yet")).toBeInTheDocument());
     expect(screen.getByText("Not yet in")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
+  });
+
+  it("uses Faculty and Department wording for a college register", async () => {
+    vi.mocked(institutionService.listInstitutions).mockResolvedValue({
+      items: [{ institutionId: "institution-1", institutionType: "COLLEGE", institutionName: "City College" }],
+      total: 1,
+    } as never);
+    vi.mocked(api.get).mockResolvedValue({ data: {
+      date: "2026-11-30", counts: { late: 0, absent: 0, onLeave: 0, notYetIn: 0 },
+      rows: [{ staffName: "A Faculty Member", departmentOrClass: "Science", status: "PRESENT",
+        checkInAt: null, checkOutAt: null, workedMinutes: 0 }],
+    } } as never);
+    renderAt("/institutions/:institutionId/register", <StaffAttendanceRegisterPage />);
+    await screen.findByText("A Faculty Member");
+    expect(screen.getByText("Today's faculty register")).toBeInTheDocument();
+    expect(screen.getByText("Department")).toBeInTheDocument();
+  });
+
+  it("submits a staff attendance correction request with the entered reason", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { correctionRequestId: "internal-only" } } as never);
+    renderAt("/institutions/:institutionId/check-in", <StaffAttendanceCheckInPage />);
+    fireEvent.change(screen.getByLabelText("Correct check-in time"), { target: { value: "08:15" } });
+    fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "The mobile network was unavailable during check-in." } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit correction request" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      "/api/tenants/tenant-1/me/attendance-corrections",
+      expect.objectContaining({ attendanceDate: expect.any(String), reason: "The mobile network was unavailable during check-in." }),
+    ));
+    expect(await screen.findByText("Attendance correction request submitted to the approval inbox.")).toBeInTheDocument();
   });
 
   it("shows a permission-denied state when the register API returns 403", async () => {
