@@ -134,6 +134,17 @@ export default function CommunityPage() {
     try{const rows=await communityApi.comments(tenant,institution,post.community_post_id);setPostComments((old)=>({...old,[post.community_post_id]:rows}));setExpandedPost(post.community_post_id);}
     catch{setError("Comments could not be loaded for this post. Refresh and retry; contact your institution Admin if it continues.");}
   };
+  const downloadAttachment = async (fileId:string,fileName:string) => {
+    if(!tenant)return;
+    try{
+      const blob=await communityApi.download(tenant,fileId);
+      const url=URL.createObjectURL(blob);
+      const anchor=document.createElement("a");anchor.href=url;anchor.download=fileName||"community-file";
+      document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
+    }catch{
+      setError("This file could not be downloaded. It may no longer be available to your audience; contact your institution Admin if you need access.");
+    }
+  };
   const like = async (post:CommunityPost) => {
     if(!tenant||!institution)return;setBusy(true);setError("");setSuccess("");
     try{await communityApi.like(tenant,institution,post.community_post_id);await load();}
@@ -230,6 +241,12 @@ export default function CommunityPage() {
         {posts.length===0?<EmptyState title="No posts yet" description="Posts shared with your permitted audiences will appear here." icon="message-circle" />:
           posts.map((post)=><Panel key={post.community_post_id} title={post.is_pinned?"Pinned post":"Community post"} description={formatDate(post.published_at)}>
             <p style={{whiteSpace:"pre-wrap"}}>{post.post_text}</p>
+            {(post.attachments??[]).length>0&&<div style={{display:"grid",gap:6,marginTop:8}}>
+              <strong>Attachments</strong>
+              {(post.attachments??[]).map((file)=><Button key={file.file_id} size="sm" variant="tertiary" onClick={()=>void downloadAttachment(file.file_id,file.original_filename)}>
+                {file.original_filename||"Download attachment"}
+              </Button>)}
+            </div>}
             <p><Badge>{readable(post.audience_kind)}</Badge> <span>{post.likes} likes · {post.comments} comments</span></p>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
               {canComment&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void like(post)}>Like</Button>}
