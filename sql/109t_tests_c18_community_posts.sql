@@ -63,6 +63,10 @@ BEGIN
    AND tgname='trg_community_comment_report_moderation_log' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_MODERATION_OUTCOME_LOG_HOOKS_MISSING';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_moderation_log'::regclass
+  AND contype='c' AND pg_get_constraintdef(oid) LIKE '%EVENT%') THEN
+  RAISE EXCEPTION 'C18_109_EVENT_MODERATION_OBJECT_TYPE_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
    AND tgname='trg_community_comment_rate_limit' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_COMMENT_RATE_LIMIT_MISSING';
