@@ -169,6 +169,7 @@ class CommunityServiceTest {
         com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
                 "LIST",java.util.Set.of(institution),"SCHOOL_ADMIN",com.edu360.api.rbac.ScopeType.INSTITUTION);
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(jdbc.queryForList(anyString(),eq(String.class),any(),any(),any())).thenReturn(List.of("image/jpeg"));
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
         try{
             service().createPost(new RbacPrincipal(tenant,user),
@@ -179,6 +180,22 @@ class CommunityServiceTest {
             assertThat(entry.getValue().newValues()).containsEntry("photo_consent_declaration",true);
             assertThat(entry.getValue().newValues()).containsKey("actor").containsKey("recorded_at");
             assertThat(entry.getValue().newValues().get("actor")).isEqualTo(user.toString());
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
+    @Test
+    void documentAttachmentDoesNotRequirePhotoDeclaration(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),file=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"COLLEGE_ADMIN",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(jdbc.queryForList(anyString(),eq(String.class),any(),any(),any())).thenReturn(List.of("application/pdf"));
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        try{
+            var result=service().createPost(new RbacPrincipal(tenant,user),
+                    new CommunityService.PostCommand(institution,"Document update","INSTITUTION",null,List.of(file),List.of(),true,false));
+            assertThat(result.get("status")).isEqualTo("PUBLISHED");
+            verify(audit,never()).record(any());
         }finally{com.edu360.api.tenant.TenantContext.clear();}
     }
 
