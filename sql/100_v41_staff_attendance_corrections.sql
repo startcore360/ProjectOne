@@ -38,6 +38,21 @@ RETURNS trigger LANGUAGE plpgsql AS $guard$
 BEGIN
  RAISE EXCEPTION 'STAFF_ATTENDANCE_CORRECTION_APPEND_ONLY: correction requests and decisions cannot be changed or deleted';
 END $guard$;
+CREATE OR REPLACE FUNCTION app.fn_staff_attendance_correction_no_self_approval()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $sod$
+DECLARE v_requester uuid;
+BEGIN
+ SELECT requested_by INTO v_requester FROM app.staff_attendance_correction_request
+  WHERE tenant_id=NEW.tenant_id AND correction_request_id=NEW.correction_request_id;
+ IF v_requester IS NULL THEN RAISE EXCEPTION 'STAFF_ATTENDANCE_CORRECTION_NOT_FOUND'; END IF;
+ IF v_requester=NEW.decided_by THEN
+  RAISE EXCEPTION 'STAFF_ATTENDANCE_CORRECTION_SELF_APPROVAL_FORBIDDEN';
+ END IF;
+ RETURN NEW;
+END $sod$;
+CREATE TRIGGER trg_staff_attendance_correction_no_self_approval
+ BEFORE INSERT ON app.staff_attendance_correction_decision
+ FOR EACH ROW EXECUTE FUNCTION app.fn_staff_attendance_correction_no_self_approval();
 CREATE TRIGGER trg_staff_attendance_correction_request_immutable
  BEFORE UPDATE OR DELETE ON app.staff_attendance_correction_request
  FOR EACH ROW EXECUTE FUNCTION app.fn_staff_attendance_correction_append_only();
