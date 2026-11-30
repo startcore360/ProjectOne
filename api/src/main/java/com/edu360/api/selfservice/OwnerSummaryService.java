@@ -95,7 +95,7 @@ public class OwnerSummaryService {
         metrics.put("staff", staff == null ? (canViewStaff ? MetricResult.error() : MetricResult.denied()) : MetricResult.success(staff));
         add(metrics, "pendingAdmissions", rbac, "APPLICATION_VERIFY", institutionId,
                 () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId), p));
-        add(metrics, "documentsPending", rbac, "STUDENT_DOCUMENT_VERIFY", institutionId,
+        add(metrics, "documentsPending", rbac, "APPLICATION_VERIFY", institutionId,
                 () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId), p));
         add(metrics, "staffAttendanceToday", rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId,
                 () -> staffAttendanceCounts(tenantId, institutionId));
@@ -104,7 +104,7 @@ public class OwnerSummaryService {
         add(metrics, "pendingApprovals", rbac, "APPROVALS_INBOX", institutionId,
                 () -> pendingApprovals(tenantId, caller));
         add(metrics, "resultsAwaitingApproval", rbac, "RESULT_PUBLISH", institutionId,
-                () -> count("SELECT count(*) FROM app.approval_request WHERE tenant_id=:tenantId AND status='PENDING' AND process_code ILIKE '%RESULT%'" + institutionFilter("institution_id", institutionId), p));
+                () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId), p));
         add(metrics, "staffOnLeave", rbac, "STAFF_RECORD_VIEW", institutionId,
                 () -> staffAway(tenantId, institutionId, "ON_LEAVE"));
         add(metrics, "substitutesNeededToday", rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId,
