@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import api from "../../../services/axios";
 import { TimetableGenerationPanel } from "./TimetableGenerationPanel";
@@ -17,13 +17,21 @@ describe("TimetableGenerationWizard", () => {
  });
  afterEach(() => vi.clearAllMocks());
 
- it("presents all six setup and review steps with plain-language headings", async () => {
+ it("guides the user through all six setup and review steps", async () => {
   render(<TimetableGenerationPanel {...props}/>);
   expect(await screen.findByText("1. Weekly subject requirements")).toBeInTheDocument();
-  expect(screen.getByText("2. Teacher availability")).toBeInTheDocument();
-  expect(screen.getByText("3. Fixed periods and blocked time")).toBeInTheDocument();
-  expect(screen.getByText("4. Substitute planning")).toBeInTheDocument();
-  expect(screen.getByText("5. Generate a draft")).toBeInTheDocument();
-  expect(screen.getByText("6. Review, adjust and publish")).toBeInTheDocument();
+  const steps = [
+   "2. Teacher availability",
+   "3. Fixed periods and blocked time",
+   "4. Substitute planning",
+   "5. Generate a draft",
+   "6. Review, adjust and publish"
+  ];
+  for (const heading of steps) {
+   fireEvent.click(screen.getByRole("button",{name:"Continue"}));
+   expect(await screen.findByText(heading)).toBeInTheDocument();
+  }
+  expect(screen.getByText("Step 6 of 6")).toBeInTheDocument();
+  expect(screen.queryByRole("button",{name:"Continue"})).not.toBeInTheDocument();
  });
 });
