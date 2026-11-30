@@ -37,5 +37,7 @@ ALTER TABLE app.payroll_line DROP COLUMN is_run_creator_payee;
 ALTER TABLE app.payroll_run DROP CONSTRAINT fk_payroll_run_approval;
 ALTER TABLE app.payroll_run DROP CONSTRAINT uq_payroll_run_approval;
 ALTER TABLE app.payroll_run DROP COLUMN approval_request_id;
+ALTER TABLE app.payroll_run DROP CONSTRAINT fk_payroll_run_approval_request;
+ALTER TABLE app.payroll_run DROP COLUMN approval_request_id;
 ALTER TABLE app.payroll_run DROP COLUMN finalised_by, DROP COLUMN payment_date, DROP COLUMN payment_reference;
 COMMIT;
