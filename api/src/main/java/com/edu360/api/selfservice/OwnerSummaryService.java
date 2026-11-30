@@ -200,9 +200,10 @@ public class OwnerSummaryService {
     }
 
     private List<UUID> dashboardInstitutions(UUID tenantId) {
+        String scope = TenantContext.currentInstitutionScope();
         Set<UUID> assigned = TenantContext.currentInstitutionIds();
-        if (!assigned.isEmpty()) return List.copyOf(assigned);
-        if (!"ALL".equals(TenantContext.currentInstitutionScope())) return List.of();
+        if ("LIST".equals(scope)) return assigned.isEmpty() ? List.of() : List.copyOf(assigned);
+        if (!"ALL".equals(scope)) return List.of();
         try {
             return jdbc.getJdbcOperations().query(
                     "SELECT institution_id FROM app.institution WHERE tenant_id=? AND status='ACTIVE' ORDER BY institution_id",
