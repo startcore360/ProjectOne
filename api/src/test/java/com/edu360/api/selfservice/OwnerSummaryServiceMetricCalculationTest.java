@@ -124,5 +124,8 @@ class OwnerSummaryServiceMetricCalculationTest {
         assertThat(((Map<?, ?>) service.computeMetric(tenantId, caller, "overdueFees").value()).get("amount"))
                 .isEqualTo(new BigDecimal("12500"));
         assertThat(service.computeMetric(tenantId, caller, "revenueTrend").value()).asList().hasSize(2);
+        ArgumentCaptor<String> trendSql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(trendSql.capture(), any(SqlParameterSource.class));
+        assertThat(trendSql.getValue()).contains("generate_series").contains("interval '5 months'");
     }
 }
