@@ -48,6 +48,16 @@ public class PayrollUnlockApprovalOutcomeHandler implements ApprovalOutcomeHandl
             throw new BusinessRuleViolationException("PAYROLL_UNLOCK_SELF_APPROVAL",
                     "You cannot approve your own unlock request. Ask another authorised approver.");
         }
+        Integer ownPayee = jdbc.queryForObject("""
+                SELECT count(*) FROM app.payroll_line l
+                  JOIN app.staff_profile s ON s.tenant_id=l.tenant_id
+                   AND s.staff_profile_id=l.staff_profile_id
+                 WHERE l.tenant_id=? AND l.payroll_run_id=? AND s.user_account_id=?
+                """, Integer.class, tenantId, unlock.runId(), actorUserId);
+        if (ownPayee != null && ownPayee > 0) {
+            throw new BusinessRuleViolationException("PAYROLL_UNLOCK_OWN_SALARY_APPROVAL",
+                    "You cannot approve an unlock for a month that includes your own pay. Ask a second authorised approver.");
+        }
         jdbc.update("""
                 UPDATE app.payroll_unlock_request
                    SET status=?,decided_at=now(),decided_by=?,decision_note=?
