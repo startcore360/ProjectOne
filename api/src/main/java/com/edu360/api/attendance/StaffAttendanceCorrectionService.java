@@ -53,9 +53,10 @@ public class StaffAttendanceCorrectionService {
     public StaffAttendanceCorrectionService(JdbcTemplate jdbc, PermissionEvaluatorService permissions, StaffProfileRepository staffProfiles,
             StaffAssignmentRepository assignments, InstitutionRepository institutions,
             InstitutionAttendanceLocationRepository locations, StaffCheckinApproverResolver approvers,
-            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
+            StaffAttendancePolicyService policies, ApprovalRequestRepository approvalRequests,
+            ApprovalStepRepository approvalSteps) {
         this.jdbc=jdbc; this.permissions=permissions; this.staffProfiles=staffProfiles; this.assignments=assignments; this.institutions=institutions;
-        this.locations=locations; this.approvers=approvers; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
+        this.locations=locations; this.approvers=approvers; this.policies=policies; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
     }
 
     @Transactional
@@ -69,7 +70,7 @@ public class StaffAttendanceCorrectionService {
                 || (request.checkInAt() != null && request.checkInAt().isAfter(Instant.now()))
                 || (request.checkOutAt() != null && request.checkOutAt().isAfter(Instant.now()))) {
             throw new BusinessRuleViolationException("INVALID_ATTENDANCE_CORRECTION",
-                    "Choose a School day, provide a corrected check-in time when correcting check-out, and enter a reason of 10 to 1000 characters.");
+                    "Choose an attendance day, provide a corrected check-in time when correcting check-out, and enter a reason of 10 to 1000 characters.");
         }
         UUID requester = principal.userAccountId();
         RbacPrincipal actor = new RbacPrincipal(tenantId, requester);
@@ -100,7 +101,7 @@ public class StaffAttendanceCorrectionService {
                 .findFirst().orElseThrow(() -> new BusinessRuleViolationException("STAFF_ASSIGNMENT_REQUIRED",
                         "An active institution assignment is required to request an attendance correction."));
         UUID institutionId = assignment.getInstitutionId();
-        StaffAttendancePolicyService.Policy attendancePolicy = policies.get(tenantId,institutionId,staffUserId,request.attendanceDate());
+        StaffAttendancePolicyService.Policy attendancePolicy = policies.get(tenantId,institutionId,requester,request.attendanceDate());
         java.time.Instant shiftEndInstant = request.attendanceDate().atTime(attendancePolicy.shiftEnd())
                 .atZone(java.time.ZoneId.of(attendancePolicy.timezone())).toInstant();
         if (java.time.Instant.now().isBefore(shiftEndInstant)) {
