@@ -222,12 +222,11 @@ BEGIN
  IF v_institution IS DISTINCT FROM NEW.institution_id THEN
   RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_INSTITUTION_MISMATCH' USING ERRCODE='23514';
  END IF;
- IF NEW.consent_status='GRANTED' THEN
-  SELECT EXISTS(SELECT 1 FROM app.student_guardian_link l
-   JOIN app.guardian_profile g ON g.tenant_id=l.tenant_id AND g.guardian_profile_id=l.guardian_profile_id
-   WHERE l.tenant_id=NEW.tenant_id AND l.student_profile_id=NEW.student_profile_id
-    AND l.status='ACTIVE' AND g.user_account_id=NEW.consent_giver_user_id) INTO v_linked;
- ELSE
+ SELECT EXISTS(SELECT 1 FROM app.student_guardian_link l
+  JOIN app.guardian_profile g ON g.tenant_id=l.tenant_id AND g.guardian_profile_id=l.guardian_profile_id
+  WHERE l.tenant_id=NEW.tenant_id AND l.student_profile_id=NEW.student_profile_id
+   AND l.status='ACTIVE' AND g.user_account_id=NEW.consent_giver_user_id) INTO v_linked;
+ IF NOT v_linked AND NEW.consent_status='WITHDRAWN' THEN
   SELECT EXISTS(SELECT 1 FROM app.community_photo_consent_event old
    WHERE old.tenant_id=NEW.tenant_id AND old.institution_id=NEW.institution_id
     AND old.student_profile_id=NEW.student_profile_id AND old.consent_giver_user_id=NEW.consent_giver_user_id
