@@ -180,10 +180,11 @@ public class T10DomainService {
         Map<String,Object> row=jdbc.queryForMap("SELECT campaign_id,attempt_order FROM app.message_dispatch WHERE id=? AND tenant_id=? AND institution_id=? AND status='QUEUED' FOR UPDATE",dispatchId,tenant,institution);
         int changed=jdbc.update("""
             UPDATE app.message_dispatch SET status=?,failure_reason=?,carrier_message_id=?,
+              provider_state=CASE WHEN ?='FAILED' THEN 'FAILED' WHEN ?='DELIVERED' THEN 'DELIVERED' ELSE 'ACCEPTED' END,
               sent_at=CASE WHEN ? IN ('SENT','DELIVERED') THEN now() ELSE sent_at END,
               delivered_at=CASE WHEN ?='DELIVERED' THEN now() ELSE delivered_at END
             WHERE id=? AND tenant_id=? AND institution_id=? AND status='QUEUED'
-            """,status,failureReason,carrierMessageId,status,status,dispatchId,tenant,institution);
+            """,status,failureReason,carrierMessageId,status,status,status,status,dispatchId,tenant,institution);
         if(changed!=1) throw new BusinessRuleViolationException("DISPATCH_NOT_QUEUED","Dispatch is no longer awaiting a delivery outcome.");
         UUID campaign=(UUID)row.get("campaign_id");
         UUID next=null;
