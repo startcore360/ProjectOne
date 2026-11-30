@@ -43,6 +43,11 @@ export default function NoticeBulletinPage() {
   const [body, setBody] = useState("");
   const [targetRoleCodes, setTargetRoleCodes] = useState<string[]>([]);
   const [targetKind, setTargetKind] = useState<"ROLE" | "INSTITUTION">("ROLE");
+  const [audienceKind, setAudienceKind] = useState("INSTITUTION");
+  const [audienceId, setAudienceId] = useState("");
+  const [audienceOptions, setAudienceOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [expiresAt, setExpiresAt] = useState("");
+  const [approvalRequired, setApprovalRequired] = useState(false);
   const [urgent, setUrgent] = useState(false);
   const [requiresAcknowledgment, setRequiresAcknowledgment] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -84,6 +89,12 @@ export default function NoticeBulletinPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!tenant || !effectiveInstitution || !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind)) { setAudienceOptions([]); setAudienceId(""); return; }
+    t10Api.noticeAudiences(tenant, effectiveInstitution, audienceKind).then((options) => { setAudienceOptions(options); setAudienceId(""); })
+      .catch(() => { setAudienceOptions([]); setAudienceId(""); setError("Audience choices could not be loaded. Check institution access and contact your Admin."); });
+  }, [tenant, effectiveInstitution, audienceKind]);
 
   const publish = async () => {
     if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) return;
@@ -191,25 +202,24 @@ export default function NoticeBulletinPage() {
               placeholder="Enter full notice text..."
             />
             <div className="app-form-grid">
-              <SelectField
-                id="notice-target-kind"
-                label="Target scope"
-                value={targetKind}
-                onChange={(event) =>
-                  setTargetKind(event.target.value as "ROLE" | "INSTITUTION")
-                }
+              <SelectField id="notice-audience-kind" label="Audience" value={audienceKind}
+                onChange={(event) => setAudienceKind(event.target.value)}
                 options={[
-                  { value: "ROLE", label: "Role-scoped" },
-                  { value: "INSTITUTION", label: "Entire institution" },
-                ]}
-              />
-              <RoleChecklist
-                idPrefix="notice-target"
-                legend="Who should see this notice?"
-                tenantId={tenant}
-                value={targetRoleCodes}
-                onChange={setTargetRoleCodes}
-              />
+                  { value: "INSTITUTION", label: "Whole institution" }, { value: "CLASS", label: "A class" },
+                  { value: "SECTION", label: "A section" }, { value: "DEPARTMENT", label: "A department" },
+                  { value: "PROGRAM", label: "A program" }, { value: "SEMESTER", label: "A semester" },
+                  { value: "STAFF", label: "Staff only" }, { value: "PARENTS", label: "Parents only" },
+                ]} />
+              {["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) &&
+                <SelectField id="notice-audience-record" label="Choose audience" value={audienceId}
+                  onChange={(event) => setAudienceId(event.target.value)}
+                  options={audienceOptions.map((option) => ({ value: option.value, label: option.label }))} />}
+              {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter"
+                tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}
+            </div>
+            <div className="app-form-grid">
+              <TextField id="notice-expires-at" label="Expiry (optional)" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+              <CheckboxField id="notice-approval-required" label="Require independent approval before publication" checked={approvalRequired} onChange={(event) => setApprovalRequired(event.target.checked)} />
             </div>
             <div
               style={{
