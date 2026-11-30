@@ -41,6 +41,10 @@ BEGIN
   AND tgname='trg_grievance_escalation_deadline' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C16-107 grievance escalation deadline workflow missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.grievance_action'::regclass
+  AND conname='grievance_action_action_type_check' AND pg_get_constraintdef(oid) LIKE '%ESCALATED%') THEN
+  RAISE EXCEPTION 'C16-107 grievance action ledger cannot record escalation';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
   AND table_name='disciplinary_incident' AND column_name='incident_number') THEN
   RAISE EXCEPTION 'C16-107 disciplinary incident number missing';
