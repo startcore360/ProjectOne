@@ -252,7 +252,11 @@ public class PayrollWorkflowService {
         String primary = isSchool(type) ? "SCHOOL_PRINCIPAL"
                 : ("UNIVERSITY".equalsIgnoreCase(type) ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
         if (primary.equalsIgnoreCase(requesterRole)) {
-            return "FINANCE_DIRECTOR";
+            primary = "UNIVERSITY".equalsIgnoreCase(type) ? "MANAGEMENT" : "FINANCE_DIRECTOR";
+        }
+        if (primary.equalsIgnoreCase(requesterRole)) {
+            throw new BusinessRuleViolationException("SECOND_PAYROLL_APPROVER_REQUIRED",
+                    "A different authorised approver is required for this payroll. Ask Management or the Finance Director to review it.");
         }
         return primary;
     }
