@@ -173,7 +173,7 @@ public final class TimetableConstraintSolver {
         Map<UUID,Demand> byAllocation=new HashMap<>();
         for(Demand demand:demands)byAllocation.put(demand.allocationId(),demand);
         Map<TeacherDay,Integer> teacherDaily=new HashMap<>();
-        for(Existing slot:existing)if(slot.teacherId()!=null)
+        for(Existing slot:existing)if(!slot.replacing()&&slot.teacherId()!=null)
             teacherDaily.merge(new TeacherDay(slot.teacherId(),slot.dayOfWeek()),1,Integer::sum);
         Map<AllocationDay,Integer> allocationDaily=new HashMap<>();
         int total=0;
