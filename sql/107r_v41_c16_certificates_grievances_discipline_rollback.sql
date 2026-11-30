@@ -7,6 +7,9 @@ DROP INDEX IF EXISTS app.uq_disciplinary_incident_number;
 ALTER TABLE app.disciplinary_incident DROP COLUMN IF EXISTS parent_view_enabled;
 ALTER TABLE app.disciplinary_incident DROP COLUMN IF EXISTS incident_number;
 
+DROP VIEW IF EXISTS app.v_grievance_escalation_due;
+DROP TRIGGER IF EXISTS trg_grievance_escalation_deadline ON app.grievance_case;
+DROP FUNCTION IF EXISTS app.fn_grievance_escalation_deadline();
 DROP INDEX IF EXISTS app.ix_grievance_escalation_due;
 ALTER TABLE app.grievance_case DROP COLUMN IF EXISTS escalated_at;
 ALTER TABLE app.grievance_case DROP COLUMN IF EXISTS escalation_due_at;
