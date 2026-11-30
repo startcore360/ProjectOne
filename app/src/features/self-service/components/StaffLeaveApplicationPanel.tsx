@@ -87,7 +87,12 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
     try {
       if (documentFile && !attachedDocumentId) {
         setDocumentUploading(true);
-        const uploaded = await selfServiceApi.uploadLeaveDocument(tenantId, documentFile);
+        const selectedType = types.find((item) => item.leaveTypeId === leaveTypeId);
+        if (!selectedType?.institutionId) {
+          setSubmitError("The selected leave type is not linked to an institution. Choose another type or contact your Admin.");
+          return;
+        }
+        const uploaded = await selfServiceApi.uploadLeaveDocument(tenantId, selectedType.institutionId, documentFile);
         if (uploaded.status !== "ACTIVE" || !["CLEAN", "PENDING"].includes(uploaded.scanStatus)) {
           setSubmitError("The supporting document did not pass security checks. Choose another PDF, JPG or PNG file, or contact your Admin or EDU 360 support.");
           setDocumentFileId("");
