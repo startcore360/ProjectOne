@@ -54,6 +54,7 @@ DECLARE
   v_created_by uuid;
   v_requester uuid;
   v_institution uuid;
+  v_approval_institution uuid;
   v_subject uuid;
   v_subject_type text;
   v_process text;
@@ -62,7 +63,7 @@ DECLARE
 BEGIN
   SELECT b.created_by,b.institution_id,ar.requested_by_user_id,ar.institution_id,
          ar.subject_id,ar.subject_type,ar.process_code,ar.status,ar.final_decided_at
-    INTO v_created_by,v_institution,v_requester,v_institution,
+    INTO v_created_by,v_institution,v_requester,v_approval_institution,
          v_subject,v_subject_type,v_process,v_status,v_final_decided_at
     FROM app.staff_payout_bank_revision b
     JOIN app.approval_request ar ON ar.tenant_id=b.tenant_id
@@ -72,7 +73,7 @@ BEGIN
      AND b.approval_request_id=NEW.approval_request_id;
   IF NOT FOUND OR v_subject<>NEW.staff_payout_bank_revision_id
      OR v_subject_type<>'STAFF_BANK_ACCOUNT_CHANGE' OR v_process<>'STAFF_BANK_CHANGE'
-     OR v_institution<>NEW.institution_id THEN
+     OR v_institution<>NEW.institution_id OR v_approval_institution<>NEW.institution_id THEN
     RAISE EXCEPTION 'STAFF_PAYOUT_BANK_APPROVAL_SCOPE: Decision must match the exact bank change request and institution.'
       USING ERRCODE='23514';
   END IF;
