@@ -2,7 +2,7 @@
 DO $$
 DECLARE t text; v_definition text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['community_event_rsvp','community_event_notification',
+ FOREACH t IN ARRAY ARRAY['event_rsvp','community_event_notification',
   'community_event_attendance','community_event_gallery_item','community_event_gallery_student_tag'] LOOP
   IF to_regclass('app.'||t) IS NULL THEN RAISE EXCEPTION 'C18_110_MISSING_TABLE: %',t; END IF;
   IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=to_regclass('app.'||t)) THEN
@@ -13,6 +13,12 @@ BEGIN
    RAISE EXCEPTION 'C18_110_SCOPE_POLICIES_MISSING: %',t;
   END IF;
  END LOOP;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event_rsvp'::regclass
+   AND tgname='trg_community_event_rsvp_alias_guard' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.event_rsvp'::regclass
+   AND conname='ck_community_event_rsvp_waitlist_position') THEN
+  RAISE EXCEPTION 'C18_110_EXISTING_RSVP_EXTENSION_MISSING';
+ END IF;
  IF to_regclass('app.event') IS NULL OR to_regclass('app.community_event') IS NOT NULL
   OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='event' AND column_name='community_event_id')
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event'::regclass
@@ -29,9 +35,9 @@ BEGIN
  IF v_definition IS NULL OR position('COMMUNITY_EVENT' IN v_definition)=0 THEN
   RAISE EXCEPTION 'C18_110_EXISTING_CALENDAR_NOT_EXTENDED';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_rsvp'::regclass
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event_rsvp'::regclass
   AND tgname='trg_community_event_rsvp_capacity' AND NOT tgisinternal)
-  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_rsvp'::regclass
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.event_rsvp'::regclass
   AND tgname='trg_community_event_promote_waitlist' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_CAPACITY_OR_WAITLIST_PROMOTION_MISSING';
  END IF;
