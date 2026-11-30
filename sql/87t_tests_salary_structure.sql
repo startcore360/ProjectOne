@@ -5,6 +5,7 @@ BEGIN
   SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace
    WHERE s.nspname='app' AND c.relname IN ('salary_component','salary_template','salary_template_component','staff_salary_assignment','staff_salary_assignment_component','staff_salary_assignment_decision') AND c.relrowsecurity AND c.relforcerowsecurity;
   IF n<>6 THEN RAISE EXCEPTION 'DB-C6-87-01: all salary structure and decision tables must force RLS'; END IF;
+  IF has_table_privilege('edu_report','app.salary_component','SELECT') OR has_table_privilege('edu_report','app.staff_salary_assignment','SELECT') THEN RAISE EXCEPTION 'DB-C6-87-07: reporting role must never read salary data'; END IF;
   IF (SELECT count(*) FROM pg_policies WHERE schemaname='app' AND tablename IN
       ('salary_component','salary_template','salary_template_component','staff_salary_assignment',
        'staff_salary_assignment_component','staff_salary_assignment_decision')
