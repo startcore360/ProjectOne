@@ -282,6 +282,7 @@ CREATE TRIGGER trg_community_event_calendar_guard BEFORE INSERT OR UPDATE OF cal
 CREATE OR REPLACE FUNCTION app.fn_community_event_moderation_log()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
+ IF NEW.audience_kind IS NULL THEN RETURN NEW; END IF;
  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status='REJECTED' THEN
   IF NEW.approved_by_user_id IS NULL OR NEW.approval_reason IS NULL OR char_length(btrim(NEW.approval_reason))=0 THEN
    RAISE EXCEPTION 'COMMUNITY_EVENT_REJECTION_REASON_REQUIRED: the event was not rejected because an approval reason is missing. Next: enter the rejection reason in the approval inbox. Contact your institution Admin if the request cannot be updated' USING ERRCODE='23514';
