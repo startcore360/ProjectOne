@@ -102,9 +102,12 @@ public class FileService {
         } else if (purpose == FilePurpose.COMMUNITY_MEDIA) {
             boolean direct = permissions.can(caller, "COMMUNITY_POST_DIRECT", scope, RbacTarget.NONE).allowed();
             boolean submit = permissions.can(caller, "COMMUNITY_POST_SUBMIT", scope, RbacTarget.NONE).allowed();
-            if (!direct && !submit) throw new UnauthorizedException(
+            boolean eventOrganiser = permissions.can(caller, "EVENT_PROPOSE", scope, RbacTarget.NONE).allowed();
+            boolean eventApprover = permissions.can(caller, "EVENT_APPROVE", scope, RbacTarget.NONE).allowed();
+            if (!direct && !submit && !eventOrganiser && !eventApprover) throw new UnauthorizedException(
                     "Your current role cannot upload Community media. Contact your Admin if you need access.");
-            uploadAction = direct ? "COMMUNITY_POST_DIRECT" : "COMMUNITY_POST_SUBMIT";
+            uploadAction = direct ? "COMMUNITY_POST_DIRECT" : submit ? "COMMUNITY_POST_SUBMIT"
+                    : eventApprover ? "EVENT_APPROVE" : "EVENT_PROPOSE";
         } else {
             permissions.authorize(caller, purpose.actionCode(), scope, RbacTarget.NONE);
         }
