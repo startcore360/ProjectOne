@@ -71,7 +71,10 @@ class CommunityApprovalOutcomeHandlerTest {
         UUID tenant=UUID.randomUUID(),approval=UUID.randomUUID(),post=UUID.randomUUID(),author=UUID.randomUUID();
         when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(Object[].class))).thenReturn(null);
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(0);
-        assertThatThrownBy(()->handler().apply(tenant,request(tenant,approval,"COMMUNITY_POST",post),true,author))
+        ApprovalRequest ownRequest=ApprovalRequest.builder().id(new ApprovalRequestId(tenant,approval))
+                .processCode("COMMUNITY_POST").subjectType("COMMUNITY_POST").subjectId(post)
+                .requestedByUserId(author).build();
+        assertThatThrownBy(()->handler().apply(tenant,ownRequest,true,author))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("cannot be approved by its author");
         ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
