@@ -6,6 +6,7 @@ export type GuardianChild = {
   studentProfileId: string;
   institutionId: string;
   studentCode: string;
+  fullName: string;
   status: string;
 };
 
@@ -102,7 +103,7 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
             onChange={(event) => onChange(event.target.value)}
             options={children.map((child) => ({
               value: child.studentProfileId,
-              label: child.studentCode,
+              label: child.fullName,
             }))}
           />
           <span className="app-list-toolbar__count">{children.length} active {children.length === 1 ? "child" : "children"}</span>
@@ -111,11 +112,11 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
       {selected && (
         <Panel title="Selected child" description="Read-only profile information available to your guardian account.">
           <div className="app-child-card">
-            <div className="app-child-card__avatar" aria-hidden="true">{selected.studentCode.slice(0, 1).toUpperCase()}</div>
+            <div className="app-child-card__avatar" aria-hidden="true">{selected.fullName.slice(0, 1).toUpperCase()}</div>
             <div className="app-child-card__identity">
               <span className="app-child-card__eyebrow">STUDENT PROFILE</span>
-              <h2>{selected.studentCode}</h2>
-              <p>Student code</p>
+              <h2>{selected.fullName}</h2>
+              <p>Linked child</p>
             </div>
             <Badge tone="success">{selected.status === "ACTIVE" ? "Active" : selected.status}</Badge>
           </div>
