@@ -698,8 +698,11 @@ public class TimetableGenerationService {
                   JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
                    AND co.course_offering_id=sa.course_offering_id
                   JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
-                 WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.subject_allocation_id=? AND sa.status='ACTIVE'
-                """, tenantId, institutionId, subjectAllocationId);
+                  JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+                 WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.subject_allocation_id=?
+                   AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
+                   AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+                """, tenantId, institutionId, subjectAllocationId, date, date);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("The subject allocation is no longer active. Refresh the timetable and try again.");
         }
@@ -735,8 +738,10 @@ public class TimetableGenerationService {
             """, tenantId, institutionId, sessionId, tenantId, institutionId, subjectAllocationId,
                 date, date, department, department);
         List<Map<String, Object>> suggestions = new ArrayList<>();
+        Set<UUID> suggestedProfiles = new HashSet<>();
         for (Map<String, Object> candidate : candidates) {
             UUID profileId = (UUID) candidate.get("staff_profile_id");
+            if (!suggestedProfiles.add(profileId)) continue;
             UUID userId = (UUID) candidate.get("user_account_id");
             if (profileId.equals(assignedTeacher) || onLeave.contains(profileId)
                     || (userId != null && absentUsers.contains(userId))
@@ -836,9 +841,10 @@ public class TimetableGenerationService {
               ON p.tenant_id=ts.tenant_id AND p.institution_id=ts.institution_id
              AND p.academic_session_id=ts.academic_session_id AND p.status='ACTIVE'
              AND p.day_of_week=ts.day_of_week AND p.period_no=ts.period_no
-             AND ((p.subject_allocation_id IS NULL AND p.section_id IS NOT DISTINCT FROM ts.section_id
+             AND p.subject_allocation_id IS DISTINCT FROM ts.subject_allocation_id
+             AND ((p.section_id IS NOT DISTINCT FROM ts.section_id
                    AND p.subject_group_id IS NOT DISTINCT FROM ts.subject_group_id)
-                  OR (p.subject_allocation_id IS NULL AND p.room_id IS NOT NULL AND p.room_id=ts.room_id))
+                  OR (p.room_id IS NOT NULL AND p.room_id=ts.room_id))
              WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
             """, Integer.class, tenantId, institutionId, runId);
         if (pinned != null && pinned > 0) throw rule("TIMETABLE_PIN_CONFLICT", "A generated period uses a class time reserved for a fixed event. Move the lesson or update the fixed period before publishing.");
