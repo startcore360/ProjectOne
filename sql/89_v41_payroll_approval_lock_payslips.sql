@@ -35,7 +35,7 @@ CREATE TABLE app.payroll_run_decision (
  FOREIGN KEY(tenant_id,approval_request_id)
    REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT
 );
-CREATE OR REPLACE FUNCTION app.fn_payroll_run_decision_immutable() RETURNS trigger LANGUAGE plpgsql AS $$$
+CREATE OR REPLACE FUNCTION app.fn_payroll_run_decision_immutable() RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN RAISE EXCEPTION 'PAYROLL_DECISION_IMMUTABLE: Payroll approval outcomes are append-only.' USING ERRCODE='23514'; END $$;
 CREATE TRIGGER trg_payroll_run_decision_immutable BEFORE UPDATE OR DELETE ON app.payroll_run_decision
  FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_run_decision_immutable();
@@ -105,7 +105,7 @@ CREATE TABLE app.payroll_payslip (
  UNIQUE(tenant_id,file_object_id),
  FOREIGN KEY(tenant_id,file_object_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT
 );
-CREATE OR REPLACE FUNCTION app.fn_payroll_line_lock_guard() RETURNS trigger LANGUAGE plpgsql AS $$$
+CREATE OR REPLACE FUNCTION app.fn_payroll_line_lock_guard() RETURNS trigger LANGUAGE plpgsql AS $
 DECLARE v_tenant uuid; v_run uuid; v_line uuid; v_status text;
 BEGIN
  IF TG_OP='DELETE' THEN
@@ -151,11 +151,11 @@ CREATE TABLE app.payroll_salary_view_audit (
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT
 );
-CREATE OR REPLACE FUNCTION app.fn_payroll_sensitive_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $$$
+CREATE OR REPLACE FUNCTION app.fn_payroll_sensitive_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN RAISE EXCEPTION 'PAYROLL_AUDIT_IMMUTABLE: Salary access history cannot be changed.' USING ERRCODE='23514'; END $$;
 CREATE TRIGGER trg_payroll_salary_view_audit_immutable BEFORE UPDATE OR DELETE ON app.payroll_salary_view_audit FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_sensitive_audit_immutable();
 
-CREATE OR REPLACE FUNCTION app.fn_payroll_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$$
+CREATE OR REPLACE FUNCTION app.fn_payroll_state_guard() RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
  IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
     OR NEW.institution_id IS DISTINCT FROM OLD.institution_id
