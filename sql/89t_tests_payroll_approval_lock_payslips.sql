@@ -2,6 +2,15 @@ BEGIN;
 DO $$ DECLARE n integer; BEGIN
  SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname IN ('payroll_unlock_request','payroll_payslip','payroll_salary_view_audit','payroll_run_decision') AND c.relrowsecurity AND c.relforcerowsecurity;
  IF n<>4 THEN RAISE EXCEPTION 'DB-C6-89-01: approval, payslip, payroll decision and view-audit tables must force RLS'; END IF;
+ IF (SELECT count(*) FROM pg_policies WHERE schemaname='app'
+      AND tablename IN ('payroll_unlock_request','payroll_payslip','payroll_salary_view_audit','payroll_run_decision')
+      AND policyname IN ('p_tenant','p_institution')) <> 8 THEN
+   RAISE EXCEPTION 'DB-C6-89-11: approval, payslip and audit tables need tenant and institution policies';
+ END IF;
+ IF has_table_privilege('edu_app','app.payroll_salary_view_audit','UPDATE')
+    OR has_table_privilege('edu_app','app.payroll_salary_view_audit','DELETE') THEN
+   RAISE EXCEPTION 'DB-C6-89-12: application role must not update or delete salary-view audit entries';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_state_guard') THEN RAISE EXCEPTION 'DB-C6-89-02: self approval and locked-month guard required'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_line_lock_guard') OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_adjustment_lock_guard') THEN RAISE EXCEPTION 'DB-C6-89-05: submitted payroll lines and adjustments must be protected'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_unlock_request_guard') THEN RAISE EXCEPTION 'DB-C6-89-10: unlock reasons and decisions must be immutable and single-use'; END IF;
