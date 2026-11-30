@@ -287,6 +287,13 @@ public class CommunityService {
         if(n==0) throw new ResourceNotFoundException("Your active registration could not be found.");
     }
 
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> eventAttendees(RbacPrincipal p,UUID institution,UUID event){
+        authorizeEventManager(p,institution,event);
+        return jdbc.queryForList("select r.user_id as user_account_id,u.display_name,r.status from app.community_event_rsvp r join app.user_account u on u.tenant_id=r.tenant_id and u.user_account_id=r.user_id where r.tenant_id=? and r.institution_id=? and r.community_event_id=? and r.status='CONFIRMED' order by u.display_name",
+                p.tenantId(),institution,event);
+    }
+
     @Transactional
     public void markAttendance(RbacPrincipal p,UUID institution,UUID event,UUID attendee,String status){
         authorizeEventManager(p,institution,event);
