@@ -39,6 +39,17 @@ class StaffAttendanceEndOfDayJobTest {
     }
 
     @Test
+    void holidayWeeklyOffAndLeaveCanBeMaterializedBeforeShiftEnd() {
+        Instant beforeShiftEnd = SHIFT_END.minusSeconds(3600);
+        assertThat(StaffAttendanceEndOfDayJob.calculateFinalStatus(POLICY,DAY,beforeShiftEnd,ZONE,
+                null,true,false,false).orElseThrow().status()).isEqualTo("HOLIDAY");
+        assertThat(StaffAttendanceEndOfDayJob.calculateFinalStatus(POLICY,DAY,beforeShiftEnd,ZONE,
+                null,false,true,false).orElseThrow().status()).isEqualTo("WEEKLY_OFF");
+        assertThat(StaffAttendanceEndOfDayJob.calculateFinalStatus(POLICY,DAY,beforeShiftEnd,ZONE,
+                null,false,false,true).orElseThrow().status()).isEqualTo("ON_LEAVE");
+    }
+
+    @Test
     void halfDayAndFullDayMinuteBoundariesAreExact() {
         Instant atHalfDayBoundary = DAY.atTime(13,0).atZone(ZONE).toInstant();
         Instant belowHalfDayBoundary = DAY.atTime(13,1).atZone(ZONE).toInstant();
