@@ -31,6 +31,8 @@ export default function CertificateRequestPage() {
   // Chosen by name, never typed: the institution list and, for the clearance form, that institution's departments.
   const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
   const [departments,setDepartments]=useState<DepartmentItem[]>([]);
+  const isCollege = institutions.find(item => item.institutionId === institutionId)?.institutionType === "COLLEGE";
+  const clearanceAuthority = isCollege ? "Dean or HOD" : "Principal";
   useEffect(()=>{
     if(!tenantId)return;
     let active=true;
@@ -78,7 +80,7 @@ export default function CertificateRequestPage() {
   }
   async function submit(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();if(!tenantId)return;setBusy(true);setError("");setNotice("");
-    try{const r=await documentsApi.requestCertificate(tenantId,{studentId,templateId,reason});setNotice(r.status==="NO_DUES_PENDING"?"Request saved. Outstanding or unavailable fees, library, transport or applicable department clearance blocks issuance. Resolve the listed items or ask the authorised Principal to record a reasoned override.":"Certificate request submitted.");setReason("");await load();}
+    try{const r=await documentsApi.requestCertificate(tenantId,{studentId,templateId,reason});setNotice(r.status==="NO_DUES_PENDING"?"Request saved. Outstanding or unavailable fees, library, transport or applicable department clearance blocks issuance. Resolve the listed items or ask the authorised " + clearanceAuthority + " to record a reasoned override.":"Certificate request submitted.");setReason("");await load();}
     catch(e){setError(messageOf(e,"Unable to submit certificate request."));}finally{setBusy(false);}
   }
   async function requestYearEndTransfer(e:FormEvent<HTMLFormElement>){
