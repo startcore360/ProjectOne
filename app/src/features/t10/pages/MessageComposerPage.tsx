@@ -34,7 +34,7 @@ export default function MessageComposerPage() {
   const [usersError, setUsersError] = useState("");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? NO_ACTIONS);
   const canSend = actions.includes("MESSAGE_SEND");
-  const [history, setHistory] = useState<Array<{ id: string; channel: string; status: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>([]);
+  const [history, setHistory] = useState<Array<{ id: string; channel: string; status: string; dispatched_by: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>([]);
   const [historyError, setHistoryError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
   const [busy, setBusy] = useState(false);
