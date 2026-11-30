@@ -19,6 +19,8 @@ END $$;
 DROP TRIGGER trg_payroll_adjustment_lock_guard ON app.payroll_adjustment;
 DROP TRIGGER trg_payroll_line_lock_guard ON app.payroll_line;
 DROP FUNCTION app.fn_payroll_line_lock_guard();
+DROP TRIGGER trg_payroll_unlock_request_guard ON app.payroll_unlock_request;
+DROP FUNCTION app.fn_payroll_unlock_request_guard();
 DROP TRIGGER trg_payroll_state_guard ON app.payroll_run;
 DROP FUNCTION app.fn_payroll_state_guard();
 DROP TRIGGER trg_payroll_salary_view_audit_immutable ON app.payroll_salary_view_audit;
