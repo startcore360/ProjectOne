@@ -310,7 +310,8 @@ export function StaffAttendanceRulesPage() {
     setSaving(true); setError(null); setFeedback("");
     try {
       const weeklyOffDays = weeklyDays.split(",").map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v >= 1 && v <= 7);
-      const res = await api.put<Policy>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-policy`, { ...policy, weeklyOffDays });
+      const { timezone, ...policyRequest } = policy;
+      const res = await api.put<Policy>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-policy`, { ...policyRequest, weeklyOffDays });
       setPolicy(res.data); setWeeklyDays(res.data.weeklyOffDays.join(",")); setFeedback("Attendance rules saved.");
     } catch (e) { setError(e); } finally { setSaving(false); }
   };
@@ -323,7 +324,7 @@ export function StaffAttendanceRulesPage() {
         <form className="staff-attendance-policy-grid" onSubmit={(event) => void save(event)}>
           <TextField id="shiftStart" label="Shift starts" type="time" value={policy.shiftStart ?? ""} onChange={(e) => update("shiftStart",e.target.value)} required />
           <TextField id="shiftEnd" label="Shift ends" type="time" value={policy.shiftEnd ?? ""} onChange={(e) => update("shiftEnd",e.target.value)} required />
-          <TextField id="timezone" label="Institution time zone" value={policy.timezone ?? ""} onChange={(e) => update("timezone",e.target.value)} required />
+          <TextField id="timezone" label="Institution time zone (from attendance location)" value={policy.timezone ?? ""} disabled />
           <TextField id="graceMinutes" label="Grace minutes" type="number" min="0" max="240" value={String(policy.graceMinutes)} onChange={(e) => update("graceMinutes",Number(e.target.value))} />
           <TextField id="lateAfterMinutes" label="Late-after minutes" type="number" min="0" max="720" value={String(policy.lateAfterMinutes)} onChange={(e) => update("lateAfterMinutes",Number(e.target.value))} />
           <TextField id="halfDayMinutes" label="Half-day minimum minutes" type="number" min="1" max="1440" value={String(policy.halfDayMinutes)} onChange={(e) => update("halfDayMinutes",Number(e.target.value))} />
