@@ -564,6 +564,69 @@ public class TimetableGenerationService {
     }
 
     @Transactional
+    public Map<String, Object> swapDraftSlots(UUID tenantId, TenantPrincipal actor, UUID institutionId,
+            UUID runId, UUID firstSlotId, UUID secondSlotId) {
+        if (firstSlotId == null || secondSlotId == null || firstSlotId.equals(secondSlotId)) {
+            throw rule("TIMETABLE_SWAP_SELECTION_INVALID", "Choose two different draft periods to swap.");
+        }
+        Map<String, Object> run;
+        try {
+            run = jdbc.queryForMap("""
+                SELECT * FROM app.timetable_generation_run
+                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
+                 FOR UPDATE
+                """, tenantId, institutionId, runId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the page and try again; contact your institution Admin if it remains unavailable.");
+        }
+        UUID departmentId = (UUID) run.get("department_id");
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", departmentId);
+        if (!"DRAFT".equals(run.get("status"))) {
+            throw rule("TIMETABLE_SWAP_NOT_DRAFT", "Only periods in a saved draft can be swapped. Generate a new draft if you need to make another change.");
+        }
+        Map<String, Object> first = draftSlotForUpdate(tenantId, institutionId, runId, firstSlotId);
+        Map<String, Object> second = draftSlotForUpdate(tenantId, institutionId, runId, secondSlotId);
+        jdbc.update("""
+            UPDATE app.timetable_slot
+               SET day_of_week=?,period_no=?,start_time=?,end_time=?,updated_by=?
+             WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND timetable_slot_id=? AND status='DRAFT'
+            """, second.get("day_of_week"), second.get("period_no"), second.get("start_time"), second.get("end_time"),
+                actor.userAccountId(), tenantId, institutionId, runId, firstSlotId);
+        jdbc.update("""
+            UPDATE app.timetable_slot
+               SET day_of_week=?,period_no=?,start_time=?,end_time=?,updated_by=?
+             WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND timetable_slot_id=? AND status='DRAFT'
+            """, first.get("day_of_week"), first.get("period_no"), first.get("start_time"), first.get("end_time"),
+                actor.userAccountId(), tenantId, institutionId, runId, secondSlotId);
+        String scopeType = String.valueOf(run.get("scope_type"));
+        UUID sectionId = (UUID) run.get("scope_section_id");
+        UUID teacherId = (UUID) run.get("scope_teacher_id");
+        LocalDate from = LocalDate.parse(run.get("valid_from").toString());
+        LocalDate through = LocalDate.parse(run.get("valid_to").toString());
+        try {
+            validateDraftConflicts(tenantId, institutionId, runId,
+                    (UUID) run.get("academic_session_id"), scopeType, sectionId, teacherId, departmentId, from, through);
+        } catch (DataIntegrityViolationException ex) {
+            throw rule("TIMETABLE_SWAP_CONFLICT", "Those periods cannot be swapped because they would overlap another teacher, class or room booking. Choose a different pair of periods.");
+        }
+        return getRun(tenantId, actor, institutionId, runId);
+    }
+
+    private Map<String, Object> draftSlotForUpdate(UUID tenantId, UUID institutionId, UUID runId, UUID slotId) {
+        try {
+            return jdbc.queryForMap("""
+                SELECT timetable_slot_id,day_of_week,period_no,start_time,end_time
+                  FROM app.timetable_slot
+                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
+                   AND timetable_slot_id=? AND status='DRAFT'
+                 FOR UPDATE
+                """, tenantId, institutionId, runId, slotId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("One of the selected periods is no longer part of this draft. Refresh the review and choose two current draft periods.");
+        }
+    }
+
+    @Transactional
     public Map<String, Object> publish(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID runId) {
         Map<String, Object> run;
         try {
