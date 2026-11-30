@@ -184,7 +184,8 @@ BEGIN
    (OLD.status='SUBMITTED' AND NEW.status='APPROVED') OR
    (OLD.status='SUBMITTED' AND NEW.status='DRAFT'
       AND EXISTS (SELECT 1 FROM app.payroll_run_decision d
-                   WHERE d.tenant_id=OLD.tenant_id AND d.payroll_run_id=OLD.payroll_run_id AND d.decision='REJECTED')) OR
+                   WHERE d.tenant_id=OLD.tenant_id AND d.payroll_run_id=OLD.payroll_run_id
+                     AND d.approval_request_id=OLD.approval_request_id AND d.decision='REJECTED')) OR
    (OLD.status='APPROVED' AND NEW.status='LOCKED') OR
    (OLD.status='LOCKED' AND NEW.status='PAID') OR
    (OLD.status IN ('LOCKED','PAID') AND NEW.status='DRAFT'
