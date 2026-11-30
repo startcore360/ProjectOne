@@ -67,6 +67,19 @@ class CommunityApprovalOutcomeHandlerTest {
     }
 
     @Test
+    void postAuthorCannotApproveTheirOwnSubmission(){
+        UUID tenant=UUID.randomUUID(),approval=UUID.randomUUID(),post=UUID.randomUUID(),author=UUID.randomUUID();
+        when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(Object[].class))).thenReturn(null);
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(0);
+        assertThatThrownBy(()->handler().apply(tenant,request(tenant,approval,"COMMUNITY_POST",post),true,author))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("cannot be approved by its author");
+        ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(sql.capture(),any(Object[].class));
+        assertThat(sql.getValue()).contains("author_user_id<>?");
+    }
+
+    @Test
     void rejectedPostStoresTheApprovalInboxReason(){
         UUID tenant=UUID.randomUUID(),approval=UUID.randomUUID(),post=UUID.randomUUID(),actor=UUID.randomUUID();
         when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(Object[].class))).thenReturn("Post violates the community guidelines.");
