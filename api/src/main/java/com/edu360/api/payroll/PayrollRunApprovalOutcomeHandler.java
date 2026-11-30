@@ -47,6 +47,16 @@ public class PayrollRunApprovalOutcomeHandler implements ApprovalOutcomeHandler 
             throw new BusinessRuleViolationException("PAYROLL_SELF_APPROVAL",
                     "You cannot approve a payroll run that you prepared. Ask another authorised approver.");
         }
+        Integer ownPayee = jdbc.queryForObject("""
+                SELECT count(*) FROM app.payroll_line l
+                  JOIN app.staff_profile s ON s.tenant_id=l.tenant_id
+                   AND s.staff_profile_id=l.staff_profile_id
+                 WHERE l.tenant_id=? AND l.payroll_run_id=? AND s.user_account_id=?
+                """, Integer.class, tenantId, run.id(), actorUserId);
+        if (ownPayee != null && ownPayee > 0) {
+            throw new BusinessRuleViolationException("PAYROLL_OWN_SALARY_APPROVAL",
+                    "You cannot approve a payroll month that includes your own pay. Ask a second authorised approver.");
+        }
         jdbc.update("""
                 INSERT INTO app.payroll_run_decision
                   (tenant_id,payroll_run_decision_id,institution_id,payroll_run_id,
