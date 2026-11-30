@@ -271,7 +271,7 @@ public class RolePortalReadController {
     public ResponseEntity<List<Map<String,Object>>> guardianReceipts(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); authorize(tenantId,principal(auth,tenantId),"FEE_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(jdbc.queryForList("""
-            SELECT r.receipt_id AS item_key,r.receipt_label,r.amount,r.issued_at,r.status
+            SELECT r.receipt_id AS item_key,p.payment_id AS payment_key,r.receipt_label,r.amount,r.issued_at,r.status
               FROM app.student_fee_account fa JOIN app.payment p ON p.tenant_id=fa.tenant_id AND p.institution_id=? AND p.student_fee_account_id=fa.student_fee_account_id
               JOIN app.receipt r ON r.tenant_id=p.tenant_id AND r.institution_id=p.institution_id AND r.payment_id=p.payment_id
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND p.status='PAID'
