@@ -155,7 +155,7 @@ export default function NoticeBulletinPage() {
     <main className="app-page">
       <PageHeader
         title="Notice Board & Circulars"
-        description="Publish notices for the whole institution, a Class or Section, a Department or Program, staff only or parents only. Some notices require independent approval or read acknowledgment."
+        description={isCollege ? "Publish notices for the whole institution, a Program or Semester, a Department, staff only or parents only. Some notices require independent approval or read acknowledgment." : "Publish notices for the whole institution, a Class or Section, a Department, staff only or parents only. Some notices require independent approval or read acknowledgment."}
         actions={
           <Button
             variant="secondary"
