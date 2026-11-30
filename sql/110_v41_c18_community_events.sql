@@ -75,7 +75,6 @@ CREATE TRIGGER trg_community_event_alias_guard BEFORE INSERT OR UPDATE ON app.ev
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_alias_guard();
 CREATE INDEX ix_community_event_list ON app.event(tenant_id,institution_id,status,starts_at);
 CREATE INDEX ix_community_event_audience ON app.event(tenant_id,institution_id,audience_kind,audience_target_id,status,starts_at);
-CREATE INDEX ix_community_event_audience ON app.community_event(tenant_id,institution_id,audience_kind,audience_target_id,status,starts_at);
 
 CREATE TABLE app.community_event_rsvp (
  tenant_id uuid NOT NULL, community_event_rsvp_id uuid NOT NULL, institution_id uuid NOT NULL,
@@ -86,7 +85,7 @@ CREATE TABLE app.community_event_rsvp (
  PRIMARY KEY(tenant_id,community_event_rsvp_id),
  UNIQUE(tenant_id,community_event_id,user_id),
  FOREIGN KEY(tenant_id,institution_id,community_event_id)
-  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+  REFERENCES app.event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(status IN('CONFIRMED','WAITLISTED','CANCELLED')),
  CHECK((status='WAITLISTED')=(waitlist_position IS NOT NULL)),
@@ -103,7 +102,7 @@ CREATE TABLE app.community_event_notification (
  delivered_at timestamptz, failure_reason text,
  PRIMARY KEY(tenant_id,notification_id),
  FOREIGN KEY(tenant_id,institution_id,community_event_id)
-  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+  REFERENCES app.event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,recipient_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(notification_kind IN('WAITLIST_PROMOTED','EVENT_REMINDER','EVENT_APPROVED','EVENT_REJECTED')),
  CHECK(delivery_state IN('PENDING','SENT','FAILED','NOT_CONFIGURED')),
@@ -118,7 +117,7 @@ CREATE TABLE app.community_event_attendance (
  PRIMARY KEY(tenant_id,attendance_id),
  UNIQUE(tenant_id,community_event_id,user_id),
  FOREIGN KEY(tenant_id,institution_id,community_event_id)
-  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+  REFERENCES app.event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,marked_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(attendance_status IN('PRESENT','ABSENT','EXCUSED')),
@@ -133,7 +132,7 @@ CREATE TABLE app.community_event_gallery_item (
  UNIQUE(tenant_id,community_event_id,file_id),
  UNIQUE(tenant_id,institution_id,gallery_item_id),
  FOREIGN KEY(tenant_id,institution_id,community_event_id)
-  REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
+  REFERENCES app.event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,file_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,created_by) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(caption IS NULL OR char_length(caption)<=1000)
@@ -155,7 +154,7 @@ CREATE OR REPLACE FUNCTION app.fn_community_event_rsvp_capacity()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_capacity integer; v_status text; v_count integer; v_position bigint;
 BEGIN
- SELECT capacity,status INTO v_capacity,v_status FROM app.community_event
+ SELECT capacity,status INTO v_capacity,v_status FROM app.event
   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id FOR UPDATE;
  IF NOT FOUND OR v_status<>'APPROVED' THEN
   RAISE EXCEPTION 'COMMUNITY_EVENT_NOT_OPEN: the RSVP was not accepted because the event is not approved. Next: choose an approved event in your calendar. Contact your institution Admin if the event status is incorrect' USING ERRCODE='23514';
@@ -207,7 +206,7 @@ BEGIN
  IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' OR v_file_institution IS DISTINCT FROM NEW.institution_id THEN
   RAISE EXCEPTION 'COMMUNITY_GALLERY_SCAN_PENDING: the gallery image is hidden because its file scan is not CLEAN. Next: wait for the scanner to complete and retry. Contact your institution Admin if the scan remains pending' USING ERRCODE='23514';
  END IF;
- SELECT status INTO v_event_status FROM app.community_event
+ SELECT status INTO v_event_status FROM app.event
   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id;
  IF v_event_status IS DISTINCT FROM 'COMPLETED' THEN
   RAISE EXCEPTION 'COMMUNITY_GALLERY_EVENT_STATE: the gallery item was not added because the event is not completed. Next: mark the event complete after its scheduled end, then retry. Contact your institution Admin if the schedule is incorrect' USING ERRCODE='23514';
@@ -249,7 +248,7 @@ BEGIN
  RETURN NEW;
 END $$;
 CREATE TRIGGER trg_community_event_calendar_guard BEFORE INSERT OR UPDATE OF calendar_event_id,status,approved_by_user_id
- ON app.community_event FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_calendar_guard();
+ ON app.event FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_calendar_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_moderation_log()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
@@ -269,7 +268,7 @@ CREATE TRIGGER trg_community_event_moderation_log AFTER UPDATE OF status ON app.
 DO $$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['community_event','community_event_rsvp','community_event_notification',
+ FOREACH t IN ARRAY ARRAY['community_event_rsvp','community_event_notification',
   'community_event_attendance','community_event_gallery_item','community_event_gallery_student_tag'] LOOP
   EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
   EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
@@ -277,12 +276,11 @@ BEGIN
   EXECUTE format('CREATE POLICY p_institution ON app.%I AS RESTRICTIVE USING (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[])) WITH CHECK (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[]))',t);
  END LOOP;
 END $$;
-GRANT SELECT,INSERT,UPDATE ON app.community_event TO edu_app;
 GRANT SELECT,INSERT,UPDATE ON app.community_event_rsvp TO edu_app;
 GRANT SELECT,INSERT,UPDATE ON app.community_event_notification TO edu_app;
 GRANT SELECT,INSERT,UPDATE ON app.community_event_attendance TO edu_app;
 GRANT SELECT,INSERT ON app.community_event_gallery_item,app.community_event_gallery_student_tag TO edu_app;
-GRANT SELECT ON app.community_event,app.community_event_rsvp,app.community_event_notification,
+GRANT SELECT ON app.community_event_rsvp,app.community_event_notification,
  app.community_event_attendance,app.community_event_gallery_item,app.community_event_gallery_student_tag TO edu_report;
 
 COMMIT;
