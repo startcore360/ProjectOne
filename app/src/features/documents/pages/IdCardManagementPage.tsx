@@ -171,7 +171,7 @@ export default function IdCardManagementPage() {
       const svg = await documentsApi.idCardSvg(tenantId, card.issuanceId);
       setPreviewSvg(svg);
       setPreviewTitle(`${card.fullName} · ${card.cardNumber}`);
-    } catch (cause) { setError(messageOf(cause, "The card was issued, but its printable view could not be loaded.")); }
+    } catch (cause) { setError(messageOf(cause, "The card was issued, but its printable view could not be loaded. Confirm the card remains active and contact your Admin if it continues.")); }
   }
 
   async function requestReplacement(card: IdCard) {
@@ -200,7 +200,7 @@ export default function IdCardManagementPage() {
       await documentsApi.decideReplacement(tenantId, replacement.replacementId, { approve, note: note.trim() });
       setNotice(approve ? "Replacement approved and a new card issued. Download the new card PDF and return the invalid card to your Admin." : "Replacement request rejected with the recorded reason. Contact your Admin if you need to submit corrected evidence.");
       await load();
-    } catch (cause) { setError(messageOf(cause, "Unable to process the replacement request.")); }
+    } catch (cause) { setError(messageOf(cause, "The replacement decision was not saved. Check that the request is still pending and your approval permission is active, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
@@ -224,7 +224,7 @@ export default function IdCardManagementPage() {
       const blob = await documentsApi.idCardsPdf(tenantId, institutionId, selectedIds);
       downloadBlob(blob, "edu360-identity-cards.pdf");
       setNotice("The selected identity-card PDF batch was prepared. Check your browser downloads; contact your Admin if the file is missing.");
-    } catch (cause) { setError(messageOf(cause, "Unable to create the identity-card PDF batch.")); }
+    } catch (cause) { setError(messageOf(cause, "The selected identity-card PDFs could not be prepared. Confirm the selected cards are active and check browser download permissions, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
