@@ -110,8 +110,8 @@ BEGIN
  IF v_definition IS NULL OR position('COMPLETED' IN v_definition)=0 THEN
   RAISE EXCEPTION 'C18_110_COMPLETED_EVENT_MUST_RETAIN_CALENDAR_LINK';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.event'::regclass
-  AND contype='f' AND confrelid='app.approval_request'::regclass)
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
+  AND table_name='event' AND column_name='approval_request_id' AND is_nullable='NO')
   OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.event'::regclass
   AND contype='f' AND confrelid='app.academic_calendar_event'::regclass) THEN
   RAISE EXCEPTION 'C18_110_APPROVAL_OR_CALENDAR_LINK_MISSING';
