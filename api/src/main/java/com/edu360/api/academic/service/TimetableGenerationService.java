@@ -161,6 +161,29 @@ public class TimetableGenerationService {
                 department.equals(teacherDepartment(tenantId, institutionId, (UUID) row.get("staff_profile_id")))).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> teachers(UUID tenantId, TenantPrincipal actor,
+            UUID institutionId, UUID academicSessionId) {
+        UUID department = activeDepartment(tenantId, actor);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            SELECT DISTINCT sp.staff_profile_id,sp.full_name,st.staff_assignment_id,st.designation,st.department_id
+              FROM app.subject_allocation sa
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
+               AND co.course_offering_id=sa.course_offering_id
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+             WHERE sa.tenant_id=? AND sa.institution_id=? AND co.academic_session_id=?
+               AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
+               AND (?::uuid IS NULL OR pr.department_id=?)
+             ORDER BY sp.full_name
+            """, tenantId, institutionId, academicSessionId, department, department);
+        return rows;
+    }
+
     @Transactional
     public Map<String, Object> saveTeacherAvailability(UUID tenantId, TenantPrincipal actor, AvailabilityInput input) {
         if (input.workingDays() == null || input.workingDays().isEmpty()
