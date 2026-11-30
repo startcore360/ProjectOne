@@ -83,7 +83,7 @@ class OwnerSummaryServiceTest {
 
     @Test
     void collegeSetupGuideUsesSeparateProgramSemesterAndCourseSteps() {
-        when(jdbc.queryForObject(contains("SELECT institution_type"), any(SqlParameterSource.class), eq(String.class)))
+        when(jdbc.queryForObject(contains("SELECT institution_type"), any(Map.class), eq(String.class)))
                 .thenReturn("COLLEGE");
 
         var extras = service.compute(tenantId, caller, 4L);
