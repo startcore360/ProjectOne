@@ -104,6 +104,18 @@ public class SalaryAssignmentService {
             }
         }
 
+        for (ComponentAmount component : componentSnapshots) {
+            String basis=jdbc.query("""
+                    SELECT calculation_basis FROM app.salary_component
+                     WHERE tenant_id=? AND institution_id=? AND salary_component_id=? AND is_active=true
+                    """,rs->rs.next()?rs.getString(1):null,tenantId,command.institutionId(),component.componentId());
+            if (basis==null || ("FIXED".equals(basis) && component.amount()==null)
+                    || ("PERCENTAGE_OF_BASIC".equals(basis) && component.percentage()==null)) {
+                throw new BusinessRuleViolationException("SALARY_COMPONENT_RULE_MISMATCH",
+                        "A salary component no longer matches its configured calculation rule. Refresh the template and try again.");
+            }
+        }
+
         UUID revisionId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         Integer revisionNo = jdbc.queryForObject("""
