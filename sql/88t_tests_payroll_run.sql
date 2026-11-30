@@ -2,6 +2,7 @@ BEGIN;
 DO $$ DECLARE n integer; BEGIN
  SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname IN ('payroll_run','payroll_line','payroll_adjustment','payroll_ledger_entry') AND c.relrowsecurity AND c.relforcerowsecurity;
  IF n<>4 THEN RAISE EXCEPTION 'DB-C6-88-01: payroll tables must force RLS'; END IF;
+ IF has_table_privilege('edu_report','app.payroll_line','SELECT') OR has_table_privilege('edu_report','app.payroll_ledger_entry','SELECT') THEN RAISE EXCEPTION 'DB-C6-88-06: reporting role must never read payroll amounts'; END IF;
  IF (SELECT count(*) FROM pg_policies WHERE schemaname='app'
       AND tablename IN ('payroll_run','payroll_line','payroll_adjustment','payroll_ledger_entry')
       AND policyname IN ('p_tenant','p_institution')) <> 8 THEN
