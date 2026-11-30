@@ -56,6 +56,7 @@ export default function CommunityPage() {
   const [attendees, setAttendees] = useState<Array<{user_account_id:string;display_name:string;status:string}>>([]);
   const [selectedAttendee, setSelectedAttendee] = useState("");
   const [attendanceStatus, setAttendanceStatus] = useState("PRESENT");
+  const [galleryItems, setGalleryItems] = useState<Array<{gallery_item_id:string;file_id:string;caption:string;original_filename:string;content_type:string}>>([]);
   const [galleryFile, setGalleryFile] = useState<File | null>(null);
   const [galleryCaption, setGalleryCaption] = useState("");
   const [galleryConsent, setGalleryConsent] = useState(false);
@@ -197,6 +198,15 @@ export default function CommunityPage() {
     if(!tenant||!institution)return;setBusy(true);setError("");try{await communityApi.cancelRsvp(tenant,institution,event.community_event_id);setSuccess("Your registration was cancelled. If you held a confirmed place, the first waiting person is promoted automatically; contact your institution Admin if your cancellation is not reflected.");await load();}
     catch{setError("Your registration could not be cancelled. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
+  useEffect(()=>{
+    let active=true;
+    if(!tenant||!institution||!currentEvent||currentEvent.status!=="COMPLETED"){setGalleryItems([]);return ()=>{active=false;};}
+    communityApi.gallery(tenant,institution,currentEvent.community_event_id)
+      .then((rows)=>{if(active)setGalleryItems(rows);})
+      .catch(()=>{if(active)setError("The event gallery could not be loaded. Refresh and retry; contact your institution Admin if it continues.");});
+    return ()=>{active=false;};
+  },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status]);
+
   const saveAttendance = async () => {
     if(!tenant||!institution||!currentEvent||!selectedAttendee)return;
     setBusy(true);setError("");
@@ -394,6 +404,13 @@ export default function CommunityPage() {
             <SelectField id="community-attendee" label="Confirmed attendee" value={selectedAttendee} onChange={(e)=>setSelectedAttendee(e.target.value)} options={attendees.map((a)=>({value:a.user_account_id,label:a.display_name}))}/>
             <SelectField id="community-attendance-status" label="Attendance status" value={attendanceStatus} onChange={(e)=>setAttendanceStatus(e.target.value)} options={[{value:"PRESENT",label:"Present"},{value:"ABSENT",label:"Absent"},{value:"EXCUSED",label:"Excused"}]}/>
             <Button size="sm" disabled={busy||!selectedAttendee} onClick={()=>void saveAttendance()}>Save attendance</Button>
+          </div>}
+          {currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
+            <strong>Post-event gallery</strong>
+            {galleryItems.length===0?<p>No approved gallery photos are available for this event yet.</p>:galleryItems.map((item)=><div key={item.gallery_item_id} style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+              <span>{item.caption||item.original_filename||"Event photo"}</span>
+              <Button size="sm" variant="tertiary" onClick={()=>void downloadAttachment(item.file_id,item.original_filename)}>View photo</Button>
+            </div>)}
           </div>}
           {currentEventManager&&currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
             <strong>Post-event gallery</strong>
