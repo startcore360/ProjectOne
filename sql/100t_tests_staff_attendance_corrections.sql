@@ -16,6 +16,8 @@ BEGIN
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname='staff_daily_attendance_revision' AND c.relrowsecurity AND c.relforcerowsecurity)
  THEN RAISE EXCEPTION 'C13_100_REVISION_RLS: missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_staff_daily_attendance_revision_scope_guard' AND NOT tgisinternal)
+ THEN RAISE EXCEPTION 'C13_100_REVISION_SCOPE: missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_staff_daily_attendance_revision_immutable' AND NOT tgisinternal)
  THEN RAISE EXCEPTION 'C13_100_REVISION_IMMUTABLE: missing'; END IF;
  IF has_table_privilege('edu_app','app.staff_daily_attendance_revision','UPDATE')
