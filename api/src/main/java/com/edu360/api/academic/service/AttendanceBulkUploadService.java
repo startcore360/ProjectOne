@@ -215,7 +215,8 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         List<List<String>> parsed=parse(new String(sourceBytes,StandardCharsets.UTF_8));
         if(parsed.isEmpty()) throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_FILE_EMPTY","The validated attendance file is empty. Upload a fresh copy.");
         Map<String,Integer> header=index(parsed.get(0));
-        if(!header.keySet().containsAll(HEADERS)||parsed.size()-1!=(job.getTotalRows()==null?0:job.getTotalRows()))
+        int nonBlankRows=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();
+        if(!header.keySet().containsAll(HEADERS)||nonBlankRows!=(job.getTotalRows()==null?0:job.getTotalRows()))
             throw new BusinessRuleViolationException("ATTENDANCE_UPLOAD_FILE_CHANGED","The stored attendance file no longer matches the validated upload. Upload a fresh copy.");
         int applied=0;
         Map<UUID,List<UUID>> notifications=new HashMap<>();
