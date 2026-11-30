@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.edu360.api.approval.ApprovalInboxService;
 import com.edu360.api.approval.ApprovalRequest;
 import com.edu360.api.approval.ApprovalRequestRepository;
 import com.edu360.api.approval.ApprovalRouting;
@@ -216,6 +217,7 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
             case ASSIGNMENT_SUBMISSION -> exists(ASSIGNMENT_SUBMISSION, tenantId, fileId, userId, userId, userId);
             case SYLLABUS -> exists(SYLLABUS, tenantId, fileId);
             case STAFF_DOCUMENT -> exists(STAFF_DOCUMENT, tenantId, fileId);
+            case LEAVE_DOCUMENT -> canViewLeaveDocument(file, principal);
             case ATTENDANCE_UPLOAD -> exists(ATTENDANCE_UPLOAD, tenantId, fileId);
             case ATTENDANCE_MEDICAL_EXEMPTION -> exists(MEDICAL_EXEMPTION, tenantId, fileId, userId, userId)
                     || canViewMedicalExemption(file, principal);
@@ -253,6 +255,59 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
      * never matches that). A selfie not linked to any check-in is the owner's alone.
      * Everything else, including the requester's peers, is denied.
      */
+    private boolean canViewLeaveDocument(FileObject file, TenantPrincipal principal) {
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userAccountId();
+        LeaveDocumentLink link;
+        try {
+            link = jdbc.query("""
+                    SELECT requested_by_user_id,institution_id,approval_request_id
+                      FROM app.leave_request
+                     WHERE tenant_id=? AND document_file_id=?
+                     ORDER BY created_at DESC
+                     LIMIT 1
+                    """, rs -> rs.next() ? new LeaveDocumentLink(
+                    rs.getObject("requested_by_user_id", UUID.class),
+                    rs.getObject("institution_id", UUID.class),
+                    rs.getObject("approval_request_id", UUID.class)) : null, tenantId, file.getId().getFileId());
+        } catch (org.springframework.dao.DataAccessException ex) {
+            return false;
+        }
+        if (link == null || userId == null) return false;
+        if (userId.equals(link.requestedByUserId())) return true;
+        if (permissions == null || link.institutionId() == null) return false;
+
+        RbacPrincipal caller = new RbacPrincipal(tenantId, userId);
+        RbacScope institutionScope = permissions.targetScope(caller, link.institutionId(), null);
+        RbacTarget requester = RbacTarget.of(link.requestedByUserId());
+        if (permissions.can(caller, "STAFF_RECORD_VIEW", institutionScope, requester).allowed()
+                || permissions.can(caller, "STAFF_RECORD_MANAGE", institutionScope, requester).allowed()) {
+            return true;
+        }
+        if (link.approvalRequestId() == null || approvalRouting == null || approvalRequests == null
+                || approvalSteps == null || approvalScopeResolver == null) return false;
+        ApprovalRequest request = approvalRequests
+                .findByIdTenantIdAndIdApprovalRequestId(tenantId, link.approvalRequestId()).orElse(null);
+        if (request == null || !"PENDING".equals(request.getStatus())
+                || userId.equals(request.getRequestedByUserId())) return false;
+        ApprovalStep step = approvalSteps
+                .findByIdTenantIdAndApprovalRequestIdAndStepNo(tenantId, link.approvalRequestId(), request.getCurrentStepNo())
+                .filter(current -> "PENDING".equals(current.getDecision())).orElse(null);
+        if (step == null) return false;
+        String activeRole = TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null;
+        ApprovalRouting.Route route = approvalRouting.route(tenantId, userId, activeRole, request, step).orElse(null);
+        if (route == null) return false;
+        UUID checkedUserId = route.via() == ApprovalRouting.Via.DELEGATION ? route.delegatorUserId() : userId;
+        if (checkedUserId == null) return false;
+        RbacPrincipal checked = new RbacPrincipal(tenantId, checkedUserId);
+        String action = ApprovalInboxService.resolveApprovalAction(request, step);
+        return action != null && permissions.can(checked, action,
+                approvalScopeResolver.scopeFor(checked, request), requester).allowed();
+    }
+
+    private record LeaveDocumentLink(UUID requestedByUserId, UUID institutionId, UUID approvalRequestId) {
+    }
+
     private boolean canViewAttendanceSelfie(FileObject file, TenantPrincipal principal) {
         UUID tenantId = principal.tenantId();
         UUID userId = principal.userAccountId();
