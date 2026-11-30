@@ -552,6 +552,15 @@ public class ApprovalInboxService {
         UUID tenantId=request.getId().getTenantId();
         try {
             if ("ATTENDANCE_CORRECTION_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                List<String> staffCorrectionLabels = jdbcTemplate.query("""
+                    SELECT CONCAT('Staff attendance correction · ',sp.full_name,' · ',
+                                  to_char(cr.attendance_date,'YYYY-MM-DD'))
+                      FROM app.staff_attendance_correction_request cr
+                      JOIN app.staff_profile sp ON sp.tenant_id=cr.tenant_id
+                        AND sp.user_account_id=cr.staff_user_id
+                     WHERE cr.tenant_id=? AND cr.correction_request_id=?
+                    """,(rs,n)->rs.getString(1),tenantId,request.getSubjectId());
+                if (!staffCorrectionLabels.isEmpty()) return staffCorrectionLabels.get(0);
                 return jdbcTemplate.queryForObject("""
                     SELECT CONCAT('Attendance correction · ',p.full_name,' · ',
                            COALESCE(sc.class_name,pr.program_name,'Class or program'),' / ',
