@@ -100,6 +100,8 @@ public class StaffPayoutBankAccountService {
         String activeRole=TenantContext.currentActiveRoleCode();
         if(activeRole==null || activeRole.isBlank()) throw new UnauthorizedException(
                 "Choose your active staff role before requesting a bank account change.");
+        permissions.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),"SELF_SERVICE_VIEW",
+                RbacScope.institution(institutionId),RbacTarget.of(principal.userAccountId()));
         UUID staffProfileId=jdbc.query("""
                 SELECT sp.staff_profile_id FROM app.staff_profile sp
                   JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id
