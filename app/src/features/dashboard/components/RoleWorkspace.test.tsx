@@ -246,7 +246,8 @@ describe("RoleWorkspace", () => {
       substitutesNeededToday: { status: "SUCCESS", value: 1 },
     } } } as never);
     renderWorkspace("PRINCIPAL_COLLEGE");
-    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toBeInTheDocument(); });
+    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toHaveAttribute("href", "/academic/results");
+    expect(screen.getByRole("link", { name: /Substitutes needed today: 1/ })).toHaveAttribute("href", "/academic/timetable"); });
     expect(screen.getByText("Approval desk")).toBeInTheDocument();
     expect(screen.getByText("Academic pulse")).toBeInTheDocument();
     expect(screen.getByText("College oversight")).toBeInTheDocument();
