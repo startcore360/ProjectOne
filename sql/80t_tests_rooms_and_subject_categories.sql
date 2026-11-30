@@ -35,7 +35,7 @@ BEGIN
   END IF;
   SELECT pg_get_constraintdef(oid) INTO v_capacity_definition
     FROM pg_constraint WHERE conrelid='app.room'::regclass AND conname='ck_room_capacity';
-  IF v_capacity_definition IS NULL OR v_capacity_definition NOT LIKE '%BETWEEN 1 AND 10000%' THEN
+  IF v_capacity_definition IS NULL OR v_capacity_definition NOT LIKE '%capacity >= 1%' OR v_capacity_definition NOT LIKE '%capacity <= 10000%' THEN
    RAISE EXCEPTION 'C2_80_65_COMPAT: migration 65 capacity rule was changed';
   END IF;
  END IF;
