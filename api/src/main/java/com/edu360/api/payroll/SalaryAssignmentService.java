@@ -40,6 +40,15 @@ public class SalaryAssignmentService {
 
     @Transactional
     public SalaryRevisionSubmitted submit(UUID tenantId, TenantPrincipal principal,
+            UUID institutionId, SalaryAssignmentCommand command) {
+        if (command == null || institutionId == null || !institutionId.equals(command.institutionId())) {
+            throw new IllegalArgumentException("The salary assignment institution must match the selected institution.");
+        }
+        return submit(tenantId, principal, command);
+    }
+
+    @Transactional
+    public SalaryRevisionSubmitted submit(UUID tenantId, TenantPrincipal principal,
             SalaryAssignmentCommand command) {
         RbacPrincipal caller = new RbacPrincipal(tenantId, principal.userAccountId());
         String activeRole = TenantContext.currentActiveRoleCode();
