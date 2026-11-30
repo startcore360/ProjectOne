@@ -9,7 +9,7 @@ CREATE TABLE app.community_post (
  audience_kind text NOT NULL, audience_target_id uuid,
  submitted_at timestamptz, published_at timestamptz,
  approved_by_user_id uuid, approved_at timestamptz, approval_reason text,
- is_pinned boolean NOT NULL DEFAULT false, pinned_by_user_id uuid, pinned_at timestamptz,
+ is_pinned boolean NOT NULL DEFAULT false, pinned_by_user_id uuid, pinned_at timestamptz, pin_reason text,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
  row_version integer NOT NULL DEFAULT 1,
@@ -27,7 +27,7 @@ CREATE TABLE app.community_post (
  CONSTRAINT ck_community_post_approval_pair CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL)),
  CONSTRAINT ck_community_post_approval_reason CHECK(approval_reason IS NULL OR char_length(approval_reason) BETWEEN 1 AND 1000),
  CONSTRAINT ck_community_post_approver_not_author CHECK(approved_by_user_id IS NULL OR approved_by_user_id<>author_user_id),
- CONSTRAINT ck_community_post_pin_pair CHECK((is_pinned AND pinned_by_user_id IS NOT NULL AND pinned_at IS NOT NULL) OR (NOT is_pinned AND pinned_by_user_id IS NULL AND pinned_at IS NULL)),
+ CONSTRAINT ck_community_post_pin_pair CHECK((is_pinned AND pinned_by_user_id IS NOT NULL AND pinned_at IS NOT NULL AND char_length(pin_reason) BETWEEN 1 AND 1000) OR (NOT is_pinned AND pinned_by_user_id IS NULL AND pinned_at IS NULL)),
  CONSTRAINT ck_community_post_version CHECK(row_version>=1)
 );
 ALTER TABLE app.community_post ADD CONSTRAINT uq_community_post_institution UNIQUE(tenant_id,institution_id,community_post_id);
@@ -84,7 +84,7 @@ CREATE TABLE app.community_post_reaction (
 CREATE TABLE app.community_comment (
  tenant_id uuid NOT NULL, community_comment_id uuid NOT NULL, community_post_id uuid NOT NULL, institution_id uuid NOT NULL,
  author_user_id uuid NOT NULL, comment_text text NOT NULL, status text NOT NULL DEFAULT 'VISIBLE',
- hidden_by_user_id uuid, hidden_at timestamptz, hide_reason text,
+ hidden_by_user_id uuid, hidden_at timestamptz, hide_reason text, moderation_reason text,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL, row_version integer NOT NULL DEFAULT 1,
  PRIMARY KEY(tenant_id,community_comment_id),
@@ -111,7 +111,8 @@ CREATE TABLE app.community_post_report (
  CHECK(char_length(report_reason) BETWEEN 1 AND 1000),
  CHECK(status IN('OPEN','ACTIONED','DISMISSED')),
  CHECK((status='OPEN')=(resolved_by_user_id IS NULL AND resolved_at IS NULL)),
- CHECK(outcome_reason IS NULL OR char_length(outcome_reason) BETWEEN 1 AND 1000)
+ CHECK(outcome_reason IS NULL OR char_length(outcome_reason) BETWEEN 1 AND 1000),
+ CHECK(status='OPEN' OR outcome_reason IS NOT NULL)
 );
 
 CREATE TABLE app.community_word_filter (
@@ -153,14 +154,43 @@ CREATE TABLE app.community_moderation_queue (
 );
 CREATE INDEX ix_community_moderation_queue ON app.community_moderation_queue(tenant_id,institution_id,status,created_at);
 
-CREATE OR REPLACE FUNCTION app.fn_community_has_photo_consent(p_tenant uuid,p_student uuid,p_scope text)
+CREATE OR REPLACE FUNCTION app.fn_community_has_photo_consent(p_tenant uuid,p_institution uuid,p_student uuid,p_scope text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=app,pg_temp AS $$
  SELECT COALESCE((SELECT consent_status='GRANTED' FROM app.community_photo_consent_event
-  WHERE tenant_id=p_tenant AND student_profile_id=p_student
+  WHERE tenant_id=p_tenant AND institution_id=p_institution AND student_profile_id=p_student
    AND consent_scope IN(p_scope,'ALL_PHOTOS') ORDER BY recorded_at DESC,consent_event_id DESC LIMIT 1),false)
 $$;
-REVOKE ALL ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,text) TO edu_app,edu_report;
+REVOKE ALL ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_community_has_photo_consent(uuid,uuid,uuid,text) TO edu_app,edu_report;
+
+CREATE OR REPLACE FUNCTION app.fn_community_photo_consent_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+DECLARE v_linked boolean; v_institution uuid;
+BEGIN
+ SELECT institution_id INTO v_institution FROM app.student_profile
+  WHERE tenant_id=NEW.tenant_id AND student_profile_id=NEW.student_profile_id;
+ IF v_institution IS DISTINCT FROM NEW.institution_id THEN
+  RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_INSTITUTION_MISMATCH' USING ERRCODE='23514';
+ END IF;
+ IF NEW.consent_status='GRANTED' THEN
+  SELECT EXISTS(SELECT 1 FROM app.student_guardian_link l
+   JOIN app.guardian_profile g ON g.tenant_id=l.tenant_id AND g.guardian_profile_id=l.guardian_profile_id
+   WHERE l.tenant_id=NEW.tenant_id AND l.student_profile_id=NEW.student_profile_id
+    AND l.status='ACTIVE' AND g.user_account_id=NEW.consent_giver_user_id) INTO v_linked;
+ ELSE
+  SELECT EXISTS(SELECT 1 FROM app.community_photo_consent_event old
+   WHERE old.tenant_id=NEW.tenant_id AND old.institution_id=NEW.institution_id
+    AND old.student_profile_id=NEW.student_profile_id AND old.consent_giver_user_id=NEW.consent_giver_user_id
+    AND old.consent_scope=NEW.consent_scope AND old.consent_status='GRANTED') INTO v_linked;
+ END IF;
+ IF NOT v_linked THEN
+  RAISE EXCEPTION 'GUARDIAN_CONSENT_AUTHORITY_REQUIRED: only a linked guardian may grant consent or withdraw their own prior grant'
+   USING ERRCODE='42501';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_photo_consent_guard BEFORE INSERT ON app.community_photo_consent_event
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_photo_consent_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_community_tag_consent_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
@@ -170,7 +200,7 @@ BEGIN
   INTO v_tenant,v_post,v_institution,v_kind FROM app.community_post p
   WHERE p.tenant_id=NEW.tenant_id AND p.community_post_id=NEW.community_post_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'COMMUNITY_POST_NOT_FOUND' USING ERRCODE='23503'; END IF;
- IF NOT app.fn_community_has_photo_consent(v_tenant,NEW.student_profile_id,'COMMUNITY') THEN
+ IF NOT app.fn_community_has_photo_consent(v_tenant,v_institution,NEW.student_profile_id,'COMMUNITY') THEN
   RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: recorded guardian consent is required before tagging a student photo'
    USING ERRCODE='23514';
  END IF;
@@ -193,6 +223,73 @@ BEGIN
 END $$;
 CREATE TRIGGER trg_community_attachment_scan_guard BEFORE INSERT OR UPDATE ON app.community_post_attachment
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_scan_guard();
+
+CREATE OR REPLACE FUNCTION app.fn_community_public_student_name_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+BEGIN
+ IF NEW.status='PUBLISHED' AND NEW.audience_kind='INSTITUTION' AND EXISTS(
+  SELECT 1 FROM app.student_profile s WHERE s.tenant_id=NEW.tenant_id
+   AND s.institution_id=NEW.institution_id AND s.status='ACTIVE'
+   AND position(lower(s.full_name) in lower(NEW.post_text))>0
+ ) THEN
+  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: remove the student full name before publishing an institution-wide post'
+   USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_public_student_name_guard BEFORE INSERT OR UPDATE OF status,post_text
+ ON app.community_post FOR EACH ROW EXECUTE FUNCTION app.fn_community_public_student_name_guard();
+
+CREATE OR REPLACE FUNCTION app.fn_community_comment_moderation_log()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+BEGIN
+ IF NEW.status IS DISTINCT FROM OLD.status THEN
+  IF NEW.moderation_reason IS NULL OR char_length(btrim(NEW.moderation_reason))=0 THEN
+   RAISE EXCEPTION 'COMMUNITY_MODERATION_REASON_REQUIRED' USING ERRCODE='23514';
+  END IF;
+  INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
+  VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'COMMENT',NEW.community_comment_id,
+   CASE WHEN NEW.status='HIDDEN' THEN 'HIDDEN' ELSE 'UNHIDDEN' END,NEW.updated_by,NEW.moderation_reason);
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_comment_moderation_log AFTER UPDATE OF status ON app.community_comment
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_comment_moderation_log();
+
+CREATE OR REPLACE FUNCTION app.fn_community_post_moderation_log()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+BEGIN
+ IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status='REJECTED' THEN
+  IF NEW.approval_reason IS NULL OR NEW.approved_by_user_id IS NULL THEN
+   RAISE EXCEPTION 'COMMUNITY_REJECTION_REASON_REQUIRED' USING ERRCODE='23514';
+  END IF;
+  INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
+  VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'POST',NEW.community_post_id,'REJECTED',NEW.approved_by_user_id,NEW.approval_reason);
+ END IF;
+ IF NEW.is_pinned IS DISTINCT FROM OLD.is_pinned THEN
+  INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
+  VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'POST',NEW.community_post_id,
+   CASE WHEN NEW.is_pinned THEN 'PINNED' ELSE 'UNPINNED' END,
+   COALESCE(NEW.pinned_by_user_id,NEW.updated_by),COALESCE(NEW.pin_reason,'Post pin state changed'));
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_post_moderation_log AFTER UPDATE OF status,is_pinned ON app.community_post
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_post_moderation_log();
+
+CREATE OR REPLACE FUNCTION app.fn_community_report_moderation_log()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+BEGIN
+ IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN('ACTIONED','DISMISSED') THEN
+  INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
+  VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'REPORT',NEW.community_post_report_id,
+   CASE WHEN NEW.status='ACTIONED' THEN 'REPORT_ACTIONED' ELSE 'REPORT_DISMISSED' END,
+   NEW.resolved_by_user_id,NEW.outcome_reason);
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_report_moderation_log AFTER UPDATE OF status ON app.community_post_report
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_report_moderation_log();
 
 CREATE OR REPLACE FUNCTION app.fn_community_comment_rate_limit()
 RETURNS trigger LANGUAGE plpgsql AS $$
@@ -228,7 +325,7 @@ BEGIN
   INSERT INTO app.community_moderation_queue(tenant_id,moderation_queue_id,institution_id,object_type,object_id,flag_reason)
   VALUES(NEW.tenant_id,gen_random_uuid(),v_institution,v_type,v_id,'Configured language filter match');
   INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
-  VALUES(NEW.tenant_id,gen_random_uuid(),v_institution,v_type,v_id,'FLAGGED',NEW.created_by,'Configured language filter match');
+  VALUES(NEW.tenant_id,gen_random_uuid(),v_institution,v_type,v_id,'FLAGGED',NEW.updated_by,'Configured language filter match');
  END IF;
  RETURN NEW;
 END $$;
