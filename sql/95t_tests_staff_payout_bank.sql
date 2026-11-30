@@ -35,6 +35,8 @@ DECLARE
   a uuid := '95959595-9595-4959-8959-959595959505';
   r uuid := '95959595-9595-4959-8959-959595959506';
   d uuid := '95959595-9595-4959-8959-959595959507';
+  a2 uuid := '95959595-9595-4959-8959-959595959509';
+  r2 uuid := '95959595-9595-4959-8959-959595959510';
 BEGIN
   PERFORM set_config('app.tenant_id',t::text,true);
   PERFORM set_config('app.institution_scope','LIST',true);
@@ -58,6 +60,21 @@ BEGIN
   INSERT INTO app.staff_payout_bank_decision(tenant_id,staff_payout_bank_decision_id,institution_id,
     staff_payout_bank_revision_id,approval_request_id,decision,decision_note,decided_by)
     VALUES(t,d,i,r,a,'APPROVED','C6 fixture approval',reviewer);
+  INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
+    subject_id,requested_by_user_id,requester_active_role,status,final_decided_at,created_by,updated_by)
+    VALUES(t,a2,i,'STAFF_BANK_CHANGE','STAFF_BANK_ACCOUNT_CHANGE',r2,u,'STAFF','APPROVED',now(),u,u);
+  INSERT INTO app.staff_payout_bank_revision(tenant_id,staff_payout_bank_revision_id,institution_id,
+    staff_profile_id,revision_no,account_holder_name,bank_name,account_number,ifsc_code,effective_from,
+    approval_request_id,created_by)
+    VALUES(t,r2,i,s,2,'C6 Bank Fixture','Fixture Bank','123456789013','ABCD0123456',
+      DATE '2026-02-01',a2,u);
+  BEGIN
+    INSERT INTO app.staff_payout_bank_decision(tenant_id,staff_payout_bank_decision_id,institution_id,
+      staff_payout_bank_revision_id,approval_request_id,decision,decision_note,decided_by)
+      VALUES(t,'95959595-9595-4959-8959-959595959511',i,r2,a2,'APPROVED','Self approval attempt',u);
+    RAISE EXCEPTION 'DB-C6-95-12: requester unexpectedly approved their own payout account change';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
 END
 $fixture$;
 
