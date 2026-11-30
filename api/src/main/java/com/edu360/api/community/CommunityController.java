@@ -38,6 +38,7 @@ public class CommunityController {
     public record AttendanceBody(@NotNull UUID attendeeUserId,@NotBlank String status) {}
     public record GalleryBody(@NotNull UUID fileId,@Size(max=1000) String caption,boolean photoConsentDeclaration) {}
     public record GalleryTagBody(@NotNull UUID studentProfileId) {}
+    public record PhotoConsentBody(@NotNull UUID studentProfileId,@NotBlank String scope,@NotBlank String status,@Size(max=1000) String reason) {}
 
     private final CommunityService service;
     private final CommunityAudienceResolver audiences;
@@ -58,6 +59,18 @@ public class CommunityController {
         RbacPrincipal caller=principal(tenantId,auth);
         audiences.resolve(caller,institutionId);
         return ResponseEntity.ok(files.upload(tenantPrincipal,file,"COMMUNITY_MEDIA",institutionId));
+    }
+
+    @GetMapping("/photo-consents")
+    public List<Map<String,Object>> photoConsents(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth){
+        return service.linkedChildrenPhotoConsent(principal(tenantId,auth),institutionId);
+    }
+
+    @PostMapping("/photo-consents")
+    public ResponseEntity<Void> recordPhotoConsent(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
+            @Valid @RequestBody PhotoConsentBody body,Authentication auth){
+        service.recordPhotoConsent(principal(tenantId,auth),institutionId,body.studentProfileId(),body.scope(),body.status(),body.reason());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/audiences")
