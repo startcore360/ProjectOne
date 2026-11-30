@@ -76,6 +76,8 @@ export const communityApi = {
     (await api.get<Array<{user_account_id:string;display_name:string;status:string}>>(`${base(tenant)}/events/${event}/attendees`,{params:{institutionId:institution}})).data,
   completeEvent: async (tenant: string, institution: string, event: string) =>
     api.post(`${base(tenant)}/events/${event}/complete`,null,{params:{institutionId:institution}}),
+  gallery: async (tenant: string, institution: string, event: string) =>
+    (await api.get<Array<{gallery_item_id:string;file_id:string;caption:string;original_filename:string;content_type:string}>>(`${base(tenant)}/events/${event}/gallery`,{params:{institutionId:institution}})).data,
   addGalleryItem: async (tenant: string, institution: string, event: string, fileId: string, caption: string, photoConsentDeclaration: boolean) =>
     (await api.post<{galleryItemId:string}>(`${base(tenant)}/events/${event}/gallery`,{fileId,caption,photoConsentDeclaration},{params:{institutionId:institution}})).data,
 };
