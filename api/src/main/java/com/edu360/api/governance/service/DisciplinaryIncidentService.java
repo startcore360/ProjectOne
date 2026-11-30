@@ -85,7 +85,7 @@ public class DisciplinaryIncidentService {
                        di.incident_date,di.severity,di.description,di.action_taken,di.status,di.created_at
                   FROM app.disciplinary_incident di
                   JOIN app.student_profile sp ON sp.tenant_id=di.tenant_id
-                   AND sp.student_profile_id=di.student_id
+                   AND sp.student_profile_id=di.student_id AND sp.institution_id=di.institution_id
                  WHERE di.tenant_id=? AND di.institution_id=?
                 """ + (guardian ? " AND di.parent_view_enabled=true\n" : "") + (guardian ? """
                    AND EXISTS (
@@ -117,7 +117,7 @@ public class DisciplinaryIncidentService {
                 """, rs -> rs.next() ? mapIncident(rs, 0) : null, principal.tenantId(), incidentId);
         if (row == null) throw new ResourceNotFoundException("Disciplinary incident not found.");
         if (isGuardian(principal)) {
-            if (!guardianOwnsStudent(principal, row.studentId())) {
+            if (!guardianOwnsStudent(principal, row.studentId(), row.institutionId())) {
                 throw new ResourceNotFoundException("Disciplinary incident not found.");
             }
         } else {
@@ -252,17 +252,19 @@ public class DisciplinaryIncidentService {
         return principal.userType() != null && "GUARDIAN".equals(principal.userType().name());
     }
 
-    private boolean guardianOwnsStudent(TenantPrincipal principal, UUID studentId) {
+    private boolean guardianOwnsStudent(TenantPrincipal principal, UUID studentId, UUID institutionId) {
         Integer linked = jdbc.queryForObject("""
                 SELECT count(*)
                   FROM app.disciplinary_incident di
+                  JOIN app.student_profile sp ON sp.tenant_id=di.tenant_id
+                   AND sp.student_profile_id=di.student_id AND sp.institution_id=di.institution_id
                   JOIN app.student_guardian_link gl ON gl.tenant_id=di.tenant_id
                    AND gl.student_profile_id=di.student_id
                   JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id
                    AND gp.guardian_profile_id=gl.guardian_profile_id
-                 WHERE di.tenant_id=? AND di.student_id=? AND di.parent_view_enabled=true
-                   AND gl.status='ACTIVE' AND gp.user_account_id=?
-                """, Integer.class, principal.tenantId(), studentId, principal.userAccountId());
+                 WHERE di.tenant_id=? AND di.institution_id=? AND di.student_id=?
+                   AND di.parent_view_enabled=true AND gl.status='ACTIVE' AND gp.user_account_id=?
+                """, Integer.class, principal.tenantId(), institutionId, studentId, principal.userAccountId());
         return linked != null && linked > 0;
     }
 
