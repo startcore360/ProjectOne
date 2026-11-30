@@ -1033,7 +1033,14 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
         if(actor.equals(waiver.get("requestedBy")))
             throw new BusinessRuleViolationException("LIBRARY_FINE_WAIVER_SELF_APPROVAL","The requester cannot approve their own library fine waiver.");
         UUID institution=(UUID)waiver.get("institutionId"),fineId=(UUID)waiver.get("fineId");
-        String decisionReason=approved?"Approved through the PO-T04 fee concession approval action.":"Rejected through the approval inbox.";
+        String approvalRemark=jdbc.query("""
+            SELECT remark FROM app.approval_step
+             WHERE tenant_id=? AND approval_request_id=? AND acted_by_user_id=?
+             ORDER BY step_no DESC LIMIT 1
+            """,rs->rs.next()?rs.getString(1):null,tenant,request.getId().getApprovalRequestId(),actor);
+        String decisionReason=approvalRemark==null||approvalRemark.isBlank()
+            ?(approved?"Approved through the PO-T04 fee concession approval action.":"Rejected through the approval inbox.")
+            :approvalRemark.trim();
         if(approved) {
             Map<String,Object> fine=jdbc.query("""
                 SELECT amount,amount_paid,waived_amount FROM app.library_fine
