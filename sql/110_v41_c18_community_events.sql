@@ -99,7 +99,7 @@ CREATE TABLE app.community_event_gallery_item (
  community_event_id uuid NOT NULL, file_id uuid NOT NULL, caption text,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,gallery_item_id),
- UNIQUE(tenant_id,community_event_id,file_id),
+ UNIQUE(tenant_id,community_event_id,file_id),\n UNIQUE(tenant_id,institution_id,gallery_item_id),
  FOREIGN KEY(tenant_id,institution_id,community_event_id)
   REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,file_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT,
@@ -114,7 +114,7 @@ CREATE TABLE app.community_event_gallery_student_tag (
  PRIMARY KEY(tenant_id,gallery_student_tag_id),
  UNIQUE(tenant_id,gallery_item_id,student_profile_id),
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,gallery_item_id) REFERENCES app.community_event_gallery_item(tenant_id,gallery_item_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,gallery_item_id) REFERENCES app.community_event_gallery_item(tenant_id,institution_id,gallery_item_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,student_profile_id) REFERENCES app.student_profile(tenant_id,student_profile_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,created_by) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT
 );
@@ -168,11 +168,11 @@ CREATE TRIGGER trg_community_event_promote_waitlist AFTER UPDATE OF status ON ap
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_gallery_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
-DECLARE v_scan text; v_file_status text; v_event_status text;
+DECLARE v_scan text; v_file_status text; v_file_institution uuid; v_event_status text;
 BEGIN
- SELECT scan_status,status INTO v_scan,v_file_status FROM app.file_object
+ SELECT scan_status,status,institution_id INTO v_scan,v_file_status,v_file_institution FROM app.file_object
   WHERE tenant_id=NEW.tenant_id AND file_id=NEW.file_id;
- IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' THEN
+ IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' OR v_file_institution IS DISTINCT FROM NEW.institution_id THEN
   RAISE EXCEPTION 'COMMUNITY_GALLERY_SCAN_PENDING: gallery images require a CLEAN scan' USING ERRCODE='23514';
  END IF;
  SELECT status INTO v_event_status FROM app.community_event
