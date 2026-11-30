@@ -70,6 +70,18 @@ public class IdCardController {
         return cards.issue(principal(auth, tenantId), body.institutionId(), body.subjectType(),
                 body.profileId(), body.templateId(), body.expiryDate());
     }
+    @GetMapping("/scope-options")
+    public List<java.util.Map<String,Object>> scopeOptions(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId,@RequestParam String scopeType,Authentication auth) {
+        return cards.scopeOptions(principal(auth,tenantId),institutionId,scopeType);
+    }
+    @PostMapping("/issuances/batch")
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public List<IdCardService.Card> issueBatch(@PathVariable UUID tenantId,
+            @Valid @RequestBody BatchIssueRequest body,Authentication auth) {
+        return cards.issueBatch(principal(auth,tenantId),body.institutionId(),body.scopeType(),
+                body.scopeId(),body.templateId(),body.expiryDate());
+    }
     @GetMapping("/audiences")
     public List<java.util.Map<String, Object>> batchAudiences(@PathVariable UUID tenantId,
             @RequestParam UUID institutionId, @RequestParam String kind, Authentication auth) {
@@ -123,6 +135,13 @@ public class IdCardController {
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition.inline().filename("identity-card.svg").build().toString())
                 .contentType(MediaType.valueOf("image/svg+xml")).body(svg);
+    }
+    @GetMapping(value = "/issuances/{issuanceId}/print.pdf",produces=MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> singlePdf(@PathVariable UUID tenantId,@PathVariable UUID issuanceId,Authentication auth) {
+        byte[] pdf=cards.singlePdf(principal(auth,tenantId),issuanceId);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename("identity-card.pdf").build().toString())
+            .body(pdf);
     }
 
     @PostMapping(value = "/print/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
