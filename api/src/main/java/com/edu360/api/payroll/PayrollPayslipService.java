@@ -39,7 +39,7 @@ public class PayrollPayslipService {
                     ON i.tenant_id=r.tenant_id AND i.institution_id=r.institution_id
                  WHERE r.tenant_id=? AND r.institution_id=? AND r.payroll_run_id=? FOR UPDATE
                 """,rs->rs.next()?new Run(rs.getString("status"),
-                    rs.getDate("payroll_month").toLocalDate().toString(),
+                    java.time.YearMonth.from(rs.getDate("payroll_month").toLocalDate()),
                     rs.getString("institution_name"),rs.getString("institution_type")):null,
                 tenantId,institutionId,runId);
         if(run==null) throw new BusinessRuleViolationException("PAYROLL_RUN_NOT_FOUND",
@@ -77,13 +77,13 @@ public class PayrollPayslipService {
                         rs.getString("adjustment_kind"),rs.getString("reason"),rs.getBigDecimal("amount")),
                     tenantId,line.lineId());
             PayslipPdfRenderer.PayslipData data=new PayslipPdfRenderer.PayslipData(
-                    run.institutionName(),line.staffName(),line.staffCode(),YearMonth.parse(run.month()).toString(),
+                    run.institutionName(),line.staffName(),line.staffCode(),run.month().toString(),
                     "SCHOOL".equalsIgnoreCase(run.institutionType())?"School":"College",
                     line.present(),line.half(),line.paidLeave(),line.lossOfPay(),line.basic(),line.earnings(),
                     line.deductions(),line.lossOfPayAmount(),line.gross(),line.net(),adjustments);
             byte[] pdf=renderer.render(data);
             FileUploadResponse stored=files.upload(principal,
-                    new GeneratedPdfMultipartFile("payslip-"+YearMonth.parse(run.month())+".pdf",pdf),
+                    new GeneratedPdfMultipartFile("payslip-"+run.month()+".pdf",pdf),
                     "PAYSLIP",institutionId,"PAYSLIP",payslipId);
             jdbc.update("""
                     INSERT INTO app.payroll_payslip
@@ -101,7 +101,7 @@ public class PayrollPayslipService {
                         :"Payslip PDFs were generated and stored securely for the locked month.");
     }
 
-    private record Run(String status,String month,String institutionName,String institutionType) {}
+    private record Run(String status,YearMonth month,String institutionName,String institutionType) {}
     private record Line(UUID lineId,UUID staffId,String staffName,String staffCode,
             BigDecimal present,BigDecimal half,BigDecimal paidLeave,BigDecimal lossOfPay,
             BigDecimal basic,BigDecimal earnings,BigDecimal deductions,BigDecimal lossOfPayAmount,
