@@ -10,28 +10,28 @@ describe("GuardianChildSwitcher", () => {
 
   it("displays active linked children and keeps the selected child read-only", async () => {
     get.mockResolvedValue({ data: [
-      { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", status: "ACTIVE" },
-      { studentProfileId: "second-active-child", institutionId: "i2", studentCode: "STU-2", status: "ACTIVE" },
-      { studentProfileId: "blocked-child", institutionId: "i3", studentCode: "STU-3", status: "BLOCKED" },
+      { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
+      { studentProfileId: "second-active-child", institutionId: "i2", studentCode: "STU-2", fullName: "Mira Rao", status: "ACTIVE" },
+      { studentProfileId: "blocked-child", institutionId: "i3", studentCode: "STU-3", fullName: "Blocked Child", status: "BLOCKED" },
     ] });
     render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
-    await waitFor(() => expect(screen.getByRole("option", { name: "STU-1" })).toBeInTheDocument());
-    expect(screen.getByRole("option", { name: "STU-2" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "STU-3" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("option", { name: "Aarav Rao" })).toBeInTheDocument());
+    expect(screen.getByRole("option", { name: "Mira Rao" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Blocked Child" })).not.toBeInTheDocument();
     expect(screen.queryByText("active-child")).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "STU-1" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Aarav Rao" })).toBeInTheDocument();
     expect(screen.getByText(/server can confirm the audience is your own Class and Section or Program and Semester/i)).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/api/tenants/tenant-1/guardian/children");
   });
 
   it("offers retry when the guardian child request fails", async () => {
     get.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ data: [
-      { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", status: "ACTIVE" },
+      { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
     ] });
     render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Linked children could not be loaded");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(screen.getByRole("option", { name: "STU-1" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Aarav Rao" })).toBeInTheDocument());
     expect(get).toHaveBeenCalledTimes(2);
   });
   it("does not offer a retry when the server denies guardian access", async () => {
