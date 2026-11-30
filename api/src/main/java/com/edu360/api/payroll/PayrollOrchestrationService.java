@@ -246,14 +246,14 @@ public class PayrollOrchestrationService {
                  WHERE tenant_id=? AND payroll_run_id=?
                 """, String.class, tenantId, runId);
         List<PayrollStaffLine> lines = jdbc.query("""
-                SELECT sp.staff_profile_id,sp.full_name,sp.staff_code,l.present_days,l.half_days,
+                SELECT l.payroll_line_id,sp.staff_profile_id,sp.full_name,sp.staff_code,l.present_days,l.half_days,
                        l.paid_leave_days,l.loss_of_pay_days,l.working_days,l.basic_amount,l.earnings,
                        l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.calculation_note,l.is_run_creator_payee
                   FROM app.payroll_line l
                   JOIN app.staff_profile sp ON sp.tenant_id=l.tenant_id AND sp.staff_profile_id=l.staff_profile_id
                  WHERE l.tenant_id=? AND l.payroll_run_id=?
                  ORDER BY sp.staff_code
-                """, (rs, row) -> new PayrollStaffLine(rs.getObject("staff_profile_id", UUID.class),
+                """, (rs, row) -> new PayrollStaffLine(rs.getObject("payroll_line_id", UUID.class),rs.getObject("staff_profile_id", UUID.class),
                     rs.getString("staff_code"), rs.getString("full_name"),
                     rs.getBigDecimal("present_days"), rs.getBigDecimal("half_days"),
                     rs.getBigDecimal("paid_leave_days"), rs.getBigDecimal("loss_of_pay_days"),
@@ -267,8 +267,8 @@ public class PayrollOrchestrationService {
                              WHERE tenant_id=? AND payroll_line_id=? ORDER BY created_at
                             """, (rs,row) -> new PayrollAdjustmentView(rs.getString("adjustment_kind"),
                                 rs.getBigDecimal("amount"),rs.getString("reason")),
-                            tenantId,line.staffProfileId());
-                    return new PayrollStaffLine(line.staffProfileId(),line.staffCode(),line.staffName(),
+                            tenantId,line.payrollLineId());
+                    return new PayrollStaffLine(line.payrollLineId(),line.staffProfileId(),line.staffCode(),line.staffName(),
                             line.presentDays(),line.halfDays(),line.paidLeaveDays(),line.lossOfPayDays(),
                             line.workingDays(),line.basic(),line.earnings(),line.deductions(),line.lossOfPay(),
                             line.gross(),line.net(),line.plainBreakdown(),line.runCreatorPayee(),adjustments);
@@ -290,7 +290,7 @@ public class PayrollOrchestrationService {
     private record SalaryMix(BigDecimal basicMonthly, List<PayrollCalculationService.SalaryComponent> earnings,
             List<PayrollCalculationService.SalaryComponent> deductions) {}
 
-    public record PayrollStaffLine(UUID staffProfileId, String staffCode, String staffName,
+    public record PayrollStaffLine(UUID payrollLineId,UUID staffProfileId, String staffCode, String staffName,
             BigDecimal presentDays, BigDecimal halfDays, BigDecimal paidLeaveDays, BigDecimal lossOfPayDays,
             BigDecimal workingDays, BigDecimal basic, BigDecimal earnings, BigDecimal deductions,
             BigDecimal lossOfPay, BigDecimal gross, BigDecimal net, String plainBreakdown, boolean runCreatorPayee,
