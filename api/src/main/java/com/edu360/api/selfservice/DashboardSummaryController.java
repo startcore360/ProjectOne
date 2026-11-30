@@ -37,10 +37,10 @@ public class DashboardSummaryController {
     public record DashboardSummary(Long activeUsers, Long activeSections, Long totalStudents, Long totalStaff,
             OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup,
             Map<String, OwnerSummaryService.MetricResult> metrics, UUID institutionId) {
-        public DashboardSummary(long activeUsers, long activeSections) {
+        public DashboardSummary(Long activeUsers, Long activeSections) {
             this(activeUsers, activeSections, null, null, null, null, null, null);
         }
-        public DashboardSummary(long activeUsers, long activeSections, Long totalStudents, Long totalStaff,
+        public DashboardSummary(Long activeUsers, Long activeSections, Long totalStudents, Long totalStaff,
                 OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup) {
             this(activeUsers, activeSections, totalStudents, totalStaff, money, setup, null, null);
         }
