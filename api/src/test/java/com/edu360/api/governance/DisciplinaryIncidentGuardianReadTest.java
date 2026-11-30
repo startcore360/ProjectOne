@@ -1,0 +1,68 @@
+package com.edu360.api.governance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.UUID;
+
+import com.edu360.api.audit.AuditLogService;
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.files.FileService;
+import com.edu360.api.governance.service.DisciplinaryIncidentService;
+import com.edu360.api.identity.UserType;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.security.access.AccessDeniedException;
+import org.mockito.ArgumentCaptor;
+
+class DisciplinaryIncidentGuardianReadTest {
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+    private final AuditLogService audit = mock(AuditLogService.class);
+    private final DisciplinaryIncidentService service =
+            new DisciplinaryIncidentService(jdbc, permissions, mock(FileService.class), audit);
+
+    @Test
+    void guardianListQueryIsRestrictedToTheirOwnActiveGuardianLinks() {
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), guardian = UUID.randomUUID();
+        TenantPrincipal principal = new TenantPrincipal(tenant, guardian, UserType.GUARDIAN, "Parent", false);
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(tenant), eq(institution), eq(guardian)))
+                .thenReturn(List.of());
+
+        assertThat(service.list(principal, institution)).isEmpty();
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(sql.capture(), any(RowMapper.class), eq(tenant), eq(institution), eq(guardian));
+        assertThat(sql.getValue()).contains("student_guardian_link", "guardian_profile",
+                "gl.status='ACTIVE'", "gp.user_account_id=?");
+    }
+
+    @Test
+    void nonGuardianWithoutIncidentViewPermissionIsRefused() {
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), user = UUID.randomUUID();
+        TenantPrincipal principal = new TenantPrincipal(tenant, user, UserType.STUDENT, "Student", false);
+        when(permissions.targetScope(any(RbacPrincipal.class), eq(institution), isNull()))
+                .thenReturn(RbacScope.institution(institution));
+        doThrow(new AccessDeniedException("not allowed")).when(permissions)
+                .authorize(any(RbacPrincipal.class), eq("DISCIPLINARY_INCIDENT_VIEW"),
+                        any(RbacScope.class), any(RbacTarget.class));
+
+        assertThatThrownBy(() -> service.list(principal, institution))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+}
