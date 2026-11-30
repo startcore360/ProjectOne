@@ -194,10 +194,37 @@ public class CommunityService {
     }
 
     @Transactional(readOnly=true)
+    public List<Map<String,Object>> comments(RbacPrincipal p,UUID institution,UUID post){
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        return jdbc.queryForList("select comment_text,created_at from app.community_comment where tenant_id=? and institution_id=? and community_post_id=? and status='VISIBLE' order by created_at",
+                p.tenantId(),institution,post);
+    }
+
+    @Transactional
+    public void resolveReport(RbacPrincipal p,UUID institution,UUID report,String decision,String reason){
+        authorize(p,institution,"COMMUNITY_COMMENT_HIDE",report);
+        if(!Set.of("ACTIONED","DISMISSED").contains(decision)||reason==null||reason.isBlank())
+            throw new IllegalArgumentException("Choose an outcome and provide a moderation reason.");
+        int n=jdbc.update("update app.community_post_report set status=?,outcome_reason=?,resolved_by_user_id=?,resolved_at=? where tenant_id=? and institution_id=? and community_post_report_id=? and status='OPEN'",
+                decision,reason.trim(),p.userAccountId(),Instant.now(),p.tenantId(),institution,report);
+        if(n==0) throw new ResourceNotFoundException("The report is no longer open or is unavailable.");
+    }
+
+    @Transactional
+    public void rejectModeratedPost(RbacPrincipal p,UUID institution,UUID post,String reason){
+        authorize(p,institution,"COMMUNITY_POST_APPROVE",post);
+        if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Provide a reason before rejecting this post.");
+        int n=jdbc.update("update app.community_post set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED' and author_user_id<>?",
+                p.userAccountId(),Instant.now(),reason.trim(),p.userAccountId(),p.tenantId(),institution,post,p.userAccountId());
+        if(n==0) throw new ResourceNotFoundException("The published post could not be rejected by this account.");
+    }
+
+    @Transactional(readOnly=true)
     public List<Map<String,Object>> moderationQueue(RbacPrincipal p,UUID institution){
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",null);
-        return jdbc.queryForList("select object_type,object_id,flag_reason,status,created_at from app.community_moderation_queue where tenant_id=? and institution_id=? and status='OPEN' order by created_at",
-                p.tenantId(),institution);
+        return jdbc.queryForList("select object_type,object_id,flag_reason,status,created_at from app.community_moderation_queue where tenant_id=? and institution_id=? and status='OPEN' " +
+                "union all select 'REPORT' as object_type,community_post_report_id as object_id,report_reason as flag_reason,status,created_at from app.community_post_report where tenant_id=? and institution_id=? and status='OPEN' order by created_at",
+                p.tenantId(),institution,p.tenantId(),institution);
     }
 
     @Transactional
@@ -225,7 +252,7 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> events(RbacPrincipal p,UUID institution){
         requireInstitution(p,institution); List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status in('APPROVED','PENDING_APPROVAL') order by starts_at",p.tenantId(),institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status='APPROVED' order by starts_at",p.tenantId(),institution);
         return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
     }
 
