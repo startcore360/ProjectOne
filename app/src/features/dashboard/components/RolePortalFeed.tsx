@@ -53,7 +53,7 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
         <ul className="app-dashboard__feed-list">
           {rows.map((row,index)=>{
             const titleText=displayValue(row.title ?? row.examName ?? row.subjectName ?? row.sectionName ?? row.receiptLabel ?? "Portal item");
-            const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id)$/i.test(key) && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
+            const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id|_key|Key)$/i.test(key) && key.toLowerCase()!=="id" && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
             return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && <Link className="app-action-tile" to={actionHref}>{actionLabel ?? "Open"}</Link>}</li>;
           })}
         </ul>
