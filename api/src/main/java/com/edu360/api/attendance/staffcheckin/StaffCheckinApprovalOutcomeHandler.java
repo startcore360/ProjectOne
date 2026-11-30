@@ -33,12 +33,19 @@ public class StaffCheckinApprovalOutcomeHandler implements ApprovalOutcomeHandle
     private final StaffAttendanceCheckinRepository checkins;
     private final ApprovalStepRepository approvalSteps;
     private final AuditLogService audit;
+    private com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService;
 
     public StaffCheckinApprovalOutcomeHandler(StaffAttendanceCheckinRepository checkins,
             ApprovalStepRepository approvalSteps, AuditLogService audit) {
         this.checkins = checkins;
         this.approvalSteps = approvalSteps;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDailyAttendanceService(
+            com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService) {
+        this.dailyAttendanceService = dailyAttendanceService;
     }
 
     @Override
@@ -75,6 +82,10 @@ public class StaffCheckinApprovalOutcomeHandler implements ApprovalOutcomeHandle
         row.setReviewNote(remark == null || remark.isBlank() ? null : remark.trim());
         row.setUpdatedBy(actorUserId);
         checkins.save(row);
+        if (approved && dailyAttendanceService != null) {
+            dailyAttendanceService.recordCheckIn(tenantId, row.getInstitutionId(), row.getStaffUserId(),
+                    row.getStaffAttendanceCheckinId(), row.getCapturedAt(), actorUserId);
+        }
 
         Map<String, Object> newValues = new LinkedHashMap<>();
         newValues.put("status", next);
