@@ -97,6 +97,35 @@ CREATE TABLE app.staff_salary_assignment_component (
   CHECK ((amount IS NOT NULL AND amount>=0 AND percentage IS NULL) OR (amount IS NULL AND percentage IS NOT NULL AND percentage>=0))
 );
 
+CREATE TABLE app.staff_salary_assignment_decision (
+  tenant_id uuid NOT NULL,
+  salary_assignment_decision_id uuid NOT NULL,
+  institution_id uuid NOT NULL,
+  staff_salary_assignment_id uuid NOT NULL,
+  approval_request_id uuid NOT NULL,
+  decision text NOT NULL CHECK (decision IN ('APPROVED','REJECTED')),
+  decision_note text,
+  decided_at timestamptz NOT NULL DEFAULT now(),
+  decided_by uuid NOT NULL,
+  PRIMARY KEY (tenant_id,salary_assignment_decision_id),
+  UNIQUE (tenant_id,staff_salary_assignment_id),
+  FOREIGN KEY (tenant_id,institution_id,staff_salary_assignment_id)
+    REFERENCES app.staff_salary_assignment(tenant_id,institution_id,staff_salary_assignment_id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,institution_id)
+    REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,approval_request_id)
+    REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT
+);
+
+CREATE OR REPLACE FUNCTION app.fn_salary_decision_immutable()
+RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+  RAISE EXCEPTION 'SALARY_DECISION_IMMUTABLE: Approval decisions are append-only.' USING ERRCODE='23514';
+END $;
+CREATE TRIGGER trg_salary_assignment_decision_immutable
+  BEFORE UPDATE OR DELETE ON app.staff_salary_assignment_decision
+  FOR EACH ROW EXECUTE FUNCTION app.fn_salary_decision_immutable();
+
 CREATE INDEX ix_salary_assignment_effective ON app.staff_salary_assignment
   (tenant_id,institution_id,staff_profile_id,effective_from DESC);
 
@@ -116,7 +145,7 @@ CREATE TRIGGER trg_salary_assignment_component_immutable
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['salary_component','salary_template','salary_template_component','staff_salary_assignment','staff_salary_assignment_component'] LOOP
+  FOREACH t IN ARRAY ARRAY['salary_component','salary_template','salary_template_component','staff_salary_assignment','staff_salary_assignment_component','staff_salary_assignment_decision'] LOOP
     EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
     EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
     EXECUTE format('CREATE POLICY p_tenant ON app.%I USING (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid)',t);
