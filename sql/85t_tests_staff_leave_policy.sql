@@ -4,6 +4,18 @@ BEGIN
     IF to_regclass('app.staff_leave_policy') IS NULL THEN
         RAISE EXCEPTION 'staff_leave_policy table is missing';
     END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+         WHERE table_schema='app' AND table_name='staff_profile'
+           AND column_name='staff_category' AND is_nullable='YES'
+    ) THEN
+        RAISE EXCEPTION 'nullable explicit staff_category field is missing';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint
+                    WHERE conrelid='app.staff_profile'::regclass
+                      AND conname='ck_staff_profile_staff_category') THEN
+        RAISE EXCEPTION 'staff category value constraint is missing';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_staff_leave_policy_category') THEN
         RAISE EXCEPTION 'staff category constraint is missing';
     END IF;
