@@ -9,6 +9,11 @@ ALTER TABLE app.disciplinary_incident DROP COLUMN IF EXISTS incident_number;
 
 DROP TRIGGER IF EXISTS trg_guard_certificate_self_approval ON app.certificate_request;
 DROP FUNCTION IF EXISTS app.fn_guard_certificate_self_approval();
+ALTER TABLE app.grievance_action DROP CONSTRAINT IF EXISTS ck_grievance_action_type_c16;
+ALTER TABLE app.grievance_action DROP CONSTRAINT IF EXISTS grievance_action_action_type_check;
+ALTER TABLE app.grievance_action ADD CONSTRAINT grievance_action_action_type_check
+ CHECK(action_type IN ('ASSIGNED','INVESTIGATION_STARTED','HEARING_SCHEDULED','NOTICE_ISSUED',
+   'MINUTES_RECORDED','PENALTY_ISSUED','RESOLVED','DISMISSED'));
 DROP FUNCTION IF EXISTS app.fn_public_id_card_verify(char(64));
 DROP VIEW IF EXISTS app.v_grievance_escalation_due;
 DROP TRIGGER IF EXISTS trg_grievance_escalation_deadline ON app.grievance_case;
