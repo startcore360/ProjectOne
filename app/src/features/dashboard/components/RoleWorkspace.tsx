@@ -56,7 +56,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
   useEffect(() => {
     if (!role || !tenantId) {
-      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoading(false);
+      setSummary(null); setInstitutionSummary(null); setMetricOverrides({}); setLoadError(null); setLoading(false);
       return undefined;
     }
     const shouldLoadTenantSummary = SCOPED_SUMMARY_ROLES.has(role.code)
