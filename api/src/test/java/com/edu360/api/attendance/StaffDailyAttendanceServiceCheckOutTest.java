@@ -52,7 +52,7 @@ class StaffDailyAttendanceServiceCheckOutTest {
         var checkIn=Instant.parse("2026-11-30T02:30:00Z");
         var checkOut=Instant.parse("2026-11-30T10:30:00Z");
         doReturn(List.of(new StaffDailyAttendanceService.DailyRow(checkIn,checkOut,
-                LocalDateTime.of(2026,11,30,8,0),LocalDateTime.of(2026,11,30,16,0),"PRESENT")))
+                LocalDateTime.of(2026,11,30,8,0),LocalDateTime.of(2026,11,30,16,0),"PRESENT",false)))
                 .when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
 
         assertThatThrownBy(() -> new StaffDailyAttendanceService(jdbc,policies)
