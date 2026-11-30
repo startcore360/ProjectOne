@@ -201,6 +201,7 @@ public class StaffCheckInService implements AttendanceVerifier {
         BigDecimal distanceMeters = verification.distanceMeters();
         double livenessConfidence = verification.confidence().doubleValue();
         boolean livenessPassed = !verification.provisional();
+        String status = livenessPassed ? STATUS_PRESENT : STATUS_PROVISIONAL;
 
         UUID checkinId = UUID.randomUUID();
         UUID approvalRequestId = null;
