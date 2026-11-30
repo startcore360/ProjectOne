@@ -362,6 +362,7 @@ export default function CommunityPage() {
               <p>{formatDate(event.starts_at)} – {formatDate(event.ends_at)} · {event.place}</p>
               {event.description&&<p>{event.description}</p>}
               {event.capacity&&<p>Seat limit: {event.capacity}</p>}
+              <p>{event.confirmed_rsvp_count??0} confirmed · {event.waitlist_count??0} waiting</p>
               {event.calendar_event_id&&<Badge>Academic calendar</Badge>}
               <div style={{display:"flex",gap:8,marginTop:8}}>
                 <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent(event.community_event_id)}>Event details</Button>
