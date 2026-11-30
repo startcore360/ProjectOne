@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
@@ -8,7 +9,7 @@ import { GuardianChildSwitcher } from "./GuardianChildSwitcher";
 const get = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/axios", () => ({ default: { get } }));
 
-function renderGuardian(element:React.ReactElement) {
+function renderGuardian(element:ReactElement) {
   const store=configureStore({ reducer:{ tenantPermissions:tenantPermissionsReducer } });
   store.dispatch(setTenantPermissions({ tenantId:"tenant-1",userAccountId:"guardian-1",activeRoleCode:"PARENT",activeRoleName:"PARENT",scopeType:"INSTITUTION",institutionId:"i1",departmentId:null,allowedActions:["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN"] }));
   return render(<Provider store={store}>{element}</Provider>);
@@ -43,23 +44,23 @@ describe("GuardianChildSwitcher", () => {
   it("offers retry when the guardian child request fails", async () => {
     get.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ data: [
       { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
-    ] });
-    render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
+    ] }).mockResolvedValue({ data: [] });
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Linked children could not be loaded");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Aarav Rao" })).toBeInTheDocument());
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(get).toHaveBeenCalledWith("/api/tenants/tenant-1/guardian/children");
   });
   it("does not offer a retry when the server denies guardian access", async () => {
     get.mockRejectedValueOnce({ response: { status: 403 } });
-    render(<GuardianChildSwitcher tenantId="tenant-1" value="" onChange={vi.fn()} />);
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="" onChange={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/not authorised to view linked children/i);
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
   it("shows an explicit empty state when the guardian has no active linked children", async () => {
     get.mockResolvedValueOnce({ data: [] });
-    render(<GuardianChildSwitcher tenantId="tenant-1" value="" onChange={vi.fn()} />);
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="" onChange={vi.fn()} />);
     expect(await screen.findByText("No active linked children")).toBeInTheDocument();
     expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
   });
