@@ -63,6 +63,20 @@ BEGIN
    AND tgname='trg_community_comment_report_moderation_log' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_MODERATION_OUTCOME_LOG_HOOKS_MISSING';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
+   AND tgname='trg_community_resolve_comment_queue' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
+   AND tgname='trg_community_resolve_post_queue' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_MODERATION_QUEUE_RESOLUTION_HOOKS_MISSING';
+ END IF;
+ SELECT pg_get_functiondef('app.fn_community_resolve_comment_queue()'::regprocedure) INTO v_definition;
+ IF position('status=''RESOLVED''' IN v_definition)=0 OR position('resolved_by_user_id' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_109_COMMENT_QUEUE_RESOLUTION_EVIDENCE_MISSING';
+ END IF;
+ SELECT pg_get_functiondef('app.fn_community_resolve_post_queue()'::regprocedure) INTO v_definition;
+ IF position('status=''RESOLVED''' IN v_definition)=0 OR position('approval_reason' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_109_POST_QUEUE_RESOLUTION_EVIDENCE_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_moderation_log'::regclass
   AND contype='c' AND pg_get_constraintdef(oid) LIKE '%EVENT%') THEN
   RAISE EXCEPTION 'C18_109_EVENT_MODERATION_OBJECT_TYPE_MISSING';
