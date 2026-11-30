@@ -4,6 +4,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type Payslip } from "../api/payrollService";
+import MyBankAccountSection from "./MyBankAccountSection";
 
 export default function MyPayslipsPage() {
   const tenantId=useAppSelector((state)=>state.auth.user?.tenantId);
@@ -45,6 +46,7 @@ export default function MyPayslipsPage() {
     <PageHeader title="My payslips" description="Only you can open payslips issued for your staff account."/>
     {error&&<ErrorState title="Payslip could not be opened" message={error} action={<Button variant="secondary" onClick={()=>void load()}>Try again</Button>}/>}
     <Notice tone="info" inline>Every payslip view is recorded in the institution's salary-access audit. Institution Admins cannot change your personal payslip access.</Notice>
+    <MyBankAccountSection tenantId={tenantId}/>
     <Panel title="Your payslips" description="Payslips appear after the institution locks the relevant payroll month.">
       {rows.length===0?<EmptyState title="No payslips available" description="Your institution has not issued a locked-month payslip yet. Contact your institution Admin if you expected one."/>:
         <DataTable headers={["Month","Staff member","Payslip"]} pagination={false}>
