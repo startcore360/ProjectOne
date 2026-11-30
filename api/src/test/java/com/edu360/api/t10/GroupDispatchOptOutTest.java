@@ -50,6 +50,10 @@ class GroupDispatchOptOutTest {
         assertThat(result.get("status")).isEqualTo("WAITING_PROVIDER");
         assertThat(result.get("recipientsSaved")).isEqualTo(1);
         assertThat(result.get("recipientsQueued")).isEqualTo(0);
+        org.mockito.ArgumentCaptor<String> recipientSql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(recipientSql.capture(), any(Object[].class));
+        assertThat(recipientSql.getValue()).contains("student_guardian_link", "gl.status='ACTIVE'",
+                "gp.user_account_id=?", "sp.institution_id=sp.institution_id");
         verify(jdbc).queryForObject(anyString(), eq(Boolean.class), eq(tenant), eq(institution), eq(parent), eq("SMS"));
         verify(jdbc).queryForObject(anyString(), eq(Boolean.class), eq(tenant), eq(institution), eq(parent), eq("EMAIL"));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.message_dispatch"),
