@@ -1,0 +1,22 @@
+-- Rollback for 107_v41_c16_certificates_grievances_discipline.sql.
+BEGIN;
+DROP TRIGGER IF EXISTS trg_track_disciplinary_status ON app.disciplinary_incident;
+DROP FUNCTION IF EXISTS app.fn_track_disciplinary_status();
+DROP TABLE IF EXISTS app.disciplinary_status_timeline;
+DROP INDEX IF EXISTS app.uq_disciplinary_incident_number;
+ALTER TABLE app.disciplinary_incident DROP COLUMN IF EXISTS parent_view_enabled;
+ALTER TABLE app.disciplinary_incident DROP COLUMN IF EXISTS incident_number;
+
+DROP INDEX IF EXISTS app.ix_grievance_escalation_due;
+ALTER TABLE app.grievance_case DROP COLUMN IF EXISTS escalated_at;
+ALTER TABLE app.grievance_case DROP COLUMN IF EXISTS escalation_due_at;
+DROP TABLE IF EXISTS app.grievance_escalation_policy;
+
+DROP TRIGGER IF EXISTS trg_audit_certificate_no_dues_override ON app.certificate_request;
+DROP FUNCTION IF EXISTS app.fn_audit_certificate_no_dues_override();
+DROP TABLE IF EXISTS app.certificate_no_dues_override_audit;
+
+DROP VIEW IF EXISTS app.v_student_transport_unlinked_dues;
+DROP VIEW IF EXISTS app.v_student_transport_dues_flag;
+DROP TABLE IF EXISTS app.transport_fee_link;
+COMMIT;
