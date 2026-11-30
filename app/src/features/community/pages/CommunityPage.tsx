@@ -369,7 +369,7 @@ export default function CommunityPage() {
           <TextAreaField id="event-registration-form" label="Registration form (optional JSON)" value={eventRegistrationForm} onChange={(e)=>setEventRegistrationForm(e.target.value)} rows={3} maxLength={10000} hint="Use a JSON object for any additional registration questions."/>
           <Button onClick={()=>void proposeEvent()} busy={busy}>Submit event proposal</Button>
         </Panel>}
-        {canApproveEvent&&<Notice tone="info" inline>Event proposals are reviewed in the <Link to="/approvals">existing approval inbox</Link>. An approved event is added to the academic calendar.</Notice>}
+        {(canApproveEvent||canApprovePost)&&<Notice tone="info" inline>Post and event approvals are reviewed in the <Link to="/approvals">existing approval inbox</Link>. Approved events are added to the academic calendar.</Notice>}
         <Tabs items={[{id:"list",label:"List"},{id:"calendar",label:"Calendar"}]} activeId={eventView} onChange={(id)=>setEventView(id as "list"|"calendar")} ariaLabel="Event views"/>
         {events.length===0?<EmptyState title="No events scheduled" description="Approved events for your permitted audiences will appear here." icon="calendar" />:
           eventView==="list"?<Panel title="Events and academic calendar" description="Approved events are shown from the existing academic calendar integration.">
