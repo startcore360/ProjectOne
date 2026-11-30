@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
-import { institutionService } from "../api/institutionService";
+import { institutionService, type DepartmentItem } from "../api/institutionService";
 import { staffLeaveCalendarService, type StaffAwayItem } from "../api/staffLeaveCalendarService";
-import { Button, DataTable, DateField, EmptyState, Notice, PageHeader, SkeletonTable } from "../../../design-system/components";
+import {
+  Button, CheckboxField, DataTable, EmptyState, Notice, PageHeader, Panel,
+  SelectField, SkeletonTable, TextField,
+} from "../../../design-system/components";
 
 function localDate(date: Date) {
   const year = date.getFullYear();
@@ -12,27 +15,48 @@ function localDate(date: Date) {
   return year + "-" + month + "-" + day;
 }
 
+function uniqueStaff(items: StaffAwayItem[]) {
+  return Array.from(new Map(items.map((item) => [item.staffProfileId, item])).values());
+}
+
 export default function StaffLeaveCalendarPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const { institutionId = "" } = useParams<{ institutionId: string }>();
+  const today = new Date();
   const [institutionType, setInstitutionType] = useState("");
-  const [from, setFrom] = useState(localDate(new Date()));
-  const [through, setThrough] = useState(localDate(new Date(Date.now() + 30 * 86400000)));
+  const [month, setMonth] = useState(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`);
+  const [view, setView] = useState<"MONTH" | "LIST">("MONTH");
+  const [departmentId, setDepartmentId] = useState("");
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [classTeachersOnly, setClassTeachersOnly] = useState(false);
+  const [selectedDate, setSelectedDate] = useState("");
   const [items, setItems] = useState<StaffAwayItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
 
+  const [year, monthNumber] = month.split("-").map(Number);
+  const from = `${month}-01`;
+  const through = localDate(new Date(year, monthNumber, 0));
+  const isSchool = institutionType.toUpperCase().includes("SCHOOL");
+  const isCollege = institutionType.toUpperCase().includes("COLLEGE");
+  const title = isSchool ? "Staff away" : isCollege ? "Faculty away" : "Staff away";
+  const monthTitle = new Date(year, monthNumber - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
   const load = useCallback(async () => {
-    if (!tenantId || !institutionId || !from || !through || through < from) {
-      setError("Choose a valid institution and date range. Return to the institution page or contact your Admin.");
+    if (!tenantId || !institutionId || !/^\d{4}-\d{2}$/.test(month)
+        || monthNumber < 1 || monthNumber > 12) {
+      setError("Choose a valid institution and month. Return to the institution page or contact your Admin.");
       setLoading(false);
       return;
     }
     setLoading(true); setError(""); setDenied(false);
     try {
-      const result = await staffLeaveCalendarService.list(tenantId, institutionId, from, through);
+      const result = await staffLeaveCalendarService.list(tenantId, institutionId, from, through, {
+        ...(isCollege && departmentId ? { departmentId } : {}),
+        ...(isSchool ? { classTeachersOnly } : {}),
+      });
       setItems(result.data);
       setLoaded(true);
     } catch (cause) {
@@ -40,9 +64,9 @@ export default function StaffLeaveCalendarPage() {
       setDenied(status === 403);
       setError(status === 403
         ? "You do not have access to view staff absences. Ask your Admin to review your access, or contact EDU 360 support."
-        : "Approved leave could not be loaded. Check the date range and retry; contact your Admin or EDU 360 support if the problem continues.");
+        : "Approved leave could not be loaded. Check the selected month and filters, then retry; contact your Admin or EDU 360 support if the problem continues.");
     } finally { setLoading(false); }
-  }, [tenantId, institutionId, from, through]);
+  }, [tenantId, institutionId, month, monthNumber, from, through, isCollege, departmentId, isSchool, classTeachersOnly]);
 
   useEffect(() => {
     if (!tenantId || !institutionId) return;
@@ -55,46 +79,138 @@ export default function StaffLeaveCalendarPage() {
     return () => { active = false; };
   }, [tenantId, institutionId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!tenantId || !institutionId || !isCollege) {
+      setDepartments([]);
+      setDepartmentId("");
+      return;
+    }
+    let active = true;
+    institutionService.listDepartments(tenantId, institutionId).then((result) => {
+      if (active) setDepartments(result.filter((item) => item.status === "ACTIVE"));
+    }).catch(() => {
+      if (active) setDepartments([]);
+    });
+    return () => { active = false; };
+  }, [tenantId, institutionId, isCollege]);
 
-  const isSchool = institutionType.toUpperCase().includes("SCHOOL");
-  const isCollege = institutionType.toUpperCase().includes("COLLEGE");
-  const title = isSchool ? "Teachers and staff away"
-    : isCollege ? "Faculty and staff away" : "Staff away calendar";
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setSelectedDate(""); }, [month, departmentId, classTeachersOnly]);
+
+  const dayCells = useMemo(() => {
+    const firstDayOffset = new Date(year, monthNumber - 1, 1).getDay();
+    const dayCount = new Date(year, monthNumber, 0).getDate();
+    return [
+      ...Array.from({ length: firstDayOffset }, (_, index) => ({ key: `blank-${index}`, day: 0, date: "" })),
+      ...Array.from({ length: dayCount }, (_, index) => {
+        const day = index + 1;
+        return { key: `day-${day}`, day, date: `${month}-${String(day).padStart(2, "0")}` };
+      }),
+    ];
+  }, [year, monthNumber, month]);
+
+  const selectedItems = useMemo(() => selectedDate
+    ? uniqueStaff(items.filter((item) => item.startDate <= selectedDate && item.endDate >= selectedDate))
+    : [], [items, selectedDate]);
+
+  const downloadCell = (item: StaffAwayItem) => {
+    if (!item.documentFileId) return "—";
+    if (item.documentScanStatus === "PENDING") return "Document scan pending";
+    if (item.documentScanStatus !== "CLEAN") return "Document unavailable";
+    return <a className="app-link" href={`/api/tenants/${tenantId}/files/${item.documentFileId}/download`}>Download document</a>;
+  };
 
   return (
     <div className="app-page">
       <PageHeader title={title}
         description={isSchool
-          ? "See approved teacher and staff absences for the selected dates. Use this view to plan class and section cover."
+          ? "See which staff members are away each day. Use the month grid to check cover needs, or switch to the list view. School filters include class teachers."
           : isCollege
-            ? "See approved faculty and staff absences for the selected dates. Use this view to plan program and semester cover."
-            : "See approved staff absences for the selected dates. Ask your Admin to confirm the institution type if this wording is unexpected."} />
+            ? "See which faculty and staff are away each day. Use the month grid to check cover needs, or filter the list by department."
+            : "See approved staff absences for the selected month. Ask your Admin to confirm the institution type if this wording is unexpected."} />
       <div className="app-inline-form">
-        <DateField id="away-from" label="From" value={from} onChange={(event) => setFrom(event.target.value)} />
-        <DateField id="away-through" label="Through" value={through} onChange={(event) => setThrough(event.target.value)} />
+        <TextField id="away-month" label="Month" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
+        {isCollege && (
+          <SelectField id="away-department" label="Department" value={departmentId}
+            onChange={(event) => setDepartmentId(event.target.value)}
+            options={[{ value: "", label: "All departments" }, ...departments.map((item) => ({
+              value: item.departmentId, label: item.departmentName,
+            }))]} />
+        )}
+        {isSchool && (
+          <CheckboxField id="away-class-teachers" label="Class teachers only"
+            checked={classTeachersOnly} onChange={(event) => setClassTeachersOnly(event.target.checked)} />
+        )}
         <Button variant="secondary" onClick={() => void load()} disabled={loading}>{loading ? "Loading…" : "Refresh calendar"}</Button>
+      </div>
+      <div className="app-inline-form" role="group" aria-label="Calendar view">
+        <Button variant={view === "MONTH" ? "primary" : "secondary"} onClick={() => setView("MONTH")} aria-pressed={view === "MONTH"}>Month view</Button>
+        <Button variant={view === "LIST" ? "primary" : "secondary"} onClick={() => setView("LIST")} aria-pressed={view === "LIST"}>List view</Button>
       </div>
       {denied && <Notice tone="danger" inline>{error}</Notice>}
       {!denied && error && <Notice tone="danger" inline>{error}</Notice>}
-      {loading ? <SkeletonTable rows={5} columns={3} /> : !error && (
-        items.length === 0 ? (
-          <EmptyState title="No approved leave in this date range."
-            description="There are no approved staff absences for the selected dates. If an absence is missing, ask the approver to check its status or contact your Admin." />
-        ) : (
-          <>
-            {loaded && <Notice tone="success" inline>The approved staff absence list loaded for these dates. If an expected absence is missing, ask the approver to check its status or contact your Admin.</Notice>}
-            <DataTable headers={["Staff member", "Role / designation", "Away dates"]} empty={false}>
-              {items.map((item, index) => (
-                <tr key={item.staffName + item.startDate + index}>
-                  <td>{item.staffName}</td>
-                  <td>{item.designation}</td>
-                  <td>{item.startDate} to {item.endDate}</td>
-                </tr>
-              ))}
-            </DataTable>
-          </>
-        )
+      {loading ? <SkeletonTable rows={5} columns={4} /> : !error && (
+        <>
+          {loaded && <Notice tone="success" inline>The approved staff absence data loaded for {monthTitle}. If an expected absence is missing, ask the approver to check its status or contact your Admin.</Notice>}
+          {view === "MONTH" ? (
+            <Panel title={monthTitle} description="Each day shows the number of distinct staff members away. Select a day to see the names.">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(7,minmax(0,1fr))", gap: "var(--space-2)" }}>
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                  <strong key={day} style={{ textAlign: "center" }}>{day}</strong>
+                ))}
+                {dayCells.map((cell) => {
+                  if (!cell.day) return <div key={cell.key} aria-hidden="true" />;
+                  const dayItems = uniqueStaff(items.filter((item) => item.startDate <= cell.date && item.endDate >= cell.date));
+                  return (
+                    <Button key={cell.key} variant={selectedDate === cell.date ? "primary" : "tertiary"}
+                      block size="sm" className="app-leave-calendar-day"
+                      aria-label={`${cell.date}: ${dayItems.length} staff away`}
+                      onClick={() => setSelectedDate(cell.date)}>
+                      <span>{cell.day}</span>
+                      <strong>{dayItems.length} away</strong>
+                    </Button>
+                  );
+                })}
+              </div>
+              {items.length === 0 && <EmptyState title="No approved leave this month."
+                description="There are no approved staff absences for this month and filter. If an absence is missing, ask the approver or your Admin to check its status." />}
+              {selectedDate && (
+                <div className="app-stack" style={{ marginTop: "var(--space-4)" }}>
+                  <h3>Staff away on {selectedDate}</h3>
+                  {selectedItems.length === 0 ? (
+                    <Notice tone="info" inline>No staff are recorded as away on this day. If you expected an absence, ask the approver to check its status.</Notice>
+                  ) : (
+                    <DataTable headers={["Staff member", "Role / designation", "Supporting document"]} empty={false}>
+                      {selectedItems.map((item) => (
+                        <tr key={item.staffProfileId}>
+                          <td>{item.staffName}</td>
+                          <td>{item.designation || "Not recorded"}</td>
+                          <td>{downloadCell(item)}</td>
+                        </tr>
+                      ))}
+                    </DataTable>
+                  )}
+                </div>
+              )}
+            </Panel>
+          ) : (
+            items.length === 0 ? (
+              <EmptyState title="No approved leave this month."
+                description="There are no approved staff absences for this month and filter. If an absence is missing, ask the approver or your Admin to check its status." />
+            ) : (
+              <DataTable headers={["Staff member", "Role / designation", "Away dates", "Supporting document"]} empty={false}>
+                {items.map((item, index) => (
+                  <tr key={item.staffProfileId + item.startDate + index}>
+                    <td>{item.staffName}</td>
+                    <td>{item.designation || "Not recorded"}</td>
+                    <td>{item.startDate} to {item.endDate}</td>
+                    <td>{downloadCell(item)}</td>
+                  </tr>
+                ))}
+              </DataTable>
+            )
+          )}
+        </>
       )}
     </div>
   );
