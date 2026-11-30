@@ -152,7 +152,7 @@ public class GuardianLinkController {
         UUID institutionId=(UUID)enrollment.get("institution_id"), sectionId=(UUID)enrollment.get("section_id");
         UUID enrollmentId=(UUID)enrollment.get("enrollment_id");
         String action=switch(feed) {
-            case "timetable" -> "ATTENDANCE_VIEW_OWN";
+            case "timetable" -> "TIMETABLE_VIEW";
             case "homework" -> "ASSIGNMENT_VIEW_OWN";
             case "attendance" -> "ATTENDANCE_VIEW_OWN";
             case "results" -> "RESULT_VIEW_OWN";
