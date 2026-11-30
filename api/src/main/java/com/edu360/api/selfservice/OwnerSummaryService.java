@@ -79,8 +79,9 @@ public class OwnerSummaryService {
         if (institutionId != null) p.addValue("institutionId", institutionId);
         Long students = safe("students", () -> count(
                 "SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p));
-        Long staff = safe("staff", () -> count(
-                "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'", p));
+        Long staff = safe("staff", () -> count(institutionId == null
+                ? "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'"
+                : "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p));
 
         RbacPrincipal rbac = new RbacPrincipal(tenantId, caller.userAccountId());
         boolean canSeeMoney = allowed(rbac, "LEDGER_VIEW", institutionId);
@@ -193,7 +194,7 @@ public class OwnerSummaryService {
         if (staffAttendance == null || institutionId == null) {
             throw new IllegalStateException("Staff attendance requires one institution in the active role scope.");
         }
-        LocalDate today = jdbc.getJdbcTemplate().queryForObject("SELECT CURRENT_DATE", LocalDate.class);
+        LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", Map.of(), LocalDate.class);
         var counts = staffAttendance.countsFor(tenantId, institutionId, today);
         return Map.of("present", counts.present(), "late", counts.late(), "onLeave", counts.onLeave(),
                 "absent", counts.absent(), "notYetIn", counts.notYetIn());
@@ -289,10 +290,12 @@ public class OwnerSummaryService {
                   FROM app.v_fee_invoice WHERE tenant_id=:tenantId
                 """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId")), p);
         BigDecimal thisMonth = jdbc.queryForObject("""
-                SELECT COALESCE(SUM(amount), 0) FROM app.payment
-                 WHERE tenant_id=:tenantId AND status='PAID'
-                   AND paid_at >= date_trunc('month', now())
-                """, p, BigDecimal.class);
+                SELECT COALESCE(SUM(collected_amount), 0)
+                  FROM app.v_fee_collection_detail
+                 WHERE tenant_id=:tenantId
+                   AND collection_date >= date_trunc('month', CURRENT_DATE)::date
+                   AND collection_date < (date_trunc('month', CURRENT_DATE) + interval '1 month')::date
+                """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId")), p, BigDecimal.class);
         return new Money(thisMonth, (BigDecimal) row.get("collected"),
                 (BigDecimal) row.get("pending"), (BigDecimal) row.get("overdue"));
     }
