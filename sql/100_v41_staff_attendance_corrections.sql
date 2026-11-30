@@ -63,9 +63,13 @@ CREATE TRIGGER trg_staff_attendance_correction_decision_immutable
  BEFORE UPDATE OR DELETE ON app.staff_attendance_correction_decision
  FOR EACH ROW EXECUTE FUNCTION app.fn_staff_attendance_correction_append_only();
 
-ALTER TABLE app.staff_attendance_correction_request
- ADD CONSTRAINT ck_staff_attendance_correction_value CHECK (
-  requested_check_in_at IS NOT NULL OR requested_check_out_at IS NOT NULL);
+DO $constraints$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_attendance_correction_request'::regclass AND conname='ck_staff_attendance_correction_value') THEN
+  ALTER TABLE app.staff_attendance_correction_request ADD CONSTRAINT ck_staff_attendance_correction_value
+   CHECK (requested_check_in_at IS NOT NULL OR requested_check_out_at IS NOT NULL);
+ END IF;
+END $constraints$;
 
 -- Approved changes are append-only revisions. The original daily row is never rewritten.
 CREATE TABLE IF NOT EXISTS app.staff_daily_attendance_revision (
@@ -113,6 +117,8 @@ GRANT SELECT,INSERT ON app.staff_attendance_correction_request,app.staff_attenda
 GRANT SELECT ON app.staff_attendance_correction_request,app.staff_attendance_correction_decision TO edu_report;
 ALTER TABLE app.staff_daily_attendance_revision ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.staff_daily_attendance_revision FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.staff_daily_attendance_revision;
+DROP POLICY IF EXISTS p_institution ON app.staff_daily_attendance_revision;
 CREATE POLICY p_tenant ON app.staff_daily_attendance_revision USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
 CREATE POLICY p_institution ON app.staff_daily_attendance_revision AS RESTRICTIVE USING (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[])) WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
 GRANT SELECT,INSERT ON app.staff_daily_attendance_revision TO edu_app;
