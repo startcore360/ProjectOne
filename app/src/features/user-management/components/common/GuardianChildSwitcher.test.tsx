@@ -14,11 +14,15 @@ describe("GuardianChildSwitcher", () => {
       { studentProfileId: "second-active-child", institutionId: "i2", studentCode: "STU-2", fullName: "Mira Rao", status: "ACTIVE" },
       { studentProfileId: "blocked-child", institutionId: "i3", studentCode: "STU-3", fullName: "Blocked Child", status: "BLOCKED" },
     ] });
-    render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
+    const onChange = vi.fn();
+    render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={onChange} />);
     await waitFor(() => expect(screen.getByRole("option", { name: "Aarav Rao" })).toBeInTheDocument());
     expect(screen.getByRole("option", { name: "Mira Rao" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Blocked Child" })).not.toBeInTheDocument();
     expect(screen.queryByText("active-child")).not.toBeInTheDocument();
+    expect(screen.queryByText("STU-1")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Child"), { target: { value: "second-active-child" } });
+    expect(onChange).toHaveBeenCalledWith("second-active-child");
     expect(screen.getByRole("heading", { name: "Aarav Rao" })).toBeInTheDocument();
     expect(screen.getByText(/server can confirm the audience is your own Class and Section or Program and Semester/i)).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/api/tenants/tenant-1/guardian/children");
