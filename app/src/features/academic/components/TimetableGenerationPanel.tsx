@@ -32,7 +32,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [validFrom,setValidFrom]=useState(localDate()),[validTo,setValidTo]=useState(""),[seed,setSeed]=useState("41027"),[scopeType,setScopeType]=useState("ALL"),[scopeId,setScopeId]=useState("");
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
  const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(localDate());
- const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false);
+ const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false),[substituteSearched,setSubstituteSearched]=useState(false);
  const activeAllocations=useMemo(()=>allocations.filter(a=>a.status==="ACTIVE"),[allocations]);
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
@@ -87,10 +87,10 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   catch(ex){setError(err(ex,"Unable to remove the fixed period."));}finally{setBusy(false);}
  }
  async function findSubstitutes(e:FormEvent){
-  e.preventDefault();setSubstituteLoading(true);setError("");setSubstituteResults([]);
+  e.preventDefault();setSubstituteLoading(true);setError("");setFeedback("");setSubstituteResults([]);setSubstituteSearched(false);
   try{const res=await api.get<Substitute[]>(apiPath(tenantId)+"/substitute-suggestions",{params:{
    institutionId,subjectAllocationId:substituteAllocation,date:substituteDate,periodNo:Number(substitutePeriod)}});
-   setSubstituteResults(res.data);
+   setSubstituteResults(res.data);setSubstituteSearched(true);
    if(res.data.length===0)setFeedback("No available same-subject substitute was found for that period. Check staff attendance, approved leave and teacher availability.");
   }catch(ex){setError(err(ex,"Unable to find available substitutes."));}finally{setSubstituteLoading(false);}
  }
@@ -188,7 +188,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
    {substituteResults.length>0&&<DataTable headers={["Teacher","Role","Availability"]}>
     {substituteResults.map(t=><tr key={t.staffProfileId}><td>{t.fullName}</td><td>{t.designation}</td><td>{t.availability}</td></tr>)}
    </DataTable>}
-   {!substituteLoading&&substituteResults.length===0&&<EmptyState title="No substitute search yet" icon="users" description="Choose an allocated subject and period to check available teachers."/>}
+   {!substituteLoading&&substituteResults.length===0&&<EmptyState title={substituteSearched?"No available substitutes found":"No substitute search yet"} icon="users" description={substituteSearched?"No same-subject teacher is free for this period after checking attendance, approved leave and workload.":"Choose an allocated subject and period to check available teachers."}/>}
   </Panel>
 
   <Panel title="5. Generate and review" description="The same seed and the same saved inputs produce the same weekly arrangement. Generated periods remain DRAFT.">
