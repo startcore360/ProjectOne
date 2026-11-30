@@ -1,0 +1,76 @@
+package com.edu360.api.t10;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.edu360.api.approval.ApprovalRequest;
+import com.edu360.api.approval.ApprovalRequestId;
+import com.edu360.api.audit.AuditLogService;
+import com.edu360.api.exception.BusinessRuleViolationException;
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
+
+class LibraryFineWaiverApprovalOutcomeHandlerTest {
+    @Test
+    void approvalWaivesRemainingBalanceAndRecordsDecision() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(
+                jdbc,mock(AuditLogService.class));
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
+        UUID fine=UUID.randomUUID(),requester=UUID.randomUUID(),approver=UUID.randomUUID(),approvalId=UUID.randomUUID();
+        ApprovalRequest request=request(waiver,approvalId);
+        doAnswer(invocation -> {
+            String sql=invocation.getArgument(0);
+            if(sql.contains("approval_step")) return "Approved with supporting evidence.";
+            if(sql.contains("app.library_fine")) return Map.of("amount",new BigDecimal("100.00"),
+                    "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"));
+            return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
+        }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+
+        handler.apply(tenant,request,true,approver);
+
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET waived_amount=waived_amount+?"),
+                org.mockito.ArgumentMatchers.argThat(args -> args.length==4
+                        && new BigDecimal("70.00").equals(args[0])));
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET status=?,decided_by_user_id=?"),
+                any(Object[].class));
+    }
+
+    @Test
+    void requesterCannotApproveOrRejectTheirOwnWaiver() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(
+                jdbc,mock(AuditLogService.class));
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
+        UUID requester=UUID.randomUUID();
+        ApprovalRequest request=request(waiver,UUID.randomUUID());
+        doAnswer(invocation -> Map.of("institutionId",institution,"fineId",UUID.randomUUID(),
+                "requestedBy",requester,"status","PENDING"))
+                .when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+
+        assertThatThrownBy(()->handler.apply(tenant,request,true,requester))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("cannot approve their own");
+        org.mockito.Mockito.verify(jdbc,org.mockito.Mockito.never()).update(anyString(),any(Object[].class));
+    }
+
+    private static ApprovalRequest request(UUID waiver,UUID approvalId) {
+        ApprovalRequest request=mock(ApprovalRequest.class);
+        ApprovalRequestId id=mock(ApprovalRequestId.class);
+        when(id.getApprovalRequestId()).thenReturn(approvalId);
+        when(request.getId()).thenReturn(id);
+        when(request.getSubjectId()).thenReturn(waiver);
+        when(request.getProcessCode()).thenReturn("LIBRARY_FINE_WAIVER");
+        when(request.getSubjectType()).thenReturn("LIBRARY_FINE_WAIVER");
+        return request;
+    }
+}
