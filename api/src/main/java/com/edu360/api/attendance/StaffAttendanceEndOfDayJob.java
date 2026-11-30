@@ -39,21 +39,21 @@ public class StaffAttendanceEndOfDayJob {
              ORDER BY tenant_id,institution_id
             """, (rs, n) -> new InstitutionZone(rs.getObject("tenant_id", UUID.class),
                     rs.getObject("institution_id", UUID.class), rs.getString("timezone")));
-        int created = 0, skipped = 0, failed = 0;
+        int created = 0, finalized = 0, skipped = 0, failed = 0;
         for (InstitutionZone institution : institutions) {
             try {
                 ZoneId zone = ZoneId.of(institution.timezone());
                 LocalDate localDay = LocalDate.now(zone);
                 int[] result = materializeInstitutionDay(institution, localDay, Instant.now(), zone);
-                created += result[0]; skipped += result[1];
+                created += result[0]; finalized += result[1]; skipped += result[2];
             } catch (RuntimeException ex) {
                 failed++;
                 log.warn("C13 EOD institution processing failed; tenant/institution counts only. reason={}",
                         ex.getClass().getSimpleName());
             }
         }
-        log.info("C13 EOD complete: institutions={}, created={}, unchanged={}, failed={}",
-                institutions.size(), created, skipped, failed);
+        log.info("C13 EOD complete: institutions={}, created={}, finalized={}, unchanged={}, failed={}",
+                institutions.size(), created, finalized, skipped, failed);
     }
 
     @Transactional
@@ -71,12 +71,13 @@ public class StaffAttendanceEndOfDayJob {
                AND (profile.left_on IS NULL OR profile.left_on>=?)
             """, (rs, n) -> rs.getObject(1, UUID.class),
                 institution.tenantId(), institution.institutionId(), day, day);
-        int created = 0, unchanged = 0;
+        int created = 0, finalized = 0, unchanged = 0;
         for (UUID staffId : staffIds) {
             var policy = policies.get(institution.tenantId(), institution.institutionId(), staffId, day);
             LocalDateTime shiftStart = day.atTime(policy.shiftStart());
             LocalDateTime shiftEnd = day.atTime(policy.shiftEnd());
             Instant shiftEndInstant = shiftEnd.atZone(zone).toInstant();
+            if (now.isBefore(shiftEndInstant)) { unchanged++; continue; }
             boolean holiday = policies.isHoliday(institution.tenantId(), institution.institutionId(), day);
             boolean weeklyOff = StaffDailyAttendanceService.isWeeklyOff(policy.weeklyOffDays(),
                     policy.alternateSaturdayOff(), policy.alternateSaturdayAnchor(), day);
@@ -98,7 +99,6 @@ public class StaffAttendanceEndOfDayJob {
             else if (weeklyOff) status = "WEEKLY_OFF";
             else if (leave) status = "ON_LEAVE";
             else if (checkIn == null) {
-                if (now.isBefore(shiftEndInstant)) { unchanged++; continue; }
                 status = "ABSENT";
             } else {
                 LocalDateTime localCheckIn = LocalDateTime.ofInstant(checkIn, zone);
@@ -107,26 +107,36 @@ public class StaffAttendanceEndOfDayJob {
                 workedMinutes = (int) Math.min(1440, minutes);
                 boolean late = localCheckIn.isAfter(shiftStart.plusMinutes(
                         (long) policy.graceMinutes() + policy.lateAfterMinutes()));
-                if (now.isBefore(shiftEndInstant)) status = late ? "LATE" : "PRESENT";
-                else if (workedMinutes < policy.halfDayMinutes()) status = "ABSENT";
+                if (workedMinutes < policy.halfDayMinutes()) status = "ABSENT";
                 else if (workedMinutes < policy.minimumFullDayMinutes()) status = "HALF_DAY";
                 else status = late ? "LATE" : "PRESENT";
             }
+            int updated = jdbc.update("""
+                UPDATE app.staff_daily_attendance
+                   SET worked_minutes=?,status=?,is_finalized=true,calculated_at=now(),
+                       updated_at=now(),updated_by=?,row_version=row_version+1
+                 WHERE tenant_id=? AND institution_id=? AND staff_user_id=? AND attendance_date=?
+                   AND is_finalized=false
+                   AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
+                                    WHERE revision.tenant_id=staff_daily_attendance.tenant_id
+                                      AND revision.daily_attendance_id=staff_daily_attendance.staff_daily_attendance_id)
+                """, workedMinutes,status,staffId,institution.tenantId(),institution.institutionId(),staffId,day);
+            if (updated == 1) { finalized++; continue; }
             UUID dailyId = UUID.randomUUID();
             int inserted = jdbc.update("""
                 INSERT INTO app.staff_daily_attendance
                   (tenant_id,staff_daily_attendance_id,institution_id,staff_user_id,attendance_date,
                    check_in_at,source_checkin_id,worked_minutes,shift_start_at,shift_end_at,status,
-                   created_by,updated_by,calculated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,now())
+                   is_finalized,created_by,updated_by,calculated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,now())
                 ON CONFLICT (tenant_id,staff_user_id,attendance_date) DO NOTHING
                 """, institution.tenantId(), dailyId, institution.institutionId(), staffId, day,
                     checkIn, capture == null ? null : capture.checkinId(), workedMinutes,
                     shiftStart.atZone(zone).toOffsetDateTime(), shiftEnd.atZone(zone).toOffsetDateTime(),
-                    status, staffId, staffId);
+                    status,true,staffId,staffId);
             if (inserted == 1) created++; else unchanged++;
         }
-        return new int[] {created, unchanged};
+        return new int[] {created, finalized, unchanged};
     }
 
     public record InstitutionZone(UUID tenantId, UUID institutionId, String timezone) {}
