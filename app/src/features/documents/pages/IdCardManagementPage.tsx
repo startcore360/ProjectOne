@@ -131,6 +131,17 @@ export default function IdCardManagementPage() {
     finally { setBusy(false); }
   }
 
+  async function issueBatch() {
+    if (!tenantId || !institutionId || !templateId || !batchAudienceId) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const issued = await documentsApi.issueIdCardBatch(tenantId, { institutionId, audienceKind: batchAudienceKind, audienceId: batchAudienceId, templateId, expiryDate: expiryDate || null });
+      setNotice("Issued " + issued.length + " identity cards for the selected " + (batchAudienceKind === "CLASS" ? "class." : "section."));
+      await load();
+    } catch (cause) { setError(messageOf(cause, "The identity-card batch could not be issued. Check active enrollment and template access, then contact your Admin.")); }
+    finally { setBusy(false); }
+  }
+
   async function showCard(card: IdCard) {
     if (!tenantId) return;
     try {
