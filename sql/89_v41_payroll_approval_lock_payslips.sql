@@ -25,10 +25,18 @@ CREATE TABLE app.payroll_payslip (
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT
 );
 CREATE OR REPLACE FUNCTION app.fn_payroll_line_lock_guard() RETURNS trigger LANGUAGE plpgsql AS $
-DECLARE v_tenant uuid; v_run uuid; v_status text;
+DECLARE v_tenant uuid; v_run uuid; v_line uuid; v_status text;
 BEGIN
- IF TG_OP='DELETE' THEN v_tenant:=OLD.tenant_id; v_run:=OLD.payroll_run_id;
- ELSE v_tenant:=NEW.tenant_id; v_run:=NEW.payroll_run_id; END IF;
+ IF TG_OP='DELETE' THEN
+   v_tenant:=OLD.tenant_id;
+   IF TG_TABLE_NAME='payroll_adjustment' THEN v_line:=OLD.payroll_line_id; ELSE v_run:=OLD.payroll_run_id; END IF;
+ ELSE
+   v_tenant:=NEW.tenant_id;
+   IF TG_TABLE_NAME='payroll_adjustment' THEN v_line:=NEW.payroll_line_id; ELSE v_run:=NEW.payroll_run_id; END IF;
+ END IF;
+ IF v_line IS NOT NULL THEN
+   SELECT payroll_run_id INTO v_run FROM app.payroll_line WHERE tenant_id=v_tenant AND payroll_line_id=v_line;
+ END IF;
  SELECT status INTO v_status FROM app.payroll_run WHERE tenant_id=v_tenant AND payroll_run_id=v_run;
  IF v_status IS NULL THEN RAISE EXCEPTION 'PAYROLL_RUN_REQUIRED: Payroll run is unavailable.' USING ERRCODE='23503'; END IF;
  IF v_status<>'DRAFT' AND NOT EXISTS (
