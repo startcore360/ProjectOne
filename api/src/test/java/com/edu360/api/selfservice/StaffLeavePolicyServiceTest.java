@@ -14,7 +14,7 @@ class StaffLeavePolicyServiceTest {
     void missingStaffCategoryRequiresAdminToSetItFirst() {
         BusinessRuleViolationException error = assertThrows(BusinessRuleViolationException.class,
                 () -> StaffLeavePolicyService.requireStaffCategory(null));
-        assertEquals("STAFF_CATEGORY_REQUIRED", error.getCode());
+        assertEquals("STAFF_CATEGORY_REQUIRED", error.getErrorCode());
     }
 
     @Test
