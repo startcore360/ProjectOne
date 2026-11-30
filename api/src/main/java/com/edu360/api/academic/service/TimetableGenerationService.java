@@ -334,7 +334,6 @@ public class TimetableGenerationService {
         Map<UUID, Map<String, Object>> requirementRows = requirementRows(tenantId, input.institutionId(), input.academicSessionId());
         Map<UUID, List<TimetableConstraintSolver.Cell>> cellsByAllocation = new HashMap<>();
         Map<UUID, Set<Integer>> teacherWorkingDays = new HashMap<>();
-        Map<UUID, Set<Integer>> teacherPeriods = new HashMap<>();
         List<TimetableConstraintSolver.Demand> demands = new ArrayList<>();
         List<Map<String, Object>> configurationIssues = new ArrayList<>();
         Map<UUID, String> teacherNames = new HashMap<>();
@@ -349,237 +348,6 @@ public class TimetableGenerationService {
             }
             cellsByAllocation.put(allocation.allocationId(), periodData.cells());
             teacherWorkingDays.computeIfAbsent(allocation.staffProfileId(), ignored -> new HashSet<>()).addAll(periodData.workingDays());
-            teacherPeriods.computeIfAbsent(allocation.staffProfileId(), ignored -> new HashSet<>())
-                    .addAll(periodData.cells().stream().map(TimetableConstraintSolver.Cell::periodNo).toList());
-            Map<String, Object> requirement = requirementRows.get(allocation.allocationId());
-            if (requirement == null) {
-                configurationIssues.add(message("Set the weekly period requirement for " + allocation.subjectName()
-                        + " in " + targetName(allocation) + " before generating the timetable."));
-                continue;
-            }
-            demands.add(new TimetableConstraintSolver.Demand(allocation.allocationId(), allocation.sectionId(),
-                    allocation.subjectGroupId(), allocation.staffProfileId(), allocation.subjectName(),
-                    ((Number) requirement.get("periods_per_week")).intValue(),
-                    requirement.get("max_per_day") == null ? null : ((Number) requirement.get("max_per_day")).intValue(),
-                    Boolean.TRUE.equals(requirement.get("needs_double_period")),
-                    String.valueOf(requirement.get("preferred_part_of_day")),
-                    requirement.get("required_room_kind") == null ? null : String.valueOf(requirement.get("required_room_kind"))));
-        }
-
-        Map<UUID, TimetableConstraintSolver.TeacherLimit> limits = teacherLimits(tenantId, input.institutionId(),
-                input.academicSessionId(), input.validFrom(), effectiveThrough, teacherWorkingDays, teacherPeriods);
-        List<TimetableConstraintSolver.Room> rooms = jdbc.query("""
-            SELECT room_id,kind FROM app.room WHERE tenant_id=? AND institution_id=? AND status='ACTIVE' ORDER BY room_id
-            """, (rs, n) -> new TimetableConstraintSolver.Room(rs.getObject("room_id", UUID.class), rs.getString("kind")),
-                tenantId, input.institutionId());
-        List<TimetableConstraintSolver.Pin> pins = loadPinsForSolver(tenantId, input.institutionId(), input.academicSessionId(), demands);
-        List<TimetableConstraintSolver.Existing> existing = existingSlots(tenantId, input.institutionId(),
-                input.academicSessionId(), input.validFrom(), effectiveThrough, scopeType, requestedSection, requestedTeacher, departmentFilter);
-        TimetableFeasibilityService.Report feasibilityReport = feasibility.analyze(demands, cellsByAllocation,
-                limits, rooms, pins, existing, teacherNames);
-        TimetableConstraintSolver.Result solved = solver.solve(demands, cellsByAllocation, limits,
-                rooms, pins, existing, input.seed(), Duration.ofSeconds(20));
-
-        Map<String, Object> report = new LinkedHashMap<>();
-        report.put("feasibilityIssues", feasibilityReport.issues().stream()
-                .map(issue -> message(issue.message())).toList());
-        report.put("configurationIssues", configurationIssues);
-        report.put("unplaced", solved.unplaced().stream().map(item -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("subjectName", item.subjectName());
-            row.put("periodOrdinal", item.periodOrdinal());
-            row.put("reason", item.reason());
-            return row;
-        }).toList());
-        report.put("feasible", feasibilityReport.feasible() && configurationIssues.isEmpty() && solved.unplaced().isEmpty());
-        report.put("timedOut", solved.timedOut());
-        report.put("exploredNodes", solved.exploredNodes());
-        report.put("validFrom", input.validFrom().toString());
-        report.put("validTo", input.validTo() == null ? null : input.validTo().toString());
-        report.put("scopeType", scopeType);
-        report.put("summary", solved.unplaced().isEmpty()
-                ? "The draft was generated. Review the timetable and confirm publication when ready."
-                : "The draft is incomplete. Review each unplaced period and resolve the reasons before publishing.");
-        String reportJson = writeJson(report);
-        String hash = inputsHash(input, demands, cellsByAllocation, limits, pins, existing, rooms);
-        UUID runId = UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO app.timetable_generation_run
-             (tenant_id,generation_run_id,institution_id,department_id,academic_session_id,valid_from,valid_to,
-              scope_type,scope_section_id,scope_teacher_id,seed,inputs_hash,soft_score,status,
-              placed_period_count,unplaced_period_count,report_json,completed_at,created_by,updated_by)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'DRAFT',?,?,?,?,?,?)
-            """, tenantId, runId, input.institutionId(), departmentFilter, input.academicSessionId(), input.validFrom(), input.validTo(),
-                scopeType, requestedSection, requestedTeacher, input.seed(), hash, solved.softScore(),
-                solved.placements().size(), solved.unplaced().size(), reportJson, java.time.Instant.now(),
-                actor.userAccountId(), actor.userAccountId());
-        for (TimetableConstraintSolver.Placement placement : solved.placements()) {
-            jdbc.update("""
-                INSERT INTO app.timetable_slot
-                 (tenant_id,timetable_slot_id,institution_id,academic_session_id,section_id,subject_group_id,
-                  subject_allocation_id,day_of_week,period_no,start_time,end_time,room_id,is_online,status,
-                  valid_from,valid_to,generation_run_id,created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,false,'DRAFT',?,?,?,?,?)
-                """, tenantId, UUID.randomUUID(), input.institutionId(), input.academicSessionId(),
-                    placement.sectionId(), placement.subjectGroupId(), placement.allocationId(),
-                    placement.dayOfWeek(), placement.periodNo(), placement.startTime(), placement.endTime(),
-                    placement.roomId(), input.validFrom(), input.validTo(), runId,
-                    actor.userAccountId(), actor.userAccountId());
-        }
-        return getRun(tenantId, actor, input.institutionId(), runId);
-    }
-
-    @Transactional(readOnly = true)
-    public Map<String, Object> getRun(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID runId) {
-        Map<String, Object> run;
-        try {
-            run = jdbc.queryForMap("""
-                SELECT generation_run_id,institution_id,department_id,academic_session_id,valid_from,valid_to,scope_type,
-                       scope_section_id,scope_teacher_id,seed,inputs_hash,soft_score,status,
-                       placed_period_count,unplaced_period_count,report_json,created_at,completed_at
-                  FROM app.timetable_generation_run
-                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
-                """, tenantId, institutionId, runId);
-        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the timetable page and try again.");
-        }
-        authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", (UUID) run.get("department_id"));
-        run.put("slots", jdbc.queryForList("""
-            SELECT timetable_slot_id,section_id,subject_group_id,subject_allocation_id,teacher_id,
-                   room_id,day_of_week,period_no,start_time,end_time,status
-              FROM app.timetable_slot
-             WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
-             ORDER BY day_of_week,period_no,section_id,subject_group_id
-            """, tenantId, institutionId, runId));
-        return run;
-    }
-
-    @Transactional
-    public Map<String, Object> publish(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID runId) {
-        Map<String, Object> run;
-        try {
-            run = jdbc.queryForMap("""
-                SELECT * FROM app.timetable_generation_run
-                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
-                 FOR UPDATE
-                """, tenantId, institutionId, runId);
-        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the page and try again.");
-        }
-        UUID sessionId = (UUID) run.get("academic_session_id");
-        String scopeType = String.valueOf(run.get("scope_type"));
-        UUID sectionId = (UUID) run.get("scope_section_id");
-        UUID teacherId = (UUID) run.get("scope_teacher_id");
-        UUID departmentId = (UUID) run.get("department_id");
-        UserRoleAssignment publisher = authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", departmentId);
-        requireAdminPublisher(tenantId, publisher);
-        if (!"DRAFT".equals(run.get("status"))) {
-            throw rule("TIMETABLE_RUN_NOT_DRAFT", "Only a saved timetable draft can be published. Choose the latest draft or create a new version.");
-        }
-        int unplaced = ((Number) run.get("unplaced_period_count")).intValue();
-        Map<String, Object> storedReport = readJsonMap(run.get("report_json"));
-        if (!Boolean.TRUE.equals(storedReport.get("feasible"))) {
-            throw rule("TIMETABLE_DRAFT_NOT_FEASIBLE", "The draft has setup or capacity issues. Resolve the reported issues and generate a complete draft before publishing.");
-        }
-        if (unplaced > 0) {
-            throw rule("TIMETABLE_DRAFT_INCOMPLETE", "This draft still has " + unplaced
-                    + " unplaced periods. Resolve each reason and generate a complete draft before publishing.");
-        }
-        Integer slots = jdbc.queryForObject("SELECT count(*) FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'",
-                Integer.class, tenantId, institutionId, runId);
-        if (slots == null || slots == 0) throw rule("TIMETABLE_DRAFT_EMPTY", "This draft has no periods to publish. Generate a timetable first.");
-        LocalDate validFrom = ((Date) run.get("valid_from")).toLocalDate();
-        LocalDate validTo = run.get("valid_to") == null
-                ? validateSessionWindow(tenantId, institutionId, sessionId, validFrom, null)
-                : ((Date) run.get("valid_to")).toLocalDate();
-        validateDraftConflicts(tenantId, institutionId, runId, sessionId, scopeType, sectionId, teacherId,
-                departmentId, validFrom, validTo);
-        jdbc.update("""
-            UPDATE app.timetable_slot n
-               SET supersedes_slot_id=(
-                SELECT old.timetable_slot_id FROM app.timetable_slot old
-                 WHERE old.tenant_id=n.tenant_id AND old.institution_id=n.institution_id
-                   AND old.academic_session_id=n.academic_session_id AND old.status='PUBLISHED'
-                   AND old.subject_allocation_id=n.subject_allocation_id
-                   AND old.section_id IS NOT DISTINCT FROM n.section_id
-                   AND old.subject_group_id IS NOT DISTINCT FROM n.subject_group_id
-                 ORDER BY abs(old.day_of_week-n.day_of_week),abs(old.period_no-n.period_no)
-                 LIMIT 1)
-             WHERE n.tenant_id=? AND n.institution_id=? AND n.generation_run_id=? AND n.status='DRAFT'
-            """, tenantId, institutionId, runId);
-        String replaceSql = replacementPredicate(scopeType, departmentId);
-        jdbc.update("""
-            UPDATE app.timetable_slot ts SET status='SUPERSEDED',updated_by=?
-             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED'
-            """ + replaceSql, replacementArgs(actor.userAccountId(), tenantId, institutionId, sessionId,
-                scopeType, sectionId, teacherId, departmentId));
-        try {
-            jdbc.update("""
-                UPDATE app.timetable_slot SET status='PUBLISHED',updated_by=?
-                 WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'
-                """, actor.userAccountId(), tenantId, institutionId, runId);
-        } catch (DataIntegrityViolationException ex) {
-            throw rule("TIMETABLE_PUBLISH_CONFLICT", "The draft conflicts with another saved timetable period. The published timetable was not changed. Review the highlighted period and try again.");
-        }
-        jdbc.update("""
-            UPDATE app.timetable_generation_run SET status='PUBLISHED',updated_by=?,completed_at=now()
-             WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'
-            """, actor.userAccountId(), tenantId, institutionId, runId);
-        return getRun(tenantId, actor, institutionId, runId);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Map<String, Object>> substituteSuggestions(UUID tenantId, TenantPrincipal actor,
-            UUID institutionId, UUID subjectAllocationId, LocalDate date, int periodNo) {
-        if (date == null || periodNo < 1 || periodNo > 20) {
-            throw rule("SUBSTITUTE_QUERY_INVALID", "Choose a teaching date and period before looking for a substitute.");
-        }
-        UUID departmentId = allocationDepartment(tenantId, institutionId, subjectAllocationId, null);
-        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", departmentId);
-        Map<String, Object> target;
-        try {
-            target = jdbc.queryForMap("""
-                SELECT sa.staff_assignment_id,st.staff_profile_id,co.subject_id,co.academic_session_id
-                  FROM app.subject_allocation sa
-                  JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
-                   AND co.course_offering_id=sa.course_offering_id
-                  JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
-                 WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.subject_allocation_id=? AND sa.status='ACTIVE'
-                """, tenantId, institutionId, subjectAllocationId);
-        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("The subject allocation was not found. Refresh the timetable and try again.");
-        }
-        List<SubstitutePlanningAttendanceReadPort.StaffAway> away = attendanceReadPort.staffAwayOn(tenantId, institutionId, date);
-        Set<UUID> absentUsers = away.stream().map(SubstitutePlanningAttendanceReadPort.StaffAway::staffUserId).collect(java.util.stream.Collectors.toSet());
-        Set<UUID> onLeave = leaveReadPort.approvedLeavePeriods(tenantId, institutionId, date, date).stream()
-                .map(StaffLeaveReadPort.ApprovedLeavePeriod::staffProfileId).collect(java.util.stream.Collectors.toSet());
-        UUID assignedTeacher = (UUID) target.get("staff_profile_id");
-        UUID sessionId = (UUID) target.get("academic_session_id");
-        int day = date.getDayOfWeek().getValue();
-        List<Map<String, Object>> candidates = jdbc.queryForList("""
-            SELECT DISTINCT sp.staff_profile_id,sp.user_account_id,sp.full_name
-              FROM app.subject_allocation sa
-              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
-               AND co.course_offering_id=sa.course_offering_id
-              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
-              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
-             WHERE sa.tenant_id=? AND sa.institution_id=? AND co.subject_id=?
-               AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
-               AND sp.staff_profile_id<>?
-               AND NOT EXISTS(SELECT 1 FROM app.timetable_slot ts
-                 WHERE ts.tenant_id=sa.tenant_id AND ts.institution_id=sa.institution_id
-                   AND ts.teacher_id=sp.staff_profile_id AND ts.day_of_week=? AND ts.period_no=?
-                   AND ts.status IN ('DRAFT','PUBLISHED') AND ts.valid_from<=?
-                   AND (ts.valid_to IS NULL OR ts.valid_to>=?))
-             ORDER BY sp.full_name
-            """, tenantId, institutionId, target.get("subject_id"), assignedTeacher,
-                day, periodNo, date, date);
-        return candidates.stream().filter(row -> {
-            UUID profile = (UUID) row.get("staff_profile_id");
-            UUID user = (UUID) row.get("user_account_id");
-            return !onLeave.contains(profile) && (user == null || !absentUsers.contains(user))
-                    && availableAsSubstitute(tenantId, institutionId, sessionId, profile, date, periodNo);
-        }).toList();
     }
 
     private void validateDemandCoverageAndLimits(UUID tenantId, UUID institutionId, UUID runId,
@@ -891,8 +659,7 @@ public class TimetableGenerationService {
     }
 
     private Map<UUID, TimetableConstraintSolver.TeacherLimit> teacherLimits(UUID tenantId, UUID institutionId,
-            UUID sessionId, LocalDate from, LocalDate through, Map<UUID, Set<Integer>> defaultDays,
-            Map<UUID, Set<Integer>> periodsByTeacher) {
+            UUID sessionId, LocalDate from, LocalDate through, Map<UUID, Set<Integer>> defaultDays) {
         Map<UUID, AvailabilityData> stored = loadAvailability(tenantId, institutionId, sessionId);
         Map<UUID, Set<String>> leaveBlocks = approvedLeaveBlocks(tenantId, institutionId, from, through, List.of());
         Map<UUID, TimetableConstraintSolver.TeacherLimit> result = new HashMap<>();
@@ -1040,7 +807,8 @@ public class TimetableGenerationService {
         return result;
     }
 
-    private String inputsHash(GenerateInput input, List<TimetableConstraintSolver.Demand> demands,
+    private String inputsHash(GenerateInput input, String effectiveScopeType, UUID departmentScope,
+            List<TimetableConstraintSolver.Demand> demands,
             Map<UUID, List<TimetableConstraintSolver.Cell>> cells,
             Map<UUID, TimetableConstraintSolver.TeacherLimit> limits,
             List<TimetableConstraintSolver.Pin> pins, List<TimetableConstraintSolver.Existing> existing,
@@ -1048,7 +816,7 @@ public class TimetableGenerationService {
         StringBuilder canonical = new StringBuilder().append(input.institutionId()).append('|')
                 .append(input.academicSessionId()).append('|').append(input.validFrom()).append('|')
                 .append(input.validTo()).append('|').append(input.seed()).append('|')
-                .append(input.scopeType()).append('|').append(input.scopeId());
+                .append(effectiveScopeType).append('|').append(input.scopeId()).append('|').append(departmentScope);
         demands.stream().sorted(Comparator.comparing(d -> d.allocationId().toString()))
                 .forEach(d -> canonical.append('|').append(d));
         cells.entrySet().stream().sorted(Map.Entry.comparingByKey())
@@ -1066,7 +834,9 @@ public class TimetableGenerationService {
         existing.stream().sorted(Comparator.comparingInt(TimetableConstraintSolver.Existing::dayOfWeek)
                 .thenComparingInt(TimetableConstraintSolver.Existing::periodNo)
                 .thenComparing(s -> String.valueOf(s.teacherId()))
-                .thenComparing(s -> String.valueOf(s.roomId()))).forEach(s -> canonical.append('|').append(s));
+                .thenComparing(s -> String.valueOf(s.roomId()))
+                .thenComparing(s -> String.valueOf(s.sectionId()))
+                .thenComparing(s -> String.valueOf(s.subjectGroupId()))).forEach(s -> canonical.append('|').append(s));
         rooms.stream().sorted(Comparator.comparing(r -> r.roomId().toString()))
                 .forEach(room -> canonical.append('|').append(room));
         try {
