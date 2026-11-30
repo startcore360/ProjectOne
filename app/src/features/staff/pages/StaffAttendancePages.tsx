@@ -297,6 +297,7 @@ export function StaffAttendanceRulesPage() {
   const [location, setLocation] = useState<AttendanceLocation | null>(null);
   const [locationConfigured, setLocationConfigured] = useState(false);
   const [locationSaving, setLocationSaving] = useState(false);
+  const [locationAccessDenied, setLocationAccessDenied] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [locationFeedback, setLocationFeedback] = useState("");
   const [weeklyDays, setWeeklyDays] = useState("7");
@@ -308,13 +309,20 @@ export function StaffAttendanceRulesPage() {
     if (!tenantId || !institutionId) return;
     setLoading(true); setError(null);
     try {
-      const [policyRes, locationRes] = await Promise.all([
-        api.get<Policy>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-policy`),
-        api.get<AttendanceLocation | null>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-location`),
-      ]);
+      const policyRes = await api.get<Policy>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-policy");
       setPolicy(policyRes.data); setWeeklyDays((policyRes.data.weeklyOffDays ?? [7]).join(","));
-      setLocationConfigured(!!locationRes.data);
-      setLocation(locationRes.data ?? { latitude: null, longitude: null, radiusMeters: 200, gpsAccuracyThresholdMeters: 50, timezone: "Asia/Kolkata", retentionDays: 180 });
+      try {
+        const locationRes = await api.get<AttendanceLocation | null>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-location");
+        setLocationConfigured(!!locationRes.data);
+        setLocation(locationRes.data ?? { latitude: null, longitude: null, radiusMeters: 200, gpsAccuracyThresholdMeters: 50, timezone: "Asia/Kolkata", retentionDays: 180 });
+        setLocationError(null); setLocationAccessDenied(false);
+      } catch (locationLoadError) {
+        const status = (locationLoadError as { response?: { status?: number } })?.response?.status;
+        setLocationAccessDenied(status === 403);
+        setLocationError(getApiErrorMessage(locationLoadError));
+        setLocationConfigured(false);
+        setLocation({ latitude: null, longitude: null, radiusMeters: 200, gpsAccuracyThresholdMeters: 50, timezone: "Asia/Kolkata", retentionDays: 180 });
+      }
     } catch (e) { setError(e); } finally { setLoading(false); }
   }, [tenantId,institutionId]);
   useEffect(() => { void load(); }, [load]);
@@ -327,8 +335,11 @@ export function StaffAttendanceRulesPage() {
       const res = await api.put<AttendanceLocation>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-location`, location);
       setLocation(res.data); setLocationConfigured(true);
       setLocationFeedback("Attendance location saved. Staff check-in now uses this GPS area.");
-    } catch (e) { setLocationError(getApiErrorMessage(e)); }
-    finally { setLocationSaving(false); }
+    } catch (e) {
+      const status = (e as { response?: { status?: number } })?.response?.status;
+      setLocationAccessDenied(status === 403);
+      setLocationError(getApiErrorMessage(e));
+    } finally { setLocationSaving(false); }
   };
   const save = async (event: FormEvent) => {
     event.preventDefault(); if (!tenantId || !institutionId || !policy) return;
@@ -375,7 +386,7 @@ export function StaffAttendanceRulesPage() {
             <TextField id="locationAccuracy" label="GPS accuracy threshold (metres)" type="number" min="1" value={String(location.gpsAccuracyThresholdMeters)} onChange={(e) => setLocation((current) => current ? { ...current, gpsAccuracyThresholdMeters: Number(e.target.value) } : current)} required />
             <TextField id="locationTimezone" label="Institution time zone" value={location.timezone} onChange={(e) => setLocation((current) => current ? { ...current, timezone: e.target.value } : current)} required />
             <TextField id="locationRetention" label="Location evidence retention (days)" type="number" min="1" value={String(location.retentionDays)} onChange={(e) => setLocation((current) => current ? { ...current, retentionDays: Number(e.target.value) } : current)} required />
-            <div className="staff-attendance-form-actions"><Button type="submit" disabled={locationSaving}>{locationSaving ? "Saving…" : "Save attendance location"}</Button></div>
+            <div className="staff-attendance-form-actions"><Button type="submit" disabled={locationSaving || locationAccessDenied}>{locationSaving ? "Saving…" : "Save attendance location"}</Button></div>
           </form>
         </Panel>
       )}
