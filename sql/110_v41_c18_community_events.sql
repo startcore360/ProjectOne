@@ -127,7 +127,7 @@ BEGIN
  SELECT capacity,status INTO v_capacity,v_status FROM app.community_event
   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id FOR UPDATE;
  IF NOT FOUND OR v_status<>'APPROVED' THEN
-  RAISE EXCEPTION 'COMMUNITY_EVENT_NOT_OPEN: RSVP is available only for approved events' USING ERRCODE='23514';
+  RAISE EXCEPTION 'COMMUNITY_EVENT_NOT_OPEN: the RSVP was not accepted because the event is not approved. Next: choose an approved event in your calendar. Contact your institution Admin if the event status is incorrect' USING ERRCODE='23514';
  END IF;
  IF TG_OP='INSERT' OR (TG_OP='UPDATE' AND NEW.status='WAITLISTED' AND OLD.status<>'WAITLISTED') THEN
   SELECT count(*) INTO v_count FROM app.community_event_rsvp
@@ -174,12 +174,12 @@ BEGIN
  SELECT scan_status,status,institution_id INTO v_scan,v_file_status,v_file_institution FROM app.file_object
   WHERE tenant_id=NEW.tenant_id AND file_id=NEW.file_id;
  IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' OR v_file_institution IS DISTINCT FROM NEW.institution_id THEN
-  RAISE EXCEPTION 'COMMUNITY_GALLERY_SCAN_PENDING: gallery images require a CLEAN scan' USING ERRCODE='23514';
+  RAISE EXCEPTION 'COMMUNITY_GALLERY_SCAN_PENDING: the gallery image is hidden because its file scan is not CLEAN. Next: wait for the scanner to complete and retry. Contact your institution Admin if the scan remains pending' USING ERRCODE='23514';
  END IF;
  SELECT status INTO v_event_status FROM app.community_event
   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id;
  IF v_event_status IS DISTINCT FROM 'COMPLETED' THEN
-  RAISE EXCEPTION 'COMMUNITY_GALLERY_EVENT_STATE: gallery items are available only after the event is completed' USING ERRCODE='23514';
+  RAISE EXCEPTION 'COMMUNITY_GALLERY_EVENT_STATE: the gallery item was not added because the event is not completed. Next: mark the event complete after its scheduled end, then retry. Contact your institution Admin if the schedule is incorrect' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
 END $$;
@@ -190,7 +190,7 @@ CREATE OR REPLACE FUNCTION app.fn_community_event_photo_consent_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NOT app.fn_community_has_photo_consent(NEW.tenant_id,NEW.institution_id,NEW.student_profile_id,'EVENT_GALLERY') THEN
-  RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: current guardian consent is required before tagging an event gallery photo'
+  RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: the gallery tag was blocked because current guardian consent is missing. Next: ask a linked guardian to grant consent or remove the tag. Contact your institution Admin if the guardian link is incorrect'
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -204,14 +204,14 @@ DECLARE v_type text; v_institution uuid; v_tenant uuid;
 BEGIN
  IF NEW.calendar_event_id IS NOT NULL THEN
   IF NEW.status NOT IN('APPROVED','COMPLETED') OR NEW.approved_by_user_id IS NULL OR NEW.approved_by_user_id=NEW.proposed_by_user_id THEN
-   RAISE EXCEPTION 'COMMUNITY_EVENT_APPROVAL_REQUIRED: event must be approved by another user before calendar publication'
+   RAISE EXCEPTION 'COMMUNITY_EVENT_APPROVAL_REQUIRED: the calendar entry was not published because the event has not been approved by another user. Next: use the existing approval inbox. Contact your institution Admin if the approval route is unavailable'
     USING ERRCODE='23514';
   END IF;
   SELECT event_type,institution_id,tenant_id INTO v_type,v_institution,v_tenant
    FROM app.academic_calendar_event
    WHERE tenant_id=NEW.tenant_id AND academic_calendar_event_id=NEW.calendar_event_id;
   IF v_tenant IS NULL OR v_type<>'COMMUNITY_EVENT' OR v_institution<>NEW.institution_id THEN
-   RAISE EXCEPTION 'COMMUNITY_EVENT_CALENDAR_LINK_INVALID: use the institution academic calendar'
+   RAISE EXCEPTION 'COMMUNITY_EVENT_CALENDAR_LINK_INVALID: the calendar link was rejected because it does not point to this institution's academic calendar. Next: retry through the existing academic calendar interface. Contact your Academic Admin if the calendar entry is missing'
     USING ERRCODE='23514';
   END IF;
  END IF;
@@ -225,7 +225,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status='REJECTED' THEN
   IF NEW.approved_by_user_id IS NULL OR NEW.approval_reason IS NULL OR char_length(btrim(NEW.approval_reason))=0 THEN
-   RAISE EXCEPTION 'COMMUNITY_EVENT_REJECTION_REASON_REQUIRED' USING ERRCODE='23514';
+   RAISE EXCEPTION 'COMMUNITY_EVENT_REJECTION_REASON_REQUIRED: the event was not rejected because an approval reason is missing. Next: enter the rejection reason in the approval inbox. Contact your institution Admin if the request cannot be updated' USING ERRCODE='23514';
   END IF;
   INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
   VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'EVENT',NEW.community_event_id,'REJECTED',NEW.approved_by_user_id,NEW.approval_reason);
