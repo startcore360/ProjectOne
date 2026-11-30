@@ -123,9 +123,17 @@ run edu360_v4_test 91_v41_timetable_generation_runs.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/91t_tests_timetable_generation_runs.sql" > /dev/null
 run edu360_v4_test 92_v41_timetable_pins.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/92t_tests_timetable_pins.sql" > /dev/null
+# C6 staff payout account revisions, shared-inbox decisions and full-number access audit.
+run edu360_v4_test 95_v41_staff_payout_bank.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/95t_tests_staff_payout_bank.sql" > /dev/null
+run edu360_v4_test 102_v41_staff_payout_bank_access_audit.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/102t_tests_staff_payout_bank_access_audit.sql" > /dev/null
 run edu360_v4_test 92r_v41_timetable_pins_rollback.sql > /dev/null
 run edu360_v4_test 91r_v41_timetable_generation_runs_rollback.sql > /dev/null
 run edu360_v4_test 90r_v41_timetable_requirements_and_teacher_availability_rollback.sql > /dev/null
+# C6 bank-detail and audit rollbacks precede the payroll schema rollback.
+run edu360_v4_test 102r_v41_staff_payout_bank_access_audit_rollback.sql > /dev/null
+run edu360_v4_test 95r_v41_staff_payout_bank_rollback.sql > /dev/null
 # C6 rollback in reverse dependency order; schema tests create no payroll rows.
 run edu360_v4_test 89r_v41_payroll_approval_lock_payslips_rollback.sql > /dev/null
 run edu360_v4_test 88r_v41_payroll_run_rollback.sql > /dev/null
