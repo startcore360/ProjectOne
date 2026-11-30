@@ -224,6 +224,25 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: /Substitutes needed today: 1/ })).toHaveAttribute("href", "/university/institutions/institution-1/staff-attendance/register");
   });
 
+  it("uses Principal and Management oversight metrics for Management", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      institutionScope: "ALL",
+      metrics: {
+        studentAttendanceToday: { status: "SUCCESS", value: { present: 120, absent: 8, onLeave: 2, marked: 130 } },
+        resultsAwaitingApproval: { status: "SUCCESS", value: 4 },
+        staffOnLeave: { status: "SUCCESS", value: 3 },
+        pendingApprovals: { status: "SUCCESS", value: 5 },
+        substitutesNeededToday: { status: "SUCCESS", value: 2 },
+      },
+    } } as never);
+    renderWorkspace("MANAGEMENT");
+    expect(await screen.findByRole("link", { name: /Attendance today: 120 present/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Results awaiting approval: 4/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Staff on leave: 3/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Pending approvals: 5/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Substitutes needed today: 2/ })).toBeInTheDocument();
+  });
+
   it("loads the active institution's figures for a College Admin in a university group", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
       totalStudents: 12, totalStaff: 3,
