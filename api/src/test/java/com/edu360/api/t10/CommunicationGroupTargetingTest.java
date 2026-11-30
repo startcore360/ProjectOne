@@ -22,6 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 
 class CommunicationGroupTargetingTest {
     @Test
@@ -34,6 +35,9 @@ class CommunicationGroupTargetingTest {
         TenantPrincipal principal = new TenantPrincipal(tenant, sender, UserType.STAFF, "Coordinator", false);
         doNothing().when(permissions).authorize(any(RbacPrincipal.class), eq("MESSAGE_SEND"),
                 any(RbacScope.class), any(RbacTarget.class));
+        when(jdbc.query(anyString(), any(ResultSetExtractor.class), any(Object[].class)))
+                .thenReturn(Map.of("templateCode", "PARENT_UPDATE", "channel", "IN_APP",
+                        "subject", "", "body", "Hello {{child_name}} in {{class_name}}"));
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(Map.of(
                 "recipient_user_id", recipient, "email", "parent@example.test", "mobile", "+910000000000",
                 "child_name", "Aarav", "class_name", "Class 7 - A", "program_name", "", "semester_name", "")));
@@ -65,6 +69,9 @@ class CommunicationGroupTargetingTest {
         TenantPrincipal principal = new TenantPrincipal(tenant, sender, UserType.STAFF, "Coordinator", false);
         doNothing().when(permissions).authorize(any(RbacPrincipal.class), eq("MESSAGE_SEND"),
                 any(RbacScope.class), any(RbacTarget.class));
+        when(jdbc.query(anyString(), any(ResultSetExtractor.class), any(Object[].class)))
+                .thenReturn(Map.of("templateCode", "PARENT_UPDATE", "channel", "IN_APP",
+                        "subject", "", "body", "Hello {{child_name}} in {{class_name}}"));
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(Map.of(
                 "recipient_user_id", recipient, "email", "staff@example.test", "mobile", "+910000000000",
                 "child_name", "", "class_name", "", "program_name", "", "semester_name", "")));
