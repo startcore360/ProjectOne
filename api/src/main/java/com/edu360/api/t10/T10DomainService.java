@@ -324,6 +324,175 @@ public class T10DomainService {
         audit.record(AuditEventType.CREATE,null,null,null,"Communication campaign "+campaign+" queued");
         return Map.of("campaignId",campaign,"firstDispatchId",first,"status","QUEUED","fallbackOrder",configured);
     }
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> messageTemplates(UUID tenant,TenantPrincipal p,UUID institution) {
+        allow(tenant,p.userAccountId(),"MESSAGE_SEND",institution);
+        return jdbc.queryForList("""
+            SELECT id,template_code,channel,subject,body,supported_variables
+              FROM app.message_template
+             WHERE tenant_id=? AND institution_id=? AND active=true
+             ORDER BY template_code,channel
+            """,tenant,institution);
+    }
+
+    @Transactional
+    public Map<String,Object> saveMessageTemplate(UUID tenant,TenantPrincipal p,CommunicationDispatchController.TemplateRequest r) {
+        allow(tenant,p.userAccountId(),"MESSAGE_SEND",r.institutionId());
+        if(r.templateCode()==null||!r.templateCode().matches("[A-Z0-9_-]{2,50}")
+                || !List.of("IN_APP","PUSH","SMS","EMAIL").contains(r.channel())
+                || r.body()==null||r.body().isBlank()||r.body().length()>4000)
+            throw new BusinessRuleViolationException("MESSAGE_TEMPLATE_INVALID","Provide a template code, supported channel and message up to 4,000 characters.");
+        Set<String> allowed=Set.of("child_name","class_name","program_name","semester_name");
+        java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("\\{\\{([a-z_]+)}}").matcher(r.body());
+        while(matcher.find()) if(!allowed.contains(matcher.group(1)))
+            throw new BusinessRuleViolationException("MESSAGE_TEMPLATE_VARIABLE_INVALID","Only child_name, class_name, program_name and semester_name template variables are supported.");
+        UUID id=UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO app.message_template(id,tenant_id,institution_id,template_code,channel,subject,body,active,supported_variables)
+            VALUES (?,?,?,?,?,?,?,true,'["child_name","class_name","program_name","semester_name"]'::jsonb)
+            ON CONFLICT(tenant_id,institution_id,template_code,channel) DO UPDATE SET
+              subject=EXCLUDED.subject,body=EXCLUDED.body,active=true,
+              supported_variables=EXCLUDED.supported_variables
+            """,id,tenant,r.institutionId(),r.templateCode(),r.channel(),r.subject(),r.body().trim());
+        audit.record(AuditEventType.EDIT,"MESSAGE_SEND","MESSAGE_TEMPLATE",id,r.institutionId(),
+            null,Map.of("templateCode",r.templateCode(),"channel",r.channel()),1,"P","SUCCESS");
+        return Map.of("templateCode",r.templateCode(),"channel",r.channel(),"status","SAVED");
+    }
+
+    @Transactional
+    public Map<String,Object> dispatchGroup(UUID tenant,TenantPrincipal p,CommunicationDispatchController.GroupDispatchRequest r) {
+        allow(tenant,p.userAccountId(),"MESSAGE_SEND",r.institutionId());
+        if(!Set.of("PARENT","STAFF").contains(Objects.toString(r.groupType(),""))
+                || !Set.of("CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER").contains(Objects.toString(r.audienceKind(),""))
+                || r.audienceId()==null)
+            throw new BusinessRuleViolationException("MESSAGE_GROUP_SCOPE_INVALID","Choose a parent or staff group and a valid class, section, department, program or semester.");
+        validateNoticeAudience(tenant,r.institutionId(),r.audienceKind(),r.audienceId());
+        Map<String,Object> template=jdbc.query("""
+            SELECT template_code,channel,subject,body FROM app.message_template
+             WHERE tenant_id=? AND institution_id=? AND id=? AND active=true
+            """,rs->rs.next()?Map.of("templateCode",rs.getString(1),"channel",rs.getString(2),
+                "subject",Objects.toString(rs.getString(3),""),"body",rs.getString(4)):null,
+            tenant,r.institutionId(),r.templateId());
+        if(template==null) throw new com.edu360.api.exception.ResourceNotFoundException("Message template not found.");
+        String audiencePredicate=switch(r.audienceKind()) {
+            case "CLASS" -> "sec.class_id=?";
+            case "SECTION" -> "sec.section_id=?";
+            case "DEPARTMENT" -> "pr.department_id=?";
+            case "PROGRAM" -> "pr.program_id=?";
+            case "SEMESTER" -> "sem.semester_id=?";
+            default -> throw new BusinessRuleViolationException("MESSAGE_GROUP_SCOPE_INVALID","Unsupported group audience.");
+        };
+        List<Map<String,Object>> recipients;
+        if("PARENT".equals(r.groupType())) {
+            recipients=jdbc.queryForList("""
+                SELECT DISTINCT gp.user_account_id AS recipient_user_id,ua.email,ua.mobile,
+                       sp.full_name AS child_name,COALESCE(sc.class_name,'') AS class_name,
+                       COALESCE(pr.program_name,'') AS program_name,COALESCE(sem.label,'') AS semester_name
+                  FROM app.student_guardian_link gl
+                  JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
+                  JOIN app.user_account ua ON ua.tenant_id=gp.tenant_id AND ua.user_account_id=gp.user_account_id AND ua.status='ACTIVE'
+                  JOIN app.student_profile sp ON sp.tenant_id=gl.tenant_id AND sp.student_profile_id=gl.student_profile_id
+                  JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id
+                    AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
+                  JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+                  LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+                 WHERE gl.tenant_id=? AND gl.status='ACTIVE' AND sp.institution_id=?
+                   AND """+audiencePredicate+"""
+                 ORDER BY gp.user_account_id,sp.full_name
+                """,tenant,r.institutionId(),r.audienceId());
+        } else if("CLASS".equals(r.audienceKind())||"SECTION".equals(r.audienceKind())) {
+            recipients=jdbc.queryForList("""
+                SELECT DISTINCT sp.user_account_id AS recipient_user_id,ua.email,ua.mobile,
+                       '' AS child_name,COALESCE(sc.class_name,'') AS class_name,
+                       '' AS program_name,'' AS semester_name
+                  FROM app.class_teacher_assignment cta
+                  JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
+                    AND sa.institution_id=cta.institution_id AND sa.status='ACTIVE'
+                    AND sa.effective_from<=current_date AND (sa.effective_to IS NULL OR sa.effective_to>=current_date)
+                  JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                  JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id AND ua.status='ACTIVE'
+                  JOIN app.section sec ON sec.tenant_id=cta.tenant_id AND sec.institution_id=cta.institution_id AND sec.section_id=cta.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                 WHERE cta.tenant_id=? AND cta.institution_id=? AND cta.effective_from<=current_date
+                   AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
+                   AND """+audiencePredicate+"""
+                 ORDER BY sp.user_account_id
+                """,tenant,r.institutionId(),r.audienceId());
+        } else {
+            recipients=jdbc.queryForList("""
+                SELECT DISTINCT sp.user_account_id AS recipient_user_id,ua.email,ua.mobile,
+                       '' AS child_name,'' AS class_name,COALESCE(pr.program_name,'') AS program_name,
+                       COALESCE(sem.label,'') AS semester_name
+                  FROM app.staff_assignment sa
+                  JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                  JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id AND ua.status='ACTIVE'
+                  LEFT JOIN app.program pr ON pr.tenant_id=sa.tenant_id AND pr.institution_id=sa.institution_id AND pr.department_id=sa.department_id
+                  LEFT JOIN app.program_year py ON py.tenant_id=pr.tenant_id AND py.institution_id=pr.institution_id AND py.program_id=pr.program_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=py.tenant_id AND sem.institution_id=py.institution_id AND sem.program_year_id=py.program_year_id
+                 WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.status='ACTIVE'
+                   AND sa.effective_from<=current_date AND (sa.effective_to IS NULL OR sa.effective_to>=current_date)
+                   AND """+audiencePredicate+"""
+                 ORDER BY sp.user_account_id
+                """,tenant,r.institutionId(),r.audienceId());
+        }
+        if(recipients.isEmpty()) throw new BusinessRuleViolationException("MESSAGE_GROUP_EMPTY","No active recipients match this audience in the selected institution.");
+        List<String> chain=List.of("IN_APP","PUSH","SMS","EMAIL");
+        List<String> requested=r.channels()==null||r.channels().isEmpty()?List.of((String)template.get("channel")):r.channels();
+        List<String> selected=chain.stream().filter(requested::contains).toList();
+        if(selected.isEmpty()) throw new BusinessRuleViolationException("CHANNEL_REQUIRED","Choose at least one supported delivery channel.");
+        int saved=0,queued=0,skipped=0;
+        for(Map<String,Object> recipient:recipients) {
+            UUID recipientId=(UUID)recipient.get("recipient_user_id");
+            List<String> permitted=new ArrayList<>();
+            for(String channel:selected) {
+                boolean optedOut=Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS(SELECT 1 FROM app.communication_opt_out
+                     WHERE tenant_id=? AND institution_id=? AND user_id=? AND channel=?
+                       AND purpose='GENERAL' AND opted_out=true)
+                    """,Boolean.class,tenant,r.institutionId(),recipientId,channel));
+                if(!optedOut) permitted.add(channel);
+            }
+            if(permitted.isEmpty()) { skipped++; continue; }
+            String message=(String)template.get("body");
+            message=message.replace("{{child_name}}",Objects.toString(recipient.get("child_name"),""))
+                .replace("{{class_name}}",Objects.toString(recipient.get("class_name"),""))
+                .replace("{{program_name}}",Objects.toString(recipient.get("program_name"),""))
+                .replace("{{semester_name}}",Objects.toString(recipient.get("semester_name"),""));
+            List<String> configured=permitted.stream().filter(channel->dispatchProviders.stream()
+                .anyMatch(provider->provider.supports(channel)&&provider.isConfigured(channel))).toList();
+            UUID campaign=UUID.randomUUID();
+            String campaignStatus=configured.isEmpty()?"WAITING_PROVIDER":"QUEUED";
+            jdbc.update("""
+                INSERT INTO app.communication_campaign(id,tenant_id,institution_id,name,template_id,target_roles_json,channels_json,status,created_by)
+                VALUES (?,?,?,?,?,'[]'::jsonb,?::jsonb,?,?)
+                """,campaign,tenant,r.institutionId(),r.groupType()+" group message",r.templateId(),
+                json(permitted),campaignStatus,p.userAccountId());
+            List<String> dispatchChannels=configured.isEmpty()?permitted:configured;
+            for(int i=0;i<dispatchChannels.size();i++) {
+                String channel=dispatchChannels.get(i);
+                jdbc.update("""
+                    INSERT INTO app.message_dispatch(id,tenant_id,institution_id,campaign_id,channel,attempt_order,
+                      recipient_user_id,phone,email,message_body,status,dispatched_by_user_id,provider_state,recipient_group)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,UUID.randomUUID(),tenant,r.institutionId(),campaign,channel,i+1,recipientId,
+                    recipient.get("mobile"),recipient.get("email"),message,
+                    configured.isEmpty()?"WAITING":(i==0?"QUEUED":"WAITING"),p.userAccountId(),
+                    configured.isEmpty()?"NOT_CONFIGURED":"PENDING",
+                    "PARENT".equals(r.groupType())?"PARENT_GROUP":"STAFF_GROUP");
+            }
+            saved++;
+            if(configured.isEmpty()) continue;
+            queued++;
+        }
+        if(saved==0) throw new BusinessRuleViolationException("MESSAGE_GROUP_OPTED_OUT","All matching recipients opted out of the selected channels. Nothing was sent; choose another permitted channel or contact your Admin.");
+        return Map.of("status",queued==0?"WAITING_PROVIDER":"QUEUED","recipientsSaved",saved,
+            "recipientsQueued",queued,"recipientsSkippedOptOut",skipped,
+            "message",queued==0?"Messages are saved but not sent yet. Ask your Admin to connect a provider.":"Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed.");
+    }
+
     @Transactional
     public Map<String,Object> recordDispatchOutcome(UUID tenant,TenantPrincipal p,UUID institution,UUID dispatchId,String status,String failureReason,String carrierMessageId) {
         allow(tenant,p.userAccountId(),"MESSAGE_SEND",institution);
