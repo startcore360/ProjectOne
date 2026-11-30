@@ -59,6 +59,17 @@ class PayrollUnlockApprovalOutcomeHandlerTest {
         verify(jdbc, never()).update(anyString(), any(), any(), any(), any(), any());
     }
 
+    @Test
+    @DisplayName("A staff payee cannot approve an unlock for a month that includes their own pay")
+    void payeeCannotApproveOwnUnlock() throws Exception {
+        stubUnlock("PENDING");
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(TENANT), eq(RUN), eq(APPROVER)))
+                .thenReturn(1);
+        assertThrows(BusinessRuleViolationException.class,
+                () -> handler.apply(TENANT, approval(), true, APPROVER));
+        verify(jdbc, never()).update(anyString(), any(), any(), any(), any(), any());
+    }
+
     private void stubUnlock(String status) throws Exception {
         when(jdbc.query(anyString(), any(ResultSetExtractor.class), eq(TENANT), eq(UNLOCK)))
                 .thenAnswer(invocation -> {
