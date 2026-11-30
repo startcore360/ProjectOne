@@ -167,6 +167,21 @@ WITH (security_invoker=true) AS
   AND status NOT IN ('RESOLVED','DISMISSED');
 GRANT SELECT ON app.v_grievance_escalation_due TO edu_app,edu_report;
 
+CREATE OR REPLACE FUNCTION app.fn_guard_certificate_self_approval()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $c16$
+BEGIN
+ IF NEW.status='APPROVED' AND OLD.status IN ('REQUESTED','NO_DUES_PENDING')
+    AND NEW.updated_by=OLD.created_by THEN
+  RAISE EXCEPTION 'CERTIFICATE_SELF_APPROVAL_FORBIDDEN';
+ END IF;
+ RETURN NEW;
+END
+$c16$;
+DROP TRIGGER IF EXISTS trg_guard_certificate_self_approval ON app.certificate_request;
+CREATE TRIGGER trg_guard_certificate_self_approval
+ BEFORE UPDATE OF status ON app.certificate_request
+ FOR EACH ROW EXECUTE FUNCTION app.fn_guard_certificate_self_approval();
+
 CREATE OR REPLACE FUNCTION app.fn_public_id_card_verify(p_hash char(64))
 RETURNS TABLE(is_valid boolean,verification_status text,cardholder_name text,institution_name text,
               card_number text,issue_date date,expiry_date date)
