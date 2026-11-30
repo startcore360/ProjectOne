@@ -46,6 +46,7 @@ public final class PayrollCalculationService {
         BigDecimal totalDeductions = money(deductions.add(lossOfPay).add(input.adjustmentDeductions()));
         BigDecimal totalEarnings = money(input.adjustmentEarnings());
         BigDecimal net = money(gross.add(totalEarnings).subtract(totalDeductions));
+        if (net.signum() < 0) throw new IllegalArgumentException("Configured deductions and recoveries exceed this month's gross pay. Review the salary rules and adjustments.");
         if (net.signum() < 0) throw new IllegalArgumentException("Deductions exceed this month's gross and adjustments; review the salary components and recovery amounts.");
 
         return new PayrollResult(input.workingDays(), input.eligibleWorkingDays(), paid,
