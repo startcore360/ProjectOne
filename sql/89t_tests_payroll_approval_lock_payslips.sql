@@ -15,6 +15,7 @@ DO $$ DECLARE n integer; BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_state_guard') THEN RAISE EXCEPTION 'DB-C6-89-02: self approval and locked-month guard required'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_line_lock_guard') OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_adjustment_lock_guard') THEN RAISE EXCEPTION 'DB-C6-89-05: submitted payroll lines and adjustments must be protected'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_unlock_request_guard') THEN RAISE EXCEPTION 'DB-C6-89-10: unlock reasons and decisions must be immutable and single-use'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_payroll_unlock_open_run') THEN RAISE EXCEPTION 'DB-C6-89-15: only one open unlock request may exist per payroll month'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_run_decision_immutable') THEN RAISE EXCEPTION 'DB-C6-89-14: payroll approval decision journal must be append-only'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_salary_view_audit_immutable') THEN RAISE EXCEPTION 'DB-C6-89-03: salary-view audit must be append-only'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_run_decision_immutable') THEN RAISE EXCEPTION 'DB-C6-89-08: payroll approval decisions must be append-only'; END IF;
