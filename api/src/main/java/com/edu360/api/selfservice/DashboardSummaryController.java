@@ -29,7 +29,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  */
 @RestController
 @RequestMapping({"/v1/tenants/{tenantId}/dashboard", "/api/tenants/{tenantId}/dashboard"})
-@Tag(name = "Dashboard", description = "Tenant-wide counts for the signed-in user's own dashboard")
+@Tag(name = "Dashboard", description = "Role- and institution-scoped dashboard metrics for the signed-in user")
 public class DashboardSummaryController {
     private static final Logger log = LoggerFactory.getLogger(DashboardSummaryController.class);
 
