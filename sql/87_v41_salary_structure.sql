@@ -132,7 +132,7 @@ CREATE INDEX ix_salary_assignment_effective ON app.staff_salary_assignment
   (tenant_id,institution_id,staff_profile_id,effective_from DESC);
 
 CREATE OR REPLACE FUNCTION app.fn_salary_assignment_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'SALARY_REVISION_IMMUTABLE: Salary revisions cannot be changed or removed; create a new approved revision.'
     USING ERRCODE='23514';
