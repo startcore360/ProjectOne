@@ -94,6 +94,22 @@ describe("PayrollPage",()=>{
     expect(screen.getByRole("link",{name:"Open staff record"})).toHaveAttribute("href","/school/staff/staff-1");
   });
 
+  it("uses the selected payroll run to list missing bank details for its exact staff lines",async()=>{
+    vi.mocked(payrollService.createDraft).mockResolvedValue({...run,status:"LOCKED"});
+    vi.mocked(payrollService.adminPayslips).mockResolvedValue([]);
+    vi.mocked(payrollService.bankAccountsForRun).mockResolvedValue([{
+      staffProfileId:"former-staff",staffCode:"FORMER-1",staffName:"Former staff member",
+      accountHolderName:null,bankName:null,maskedAccountNumber:null,ifscCode:null,effectiveFrom:null,status:"MISSING",
+    }]);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
+    fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
+    expect(await screen.findByText("Former staff member")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab",{name:"Bank export"}));
+    expect(await screen.findByText("Bank details missing")).toBeInTheDocument();
+    expect(screen.getByRole("link",{name:"Open staff record"})).toHaveAttribute("href","/school/staff/former-staff");
+  });
+
   it("shows only the masked last four digits in the Admin bank details table",async()=>{
     vi.mocked(payrollService.bankAccounts).mockResolvedValue([{
       staffProfileId:"staff-1",staffCode:"ST-1",staffName:"Staff member",
