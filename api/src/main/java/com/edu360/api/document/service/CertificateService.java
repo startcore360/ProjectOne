@@ -196,6 +196,9 @@ public class CertificateService {
     @Transactional
     public Request approve(TenantPrincipal principal, UUID requestId) {
         RequestRow row = requestRow(principal.tenantId(), requestId);
+        if(principal.userAccountId().equals(row.createdByUserId()))
+            throw new BusinessRuleViolationException("CERTIFICATE_SELF_APPROVAL_FORBIDDEN",
+                    "The person who requested this certificate cannot approve it. Ask another authorised approver.");
         UUID targetUser = studentUser(principal.tenantId(), row.studentId());
         authorize(principal, row.institutionId(), "CERTIFICATE_APPROVE",
                 targetUser == null ? RbacTarget.NONE : RbacTarget.of(targetUser));
@@ -362,6 +365,9 @@ public class CertificateService {
     @Transactional
     public void overrideNoDues(TenantPrincipal principal, UUID requestId, String reason) {
         RequestRow row = requestRow(principal.tenantId(), requestId);
+        if(principal.userAccountId().equals(row.createdByUserId()))
+            throw new BusinessRuleViolationException("CERTIFICATE_SELF_OVERRIDE_FORBIDDEN",
+                    "The person who requested this certificate cannot override its No-Dues blocker. Ask another authorised Principal.");
         UUID studentUser = studentUser(principal.tenantId(), row.studentId());
         if (studentUser != null && studentUser.equals(principal.userAccountId())) {
             throw new BusinessRuleViolationException("SELF_OVERRIDE_FORBIDDEN",
@@ -436,18 +442,19 @@ public class CertificateService {
     }
 
     private record RequestRow(UUID institutionId, UUID studentId, UUID templateId, String type,
-            String reason, String status, OffsetDateTime noDuesOverrideAt) { }
+            String reason, String status, OffsetDateTime noDuesOverrideAt,UUID createdByUserId) { }
 
     private RequestRow requestRow(UUID tenantId, UUID requestId) {
         RequestRow row = jdbc.query("""
-                SELECT cr.institution_id,cr.student_id,cr.template_id,ct.type,cr.reason,cr.status,cr.no_dues_override_at
+                SELECT cr.institution_id,cr.student_id,cr.template_id,ct.type,cr.reason,cr.status,cr.no_dues_override_at,cr.created_by
                   FROM app.certificate_request cr
                   JOIN app.certificate_template ct ON ct.tenant_id=cr.tenant_id
                    AND ct.certificate_template_id=cr.template_id
                  WHERE cr.tenant_id=? AND cr.certificate_request_id=?
                 """, rs -> rs.next() ? new RequestRow(rs.getObject(1, UUID.class),
                 rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4),
-                rs.getString(5), rs.getString(6), rs.getObject(7, OffsetDateTime.class)) : null, tenantId, requestId);
+                rs.getString(5), rs.getString(6), rs.getObject(7, OffsetDateTime.class),
+                rs.getObject(8,UUID.class)) : null, tenantId, requestId);
         if (row == null) {
             throw new ResourceNotFoundException("Certificate request " + requestId + " was not found.");
         }
