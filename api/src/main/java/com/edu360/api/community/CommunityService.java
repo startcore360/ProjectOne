@@ -360,9 +360,9 @@ public class CommunityService {
         List<Object> parameters=new ArrayList<>(List.of(p.userAccountId(),p.tenantId(),institution));
         String predicate=audiencePredicate(membership,"e",parameters);
         return jdbc.queryForList("select e.community_event_id,e.proposed_by_user_id,e.title,e.description,e.starts_at,e.ends_at,e.place,e.audience_kind,e.audience_target_id,e.capacity,e.status,e.fee_amount,e.calendar_event_id,"+
-                "(select count(*) from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='CONFIRMED') as confirmed_rsvp_count,"+
-                "(select count(*) from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='WAITLISTED') as waitlist_count,"+
-                "(select r.status from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.user_id=?) as my_rsvp_status "+
+                "(select count(*) from app.event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='CONFIRMED') as confirmed_rsvp_count,"+
+                "(select count(*) from app.event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='WAITLISTED') as waitlist_count,"+
+                "(select r.status from app.event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.user_id=?) as my_rsvp_status "+
                 "from app.event e where e.tenant_id=? and e.institution_id=? and e.status in('APPROVED','COMPLETED') and ("+predicate+") order by e.starts_at",
                 parameters.toArray());
     }
@@ -374,13 +374,13 @@ public class CommunityService {
         String eventStatus=jdbc.queryForObject("select status from app.event where tenant_id=? and institution_id=? and community_event_id=?",
                 String.class,p.tenantId(),institution,event);
         if(!"APPROVED".equals(eventStatus)) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_OPEN","RSVP is available only for approved upcoming events. Next: choose an approved event in the calendar. Contact your institution Admin if the event status looks incorrect.");
-        List<String> existing=jdbc.query("select status from app.community_event_rsvp where tenant_id=? and community_event_id=? and user_id=?",
+        List<String> existing=jdbc.query("select status from app.event_rsvp where tenant_id=? and community_event_id=? and user_id=?",
                 rs->{List<String> values=new ArrayList<>();while(rs.next())values.add(rs.getString(1));return values;},p.tenantId(),event,p.userAccountId());
         if(!existing.isEmpty()&&!"CANCELLED".equals(existing.get(0))) return existing.get(0);
         UUID rsvp=UUID.randomUUID();
-        jdbc.update("insert into app.community_event_rsvp(tenant_id,community_event_rsvp_id,institution_id,community_event_id,user_id) values(?,?,?,?,?) on conflict(tenant_id,community_event_id,user_id) do update set status='WAITLISTED',waitlist_position=null,cancelled_at=null",
+        jdbc.update("insert into app.event_rsvp(tenant_id,event_rsvp_id,institution_id,event_id,user_account_id,status,created_by,updated_by) values(?,?,?,?,?,'WAITLISTED',?,?) on conflict(tenant_id,community_event_id,user_id) do update set status='WAITLISTED',waitlist_position=null,cancelled_at=null,updated_at=now(),updated_by=excluded.updated_by",
                 p.tenantId(),rsvp,institution,event,p.userAccountId());
-        return jdbc.queryForObject("select status from app.community_event_rsvp where tenant_id=? and community_event_id=? and user_id=?",String.class,p.tenantId(),event,p.userAccountId());
+        return jdbc.queryForObject("select status from app.event_rsvp where tenant_id=? and community_event_id=? and user_id=?",String.class,p.tenantId(),event,p.userAccountId());
     }
 
     private boolean canSeeEvent(RbacPrincipal p,UUID institution,UUID event){
@@ -392,7 +392,7 @@ public class CommunityService {
     public void cancelRsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience. Next: choose an event in your permitted calendar. Contact your institution Admin if the event should be visible.");
-        int n=jdbc.update("update app.community_event_rsvp set status='CANCELLED',waitlist_position=NULL,cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
+        int n=jdbc.update("update app.event_rsvp set status='CANCELLED',waitlist_position=NULL,cancelled_at=?,updated_at=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
                 Instant.now(),Instant.now(),p.tenantId(),institution,event,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("Your registration was not cancelled because no active RSVP was found. Next: refresh the event details and check your registration status. Contact your institution Admin if it is still shown as active.");
         if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED");
@@ -406,7 +406,7 @@ public class CommunityService {
         if(eventRows.isEmpty()||!"APPROVED".equals(eventRows.get(0).get("status"))
                 ||!((java.sql.Timestamp)eventRows.get(0).get("starts_at")).toInstant().isAfter(Instant.now()))
             throw new BusinessRuleViolationException("COMMUNITY_EVENT_REMINDER_WINDOW","Reminders were not queued because the event is not approved and upcoming. Next: choose an approved future event. Contact your institution Admin if its status or schedule is incorrect.");
-        List<UUID> recipients=jdbc.query("select user_id from app.community_event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and status='CONFIRMED'",
+        List<UUID> recipients=jdbc.query("select user_id from app.event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and status='CONFIRMED'",
                 rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
                 p.tenantId(),institution,event);
         if(recipients.isEmpty()) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NO_CONFIRMED_RSVPS","Reminders were not queued because the event has no confirmed attendees. Next: check the RSVP list and retry when registrations are confirmed. Contact your institution Admin if the list is incorrect.");
@@ -418,14 +418,14 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> eventAttendees(RbacPrincipal p,UUID institution,UUID event){
         authorizeEventManager(p,institution,event);
-        return jdbc.queryForList("select r.user_id as user_account_id,u.display_name,r.status from app.community_event_rsvp r join app.user_account u on u.tenant_id=r.tenant_id and u.user_account_id=r.user_id where r.tenant_id=? and r.institution_id=? and r.community_event_id=? and r.status='CONFIRMED' order by u.display_name",
+        return jdbc.queryForList("select r.user_id as user_account_id,u.display_name,r.status from app.event_rsvp r join app.user_account u on u.tenant_id=r.tenant_id and u.user_account_id=r.user_id where r.tenant_id=? and r.institution_id=? and r.community_event_id=? and r.status='CONFIRMED' order by u.display_name",
                 p.tenantId(),institution,event);
     }
 
     @Transactional
     public void markAttendance(RbacPrincipal p,UUID institution,UUID event,UUID attendee,String status){
         authorizeEventManager(p,institution,event);
-        Integer confirmed=jdbc.queryForObject("select count(*) from app.community_event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status='CONFIRMED'",Integer.class,p.tenantId(),institution,event,attendee);
+        Integer confirmed=jdbc.queryForObject("select count(*) from app.event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status='CONFIRMED'",Integer.class,p.tenantId(),institution,event,attendee);
         if(confirmed==null||confirmed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_RSVP_REQUIRED","Attendance was not recorded because the selected person has no confirmed RSVP. Next: choose a confirmed attendee. Contact your institution Admin if the registration is correct.");
         if(!Set.of("PRESENT","ABSENT","EXCUSED").contains(status)) throw new IllegalArgumentException("Attendance was not saved because the status is invalid. Next: choose Present, Absent or Excused and retry. Contact your institution Admin if the options are incorrect.");
         jdbc.update("insert into app.community_event_attendance(tenant_id,attendance_id,institution_id,community_event_id,user_id,attendance_status,marked_by_user_id) values(?,?,?,?,?,?,?) on conflict(tenant_id,community_event_id,user_id) do update set attendance_status=excluded.attendance_status,marked_by_user_id=excluded.marked_by_user_id,marked_at=now()",
