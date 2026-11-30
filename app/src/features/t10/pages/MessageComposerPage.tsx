@@ -22,6 +22,7 @@ export default function MessageComposerPage() {
   const [statusTone, setStatusTone] = useState<"info" | "warning" | "danger">("info");
   const [usersError, setUsersError] = useState("");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? NO_ACTIONS);
+  const canSend = actions.includes("MESSAGE_SEND");
   const [history, setHistory] = useState<Array<{ id: string; channel: string; status: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>([]);
   const [historyError, setHistoryError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -85,6 +86,8 @@ export default function MessageComposerPage() {
     <PageHeader title="Communications & Dispatch" description="Send a private message to a person. If one delivery channel does not work, the next one is tried in the order set by your institution." />
     <Panel title="Compose message" description="Send direct messages through multiple fall-through notification channels.">
       <form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        {!canSend && <Notice tone="warning">You do not have permission to send messages. Ask your Admin to grant the appropriate access.</Notice>}
+        {!usersLoading && !usersError && users.length === 0 && <Notice tone="info">No active recipients are available for this institution. Ask your Admin to check staff and parent access.</Notice>}
         <SelectField
           id="msg-recipient"
           label="Recipient *"
@@ -137,7 +140,7 @@ export default function MessageComposerPage() {
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <Button
             type="submit"
-            disabled={busy || !tenant || !institution || !recipient.trim() || !body.trim() || channels.length === 0}
+            disabled={!canSend || busy || !tenant || !institution || !recipient.trim() || !body.trim() || channels.length === 0}
             busy={busy}
           >
             Queue dispatch
