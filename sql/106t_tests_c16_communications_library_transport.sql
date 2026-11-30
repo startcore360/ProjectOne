@@ -32,6 +32,9 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.notice_target'::regclass AND conname='fk_notice_target_scope') THEN
   RAISE EXCEPTION 'C16-106 tenant/institution scoped notice target FK missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.notice_target'::regclass AND conname='ck_notice_target_reference') THEN
+  RAISE EXCEPTION 'C16-106 notice role/target reference guard is missing';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='message_dispatch' AND column_name='dispatched_by_user_id')
  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='message_dispatch' AND column_name='provider_state') THEN
   RAISE EXCEPTION 'C16-106 dispatch actor/provider audit fields missing';
