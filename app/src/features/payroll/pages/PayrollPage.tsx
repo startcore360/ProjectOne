@@ -446,6 +446,7 @@ export default function PayrollPage() {
                 </Panel>
               </div>
 
+              {canManageStructure && canViewIndividualSalary && (
               <Panel title="Assign salary to a staff member" description="A submitted salary change remains pending until a different authorised person approves it in the Approvals inbox.">
                 <Notice tone="info" inline>
                   Salary changes are requests, not immediate edits. The requester cannot approve their own change. Review decisions in the <Link to="/approvals">Approvals inbox</Link>.
@@ -475,6 +476,7 @@ export default function PayrollPage() {
                     </DataTable>}
                 </div>}
               </Panel>
+              )}
             </div>
           )}
 
