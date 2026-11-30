@@ -6,7 +6,7 @@ BEGIN;
 ALTER TABLE app.community_post
  ADD COLUMN community_post_id uuid,
  ADD COLUMN post_text text NOT NULL DEFAULT '',
- ADD COLUMN audience_kind text NOT NULL DEFAULT 'INSTITUTION',
+ ADD COLUMN audience_kind text,
  ADD COLUMN audience_target_id uuid,
  ADD COLUMN submitted_at timestamptz,
  ADD COLUMN approved_by_user_id uuid,
@@ -24,9 +24,10 @@ ALTER TABLE app.community_post ADD CONSTRAINT fk_community_post_approver
 ALTER TABLE app.community_post ADD CONSTRAINT fk_community_post_pinner
  FOREIGN KEY(tenant_id,pinned_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT;
 ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_text CHECK(char_length(post_text) BETWEEN 1 AND 5000);
-ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_audience CHECK(audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS'));
+ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_audience CHECK(audience_kind IS NULL OR audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS'));
 ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_audience_target
- CHECK((audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
+ CHECK((audience_kind IS NULL AND audience_target_id IS NULL)
+ OR (audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
  OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL));
 ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_approval_pair
  CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL));
