@@ -556,6 +556,94 @@ public class TimetableGenerationService {
         }).toList();
     }
 
+    private void validateDemandCoverageAndLimits(UUID tenantId, UUID institutionId, UUID runId,
+            UUID sessionId, String scopeType, UUID sectionId, UUID teacherId, UUID departmentId) {
+        String scopeFilter = switch (scopeType) {
+            case "SECTION" -> " AND sa.section_id=?";
+            case "TEACHER" -> " AND st.staff_profile_id=?";
+            default -> "";
+        };
+        String departmentFilter = departmentId == null ? "" : " AND pr.department_id=?";
+        String sql = """
+            SELECT count(*) FROM (
+             SELECT r.subject_allocation_id,r.periods_per_week,count(ts.timetable_slot_id) AS placed
+               FROM app.subject_weekly_requirement r
+               JOIN app.subject_allocation sa ON sa.tenant_id=r.tenant_id AND sa.institution_id=r.institution_id
+                AND sa.subject_allocation_id=r.subject_allocation_id
+               JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
+                AND co.course_offering_id=sa.course_offering_id
+               JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+               LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
+               LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+               LEFT JOIN app.timetable_slot ts ON ts.tenant_id=r.tenant_id AND ts.institution_id=r.institution_id
+                AND ts.subject_allocation_id=r.subject_allocation_id AND ts.generation_run_id=?
+              WHERE r.tenant_id=? AND r.institution_id=? AND r.academic_session_id=?
+            """ + scopeFilter + departmentFilter + """
+             GROUP BY r.subject_allocation_id,r.periods_per_week
+             HAVING count(ts.timetable_slot_id)<>r.periods_per_week
+            ) incomplete
+            """;
+        List<Object> coverageArgs = new ArrayList<>(List.of(runId, tenantId, institutionId, sessionId));
+        if ("SECTION".equals(scopeType)) coverageArgs.add(sectionId);
+        if ("TEACHER".equals(scopeType)) coverageArgs.add(teacherId);
+        if (departmentId != null) coverageArgs.add(departmentId);
+        Integer incomplete = jdbc.queryForObject(sql, Integer.class, coverageArgs.toArray());
+        if (incomplete != null && incomplete > 0) {
+            throw rule("TIMETABLE_REQUIREMENT_CHANGED", "The draft no longer meets every saved weekly subject requirement. Regenerate it using the current allocations and requirements.");
+        }
+
+        Integer overLoad = jdbc.queryForObject("""
+            SELECT count(*) FROM (
+             SELECT s.teacher_id,s.day_of_week,count(*) AS periods,COALESCE(MAX(a.max_periods_per_day),6) AS allowed
+               FROM app.timetable_slot s
+               LEFT JOIN app.teacher_availability a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id
+                AND a.academic_session_id=s.academic_session_id AND a.staff_profile_id=s.teacher_id
+              WHERE s.tenant_id=? AND s.institution_id=? AND s.generation_run_id=?
+              GROUP BY s.teacher_id,s.day_of_week
+             HAVING count(*)>COALESCE(MAX(a.max_periods_per_day),6)
+             UNION ALL
+             SELECT s.teacher_id,0,count(*) AS periods,COALESCE(MAX(a.max_periods_per_week),30) AS allowed
+               FROM app.timetable_slot s
+               LEFT JOIN app.teacher_availability a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id
+                AND a.academic_session_id=s.academic_session_id AND a.staff_profile_id=s.teacher_id
+              WHERE s.tenant_id=? AND s.institution_id=? AND s.generation_run_id=?
+              GROUP BY s.teacher_id
+             HAVING count(*)>COALESCE(MAX(a.max_periods_per_week),30)
+            ) limits_exceeded
+            """, Integer.class, tenantId, institutionId, runId, tenantId, institutionId, runId);
+        if (overLoad != null && overLoad > 0) {
+            throw rule("TIMETABLE_TEACHER_LOAD_CHANGED", "A teacher's daily or weekly teaching limit is exceeded. Update availability or regenerate the timetable.");
+        }
+
+        Integer overAllocation = jdbc.queryForObject("""
+            SELECT count(*) FROM (
+             SELECT ts.subject_allocation_id,ts.day_of_week,count(*) AS periods,MAX(r.max_per_day) AS allowed
+               FROM app.timetable_slot ts
+               JOIN app.subject_weekly_requirement r ON r.tenant_id=ts.tenant_id AND r.institution_id=ts.institution_id
+                AND r.subject_allocation_id=ts.subject_allocation_id
+              WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
+              GROUP BY ts.subject_allocation_id,ts.day_of_week
+             HAVING MAX(r.max_per_day) IS NOT NULL AND count(*)>MAX(r.max_per_day)
+            ) daily_subject_limits
+            """, Integer.class, tenantId, institutionId, runId);
+        if (overAllocation != null && overAllocation > 0) {
+            throw rule("TIMETABLE_SUBJECT_DAILY_LIMIT", "A subject has more periods on one day than its saved daily maximum. Adjust the requirement or regenerate.");
+        }
+
+        Integer wrongRoom = jdbc.queryForObject("""
+            SELECT count(*) FROM app.timetable_slot ts
+              JOIN app.subject_weekly_requirement r ON r.tenant_id=ts.tenant_id AND r.institution_id=ts.institution_id
+               AND r.subject_allocation_id=ts.subject_allocation_id
+              LEFT JOIN app.room rm ON rm.tenant_id=ts.tenant_id AND rm.institution_id=ts.institution_id AND rm.room_id=ts.room_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
+               AND r.required_room_kind IS NOT NULL AND (rm.room_id IS NULL OR rm.kind<>r.required_room_kind)
+            """, Integer.class, tenantId, institutionId, runId);
+        if (wrongRoom != null && wrongRoom > 0) {
+            throw rule("TIMETABLE_ROOM_REQUIREMENT", "One or more draft lessons do not use the required room type. Assign a suitable room and try again.");
+        }
+    }
+
     private boolean availableAsSubstitute(UUID tenantId, UUID institutionId, UUID sessionId,
             UUID staffProfileId, LocalDate date, int periodNo) {
         int day = date.getDayOfWeek().getValue();
@@ -642,6 +730,8 @@ public class TimetableGenerationService {
              WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
             """, Integer.class, tenantId, institutionId, runId);
         if (pinned != null && pinned > 0) throw rule("TIMETABLE_PIN_CONFLICT", "A generated period uses a class time reserved for a fixed event. Move the lesson or update the fixed period before publishing.");
+        validateDemandCoverageAndLimits(tenantId, institutionId, runId, sessionId,
+                scopeType, sectionId, teacherId, departmentId);
         List<Map<String, Object>> runSlots = jdbc.queryForList("""
             SELECT teacher_id,day_of_week,period_no FROM app.timetable_slot
              WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
