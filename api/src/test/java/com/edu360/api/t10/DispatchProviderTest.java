@@ -35,6 +35,8 @@ class DispatchProviderTest {
         DispatchProviderResult result=provider.send(new DispatchMessage(dispatch,UUID.randomUUID(),
                 UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),
                 "EMAIL",null,"recipient@example.test","A message"));
+        assertThat(provider.isConfigured("EMAIL")).isTrue();
+        assertThat(provider.isConfigured("SMS")).isFalse();
         assertThat(result.providerMessageId()).isEqualTo("gateway-42");
         server.verify();
     }
@@ -46,6 +48,7 @@ class DispatchProviderTest {
         UUID dispatch=UUID.randomUUID();
         DispatchMessage message=new DispatchMessage(dispatch,UUID.randomUUID(),UUID.randomUUID(),
                 UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),"IN_APP",null,null,"Hello");
+        assertThat(provider.isConfigured("IN_APP")).isTrue();
         DispatchProviderResult first=provider.send(message);
         DispatchProviderResult second=provider.send(message);
         assertThat(first.providerMessageId()).isEqualTo(second.providerMessageId());
@@ -54,6 +57,8 @@ class DispatchProviderTest {
     @Test void missingGatewayConfigurationFailsClosed() {
         HttpDispatchProvider provider=new HttpDispatchProvider(RestClient.builder().build(),"","","","","","");
         DispatchMessage message=new DispatchMessage(UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),"SMS","+910000000000",null,"message");
+        assertThat(provider.supports("SMS")).isTrue();
+        assertThat(provider.isConfigured("SMS")).isFalse();
         assertThatThrownBy(() -> provider.send(message)).isInstanceOf(IllegalStateException.class).hasMessageContaining("not configured");
     }
 
