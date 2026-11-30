@@ -184,7 +184,7 @@ export default function MessageComposerPage() {
                     <td>{item.recipient}</td>
                     <td>{item.message_body}</td>
                     <td>{item.channel}</td>
-                    <td>{item.status}</td>
+                    <td>{item.status === "SENT" ? "Accepted by provider — delivery not confirmed" : item.status === "DELIVERED" ? "Delivered" : item.status === "FAILED" ? "Failed" : item.status === "WAITING" ? "Waiting for provider" : item.status}</td>
                     <td>{new Date(item.created_at).toLocaleString()}</td>
                     <td>{item.sent_at ? new Date(item.sent_at).toLocaleString() : "—"}</td>
                     <td>{item.delivered_at ? new Date(item.delivered_at).toLocaleString() : "—"}</td>
