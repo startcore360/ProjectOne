@@ -69,7 +69,7 @@ export default function LibraryCatalogPage() {
         setOverdue(await t10Api.overdue(tenant, institution));
       }
       if (can("RESERVATION_MANAGE")) setReservations(await t10Api.reservations(tenant, institution));
-      if (can("FINE_COLLECT")) setFines(await t10Api.fines(tenant, institution));
+      if (can("FINE_COLLECT") || can("CONCESSION_REQUEST")) setFines(await t10Api.fines(tenant, institution));
       if (can("CONCESSION_REQUEST") || can("CONCESSION_APPROVE")) setFineWaivers(await t10Api.fineWaivers(tenant, institution));
       if (can("LIBRARY_SETTINGS_SET")) {
         const current = await t10Api.finePolicy(tenant, institution);
@@ -259,7 +259,7 @@ export default function LibraryCatalogPage() {
       </form>
     </section>}
 
-    {can("FINE_COLLECT") && <section className="app-panel">
+    {(can("FINE_COLLECT") || can("CONCESSION_REQUEST")) && <section className="app-panel">
       <h2>Outstanding assessed fines</h2>
       <div className="app-table-wrap"><table><thead><tr><th>Book</th><th>Borrower</th><th>Fine</th><th>Outstanding</th><th>Action</th></tr></thead>
         <tbody>{fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine.borrower_user_id)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
