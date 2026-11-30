@@ -66,23 +66,21 @@ public class CommunityAudienceResolver {
             throw new UnauthorizedException("No institution is assigned to your current role. Contact your Admin.");
         }
 
-        boolean permitted = false;
-        for (UUID id : institutions) {
-            RbacScope scope = RbacScope.institution(id);
-            for (String action : COMMUNITY_ACTIONS) {
-                if (permissions.can(principal, action, scope, RbacTarget.NONE).allowed()) {
-                    permitted = true;
+        Set<UUID> permittedInstitutions=new LinkedHashSet<>();
+        for(UUID id:institutions){
+            RbacScope scope=RbacScope.institution(id);
+            for(String action:COMMUNITY_ACTIONS){
+                if(permissions.can(principal,action,scope,RbacTarget.NONE).allowed()){
+                    permittedInstitutions.add(id);
                     break;
                 }
             }
-            if (permitted) break;
         }
-        if (!permitted) {
-            throw new UnauthorizedException("Your current role cannot access Community. Contact your Admin if you need access.");
-        }
+        if(permittedInstitutions.isEmpty())
+            throw new UnauthorizedException("Your current role cannot access Community in this institution. Contact your Admin if you need access.");
 
         Set<Audience> result = new LinkedHashSet<>();
-        for (UUID id : institutions) {
+        for (UUID id : permittedInstitutions) {
             String institutionType=jdbc.queryForObject("select institution_type from app.institution where tenant_id=? and institution_id=?",
                     String.class,principal.tenantId(),id);
             boolean school="SCHOOL".equalsIgnoreCase(institutionType);
