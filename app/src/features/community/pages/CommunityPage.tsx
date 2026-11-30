@@ -27,7 +27,9 @@ export default function CommunityPage() {
   const [hiddenComments, setHiddenComments] = useState<Array<{community_comment_id:string;comment_text:string;hidden_at:string;hide_reason:string}>>([]);
   const [children, setChildren] = useState<Array<{student_profile_id:string;full_name:string;community_consent:boolean;event_gallery_consent:boolean}>>([]);
   const [consentReason, setConsentReason] = useState("");
-  const [section, setSection] = useState<Section>("feed");\n  const [eventView, setEventView] = useState<"list"|"calendar">("list");\n  const [calendarMonth, setCalendarMonth] = useState(new Date());
+  const [section, setSection] = useState<Section>("feed");
+  const [eventView, setEventView] = useState<"list"|"calendar">("list");
+  const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
