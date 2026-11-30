@@ -15,12 +15,12 @@ export default function MyPayslipsPage() {
   const [error,setError]=useState("");
 
   const load=useCallback(async()=>{
-    if(!tenantId)return;
+    if(!tenantId || !allowed){setLoading(false);return;}
     setLoading(true);setError("");
     try{setRows(await payrollService.myPayslips(tenantId));}
     catch(err){setError(getApiErrorMessage(err));}
     finally{setLoading(false);}
-  },[tenantId]);
+  },[tenantId,allowed]);
 
   useEffect(()=>{void load();},[load]);
 
