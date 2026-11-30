@@ -323,7 +323,8 @@ public class TimetableGenerationService {
         UUID departmentFilter = "DEPARTMENT".equals(active.getScopeType().name()) ? active.getDepartmentId() : null;
         if (departmentFilter != null && "ALL".equals(scopeType)) scopeType = "DEPARTMENT";
         authorize(tenantId, actor, input.institutionId(), "TIMETABLE_BUILD", departmentFilter);
-        LocalDate sessionEnd = validateSessionWindow(tenantId, input.institutionId(), input.academicSessionId(), input.validFrom(), input.validTo());
+        LocalDate sessionEnd = validateSessionWindow(tenantId, input.institutionId(),
+                input.academicSessionId(), input.validFrom(), input.validTo());
         LocalDate effectiveThrough = input.validTo() == null ? sessionEnd : input.validTo();
 
         List<AllocationData> allocations = activeAllocations(tenantId, input.institutionId(),
@@ -348,7 +349,89 @@ public class TimetableGenerationService {
                 continue;
             }
             cellsByAllocation.put(allocation.allocationId(), periodData.cells());
-            teacherWorkingDays.computeIfAbsent(allocation.staffProfileId(), ignored -> new HashSet<>()).addAll(periodData.workingDays());
+            teacherWorkingDays.computeIfAbsent(allocation.staffProfileId(), ignored -> new HashSet<>())
+                    .addAll(periodData.workingDays());
+            Map<String, Object> requirement = requirementRows.get(allocation.allocationId());
+            if (requirement == null) {
+                configurationIssues.add(message("Set the weekly period requirement for " + allocation.subjectName()
+                        + " in " + targetName(allocation) + " before generating the timetable."));
+                continue;
+            }
+            demands.add(new TimetableConstraintSolver.Demand(allocation.allocationId(), allocation.sectionId(),
+                    allocation.subjectGroupId(), allocation.staffProfileId(), allocation.subjectName(),
+                    ((Number) requirement.get("periods_per_week")).intValue(),
+                    requirement.get("max_per_day") == null ? null : ((Number) requirement.get("max_per_day")).intValue(),
+                    Boolean.TRUE.equals(requirement.get("needs_double_period")),
+                    String.valueOf(requirement.get("preferred_part_of_day")),
+                    requirement.get("required_room_kind") == null ? null : String.valueOf(requirement.get("required_room_kind"))));
+        }
+
+        Map<UUID, TimetableConstraintSolver.TeacherLimit> limits = teacherLimits(tenantId, input.institutionId(),
+                input.academicSessionId(), input.validFrom(), effectiveThrough, teacherWorkingDays);
+        List<TimetableConstraintSolver.Room> rooms = jdbc.query("""
+            SELECT room_id,kind FROM app.room WHERE tenant_id=? AND institution_id=? AND status='ACTIVE' ORDER BY room_id
+            """, (rs, n) -> new TimetableConstraintSolver.Room(rs.getObject("room_id", UUID.class), rs.getString("kind")),
+                tenantId, input.institutionId());
+        List<TimetableConstraintSolver.Pin> pins = loadPinsForSolver(
+                tenantId, input.institutionId(), input.academicSessionId(), demands);
+        List<TimetableConstraintSolver.Existing> existing = existingSlots(tenantId, input.institutionId(),
+                input.academicSessionId(), input.validFrom(), effectiveThrough,
+                scopeType, requestedSection, requestedTeacher, departmentFilter);
+        TimetableFeasibilityService.Report feasibilityReport = feasibility.analyze(demands, cellsByAllocation,
+                limits, rooms, pins, existing, teacherNames);
+        TimetableConstraintSolver.Result solved = solver.solve(demands, cellsByAllocation, limits,
+                rooms, pins, existing, input.seed(), Duration.ofSeconds(20));
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("feasibilityIssues", feasibilityReport.issues().stream()
+                .map(issue -> message(issue.message())).toList());
+        report.put("configurationIssues", configurationIssues);
+        report.put("unplaced", solved.unplaced().stream().map(item -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("subjectName", item.subjectName());
+            row.put("periodOrdinal", item.periodOrdinal());
+            row.put("reason", item.reason());
+            return row;
+        }).toList());
+        boolean feasibleDraft = feasibilityReport.feasible() && configurationIssues.isEmpty()
+                && solved.unplaced().isEmpty();
+        report.put("feasible", feasibleDraft);
+        report.put("timedOut", solved.timedOut());
+        report.put("exploredNodes", solved.exploredNodes());
+        report.put("validFrom", input.validFrom().toString());
+        report.put("validTo", effectiveThrough.toString());
+        report.put("scopeType", scopeType);
+        report.put("summary", feasibleDraft
+                ? "The draft is complete. Review the timetable and confirm publication when ready."
+                : "The draft needs attention. Review setup issues and every unplaced period before publishing.");
+        String reportJson = writeJson(report);
+        String hash = inputsHash(input, scopeType, departmentFilter, demands,
+                cellsByAllocation, limits, pins, existing, rooms);
+        UUID runId = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO app.timetable_generation_run
+             (tenant_id,generation_run_id,institution_id,department_id,academic_session_id,valid_from,valid_to,
+              scope_type,scope_section_id,scope_teacher_id,seed,inputs_hash,soft_score,status,
+              placed_period_count,unplaced_period_count,report_json,completed_at,created_by,updated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'DRAFT',?,?,?,?,?,?)
+            """, tenantId, runId, input.institutionId(), departmentFilter, input.academicSessionId(),
+                input.validFrom(), effectiveThrough, scopeType, requestedSection, requestedTeacher,
+                input.seed(), hash, solved.softScore(), solved.placements().size(), solved.unplaced().size(),
+                reportJson, java.time.Instant.now(), actor.userAccountId(), actor.userAccountId());
+        for (TimetableConstraintSolver.Placement placement : solved.placements()) {
+            jdbc.update("""
+                INSERT INTO app.timetable_slot
+                 (tenant_id,timetable_slot_id,institution_id,academic_session_id,section_id,subject_group_id,
+                  subject_allocation_id,day_of_week,period_no,start_time,end_time,room_id,is_online,status,
+                  valid_from,valid_to,generation_run_id,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,false,'DRAFT',?,?,?,?,?)
+                """, tenantId, UUID.randomUUID(), input.institutionId(), input.academicSessionId(),
+                    placement.sectionId(), placement.subjectGroupId(), placement.allocationId(),
+                    placement.dayOfWeek(), placement.periodNo(), placement.startTime(), placement.endTime(),
+                    placement.roomId(), input.validFrom(), effectiveThrough, runId,
+                    actor.userAccountId(), actor.userAccountId());
+        }
+        return getRun(tenantId, actor, input.institutionId(), runId);
     }
 
     private void validateDemandCoverageAndLimits(UUID tenantId, UUID institutionId, UUID runId,
