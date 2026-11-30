@@ -157,19 +157,31 @@ public class RolePortalReadController {
     public ResponseEntity<List<Map<String,Object>>> teacherAttendanceToMark(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); authorizeTeacherAcrossOwnInstitutions(tenantId,p,"ATTENDANCE_MARK");
         return ResponseEntity.ok(jdbc.queryForList("""
+            WITH own_staff AS (
+                SELECT sa.staff_assignment_id
+                  FROM app.staff_profile sp
+                  JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                 WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+                   AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
+            )
             SELECT DISTINCT ts.section_id,ts.institution_id,ts.period_no,ts.start_time,ts.end_time
-              FROM app.staff_profile sp
-              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
-              JOIN app.subject_allocation a ON a.tenant_id=sa.tenant_id AND a.staff_assignment_id=sa.staff_assignment_id
-              JOIN app.timetable_slot ts ON ts.tenant_id=a.tenant_id AND ts.subject_allocation_id=a.subject_allocation_id
+              FROM own_staff os
+              JOIN app.timetable_slot ts ON ts.tenant_id=? AND ts.status='PUBLISHED'
+                   AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
+                   AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
               LEFT JOIN app.attendance_session ses ON ses.tenant_id=ts.tenant_id
                    AND ses.timetable_slot_id=ts.timetable_slot_id AND ses.attendance_date=CURRENT_DATE
-             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
-               AND sa.status='ACTIVE' AND a.status='ACTIVE' AND ts.status='PUBLISHED'
-               AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
-               AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE) AND ses.attendance_session_id IS NULL
+             WHERE (
+                EXISTS (SELECT 1 FROM app.subject_allocation al
+                         WHERE al.tenant_id=ts.tenant_id AND al.subject_allocation_id=ts.subject_allocation_id
+                           AND al.staff_assignment_id=os.staff_assignment_id AND al.status='ACTIVE')
+                OR EXISTS (SELECT 1 FROM app.substitute_assignment sub
+                            WHERE sub.tenant_id=ts.tenant_id AND sub.subject_allocation_id=ts.subject_allocation_id
+                              AND sub.substitute_staff_assignment_id=os.staff_assignment_id
+                              AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date)
+             ) AND ses.attendance_session_id IS NULL
              ORDER BY ts.start_time
-            """,tenantId,p.userAccountId()));
+            """,tenantId,p.userAccountId(),tenantId));
     }
 
     @GetMapping("/teacher/homework-to-check")
