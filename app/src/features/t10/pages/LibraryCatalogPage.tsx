@@ -17,6 +17,8 @@ export default function LibraryCatalogPage() {
   const institution = useActiveInstitutionId();
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? NO_ACTIONS);
   const can = useCallback((action: string) => actions.includes(action), [actions]);
+  const canView = ["BOOK_SEARCH_RESERVE","BOOK_ISSUE_RETURN","RESERVATION_MANAGE","FINE_COLLECT",
+    "CONCESSION_REQUEST","CONCESSION_APPROVE","LIBRARY_SETTINGS_SET","CATALOG_MANAGE"].some(can);
 
   const [query, setQuery] = useState("");
   const [books, setBooks] = useState<CatalogBook[]>([]);
@@ -60,11 +62,12 @@ export default function LibraryCatalogPage() {
   const [workingDays, setWorkingDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
 
   const load = useCallback(async () => {
-    if (!tenant || !institution) { setLoading(false); return; }
+    if (!tenant || !institution || !canView) { setLoading(false); return; }
     setLoading(true); setError(""); setBooks([]); setCirculations([]); setReservations([]); setFines([]); setPolicy(null); setCopies([]); setManagedCopies([]);
     try {
-      const catalog = await t10Api.catalog(tenant, institution, query);
-      setBooks(catalog);
+      if (can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE")) {
+        setBooks(await t10Api.catalog(tenant, institution, query));
+      }
       if (can("BOOK_ISSUE_RETURN")) {
         setCirculations(await t10Api.circulations(tenant, institution));
         setOverdue(await t10Api.overdue(tenant, institution));
@@ -85,17 +88,17 @@ export default function LibraryCatalogPage() {
         setMemberPolicies(await t10Api.memberFinePolicies(tenant, institution));
       }
     } catch {
-      setError("Library data could not be loaded. Check your institution access and try again.");
+      setError("Library data could not be loaded. Check your institution access or connection, then contact your Library Admin if it continues.");
     } finally { setLoading(false); }
-  }, [tenant, institution, query, can]);
+  }, [tenant, institution, query, can, canView]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!tenant || !institution) return;
+    if (!tenant || !institution || !(can("BOOK_ISSUE_RETURN") || can("RESERVATION_MANAGE") || can("CONCESSION_REQUEST"))) return;
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((result) => setBorrowers(result.data?.users ?? []))
       .catch(() => setBorrowers([]));
-  }, [tenant, institution]);
+  }, [tenant, institution, can]);
 
   const borrowerName = (userId: string) => borrowers.find((person) => person.userAccountId === userId)?.displayName ?? "Assigned member";
 
@@ -133,12 +136,13 @@ export default function LibraryCatalogPage() {
 
   const policyValue = policy;
   return <main className="app-page">
-    <PageHeader title="Library Operations" description="Manage the library catalogue, issue and return books, handle reservations and track overdue fines set by your institution." />
+    <PageHeader title="Library Operations" description="Manage the catalogue, circulation, reservations and member-specific fines for this institution." />
+    {!canView && <p role="alert" className="app-notice app-notice--warning">You do not have permission to view library operations for this institution. Ask your Admin to grant the appropriate library access.</p>}
     {loading && <p role="status">Loading library data…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
 
-    <section className="app-panel">
+    {(can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE")) && <section className="app-panel">
       <h2>Catalog</h2>
       <label>Search title or ISBN <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search books" /></label>
       {can("CATALOG_MANAGE") && <form className="form-grid" onSubmit={(e) => submit(e, () => t10Api.addBook(tenant, {
