@@ -77,8 +77,9 @@ public class TimetableGenerationService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> requirements(UUID tenantId, TenantPrincipal actor,
             UUID institutionId, UUID academicSessionId) {
-        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", null);
-        return jdbc.queryForList("""
+        UUID department = activeDepartment(tenantId, actor);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT r.requirement_id,r.subject_allocation_id,r.periods_per_week,r.max_per_day,
                    r.needs_double_period,r.preferred_part_of_day,r.required_room_kind,
                    sub.subject_name,sp.full_name AS teacher_name,sec.section_name,sg.group_name
@@ -95,6 +96,9 @@ public class TimetableGenerationService {
              WHERE r.tenant_id=? AND r.institution_id=? AND r.academic_session_id=?
              ORDER BY sub.subject_name,COALESCE(sec.section_name,sg.group_name)
             """, tenantId, institutionId, academicSessionId);
+        return department == null ? rows : rows.stream().filter(row ->
+                department.equals(allocationDepartment(tenantId, institutionId,
+                        (UUID) row.get("subject_allocation_id"), academicSessionId))).toList();
     }
 
     @Transactional
@@ -143,8 +147,9 @@ public class TimetableGenerationService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> teacherAvailability(UUID tenantId, TenantPrincipal actor,
             UUID institutionId, UUID academicSessionId) {
-        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", null);
-        return jdbc.queryForList("""
+        UUID department = activeDepartment(tenantId, actor);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT a.teacher_availability_id,a.staff_profile_id,sp.full_name,a.working_days,
                    a.unavailable_slots,a.max_periods_per_day,a.max_periods_per_week
               FROM app.teacher_availability a
@@ -152,6 +157,8 @@ public class TimetableGenerationService {
              WHERE a.tenant_id=? AND a.institution_id=? AND a.academic_session_id=?
              ORDER BY sp.full_name
             """, tenantId, institutionId, academicSessionId);
+        return department == null ? rows : rows.stream().filter(row ->
+                department.equals(teacherDepartment(tenantId, institutionId, (UUID) row.get("staff_profile_id")))).toList();
     }
 
     @Transactional
@@ -199,8 +206,9 @@ public class TimetableGenerationService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> pins(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID academicSessionId) {
-        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", null);
-        return jdbc.queryForList("""
+        UUID department = activeDepartment(tenantId, actor);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT p.timetable_pin_id,p.section_id,p.subject_group_id,p.subject_allocation_id,p.room_id,
                    p.day_of_week,p.period_no,p.pin_label,p.status,
                    COALESCE(sec.section_name,sg.group_name) AS target_name
@@ -210,6 +218,14 @@ public class TimetableGenerationService {
              WHERE p.tenant_id=? AND p.institution_id=? AND p.academic_session_id=? AND p.status='ACTIVE'
              ORDER BY p.day_of_week,p.period_no,p.pin_label
             """, tenantId, institutionId, academicSessionId);
+        return department == null ? rows : rows.stream().filter(row -> {
+            UUID allocation = (UUID) row.get("subject_allocation_id");
+            UUID section = (UUID) row.get("section_id");
+            UUID targetDepartment = allocation != null
+                    ? allocationDepartment(tenantId, institutionId, allocation, academicSessionId)
+                    : section == null ? null : sectionDepartment(tenantId, institutionId, section);
+            return department.equals(targetDepartment);
+        }).toList();
     }
 
     @Transactional
@@ -239,7 +255,16 @@ public class TimetableGenerationService {
 
     @Transactional
     public void deactivatePin(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID pinId) {
-        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", null);
+        Map<String, Object> pin = jdbc.queryForMap("""
+            SELECT section_id,subject_group_id,subject_allocation_id,academic_session_id
+              FROM app.timetable_pin WHERE tenant_id=? AND institution_id=? AND timetable_pin_id=?
+            """, tenantId, institutionId, pinId);
+        UUID allocation = (UUID) pin.get("subject_allocation_id");
+        UUID section = (UUID) pin.get("section_id");
+        UUID session = (UUID) pin.get("academic_session_id");
+        UUID department = allocation != null ? allocationDepartment(tenantId, institutionId, allocation, session)
+                : section == null ? null : sectionDepartment(tenantId, institutionId, section);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
         if (jdbc.update("""
             UPDATE app.timetable_pin SET status='INACTIVE',updated_by=?
              WHERE tenant_id=? AND institution_id=? AND timetable_pin_id=? AND status='ACTIVE'
@@ -259,9 +284,12 @@ public class TimetableGenerationService {
         }
         UUID requestedSection = "SECTION".equals(scopeType) ? input.scopeId() : null;
         UUID requestedTeacher = "TEACHER".equals(scopeType) ? input.scopeId() : null;
-        UserRoleAssignment active = authorize(tenantId, actor, input.institutionId(), "TIMETABLE_BUILD", null);
+        UserRoleAssignment active = permissions.activeAssignment(new RbacPrincipal(tenantId, actor.userAccountId()))
+                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable generation."));
         UUID departmentFilter = "DEPARTMENT".equals(active.getScopeType().name()) ? active.getDepartmentId() : null;
-        validateSessionWindow(tenantId, input.institutionId(), input.academicSessionId(), input.validFrom(), input.validTo());
+        authorize(tenantId, actor, input.institutionId(), "TIMETABLE_BUILD", departmentFilter);
+        LocalDate sessionEnd = validateSessionWindow(tenantId, input.institutionId(), input.academicSessionId(), input.validFrom(), input.validTo());
+        LocalDate effectiveThrough = input.validTo() == null ? sessionEnd : input.validTo();
 
         List<AllocationData> allocations = activeAllocations(tenantId, input.institutionId(),
                 input.academicSessionId(), requestedSection, requestedTeacher, departmentFilter);
@@ -304,14 +332,14 @@ public class TimetableGenerationService {
         }
 
         Map<UUID, TimetableConstraintSolver.TeacherLimit> limits = teacherLimits(tenantId, input.institutionId(),
-                input.academicSessionId(), input.validFrom(), input.validTo(), teacherWorkingDays, teacherPeriods);
+                input.academicSessionId(), input.validFrom(), effectiveThrough, teacherWorkingDays, teacherPeriods);
         List<TimetableConstraintSolver.Room> rooms = jdbc.query("""
             SELECT room_id,kind FROM app.room WHERE tenant_id=? AND institution_id=? AND status='ACTIVE' ORDER BY room_id
             """, (rs, n) -> new TimetableConstraintSolver.Room(rs.getObject("room_id", UUID.class), rs.getString("kind")),
                 tenantId, input.institutionId());
         List<TimetableConstraintSolver.Pin> pins = loadPinsForSolver(tenantId, input.institutionId(), input.academicSessionId(), demands);
         List<TimetableConstraintSolver.Existing> existing = existingSlots(tenantId, input.institutionId(),
-                input.academicSessionId(), input.validFrom(), input.validTo(), scopeType, requestedSection, requestedTeacher);
+                input.academicSessionId(), input.validFrom(), effectiveThrough, scopeType, requestedSection, requestedTeacher);
         TimetableFeasibilityService.Report feasibilityReport = feasibility.analyze(demands, cellsByAllocation,
                 limits, rooms, pins, existing, teacherNames);
         TimetableConstraintSolver.Result solved = solver.solve(demands, cellsByAllocation, limits,
@@ -328,6 +356,7 @@ public class TimetableGenerationService {
             row.put("reason", item.reason());
             return row;
         }).toList());
+        report.put("feasible", feasibilityReport.feasible() && configurationIssues.isEmpty() && solved.unplaced().isEmpty());
         report.put("timedOut", solved.timedOut());
         report.put("exploredNodes", solved.exploredNodes());
         report.put("validFrom", input.validFrom().toString());
@@ -367,7 +396,8 @@ public class TimetableGenerationService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getRun(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID runId) {
-        authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", null);
+        UUID department = departmentForRun(tenantId, institutionId, runId);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", department);
         Map<String, Object> run;
         try {
             run = jdbc.queryForMap("""
@@ -412,6 +442,10 @@ public class TimetableGenerationService {
             throw rule("TIMETABLE_RUN_NOT_DRAFT", "Only a saved timetable draft can be published. Choose the latest draft or create a new version.");
         }
         int unplaced = ((Number) run.get("unplaced_period_count")).intValue();
+        Map<String, Object> storedReport = readJsonMap(run.get("report_json"));
+        if (!Boolean.TRUE.equals(storedReport.get("feasible"))) {
+            throw rule("TIMETABLE_DRAFT_NOT_FEASIBLE", "The draft has setup or capacity issues. Resolve the reported issues and generate a complete draft before publishing.");
+        }
         if (unplaced > 0) {
             throw rule("TIMETABLE_DRAFT_INCOMPLETE", "This draft still has " + unplaced
                     + " unplaced periods. Resolve each reason and generate a complete draft before publishing.");
@@ -419,9 +453,12 @@ public class TimetableGenerationService {
         Integer slots = jdbc.queryForObject("SELECT count(*) FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'",
                 Integer.class, tenantId, institutionId, runId);
         if (slots == null || slots == 0) throw rule("TIMETABLE_DRAFT_EMPTY", "This draft has no periods to publish. Generate a timetable first.");
+        LocalDate validFrom = ((Date) run.get("valid_from")).toLocalDate();
+        LocalDate validTo = run.get("valid_to") == null
+                ? validateSessionWindow(tenantId, institutionId, sessionId, validFrom, null)
+                : ((Date) run.get("valid_to")).toLocalDate();
         validateDraftConflicts(tenantId, institutionId, runId, sessionId, scopeType, sectionId, teacherId,
-                ((Date) run.get("valid_from")).toLocalDate(),
-                run.get("valid_to") == null ? null : ((Date) run.get("valid_to")).toLocalDate());
+                validFrom, validTo);
         jdbc.update("""
             UPDATE app.timetable_slot n
                SET supersedes_slot_id=(
@@ -703,12 +740,16 @@ public class TimetableGenerationService {
              WHERE tenant_id=? AND institution_id=? AND academic_session_id=?
             """, rs -> {
                 UUID teacher = rs.getObject("staff_profile_id", UUID.class);
-                List<UnavailablePeriod> unavailable = mapper.readValue(rs.getString("unavailable_slots"),
-                        new TypeReference<List<UnavailablePeriod>>() {});
-                Set<String> pairs = new HashSet<>();
-                for (UnavailablePeriod pair : unavailable) pairs.add(pair.dayOfWeek() + ":" + pair.periodNo());
-                result.put(teacher, new AvailabilityData(readSmallIntSet(rs.getArray("working_days")),
-                        Set.copyOf(pairs), rs.getInt("max_periods_per_day"), rs.getInt("max_periods_per_week")));
+                try {
+                    List<UnavailablePeriod> unavailable = mapper.readValue(rs.getString("unavailable_slots"),
+                            new TypeReference<List<UnavailablePeriod>>() {});
+                    Set<String> pairs = new HashSet<>();
+                    for (UnavailablePeriod pair : unavailable) pairs.add(pair.dayOfWeek() + ":" + pair.periodNo());
+                    result.put(teacher, new AvailabilityData(readSmallIntSet(rs.getArray("working_days")),
+                            Set.copyOf(pairs), rs.getInt("max_periods_per_day"), rs.getInt("max_periods_per_week")));
+                } catch (Exception ex) {
+                    throw new IllegalStateException("Saved teacher availability could not be read.", ex);
+                }
             }, tenantId, institutionId, sessionId);
         return result;
     }
@@ -880,7 +921,7 @@ public class TimetableGenerationService {
             """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, institutionId, runId);
     }
 
-    private void authorize(UUID tenantId, TenantPrincipal actor, UUID institutionId, String action, UUID departmentId) {
+    private UserRoleAssignment authorize(UUID tenantId, TenantPrincipal actor, UUID institutionId, String action, UUID departmentId) {
         RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
         UserRoleAssignment active = permissions.activeAssignment(principal)
                 .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable setup."));
@@ -896,9 +937,10 @@ public class TimetableGenerationService {
             }
         };
         permissions.authorize(principal, action, scope, RbacTarget.NONE);
+        return active;
     }
 
-    private void validateSessionWindow(UUID tenantId, UUID institutionId, UUID sessionId, LocalDate from, LocalDate through) {
+    private LocalDate validateSessionWindow(UUID tenantId, UUID institutionId, UUID sessionId, LocalDate from, LocalDate through) {
         Map<String, Object> session = jdbc.queryForMap("""
             SELECT start_date,end_date FROM app.academic_session
              WHERE tenant_id=? AND academic_session_id=? AND (institution_id IS NULL OR institution_id=?)
@@ -908,6 +950,7 @@ public class TimetableGenerationService {
         if (from.isBefore(start) || from.isAfter(end) || (through != null && (through.isBefore(from) || through.isAfter(end)))) {
             throw rule("TIMETABLE_VALIDITY_OUTSIDE_SESSION", "Choose timetable dates within the selected academic session.");
         }
+        return end;
     }
 
     private void validateWindow(LocalDate from, LocalDate through) {
