@@ -6,7 +6,7 @@ import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 
 export interface StudentDashboardProps {
   name: string;
-  tenantId?: string;
+  tenantId: string;
   roleCode?: string | null;
 }
 
