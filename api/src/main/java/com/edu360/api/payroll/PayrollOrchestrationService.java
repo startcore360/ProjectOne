@@ -174,7 +174,7 @@ public class PayrollOrchestrationService {
 
     private List<SalaryRevision> approvedRevisions(UUID tenantId, UUID institutionId, UUID staffId, YearMonth month) {
         return jdbc.query("""
-                SELECT a.staff_salary_assignment_id,a.effective_from,a.effective_to,a.basic_amount
+                SELECT a.staff_salary_assignment_id,a.revision_no,a.effective_from,a.effective_to,a.basic_amount
                   FROM app.staff_salary_assignment a
                   JOIN app.staff_salary_assignment_decision d
                     ON d.tenant_id=a.tenant_id AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
@@ -183,7 +183,7 @@ public class PayrollOrchestrationService {
                    AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
                  ORDER BY a.effective_from,a.revision_no
                 """, (rs, row) -> new SalaryRevision(
-                    rs.getObject("staff_salary_assignment_id", UUID.class),
+                    rs.getObject("staff_salary_assignment_id", UUID.class),rs.getInt("revision_no"),
                     rs.getDate("effective_from").toLocalDate(),
                     rs.getDate("effective_to") == null ? null : rs.getDate("effective_to").toLocalDate(),
                     rs.getBigDecimal("basic_amount")),
@@ -195,7 +195,8 @@ public class PayrollOrchestrationService {
         for (SalaryRevision revision : revisions) {
             long segmentDays = eligibleDates.stream().filter(day -> !day.isBefore(revision.effectiveFrom())
                     && (revision.effectiveTo() == null || !day.isAfter(revision.effectiveTo())))
-                    .filter(day -> revisions.stream().noneMatch(later -> later.effectiveFrom().isAfter(revision.effectiveFrom())
+                    .filter(day -> revisions.stream().noneMatch(later -> (later.effectiveFrom().isAfter(revision.effectiveFrom())
+                            || (later.effectiveFrom().isEqual(revision.effectiveFrom()) && later.revisionNo()>revision.revisionNo()))
                             && !day.isBefore(later.effectiveFrom())
                             && (later.effectiveTo() == null || !day.isAfter(later.effectiveTo()))))
                     .count();
@@ -295,7 +296,7 @@ public class PayrollOrchestrationService {
 
     private record StaffMember(UUID id, UUID userId, String staffCode, String fullName,
             LocalDate joinedOn, LocalDate leftOn, LocalDate assignmentFrom, LocalDate assignmentTo) {}
-    private record SalaryRevision(UUID id, LocalDate effectiveFrom, LocalDate effectiveTo, BigDecimal basicAmount) {}
+    private record SalaryRevision(UUID id,int revisionNo,LocalDate effectiveFrom,LocalDate effectiveTo,BigDecimal basicAmount) {}
     private record ComponentRule(String kind, BigDecimal amount, BigDecimal percentage) {}
     private record SalaryMix(BigDecimal basicMonthly, List<PayrollCalculationService.SalaryComponent> earnings,
             List<PayrollCalculationService.SalaryComponent> deductions) {}
