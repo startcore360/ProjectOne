@@ -163,6 +163,25 @@ WITH (security_invoker=true) AS
   AND status NOT IN ('RESOLVED','DISMISSED');
 GRANT SELECT ON app.v_grievance_escalation_due TO edu_app,edu_report;
 
+CREATE OR REPLACE FUNCTION app.fn_public_id_card_verify(p_hash char(64))
+RETURNS TABLE(is_valid boolean,verification_status text,cardholder_name text,institution_name text,
+              card_number text,issue_date date,expiry_date date)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=app,pg_temp AS $c16$
+ SELECT (i.status='ACTIVE' AND (i.expiry_date IS NULL OR i.expiry_date>=current_date)) AS is_valid,
+        CASE WHEN i.status<>'ACTIVE' THEN i.status
+             WHEN i.expiry_date IS NOT NULL AND i.expiry_date<current_date THEN 'EXPIRED'
+             ELSE 'VALID' END AS verification_status,
+        COALESCE(sp.full_name,st.full_name) AS cardholder_name,
+        ins.institution_name,i.card_number,i.issue_date,i.expiry_date
+   FROM app.id_card_issuance i
+   JOIN app.institution ins ON ins.tenant_id=i.tenant_id AND ins.institution_id=i.institution_id
+   LEFT JOIN app.student_profile sp ON sp.tenant_id=i.tenant_id AND sp.student_profile_id=i.student_profile_id
+   LEFT JOIN app.staff_profile st ON st.tenant_id=i.tenant_id AND st.staff_profile_id=i.staff_profile_id
+  WHERE i.qr_hash=p_hash
+$c16$;
+REVOKE ALL ON FUNCTION app.fn_public_id_card_verify(char(64)) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.fn_public_id_card_verify(char(64)) TO edu_app;
+
 -- Existing grievance case confidentiality is not weakened: these fields live on the guarded
 -- case row; no new case read policy or action code is introduced.
 UPDATE app.grievance_case g
