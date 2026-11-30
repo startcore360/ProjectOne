@@ -146,7 +146,7 @@ export default function TransportRoutePage() {
           {stopDrafts.length > 1 && <button type="button" onClick={() => setStopDrafts((current) => current.filter((_, i) => i !== index))}>Remove stop</button>}
         </fieldset>)}
         <button type="button" onClick={() => setStopDrafts((current) => [...current, emptyStop(current.length)])}>Add another stop</button>
-        <button type="submit" disabled={busy || !routeName.trim() || !vehicleNumber.trim() || !driverName.trim() || stopDrafts.some((s) => !s.name.trim())}>Create route</button>
+        <button type="submit" disabled={busy || !routeName.trim() || !vehicleNumber.trim() || !driverName.trim() || stopDrafts.some((s) => !s.name.trim() || (Number(s.feeAmount) > 0 && !s.feeStructureReference.trim()))}>Create route</button>
       </form>
     </section>}
 
