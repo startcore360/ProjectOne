@@ -30,7 +30,7 @@ export default function DashboardPage() {
   }
 
   if (user?.userType === "STUDENT") {
-    return <StudentDashboard name={name} tenantId={user.tenantId ?? ""} />;
+    return <StudentDashboard name={name} tenantId={user.tenantId ?? ""} roleCode={user.roleCode} />;
   }
 
   if (user?.userType === "GUARDIAN") {
