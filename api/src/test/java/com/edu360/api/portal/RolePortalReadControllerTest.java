@@ -163,6 +163,23 @@ class RolePortalReadControllerTest {
     }
 
     @Test
+    void teacherHomeworkMarksAndAttendanceFeedsUseOnlyAuthenticatedAllocations() {
+        TenantPrincipal teacher = new TenantPrincipal(tenant,user,UserType.STAFF,"Teacher",false);
+        Authentication teacherAuth = new UsernamePasswordAuthenticationToken(teacher,null);
+        when(jdbc.queryForList(contains("SELECT DISTINCT sa.institution_id"),eq(UUID.class),eq(tenant),eq(user)))
+                .thenReturn(List.of(institution));
+        when(permissions.can(any(),any(String.class),any(),any())).thenReturn(PermissionDecision.allow());
+
+        controller.teacherHomework(tenant,teacherAuth);
+        controller.teacherMarksDue(tenant,teacherAuth);
+        controller.teacherAttendanceToMark(tenant,teacherAuth);
+
+        verify(jdbc).queryForList(contains("a.created_by_user_id=?"),eq(tenant),eq(user),eq(user));
+        verify(jdbc).queryForList(contains("ms.section_id=al.section_id"),eq(tenant),eq(user));
+        verify(jdbc).queryForList(contains("NOT EXISTS (SELECT 1 FROM app.substitute_assignment active_sub"),eq(tenant),eq(user),eq(tenant));
+    }
+
+    @Test
     void guardianForgedStudentReferenceIsRefusedBeforeAnyDataQuery() {
         TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
         Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
