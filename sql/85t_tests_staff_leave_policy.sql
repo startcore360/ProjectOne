@@ -70,6 +70,12 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_leave_balance_staff_type_year_active') THEN
         RAISE EXCEPTION 'active leave balance uniqueness key is missing';
     END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+         WHERE n.nspname='app' AND c.relname='leave_balance' AND c.relrowsecurity AND c.relforcerowsecurity
+    ) THEN
+        RAISE EXCEPTION 'leave_balance forced RLS was not restored after duplicate reconciliation';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns
                     WHERE table_schema='app' AND table_name='leave_balance' AND column_name='balance_state') THEN
         RAISE EXCEPTION 'leave balance reconciliation state is missing';
