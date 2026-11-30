@@ -114,4 +114,17 @@ describe("GuardianChildSwitcher", () => {
     expect(screen.queryByText("Receipts")).not.toBeInTheDocument();
   });
 
+  it("hides fee and receipt tiles for a secondary guardian even when FEE_VIEW_OWN is granted", async () => {
+    get.mockResolvedValue({ data: [
+      { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:false },
+    ] });
+    renderGuardian(
+      <GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />,
+      ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN","FEE_VIEW_OWN","FEE_PAY_ONLINE"],
+    );
+    expect(await screen.findByRole("heading", { name: "Aarav Rao" })).toBeInTheDocument();
+    expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
+    expect(screen.queryByText("Receipts")).not.toBeInTheDocument();
+  });
+
 });
