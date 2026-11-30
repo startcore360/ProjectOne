@@ -23,6 +23,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.tenant.TenantContext;
 
 /**
  * Read-only C17 portal feeds. Identity and ownership always come from TenantPrincipal;
@@ -100,6 +101,32 @@ public class RolePortalReadController {
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND ses.held_status='HELD'
             """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
+    }
+
+    @GetMapping("/student/notices")
+    public ResponseEntity<List<Map<String,Object>>> studentNotices(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorize(tenantId,p,"SELF_SERVICE_VIEW",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT n.id AS item_key,n.title,n.body,n.is_urgent,n.published_at,n.expires_at
+              FROM app.notice_bulletin n
+              JOIN app.student_enrollment e ON e.tenant_id=n.tenant_id AND e.institution_id=n.institution_id
+                   AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+              JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id AND sec.section_id=e.section_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+             WHERE n.tenant_id=? AND n.institution_id=? AND n.status='PUBLISHED'
+               AND (n.expires_at IS NULL OR n.expires_at>now())
+               AND (n.target_roles_json='[]'::jsonb OR jsonb_exists(n.target_roles_json, ?))
+               AND (n.audience_kind='INSTITUTION'
+                 OR (n.audience_kind='CLASS' AND n.audience_id=sec.class_id)
+                 OR (n.audience_kind='SECTION' AND n.audience_id=sec.section_id)
+                 OR (n.audience_kind='SEMESTER' AND n.audience_id=sem.semester_id)
+                 OR (n.audience_kind='PROGRAM' AND n.audience_id=pr.program_id))
+             ORDER BY n.is_urgent DESC,n.published_at DESC
+            """,s.getStudentProfileId(),tenantId,s.getInstitutionId(),
+            java.util.Objects.toString(TenantContext.currentActiveRoleCode(),"STUDENT")));
     }
 
     @GetMapping("/student/results")
@@ -243,6 +270,32 @@ public class RolePortalReadController {
                AND ms.status IN ('DRAFT','REJECTED')
              ORDER BY ms.exam_id
             """,tenantId,p.userAccountId()),authorizedInstitutions));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/notices")
+    public ResponseEntity<List<Map<String,Object>>> guardianNotices(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId);
+        TenantPrincipal p=principal(auth,tenantId);
+        authorize(tenantId,p,"SELF_SERVICE_VIEW",s.getInstitutionId());
+        return ResponseEntity.ok(jdbc.queryForList("""
+            SELECT n.id AS item_key,n.title,n.body,n.is_urgent,n.published_at,n.expires_at
+              FROM app.notice_bulletin n
+              JOIN app.student_enrollment e ON e.tenant_id=n.tenant_id AND e.institution_id=n.institution_id
+                   AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+              JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id AND sec.section_id=e.section_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+             WHERE n.tenant_id=? AND n.institution_id=? AND n.status='PUBLISHED'
+               AND (n.expires_at IS NULL OR n.expires_at>now())
+               AND (n.target_roles_json='[]'::jsonb OR jsonb_exists(n.target_roles_json,'GUARDIAN'))
+               AND (n.audience_kind IN ('INSTITUTION','PARENTS')
+                 OR (n.audience_kind='CLASS' AND n.audience_id=sec.class_id)
+                 OR (n.audience_kind='SECTION' AND n.audience_id=sec.section_id)
+                 OR (n.audience_kind='SEMESTER' AND n.audience_id=sem.semester_id)
+                 OR (n.audience_kind='PROGRAM' AND n.audience_id=pr.program_id))
+             ORDER BY n.is_urgent DESC,n.published_at DESC
+            """,s.getStudentProfileId(),tenantId,s.getInstitutionId()));
     }
 
     @GetMapping("/guardian/children/{studentId}/attendance")
