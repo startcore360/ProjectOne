@@ -52,7 +52,13 @@ class StaffAttendanceStatusCalculatorTest {
     }
 
     @Test
-    void lessThanMinimumFullDayIsHalfDay() {
+    void belowHalfDayMinimumIsAbsentAndBelowFullDayMinimumIsHalfDay() {
+        assertThat(StaffAttendanceStatusCalculator.calculate(END, START, END,
+                START, START.plusMinutes(179), false, false, false, RULES))
+                .contains(StaffAttendanceStatusCalculator.Status.ABSENT);
+        assertThat(StaffAttendanceStatusCalculator.calculate(END, START, END,
+                START, START.plusMinutes(180), false, false, false, RULES))
+                .contains(StaffAttendanceStatusCalculator.Status.HALF_DAY);
         assertThat(StaffAttendanceStatusCalculator.calculate(END, START, END,
                 START, START.plusMinutes(359), false, false, false, RULES))
                 .contains(StaffAttendanceStatusCalculator.Status.HALF_DAY);
