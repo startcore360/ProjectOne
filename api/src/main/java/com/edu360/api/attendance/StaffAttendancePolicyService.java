@@ -151,29 +151,20 @@ public class StaffAttendancePolicyService {
     public LocationSettings saveLocation(UUID tenantId, UUID institutionId, UUID actorId, LocationSettingsRequest request) {
         validateLocation(request);
         ZoneId.of(request.timezone());
-        Integer count = jdbc.queryForObject("""
-            SELECT count(*) FROM app.institution_attendance_location
-             WHERE tenant_id=? AND institution_id=?
-            """, Integer.class, tenantId, institutionId);
-        if (count != null && count > 0) {
-            jdbc.update("""
-                UPDATE app.institution_attendance_location
-                   SET latitude=?,longitude=?,radius_meters=?,gps_accuracy_threshold_meters=?,
-                       timezone=?,retention_days=?,updated_at=now(),updated_by=?
-                 WHERE tenant_id=? AND institution_id=?
-                """, request.latitude(), request.longitude(), request.radiusMeters(),
-                    request.gpsAccuracyThresholdMeters(), request.timezone(), request.retentionDays(),
-                    actorId, tenantId, institutionId);
-        } else {
-            jdbc.update("""
-                INSERT INTO app.institution_attendance_location
-                  (tenant_id,institution_attendance_location_id,institution_id,latitude,longitude,
-                   radius_meters,gps_accuracy_threshold_meters,timezone,retention_days,created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """, tenantId, UUID.randomUUID(), institutionId, request.latitude(), request.longitude(),
-                    request.radiusMeters(), request.gpsAccuracyThresholdMeters(), request.timezone(),
-                    request.retentionDays(), actorId, actorId);
-        }
+        jdbc.update("""
+            INSERT INTO app.institution_attendance_location
+              (tenant_id,institution_attendance_location_id,institution_id,latitude,longitude,
+               radius_meters,gps_accuracy_threshold_meters,timezone,retention_days,created_by,updated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT (tenant_id,institution_id) DO UPDATE SET
+              latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,
+              radius_meters=EXCLUDED.radius_meters,
+              gps_accuracy_threshold_meters=EXCLUDED.gps_accuracy_threshold_meters,
+              timezone=EXCLUDED.timezone,retention_days=EXCLUDED.retention_days,
+              updated_by=EXCLUDED.updated_by
+            """, tenantId, UUID.randomUUID(), institutionId, request.latitude(), request.longitude(),
+                request.radiusMeters(), request.gpsAccuracyThresholdMeters(), request.timezone(),
+                request.retentionDays(), actorId, actorId);
         return getLocation(tenantId, institutionId);
     }
 
