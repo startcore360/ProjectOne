@@ -41,12 +41,14 @@ CREATE TABLE app.salary_template (
 CREATE TABLE app.salary_template_component (
   tenant_id uuid NOT NULL,
   salary_template_component_id uuid NOT NULL,
+  institution_id uuid NOT NULL,
   salary_template_id uuid NOT NULL,
   salary_component_id uuid NOT NULL,
   amount numeric(14,2),
   percentage numeric(7,4),
   PRIMARY KEY (tenant_id,salary_template_component_id),
   UNIQUE (tenant_id,salary_template_id,salary_component_id),
+  FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,salary_template_id) REFERENCES app.salary_template(tenant_id,salary_template_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,salary_component_id) REFERENCES app.salary_component(tenant_id,salary_component_id) ON DELETE RESTRICT,
   CHECK ((amount IS NOT NULL AND amount>=0 AND percentage IS NULL) OR (amount IS NULL AND percentage IS NOT NULL AND percentage>=0))
@@ -79,12 +81,14 @@ CREATE TABLE app.staff_salary_assignment (
 CREATE TABLE app.staff_salary_assignment_component (
   tenant_id uuid NOT NULL,
   assignment_component_id uuid NOT NULL,
+  institution_id uuid NOT NULL,
   staff_salary_assignment_id uuid NOT NULL,
   salary_component_id uuid NOT NULL,
   amount numeric(14,2),
   percentage numeric(7,4),
   PRIMARY KEY (tenant_id,assignment_component_id),
   UNIQUE (tenant_id,staff_salary_assignment_id,salary_component_id),
+  FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,staff_salary_assignment_id) REFERENCES app.staff_salary_assignment(tenant_id,staff_salary_assignment_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,salary_component_id) REFERENCES app.salary_component(tenant_id,salary_component_id) ON DELETE RESTRICT,
   CHECK ((amount IS NOT NULL AND amount>=0 AND percentage IS NULL) OR (amount IS NULL AND percentage IS NOT NULL AND percentage>=0))
