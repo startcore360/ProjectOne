@@ -88,7 +88,7 @@ public class PayrollSensitiveAccessService {
                 SELECT DISTINCT sp.staff_profile_id FROM app.staff_profile sp
                   JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id
                    AND sa.staff_profile_id=sp.staff_profile_id AND sa.institution_id=? AND sa.status='ACTIVE'
-                 WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.status='ACTIVE'
+                 WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                 """,rs->rs.next()?rs.getObject(1,UUID.class):null,institutionId,tenantId,principal.userAccountId());
         if(staffProfileId==null) throw new ResourceNotFoundException(
                 "No staff payslip is available for this account. Contact your institution Admin.");
