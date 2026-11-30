@@ -185,6 +185,13 @@ public class PayrollSensitiveAccessService {
             throw new BusinessRuleViolationException("BANK_EXPORT_MONTH_NOT_LOCKED",
                     "Bank export is available after the payroll month is locked.");
         }
+        java.time.LocalDate payrollMonth=jdbc.query("""
+                SELECT payroll_month FROM app.payroll_run
+                 WHERE tenant_id=? AND institution_id=? AND payroll_run_id=?
+                """,rs->rs.next()?rs.getDate(1).toLocalDate():null,tenantId,institutionId,runId);
+        if(payrollMonth==null) throw new ResourceNotFoundException(
+                "The selected payroll month could not be found in this institution.");
+        java.time.LocalDate bankDetailsAsOf=payrollMonth.withDayOfMonth(payrollMonth.lengthOfMonth());
         List<BankLine> lines=jdbc.query("""
                 SELECT l.staff_profile_id,sp.staff_code,sp.full_name,l.net_amount
                   FROM app.payroll_line l JOIN app.staff_profile sp
@@ -199,7 +206,7 @@ public class PayrollSensitiveAccessService {
             access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
                     institutionId,line.staffProfileId());
             java.util.Optional<PayrollBankDetailsReadPort.BankDetails> available=bankDetails.findForStaff(
-                    tenantId,institutionId,line.staffProfileId());
+                    tenantId,institutionId,line.staffProfileId(),bankDetailsAsOf);
             // Staff without an approved effective payout account are listed separately in the
             // export screen and deliberately omitted from the bank file (never blank columns).
             if(available.isEmpty()) continue;
