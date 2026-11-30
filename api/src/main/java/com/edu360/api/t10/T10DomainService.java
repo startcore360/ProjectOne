@@ -999,7 +999,7 @@ public class T10DomainService {
     }
 }
 
-@Component
+@org.springframework.stereotype.Component
 class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval.ApprovalOutcomeHandler {
     private final JdbcTemplate jdbc;
     private final AuditLogService audit;
