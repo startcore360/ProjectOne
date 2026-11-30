@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,8 +25,16 @@ public class T10DomainService {
     private final JdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
     private final AuditLogService audit;
-    public T10DomainService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc,PermissionEvaluatorService permissions,AuditLogService audit) {
+    private final List<DispatchProvider> dispatchProviders;
+    @Autowired
+    public T10DomainService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc,PermissionEvaluatorService permissions,
+            AuditLogService audit,List<DispatchProvider> dispatchProviders) {
         this.jdbc=jdbc; this.permissions=permissions; this.audit=audit;
+        this.dispatchProviders=List.copyOf(dispatchProviders);
+    }
+    public T10DomainService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc,PermissionEvaluatorService permissions,
+            AuditLogService audit) {
+        this(jdbc,permissions,audit,List.of());
     }
     private void allowAny(UUID tenant,UUID user,UUID institution,String... actions) {
         ScopeType active=com.edu360.api.tenant.TenantContext.currentActiveScopeType();
@@ -117,23 +126,51 @@ public class T10DomainService {
         List<String> requested=r.channels()==null||r.channels().isEmpty()?chain:r.channels();
         List<String> selected=chain.stream().filter(requested::contains).toList();
         if(selected.isEmpty()) throw new BusinessRuleViolationException("CHANNEL_REQUIRED","Choose at least one supported channel.");
+        List<String> permitted=new ArrayList<>();
+        for(String channel:selected) {
+            boolean optedOut=!channel.equals("IN_APP") && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM app.communication_opt_out
+                 WHERE tenant_id=? AND institution_id=? AND user_id=? AND channel=?
+                   AND purpose='GENERAL' AND opted_out=true)
+                """,Boolean.class,tenant,r.institutionId(),r.recipientUserId(),channel));
+            if(!optedOut) permitted.add(channel);
+        }
+        if(permitted.isEmpty()) throw new BusinessRuleViolationException("RECIPIENT_OPTED_OUT",
+                "The recipient has opted out of every selected delivery channel. Choose another permitted channel or ask your Admin.");
+        List<String> configured=permitted.stream().filter(channel -> dispatchProviders.stream()
+                .anyMatch(provider -> provider.supports(channel) && provider.isConfigured(channel))).toList();
         UUID campaign=UUID.randomUUID();
+        if(configured.isEmpty()) {
+            jdbc.update("INSERT INTO app.communication_campaign(id,tenant_id,institution_id,name,target_roles_json,channels_json,status,created_by) VALUES (?,?,?,'Saved message','[]'::jsonb,?::jsonb,'WAITING_PROVIDER',?)",
+                campaign,tenant,r.institutionId(),json(permitted),p.userAccountId());
+            for(int i=0;i<permitted.size();i++) {
+                String channel=permitted.get(i);
+                jdbc.update("""
+                    INSERT INTO app.message_dispatch(id,tenant_id,institution_id,campaign_id,channel,attempt_order,
+                        recipient_user_id,phone,email,message_body,status,dispatched_by_user_id,provider_state)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,'WAITING',?,'NOT_CONFIGURED')
+                    """,UUID.randomUUID(),tenant,r.institutionId(),campaign,channel,i+1,r.recipientUserId(),
+                        recipientPhone,recipientEmail,r.body(),p.userAccountId());
+            }
+            audit.record(AuditEventType.CREATE,null,null,null,"Communication campaign "+campaign+" saved pending provider");
+            return Map.of("campaignId",campaign,"status","WAITING_PROVIDER",
+                    "message","Messages are saved but not sent yet. Ask your Admin to connect a provider.");
+        }
         jdbc.update("INSERT INTO app.communication_campaign(id,tenant_id,institution_id,name,target_roles_json,channels_json,status,created_by) VALUES (?,?,?,'Direct dispatch','[]'::jsonb,?::jsonb,'QUEUED',?)",
-            campaign,tenant,r.institutionId(),json(selected),p.userAccountId());
-        // First selected channel is claimable; later channels remain WAITING until a failure advances the chain.
+            campaign,tenant,r.institutionId(),json(configured),p.userAccountId());
         UUID first=null;
-        for(int i=0;i<selected.size();i++) {
-            String channel=selected.get(i);
+        for(int i=0;i<configured.size();i++) {
+            String channel=configured.get(i);
             UUID id=UUID.randomUUID(); if(first==null) first=id;
             jdbc.update("""
                 INSERT INTO app.message_dispatch(id,tenant_id,institution_id,campaign_id,channel,attempt_order,
-                    recipient_user_id,phone,email,message_body,status)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
-                """,id,tenant,r.institutionId(),campaign,channel,i+1,r.recipientUserId(),recipientPhone,recipientEmail,r.body(),
-                    i==0?"QUEUED":"WAITING");
+                    recipient_user_id,phone,email,message_body,status,dispatched_by_user_id,provider_state)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,id,tenant,r.institutionId(),campaign,channel,i+1,r.recipientUserId(),recipientPhone,
+                    recipientEmail,r.body(),i==0?"QUEUED":"WAITING",p.userAccountId(),"PENDING");
         }
         audit.record(AuditEventType.CREATE,null,null,null,"Communication campaign "+campaign+" queued");
-        return Map.of("campaignId",campaign,"firstDispatchId",first,"status","QUEUED","fallbackOrder",selected);
+        return Map.of("campaignId",campaign,"firstDispatchId",first,"status","QUEUED","fallbackOrder",configured);
     }
     @Transactional
     public Map<String,Object> recordDispatchOutcome(UUID tenant,TenantPrincipal p,UUID institution,UUID dispatchId,String status,String failureReason,String carrierMessageId) {
@@ -169,7 +206,7 @@ public class T10DomainService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> dispatchHistory(UUID tenant,TenantPrincipal p,UUID institution) {
         allow(tenant,p.userAccountId(),"DELIVERY_FAILURES_VIEW",institution);
-        return jdbc.queryForList("SELECT id,channel,status,failure_reason,sent_at,delivered_at,created_at FROM app.message_dispatch WHERE tenant_id=? AND institution_id=? ORDER BY created_at DESC LIMIT 200",tenant,institution);
+        return jdbc.queryForList("SELECT id,channel,status,dispatched_by_user_id,recipient_user_id,message_body,failure_reason,sent_at,delivered_at,created_at FROM app.message_dispatch WHERE tenant_id=? AND institution_id=? ORDER BY created_at DESC LIMIT 200",tenant,institution);
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryCatalog(UUID tenant,TenantPrincipal p,UUID institution,String q) {
