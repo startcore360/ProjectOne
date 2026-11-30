@@ -321,12 +321,7 @@ public class TimetableGenerationService {
                 input.maxPeriodsPerDay(), input.maxPeriodsPerWeek(), actor.userAccountId(), actor.userAccountId(),
                 tenantId, input.institutionId(), input.staffProfileId());
         if (changed == 0) throw new ResourceNotFoundException("The selected teacher does not have an active assignment in this institution. Choose an assigned teacher and try again.");
-        return jdbc.queryForMap("""
-            SELECT teacher_availability_id,staff_profile_id,working_days,unavailable_slots,
-                   max_periods_per_day,max_periods_per_week
-              FROM app.teacher_availability
-             WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND staff_profile_id=?
-            """, tenantId, input.institutionId(), input.academicSessionId(), input.staffProfileId());
+        return Map.of("saved", true);
     }
 
     @Transactional(readOnly = true)
