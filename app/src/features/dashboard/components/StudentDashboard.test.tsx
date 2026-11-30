@@ -19,4 +19,11 @@ describe("StudentDashboard", () => {
     expect(screen.queryByText(/streak/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/badge/i)).not.toBeInTheDocument();
   });
+  it("uses Program and Semester wording for a college student", () => {
+    render(<StudentDashboard name="Asha" roleCode="STUDENT_COLLEGE" />);
+    expect(screen.getByText(/PUBLISHED TO YOUR PROGRAM AND SEMESTER/i)).toBeInTheDocument();
+    expect(screen.getByText(/your Program and Semester/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Class and Section/i)).not.toBeInTheDocument();
+  });
+
 });
