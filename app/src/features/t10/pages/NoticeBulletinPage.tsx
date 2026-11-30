@@ -34,8 +34,7 @@ export default function NoticeBulletinPage() {
     "NOTICE_PUBLISH_UNIVERSITY",
   ].some((action) => actions.includes(action));
   const canPublishUrgent = actions.includes("NOTICE_EMERGENCY");
-  const canView = actions.includes("SELF_SERVICE_VIEW") || canPublish || canPublishUrgent
-    || actions.includes("NOTICE_SUBMIT") || actions.includes("NOTICE_APPROVE");
+  const canView = actions.includes("SELF_SERVICE_VIEW") || canPublish || canPublishUrgent;
 
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [selectedInstitution, setSelectedInstitution] = useState(activeInstitution);
