@@ -142,12 +142,16 @@ public class PayrollOrchestrationService {
             SalaryMix mix = salaryMix(tenantId, revisions, eligibleDates);
             PayrollAttendanceReadPort.MonthlyAttendanceDays days =
                     attendance.forMonth(tenantId, institutionId, member.userId(), month);
+            long c5ApprovedLeaveDates = eligibleDates.stream().filter(day -> leaveMonth.approvedPeriods().stream()
+                    .anyMatch(period -> member.id().equals(period.staffProfileId())
+                            && !day.isBefore(period.startDate()) && !day.isAfter(period.endDate())))
+                    .count();
             BigDecimal unpaidLeaveDays = leaveMonth.unpaidPeriods().stream()
                     .filter(period -> member.id().equals(period.staffProfileId()))
                     .map(period -> proratedUnpaidDays(period, month))
                     .reduce(ZERO, BigDecimal::add);
-            BigDecimal paidLeaveDays = BigDecimal.valueOf(days.approvedLeaveDays())
-                    .subtract(unpaidLeaveDays).max(ZERO);
+            BigDecimal approvedLeaveDays = BigDecimal.valueOf(Math.max(days.approvedLeaveDays(), c5ApprovedLeaveDates));
+            BigDecimal paidLeaveDays = approvedLeaveDays.subtract(unpaidLeaveDays).max(ZERO);
             int present = Math.max(0, days.presentDays());
             int half = Math.max(0, days.halfDays());
             BigDecimal paidLeave = paidLeaveDays;
