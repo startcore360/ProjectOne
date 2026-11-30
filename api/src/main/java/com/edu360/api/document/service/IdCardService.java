@@ -141,6 +141,79 @@ public class IdCardService {
         return createIssuance(principal, institutionId, profile, templateId, expiryDate, "ID_CARD_ISSUE");
     }
 
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> batchAudiences(TenantPrincipal principal, UUID institutionId, String kind) {
+        authorize(principal, institutionId, "ID_CARD_ISSUE", RbacTarget.NONE);
+        if ("CLASS".equals(kind)) {
+            return jdbc.queryForList("""
+                    SELECT class_id AS value,class_name AS label
+                      FROM app.school_class
+                     WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'
+                     ORDER BY class_name
+                    """, principal.tenantId(), institutionId);
+        }
+        if ("SECTION".equals(kind)) {
+            return jdbc.queryForList("""
+                    SELECT s.section_id AS value,
+                           concat(c.class_name,' · ',s.section_name) AS label
+                      FROM app.section s
+                      JOIN app.school_class c ON c.tenant_id=s.tenant_id
+                       AND c.institution_id=s.institution_id AND c.class_id=s.class_id
+                     WHERE s.tenant_id=? AND s.institution_id=? AND s.status='ACTIVE'
+                     ORDER BY c.class_name,s.section_name
+                    """, principal.tenantId(), institutionId);
+        }
+        throw new BusinessRuleViolationException("ID_CARD_BATCH_AUDIENCE_INVALID",
+                "Choose a class or section for a student identity-card batch.");
+    }
+
+    @Transactional
+    public List<Card> issueStudentBatch(TenantPrincipal principal, UUID institutionId,
+            String audienceKind, UUID audienceId, UUID templateId, LocalDate expiryDate) {
+        authorize(principal, institutionId, "ID_CARD_ISSUE", RbacTarget.NONE);
+        if (!List.of("CLASS", "SECTION").contains(audienceKind) || audienceId == null || templateId == null) {
+            throw new BusinessRuleViolationException("ID_CARD_BATCH_AUDIENCE_INVALID",
+                    "Choose a class or section and an active identity-card template.");
+        }
+        Template selectedTemplate = template(principal.tenantId(), templateId);
+        if (!institutionId.equals(selectedTemplate.institutionId()) || !"ACTIVE".equals(selectedTemplate.status())) {
+            throw new ResourceNotFoundException("Identity-card template not found in this institution.");
+        }
+        String scopePredicate = "CLASS".equals(audienceKind) ? "sec.class_id=?" : "sec.section_id=?";
+        List<UUID> profileIds = jdbc.query("""
+                SELECT DISTINCT sp.student_profile_id
+                  FROM app.student_profile sp
+                  JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id
+                   AND se.student_profile_id=sp.student_profile_id
+                   AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
+                  JOIN app.section sec ON sec.tenant_id=se.tenant_id
+                   AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                 WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
+                   AND sec.status='ACTIVE' AND """ + scopePredicate + """
+                 ORDER BY sp.student_profile_id
+                 LIMIT 501
+                """, (rs, row) -> rs.getObject(1, UUID.class),
+                principal.tenantId(), institutionId, audienceId);
+        if (profileIds.isEmpty()) {
+            throw new BusinessRuleViolationException("ID_CARD_BATCH_EMPTY",
+                    "No actively enrolled students were found in this class or section. Check enrollment records and try again.");
+        }
+        if (profileIds.size() > 500) {
+            throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT",
+                    "A batch can issue at most 500 student cards. Choose a smaller section or process the class in sections.");
+        }
+        List<Card> issued = profileIds.stream()
+                .map(profileId -> createIssuance(principal, institutionId,
+                        profile(principal.tenantId(), institutionId, "STUDENT", profileId),
+                        templateId, expiryDate, "ID_CARD_ISSUE"))
+                .toList();
+        audit.record(new AuditEntry(AuditEventType.CREATE, "ID_CARD_ISSUE",
+                "ID_CARD_ISSUANCE", null, institutionId, null,
+                Map.of("audienceKind", audienceKind, "audienceId", audienceId.toString(),
+                        "recordCount", issued.size()), issued.size(), "P", "SUCCESS"));
+        return issued;
+    }
+
     @Transactional
     public List<Card> cards(TenantPrincipal principal, UUID institutionId) {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
