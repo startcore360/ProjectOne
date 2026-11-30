@@ -118,8 +118,7 @@ public class PromotionPreviewService {
             bySection.get(sectionId).add(student);
         }
         List<PromotionPreviewResponse.SectionPreview> sections=new ArrayList<>();
-        sectionNames.forEach((sectionId,sectionName)->sections.add(
-                new PromotionPreviewResponse.SectionPreview(sectionId,sectionName,bySection.getOrDefault(sectionId,List.of()))));
+        sectionNames.forEach((sectionId,sectionName)->sections.add(sectionPreview(sectionId,sectionName,bySection.getOrDefault(sectionId,List.of()))));
         return new PromotionPreviewResponse(runId,sections,promoted,detained,held,graduating);
     }
 
@@ -201,9 +200,17 @@ public class PromotionPreviewService {
                     (String)row.get("executionStatus"),(String)row.get("executionMessage")));
         }
         List<PromotionPreviewResponse.SectionPreview> sections=new ArrayList<>();
-        names.forEach((sectionId,sectionName)->sections.add(new PromotionPreviewResponse.SectionPreview(
-                sectionId,sectionName,grouped.getOrDefault(sectionId,List.of()))));
+        names.forEach((sectionId,sectionName)->sections.add(sectionPreview(sectionId,sectionName,grouped.getOrDefault(sectionId,List.of()))));
         return new PromotionPreviewResponse(runId,sections,promote,detain,held,graduate);
+    }
+
+    private PromotionPreviewResponse.SectionPreview sectionPreview(UUID sectionId,String sectionName,
+            List<PromotionPreviewResponse.StudentDecision> students) {
+        int promoted=(int)students.stream().filter(s->"PROMOTE".equals(s.decision())).count();
+        int detained=(int)students.stream().filter(s->"DETAIN".equals(s.decision())).count();
+        int graduating=(int)students.stream().filter(s->"GRADUATE".equals(s.decision())).count();
+        int held=students.size()-promoted-detained-graduating;
+        return new PromotionPreviewResponse.SectionPreview(sectionId,sectionName,students,promoted,detained,held,graduating);
     }
 
     private ResultOutcome resultOutcome(UUID tenantId,UUID institutionId,UUID sessionId,UUID enrollmentId) {
