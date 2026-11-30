@@ -277,13 +277,13 @@ public class TimetableService {
             .toList();
     }
 
-    @Transactional
     static UUID teacherFilterForRole(String roleCode, UUID requestedTeacherId) {
         return Set.of("CLASS_TEACHER", "SUBJECT_TEACHER", "PROFESSOR",
                 "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR").contains(roleCode)
                 ? null : requestedTeacherId;
     }
 
+    @Transactional
     public void deleteSlot(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID slotId) {
         Map<String,Object> row;
         try { row=jdbc.queryForMap("SELECT section_id,subject_allocation_id,status FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=?",tenantId,institutionId,slotId); }
