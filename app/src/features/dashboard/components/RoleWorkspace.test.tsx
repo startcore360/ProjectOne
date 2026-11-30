@@ -17,6 +17,7 @@ vi.mock("../../institution-admin/api/institutionService", () => ({
 vi.mock("../api/dashboardService", () => ({
   dashboardService: {
     getSummary: vi.fn(),
+    getMetric: vi.fn(),
   },
 }));
 
@@ -108,10 +109,13 @@ describe("RoleWorkspace", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: /Students: 4/ })).toBeInTheDocument());
   });
 
-  it("loads the live tenant summary for College Admin", async () => {
-    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { activeUsers: 27, activeSections: 9 } } as never);
+  it("loads institution-scoped metrics for College Admin", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 27, totalStaff: 9,
+      metrics: { pendingAdmissions: { status: "SUCCESS", value: 4 }, documentsPending: { status: "SUCCESS", value: 2 } },
+    } } as never);
     renderWorkspace("COLLEGE_ADMIN");
-    await waitFor(() => { expect(screen.getByText("27")).toBeInTheDocument(); expect(screen.getByText("9")).toBeInTheDocument(); });
+    await waitFor(() => { expect(screen.getByRole("link", { name: /Students: 27/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Faculty and staff: 9/ })).toBeInTheDocument(); });
     // "Academic setup" is both a work-area panel heading and a quick-navigation tile for this
     // role by design (roleDashboardCatalog.ts) - scope each query to its own role so the
     // assertion stays unambiguous instead of failing on "multiple elements found".
@@ -120,28 +124,30 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: /Users & roles/ })).toBeInTheDocument();
   });
 
-  it("loads the live summary and role panels for a College Principal", async () => {
-    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { activeUsers: 48, activeSections: 16 } } as never);
+  it("loads principal oversight metrics and role panels", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { metrics: {
+      studentAttendanceToday: { status: "SUCCESS", value: { present: 48, absent: 4, onLeave: 1, marked: 53 } },
+      resultsAwaitingApproval: { status: "SUCCESS", value: 6 },
+      staffOnLeave: { status: "SUCCESS", value: 2 },
+      pendingApprovals: { status: "SUCCESS", value: 3 },
+      substitutesNeededToday: { status: "SUCCESS", value: 1 },
+    } } } as never);
     renderWorkspace("PRINCIPAL_COLLEGE");
-    await waitFor(() => { expect(screen.getByText("48")).toBeInTheDocument(); expect(screen.getByText("16")).toBeInTheDocument(); });
+    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toBeInTheDocument(); });
     expect(screen.getByText("Approval desk")).toBeInTheDocument();
     expect(screen.getByText("Academic pulse")).toBeInTheDocument();
     expect(screen.getByText("College oversight")).toBeInTheDocument();
-    expect(screen.getByText("Approvals assigned")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
   });
 
-  it("does not show tenant-wide counts for a College Admin scoped to one institution inside a university group", async () => {
-    // The dashboard summary endpoint is tenant-wide, which is only correct when this role
-    // assignment is itself tenant-scoped (a standalone College tenant's own admin). The same
-    // COLLEGE_ADMIN role code also exists scoped to one institution inside a multi-institution
-    // university group - that case must never call the tenant-wide endpoint or show its numbers,
-    // since they would describe every institution in the university, not just this one.
+  it("loads the active institution's figures for a College Admin in a university group", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 12, totalStaff: 3,
+      metrics: { pendingAdmissions: { status: "SUCCESS", value: 1 } },
+    } } as never);
     renderWorkspace("COLLEGE_ADMIN", "INSTITUTION");
-
-    await waitFor(() => {
-      expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    });
-    expect(dashboardService.getSummary).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("link", { name: /Students: 12/ })).toBeInTheDocument());
+    expect(dashboardService.getSummary).toHaveBeenCalledWith("tenant-1");
   });
 
   it("loads the institution portfolio for University Admin", async () => {
