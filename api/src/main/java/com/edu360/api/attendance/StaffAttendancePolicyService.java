@@ -194,6 +194,12 @@ public class StaffAttendancePolicyService {
         return calendar.isHoliday(tenantId, institutionId, date);
     }
 
+    /** Shared working-day predicate for read-only consumers such as payroll. */
+    public boolean isWeeklyOff(Policy policy, LocalDate date) {
+        return StaffDailyAttendanceService.isWeeklyOff(policy.weeklyOffDays(),
+                policy.alternateSaturdayOff(), policy.alternateSaturdayAnchor(), date);
+    }
+
     public boolean hasApprovedLeave(UUID tenantId, UUID institutionId, UUID staffUserId, LocalDate date) {
         return leave.hasApprovedLeave(tenantId, institutionId, staffUserId, date);
     }
