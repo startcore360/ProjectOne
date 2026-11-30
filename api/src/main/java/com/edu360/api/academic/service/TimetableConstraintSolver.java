@@ -1,7 +1,6 @@
 package com.edu360.api.academic.service;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -65,7 +64,7 @@ public final class TimetableConstraintSolver {
         List<Existing> safeExisting = existing == null ? List.of() : existing;
         Duration budget = timeLimit == null || timeLimit.isNegative() || timeLimit.isZero()
                 ? Duration.ofSeconds(20) : timeLimit;
-        Search search = new Search(seed, Instant.now().plus(budget), safeLimits, safeExisting);
+        Search search = new Search(seed, safeLimits, safeExisting);
         List<Unit> units = buildUnits(safeDemands, safeCells, safeLimits, safeRooms, safePins, seed);
         units = units.stream().sorted(Comparator
                 .comparingInt((Unit u) -> u.candidates().stream().mapToInt(List::size).sum())
@@ -179,7 +178,6 @@ public final class TimetableConstraintSolver {
 
     private final class Search {
         private final long seed;
-        private final Instant deadline;
         private final Map<UUID, TeacherLimit> limits;
         private final Set<DayTarget> occupiedTargets = new HashSet<>();
         private final Set<TeacherPeriod> occupiedTeachers = new HashSet<>();
@@ -195,9 +193,8 @@ public final class TimetableConstraintSolver {
         private int nodes;
         private boolean timedOut;
 
-        private Search(long seed, Instant deadline, Map<UUID, TeacherLimit> limits, List<Existing> existing) {
+        private Search(long seed, Map<UUID, TeacherLimit> limits, List<Existing> existing) {
             this.seed = seed;
-            this.deadline = deadline;
             this.limits = limits;
             occupiedTimeSlots.addAll(existing);
             for (Existing slot : existing) {
@@ -217,7 +214,7 @@ public final class TimetableConstraintSolver {
 
         private void search(List<Unit> units, int index, List<Placement> placements,
                 List<Unplaced> unplaced, int score) {
-            if (nodes++ > 100_000 || Instant.now().isAfter(deadline)) {
+            if (nodes++ >= 100_000) {
                 timedOut = true;
                 return;
             }
