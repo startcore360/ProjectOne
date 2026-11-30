@@ -211,16 +211,14 @@ public class TimetableService {
             case "PROFESSOR","ASSOCIATE_PROFESSOR","ASSISTANT_PROFESSOR","SUBJECT_TEACHER" -> {
                 
                 visibilitySql="""
-                  AND EXISTS (SELECT 1 FROM app.staff_profile p WHERE p.tenant_id=ts.tenant_id
-                   AND p.user_account_id=? AND p.user_account_id=? AND p.employment_status='ACTIVE')
+                  AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                 """;
                 params.add(actor.userAccountId());
             }
             case "CLASS_TEACHER" -> {
                 
                 visibilitySql="""
-                  AND (EXISTS (SELECT 1 FROM app.staff_profile p WHERE p.tenant_id=ts.tenant_id
-                    AND p.user_account_id=? AND p.user_account_id=? AND p.employment_status='ACTIVE')
+                  AND ((sp.user_account_id=? AND sp.employment_status='ACTIVE')
                    OR EXISTS (SELECT 1 FROM app.section s WHERE s.tenant_id=ts.tenant_id
                     AND s.institution_id=ts.institution_id AND s.section_id=ts.section_id
                     AND s.class_teacher_user_id=?))
