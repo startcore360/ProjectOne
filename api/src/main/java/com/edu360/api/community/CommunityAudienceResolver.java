@@ -110,10 +110,9 @@ public class CommunityAudienceResolver {
                             UUID semester=rs.getObject("semester_id",UUID.class);
                             UUID program=rs.getObject("program_id",UUID.class);
                             UUID department=rs.getObject("department_id",UUID.class);
-                            result.add(new Audience(id,"SECTION",section));
-                            if(clazz!=null) result.add(new Audience(id,"CLASS",clazz));
-                            if(semester!=null) result.add(new Audience(id,"SEMESTER",semester));
-                            if(program!=null) result.add(new Audience(id,"PROGRAM",program));
+                            if(school){result.add(new Audience(id,"SECTION",section));if(clazz!=null)result.add(new Audience(id,"CLASS",clazz));}
+                            if(college&&semester!=null) result.add(new Audience(id,"SEMESTER",semester));
+                            if(college&&program!=null) result.add(new Audience(id,"PROGRAM",program));
                             if(department!=null) result.add(new Audience(id,"DEPARTMENT",department));
                         }
                     },principal.tenantId(),id,principal.userAccountId());
@@ -169,10 +168,9 @@ public class CommunityAudienceResolver {
                         UUID semester = rs.getObject("semester_id", UUID.class);
                         UUID program=rs.getObject("program_id",UUID.class);
                         UUID department=rs.getObject("department_id",UUID.class);
-                        result.add(new Audience(id,"SECTION",section));
-                        if(clazz!=null) result.add(new Audience(id,"CLASS",clazz));
-                        if(semester!=null) result.add(new Audience(id,"SEMESTER",semester));
-                        if(program!=null) result.add(new Audience(id,"PROGRAM",program));
+                        if(school){result.add(new Audience(id,"SECTION",section));if(clazz!=null)result.add(new Audience(id,"CLASS",clazz));}
+                        if(college&&semester!=null) result.add(new Audience(id,"SEMESTER",semester));
+                        if(college&&program!=null) result.add(new Audience(id,"PROGRAM",program));
                         if(department!=null) result.add(new Audience(id,"DEPARTMENT",department));
                     }}, principal.tenantId(), principal.userAccountId(), id);
         }
