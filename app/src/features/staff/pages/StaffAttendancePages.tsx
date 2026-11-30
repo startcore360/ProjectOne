@@ -143,6 +143,7 @@ export function StaffAttendanceCheckInPage() {
     setBusy(true); setError(null); setFeedback("");
     try {
       await api.post('/api/tenants/' + tenantId + '/me/attendance-corrections', {
+        institutionId,
         attendanceDate: correctionDate,
         checkInAt: correctionIn ? new Date(`${correctionDate}T${correctionIn}`).toISOString() : null,
         checkOutAt: correctionOut ? new Date(`${correctionDate}T${correctionOut}`).toISOString() : null,
