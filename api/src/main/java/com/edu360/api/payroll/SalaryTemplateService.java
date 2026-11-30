@@ -16,9 +16,10 @@ import com.edu360.api.rbac.RbacTarget;
 public class SalaryTemplateService {
     private final JdbcTemplate jdbc;
     private final PayrollOwnerAccessGuard access;
+    private final PayrollSensitiveAccessAudit audit;
 
-    public SalaryTemplateService(JdbcTemplate jdbc,PayrollOwnerAccessGuard access) {
-        this.jdbc=jdbc;this.access=access;
+    public SalaryTemplateService(JdbcTemplate jdbc,PayrollOwnerAccessGuard access,PayrollSensitiveAccessAudit audit) {
+        this.jdbc=jdbc;this.access=access;this.audit=audit;
     }
 
     @Transactional
@@ -56,10 +57,11 @@ public class SalaryTemplateService {
                 command.basicAmount(),command.components());
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     public List<SalaryTemplateView> list(UUID tenantId,TenantPrincipal principal,UUID institutionId) {
         access.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),institutionId,
                 "STAFF_RECORD_VIEW","SALARY_STRUCTURE_EDIT",RbacTarget.NONE);
+        audit.recordStructureView(tenantId,institutionId,principal.userAccountId(),"SALARY_TEMPLATES");
         List<TemplateHead> heads=jdbc.query("""
                 SELECT salary_template_id,staff_category,template_name,basic_amount
                   FROM app.salary_template WHERE tenant_id=? AND institution_id=? AND is_active=true
