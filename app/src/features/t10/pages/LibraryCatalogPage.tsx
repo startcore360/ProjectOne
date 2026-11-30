@@ -30,6 +30,7 @@ export default function LibraryCatalogPage() {
   const [borrowers, setBorrowers] = useState<UserSummary[]>([]);
   const [renewalDueDates, setRenewalDueDates] = useState<Record<string, string>>({});
   const [policy, setPolicy] = useState<FinePolicy | null>(null);
+  const [memberPolicies, setMemberPolicies] = useState<Array<{ member_type: "STUDENT" | "STAFF"; grace_period_days: number; daily_amount: number; maximum_amount: number; max_renewals: number }>>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,6 +82,7 @@ export default function LibraryCatalogPage() {
         const parsed = Array.isArray(current.working_days) ? current.working_days :
           typeof current.working_days === "string" ? JSON.parse(current.working_days) as number[] : [];
         setWorkingDays(parsed);
+        setMemberPolicies(await t10Api.memberFinePolicies(tenant, institution));
       }
     } catch {
       setError("Library data could not be loaded. Check your institution access and try again.");
