@@ -121,7 +121,10 @@ public class CommunityService {
                 p.tenantId(),request,institution,process,subjectType,subject,p.userAccountId(),role,p.userAccountId(),p.userAccountId());
         for(Map<String,Object> step:steps){
             String approver=String.valueOf(step.get("approver_rule"));
-            String approverRole=approver.toUpperCase().contains("PRINCIPAL")?(TenantContext.currentActiveRoleCode()!=null&&TenantContext.currentActiveRoleCode().contains("SCHOOL")?"SCHOOL_PRINCIPAL":"PRINCIPAL_COLLEGE"):approver.replaceAll("[^A-Za-z0-9_ ]","");
+            String institutionType=jdbc.queryForObject("select institution_type from app.institution where tenant_id=? and institution_id=?",String.class,p.tenantId(),institution);
+            String approverRole=approver.toUpperCase().contains("PRINCIPAL")
+                    ?("SCHOOL".equals(institutionType)?"SCHOOL_PRINCIPAL":"PRINCIPAL_COLLEGE")
+                    :approver.replaceAll("[^A-Za-z0-9_ ]","");
             jdbc.update("insert into app.approval_step(tenant_id,approval_step_id,approval_request_id,step_no,approver_role_code,decision,created_by,updated_by) values(?,?,?,?,?,'PENDING',?,?)",
                     p.tenantId(),UUID.randomUUID(),request,((Number)step.get("step_no")).shortValue(),approverRole,p.userAccountId(),p.userAccountId());
         }
@@ -169,7 +172,9 @@ public class CommunityService {
     }
 
     private boolean visiblePost(RbacPrincipal p,UUID institution,UUID post){
-        Map<String,Object> row=jdbc.queryForMap("select audience_kind,audience_target_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",p.tenantId(),institution,post);
+        List<Map<String,Object>> rows=jdbc.queryForList("select audience_kind,audience_target_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",p.tenantId(),institution,post);
+        if(rows.isEmpty()) throw new ResourceNotFoundException("The post is not available to your audience.");
+        Map<String,Object> row=rows.get(0);
         return audiences.resolve(p,institution).stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")));
     }
 
@@ -252,7 +257,7 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> events(RbacPrincipal p,UUID institution){
         requireInstitution(p,institution); List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status='APPROVED' order by starts_at",p.tenantId(),institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status in('APPROVED','COMPLETED') order by starts_at",p.tenantId(),institution);
         return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
     }
 
@@ -260,6 +265,9 @@ public class CommunityService {
     public String rsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience.");
+        List<String> existing=jdbc.query("select status from app.community_event_rsvp where tenant_id=? and community_event_id=? and user_id=?",
+                rs->{List<String> values=new ArrayList<>();while(rs.next())values.add(rs.getString(1));return values;},p.tenantId(),event,p.userAccountId());
+        if(!existing.isEmpty()&&!"CANCELLED".equals(existing.get(0))) return existing.get(0);
         UUID rsvp=UUID.randomUUID();
         jdbc.update("insert into app.community_event_rsvp(tenant_id,community_event_rsvp_id,institution_id,community_event_id,user_id) values(?,?,?,?,?) on conflict(tenant_id,community_event_id,user_id) do update set status='WAITLISTED',waitlist_position=null,cancelled_at=null",
                 p.tenantId(),rsvp,institution,event,p.userAccountId());
@@ -282,6 +290,8 @@ public class CommunityService {
     @Transactional
     public void markAttendance(RbacPrincipal p,UUID institution,UUID event,UUID attendee,String status){
         authorizeEventManager(p,institution,event);
+        Integer confirmed=jdbc.queryForObject("select count(*) from app.community_event_rsvp where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status='CONFIRMED'",Integer.class,p.tenantId(),institution,event,attendee);
+        if(confirmed==null||confirmed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_RSVP_REQUIRED","Attendance can be recorded only for a confirmed registration.");
         if(!Set.of("PRESENT","ABSENT","EXCUSED").contains(status)) throw new IllegalArgumentException("Choose a valid attendance status.");
         jdbc.update("insert into app.community_event_attendance(tenant_id,attendance_id,institution_id,community_event_id,user_id,attendance_status,marked_by_user_id) values(?,?,?,?,?,?,?) on conflict(tenant_id,community_event_id,user_id) do update set attendance_status=excluded.attendance_status,marked_by_user_id=excluded.marked_by_user_id,marked_at=now()",
                 p.tenantId(),UUID.randomUUID(),institution,event,attendee,status,p.userAccountId());
@@ -304,10 +314,23 @@ public class CommunityService {
                 p.tenantId(),UUID.randomUUID(),institution,galleryItem,student,p.userAccountId());
     }
 
+    @Transactional
+    public void completeEvent(RbacPrincipal p,UUID institution,UUID event){
+        authorizeEventManager(p,institution,event);
+        int n=jdbc.update("update app.community_event set status='COMPLETED',completed_at=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_event_id=? and status='APPROVED' and ends_at<=?",
+                Instant.now(),p.userAccountId(),p.tenantId(),institution,event,Instant.now());
+        if(n==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_ENDED","An approved event can be marked complete only after its scheduled end time.");
+    }
+
     private void authorizeEventManager(RbacPrincipal p,UUID institution,UUID event){
-        boolean allowed=permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.of(event)).allowed()
-                ||permissions.can(p,"EVENT_APPROVE",RbacScope.institution(institution),RbacTarget.of(event)).allowed();
-        if(!allowed) throw new UnauthorizedException("Only the event organiser or an event approver can manage attendance and gallery items. Contact your Admin if access is needed.");
+        List<UUID> organisers=jdbc.query("select proposed_by_user_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+                rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
+                p.tenantId(),institution,event);
+        if(organisers.isEmpty()) throw new ResourceNotFoundException("The event is unavailable.");
+        boolean organiser=p.userAccountId().equals(organisers.get(0))
+                &&permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.of(event)).allowed();
+        boolean approver=permissions.can(p,"EVENT_APPROVE",RbacScope.institution(institution),RbacTarget.of(event)).allowed();
+        if(!organiser&&!approver) throw new UnauthorizedException("Only this event's organiser or an event approver can manage attendance and gallery items. Contact your Admin if access is needed.");
     }
 
     @Transactional(readOnly=true)
