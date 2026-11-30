@@ -126,6 +126,7 @@ export default function LibraryCatalogPage() {
     } catch {
       setCopies([]);
       setIssueCopyId("");
+      setError("Available copies could not be loaded. Check the selected title and institution access, then contact your Library Admin.");
     }
   }, [tenant, institution, can]);
 
