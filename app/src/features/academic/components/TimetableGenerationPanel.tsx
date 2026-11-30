@@ -11,6 +11,7 @@ type Requirement = {requirement_id:string;subject_allocation_id:string;periods_p
 type Availability = {teacher_availability_id:string;staff_profile_id:string;full_name:string;working_days:number[]|string;unavailable_slots:Array<{dayOfWeek:number;periodNo:number}>|string;max_periods_per_day:number;max_periods_per_week:number};
 type Pin = {timetable_pin_id:string;section_id:string|null;subject_group_id:string|null;subject_allocation_id:string|null;day_of_week:number;period_no:number;pin_label:string;target_name:string};
 type Run = {generation_run_id:string;status:string;seed:number;placed_period_count:number;unplaced_period_count:number;report_json:Report|string};
+type Substitute = {staffProfileId:string;fullName:string;designation:string;availability:string};
 type Report = {feasible?:boolean;summary?:string;feasibilityIssues?:Array<{message:string}>;configurationIssues?:Array<{message:string}>;unplaced?:Array<{subjectName:string;periodOrdinal:number;reason:string}>};
 type Unavailable = {dayOfWeek:number;periodNo:number};
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
@@ -29,6 +30,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [pinSection,setPinSection]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
  const [validFrom,setValidFrom]=useState(new Date().toISOString().slice(0,10)),[validTo,setValidTo]=useState(""),[seed,setSeed]=useState("41027"),[scopeType,setScopeType]=useState("ALL"),[scopeId,setScopeId]=useState("");
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
+ const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(new Date().toISOString().slice(0,10));
+ const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false);
  const activeAllocations=useMemo(()=>allocations.filter(a=>a.status==="ACTIVE"),[allocations]);
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
@@ -83,6 +86,14 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  async function removePin(id:string){
   setBusy(true);setError("");try{await api.delete(apiPath(tenantId)+"/pins/"+id,{params:{institutionId}});await reload();}
   catch(ex){setError(err(ex,"Unable to remove the fixed period."));}finally{setBusy(false);}
+ }
+ async function findSubstitutes(e:FormEvent){
+  e.preventDefault();setSubstituteLoading(true);setError("");setSubstituteResults([]);
+  try{const res=await api.get<Substitute[]>(apiPath(tenantId)+"/substitute-suggestions",{params:{
+   institutionId,subjectAllocationId:substituteAllocation,date:substituteDate,periodNo:Number(substitutePeriod)}});
+   setSubstituteResults(res.data);
+   if(res.data.length===0)setFeedback("No available same-subject substitute was found for that period. Check staff attendance, approved leave and teacher availability.");
+  }catch(ex){setError(err(ex,"Unable to find available substitutes."));}finally{setSubstituteLoading(false);}
  }
  async function generate(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setFeedback("");setRun(null);
@@ -162,7 +173,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     {pins.map(p=><tr key={p.timetable_pin_id}><td>{p.target_name}</td><td>{DAYS[p.day_of_week-1]}</td><td>{p.period_no}</td><td>{p.pin_label}</td><td><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void removePin(p.timetable_pin_id)}>Remove</Button></td></tr>)}
    </DataTable>
   </Panel>
-  <Panel title="4. Generate and review" description="The same seed and the same saved inputs produce the same weekly arrangement. Generated periods remain DRAFT.">
+  <Panel title="5. Generate and review" description="The same seed and the same saved inputs produce the same weekly arrangement. Generated periods remain DRAFT.">
    <form onSubmit={generate} className="app-form">
     <div className="app-form-grid">
      <TextField id="c7-valid-from" label="Timetable starts" type="date" required value={validFrom} onChange={e=>setValidFrom(e.target.value)}/>
