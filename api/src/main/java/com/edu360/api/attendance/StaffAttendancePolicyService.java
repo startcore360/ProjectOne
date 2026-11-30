@@ -29,6 +29,18 @@ public class StaffAttendancePolicyService {
     }
 
     @Transactional(readOnly = true)
+    public Policy getCurrent(UUID tenantId, UUID institutionId, UUID staffUserId) {
+        String zone = jdbc.query("""
+            SELECT timezone FROM app.institution_attendance_location
+             WHERE tenant_id=? AND institution_id=?
+            """, rs -> rs.next() ? rs.getString(1) : null, tenantId, institutionId);
+        if (zone == null || zone.isBlank()) throw new BusinessRuleViolationException(
+                "INSTITUTION_TIMEZONE_REQUIRED", "Configure the institution time zone before using attendance rules.");
+        ZoneId localZone = ZoneId.of(zone);
+        return get(tenantId,institutionId,staffUserId,LocalDate.now(localZone));
+    }
+
+    @Transactional(readOnly = true)
     public Policy get(UUID tenantId, UUID institutionId, UUID staffUserId, LocalDate date) {
         Policy stored = jdbc.query("""
             SELECT grace_minutes,late_after_minutes,half_day_minutes,minimum_full_day_minutes,
