@@ -48,6 +48,30 @@ public class StaffAttendancePolicyController {
         return ResponseEntity.ok(service.save(tenantId, institutionId, principal.userAccountId(), request));
     }
 
+    @GetMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/attendance-location",
+            "/api/tenants/{tenantId}/institutions/{institutionId}/attendance-location"})
+    public ResponseEntity<StaffAttendancePolicyService.LocationSettings> getLocation(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId, Authentication authentication) {
+        TenantPrincipal principal = principal(authentication, tenantId);
+        var actor = new RbacPrincipal(tenantId, principal.userAccountId());
+        permissions.authorize(actor, "STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE",
+                permissions.targetScope(actor, institutionId, null), RbacTarget.NONE);
+        return ResponseEntity.ok(service.getLocation(tenantId, institutionId));
+    }
+
+    @PutMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/attendance-location",
+            "/api/tenants/{tenantId}/institutions/{institutionId}/attendance-location"})
+    public ResponseEntity<StaffAttendancePolicyService.LocationSettings> saveLocation(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId,
+            @RequestBody StaffAttendancePolicyService.LocationSettingsRequest request,
+            Authentication authentication) {
+        TenantPrincipal principal = principal(authentication, tenantId);
+        var actor = new RbacPrincipal(tenantId, principal.userAccountId());
+        permissions.authorize(actor, "STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE",
+                permissions.targetScope(actor, institutionId, null), RbacTarget.NONE);
+        return ResponseEntity.ok(service.saveLocation(tenantId, institutionId, principal.userAccountId(), request));
+    }
+
     private TenantPrincipal principal(Authentication authentication, UUID tenantId) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal p)
                 || !tenantId.equals(p.tenantId())) throw new AccessDeniedException("Tenant authentication required.");
