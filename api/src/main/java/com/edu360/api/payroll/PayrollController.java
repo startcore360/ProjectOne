@@ -26,13 +26,18 @@ public class PayrollController {
     private final PayrollWorkflowService workflow;
     private final PayrollPayslipService payslips;
     private final PayrollSensitiveAccessService sensitiveAccess;
+    private final PayrollAdjustmentService adjustments;
+    private final StatutoryComponentService components;
 
     public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow,
-            PayrollPayslipService payslips, PayrollSensitiveAccessService sensitiveAccess) {
+            PayrollPayslipService payslips, PayrollSensitiveAccessService sensitiveAccess,
+            PayrollAdjustmentService adjustments, StatutoryComponentService components) {
         this.payroll = payroll;
         this.workflow = workflow;
         this.payslips = payslips;
         this.sensitiveAccess = sensitiveAccess;
+        this.adjustments = adjustments;
+        this.components = components;
     }
 
     @PostMapping("/drafts")
@@ -128,6 +133,31 @@ public class PayrollController {
                                 .filename(export.filename(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
                 .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
                 .body(export.csv().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/salary-components")
+    public ResponseEntity<java.util.List<StatutoryComponentService.SalaryComponentView>> salaryComponents(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, Authentication authentication) {
+        return ResponseEntity.ok(components.list(tenantId,principal(tenantId,authentication),institutionId));
+    }
+
+    @PostMapping("/salary-components")
+    public ResponseEntity<StatutoryComponentService.SalaryComponentView> saveSalaryComponent(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @Valid @RequestBody StatutoryComponentService.ComponentCommand request,
+            Authentication authentication) {
+        return ResponseEntity.status(201).body(components.save(tenantId,
+                principal(tenantId,authentication),institutionId,request));
+    }
+
+    @PostMapping("/drafts/{runId}/lines/{lineId}/adjustments")
+    public ResponseEntity<PayrollAdjustmentService.AdjustmentResult> addAdjustment(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID runId, @PathVariable UUID lineId,
+            @Valid @RequestBody PayrollAdjustmentService.AdjustmentCommand request,
+            Authentication authentication) {
+        return ResponseEntity.status(201).body(adjustments.add(tenantId,
+                principal(tenantId,authentication),institutionId,runId,lineId,request));
     }
 
     private static TenantPrincipal principal(UUID tenantId, Authentication authentication) {
