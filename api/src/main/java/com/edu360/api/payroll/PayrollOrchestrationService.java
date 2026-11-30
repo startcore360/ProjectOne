@@ -167,13 +167,14 @@ public class PayrollOrchestrationService {
                     INSERT INTO app.payroll_line
                       (tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
                        present_days,half_days,paid_leave_days,loss_of_pay_days,working_days,
-                       basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note,is_run_creator_payee)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """, tenantId, UUID.randomUUID(), runId, institutionId, member.id(),
                     present, half, paidLeave, result.lossOfPayDays(), workingCount,
                     result.basicAmount(),
                     result.gross().subtract(result.basicAmount()),
-                    result.componentDeductions(), result.lossOfPayAmount(), result.gross(), result.net(), note);
+                    result.componentDeductions(), result.lossOfPayAmount(), result.gross(), result.net(), note,
+                    member.userId().equals(actor));
         }
     }
 
@@ -252,7 +253,7 @@ public class PayrollOrchestrationService {
         List<PayrollStaffLine> lines = jdbc.query("""
                 SELECT sp.staff_profile_id,sp.full_name,sp.staff_code,l.present_days,l.half_days,
                        l.paid_leave_days,l.loss_of_pay_days,l.working_days,l.basic_amount,l.earnings,
-                       l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.calculation_note
+                       l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.calculation_note,l.is_run_creator_payee
                   FROM app.payroll_line l
                   JOIN app.staff_profile sp ON sp.tenant_id=l.tenant_id AND sp.staff_profile_id=l.staff_profile_id
                  WHERE l.tenant_id=? AND l.payroll_run_id=?
@@ -264,7 +265,7 @@ public class PayrollOrchestrationService {
                     rs.getBigDecimal("working_days"), rs.getBigDecimal("basic_amount"),
                     rs.getBigDecimal("earnings"), rs.getBigDecimal("deductions"),
                     rs.getBigDecimal("loss_of_pay_amount"), rs.getBigDecimal("gross_amount"),
-                    rs.getBigDecimal("net_amount"), rs.getString("calculation_note")),
+                    rs.getBigDecimal("net_amount"), rs.getString("calculation_note"), rs.getBoolean("is_run_creator_payee")),
                 tenantId, runId);
         BigDecimal gross = lines.stream().map(PayrollStaffLine::gross).reduce(ZERO, BigDecimal::add);
         BigDecimal net = lines.stream().map(PayrollStaffLine::net).reduce(ZERO, BigDecimal::add);
@@ -283,7 +284,7 @@ public class PayrollOrchestrationService {
     public record PayrollStaffLine(UUID staffProfileId, String staffCode, String staffName,
             BigDecimal presentDays, BigDecimal halfDays, BigDecimal paidLeaveDays, BigDecimal lossOfPayDays,
             BigDecimal workingDays, BigDecimal basic, BigDecimal earnings, BigDecimal deductions,
-            BigDecimal lossOfPay, BigDecimal gross, BigDecimal net, String plainBreakdown) {}
+            BigDecimal lossOfPay, BigDecimal gross, BigDecimal net, String plainBreakdown, boolean runCreatorPayee) {}
     public record PayrollRunPreview(UUID payrollRunId, UUID institutionId, YearMonth month, String status,
             List<PayrollStaffLine> lines, BigDecimal grossTotal, BigDecimal netTotal, String message) {
         public PayrollRunPreview { lines = List.copyOf(lines); }
