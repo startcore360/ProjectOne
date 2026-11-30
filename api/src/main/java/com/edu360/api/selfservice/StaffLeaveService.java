@@ -287,7 +287,7 @@ public class StaffLeaveService {
             throw new BusinessRuleViolationException("NO_WORKING_DAYS", "The selected date range contains no working days.");
         }
         BigDecimal documentThreshold = (BigDecimal) policy.get("document_required_after_days");
-        if (documentThreshold != null && days.compareTo(documentThreshold) > 0 && request.documentFileId() == null) {
+        if (StaffLeavePolicyService.documentRequired(days, documentThreshold) && request.documentFileId() == null) {
             throw new BusinessRuleViolationException("LEAVE_DOCUMENT_REQUIRED",
                     "This leave duration is more than the policy threshold and requires a supporting document. Attach it before submitting, or ask your Admin for help.");
         }
