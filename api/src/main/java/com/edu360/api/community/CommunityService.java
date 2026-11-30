@@ -416,6 +416,18 @@ public class CommunityService {
                 p.tenantId(),UUID.randomUUID(),institution,event,attendee,status,p.userAccountId());
     }
 
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> gallery(RbacPrincipal p,UUID institution,UUID event){
+        if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience. Next: choose an event shown in your permitted calendar. Contact your institution Admin if the event should be visible.");
+        return jdbc.queryForList("select g.gallery_item_id,g.file_id,g.caption,f.original_filename,f.content_type from app.community_event_gallery_item g "+
+                "join app.file_object f on f.tenant_id=g.tenant_id and f.file_id=g.file_id "+
+                "join app.community_event e on e.tenant_id=g.tenant_id and e.community_event_id=g.community_event_id "+
+                "where g.tenant_id=? and g.institution_id=? and g.community_event_id=? and e.status='COMPLETED' "+
+                "and not exists(select 1 from app.community_event_gallery_student_tag t where t.tenant_id=g.tenant_id and t.gallery_item_id=g.gallery_item_id "+
+                "and not app.fn_community_has_photo_consent(t.tenant_id,g.institution_id,t.student_profile_id,'EVENT_GALLERY')) order by g.created_at",
+                p.tenantId(),institution,event);
+    }
+
     @Transactional
     public UUID addGalleryItem(RbacPrincipal p,UUID institution,UUID event,UUID file,String caption,boolean photoConsentDeclaration){
         authorizeEventManager(p,institution,event);
