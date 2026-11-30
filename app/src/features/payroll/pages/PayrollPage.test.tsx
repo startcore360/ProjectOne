@@ -16,7 +16,7 @@ vi.mock("../api/payrollService",()=>({payrollService:{
   salaryComponents:vi.fn(),salaryTemplates:vi.fn(),salaryAssignments:vi.fn(),createSalaryTemplate:vi.fn(),
   saveSalaryComponent:vi.fn(),submitSalaryAssignment:vi.fn(),createDraft:vi.fn(),preview:vi.fn(),
   submit:vi.fn(),lock:vi.fn(),markPaid:vi.fn(),requestUnlock:vi.fn(),addAdjustment:vi.fn(),
-  generatePayslips:vi.fn(),adminPayslips:vi.fn(),bankExport:vi.fn(),bankAccounts:vi.fn(),downloadAdminPayslip:vi.fn(),
+  generatePayslips:vi.fn(),adminPayslips:vi.fn(),bankExport:vi.fn(),bankAccounts:vi.fn(),bankAccountsForRun:vi.fn(),downloadAdminPayslip:vi.fn(),
 }}));
 
 const institution={institutionId:"inst-1",institutionName:"Example School",institutionType:"SCHOOL"};
@@ -45,6 +45,7 @@ describe("PayrollPage",()=>{
     vi.mocked(payrollService.salaryComponents).mockResolvedValue([]);
     vi.mocked(payrollService.salaryTemplates).mockResolvedValue([]);
     vi.mocked(payrollService.bankAccounts).mockResolvedValue([]);
+    vi.mocked(payrollService.bankAccountsForRun).mockResolvedValue([]);
     vi.mocked(staffService.list).mockResolvedValue({items:[],page:{limit:100,nextCursor:null,hasMore:false,totalCount:0}});
   });
 
