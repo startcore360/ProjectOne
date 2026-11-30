@@ -60,7 +60,7 @@ export interface PromotionStudentDecision {
 }
 export interface PromotionPreview {
   promotionRunId: string;
-  sections: { sourceSectionId: string; sectionName: string; students: PromotionStudentDecision[] }[];
+  sections: { sourceSectionId: string; sectionName: string; students: PromotionStudentDecision[]; promotedCount: number; detainedCount: number; heldBackCount: number; graduatingCount: number }[];
   promotedCount: number;
   detainedCount: number;
   heldBackCount: number;
