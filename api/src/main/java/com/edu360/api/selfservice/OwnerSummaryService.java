@@ -177,13 +177,17 @@ public class OwnerSummaryService {
     }
 
     private UUID dashboardInstitution(UUID tenantId) {
+        List<UUID> institutions = dashboardInstitutions(tenantId);
+        return institutions.size() == 1 ? institutions.get(0) : null;
+    }
+
+    private List<UUID> dashboardInstitutions(UUID tenantId) {
         Set<UUID> assigned = TenantContext.currentInstitutionIds();
-        if (assigned.size() == 1) return assigned.iterator().next();
-        if (!"ALL".equals(TenantContext.currentInstitutionScope())) return null;
-        List<UUID> institutions = jdbc.getJdbcOperations().query(
+        if (!assigned.isEmpty()) return List.copyOf(assigned);
+        if (!"ALL".equals(TenantContext.currentInstitutionScope())) return List.of();
+        return jdbc.getJdbcOperations().query(
                 "SELECT institution_id FROM app.institution WHERE tenant_id=? AND status='ACTIVE' ORDER BY institution_id",
                 (rs, row) -> rs.getObject(1, UUID.class), tenantId);
-        return institutions.size() == 1 ? institutions.get(0) : null;
     }
 
     private static String institutionFilter(String column, UUID institutionId) {
@@ -191,22 +195,35 @@ public class OwnerSummaryService {
     }
 
     private Object staffAttendanceCounts(UUID tenantId, UUID institutionId) {
-        if (staffAttendance == null || institutionId == null) {
-            throw new IllegalStateException("Staff attendance requires one institution in the active role scope.");
+        List<UUID> institutions = dashboardInstitutions(tenantId);
+        if (staffAttendance == null || institutions.isEmpty()) {
+            throw new IllegalStateException("Staff attendance requires an institution in the active role scope.");
         }
         LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", Map.of(), LocalDate.class);
-        var counts = staffAttendance.countsFor(tenantId, institutionId, today);
-        return Map.of("present", counts.present(), "late", counts.late(), "onLeave", counts.onLeave(),
-                "absent", counts.absent(), "notYetIn", counts.notYetIn());
+        int present = 0, late = 0, absent = 0, onLeave = 0, notYetIn = 0;
+        for (UUID scopedInstitutionId : institutions) {
+            var counts = staffAttendance.countsFor(tenantId, scopedInstitutionId, today);
+            present += counts.present();
+            late += counts.late();
+            absent += counts.absent();
+            onLeave += counts.onLeave();
+            notYetIn += counts.notYetIn();
+        }
+        return Map.of("present", present, "late", late, "onLeave", onLeave, "absent", absent, "notYetIn", notYetIn);
     }
 
     private Object staffAway(UUID tenantId, UUID institutionId, String status) {
-        if (substitutes == null || institutionId == null) {
-            throw new IllegalStateException("Substitute attendance requires one institution in the active role scope.");
+        List<UUID> institutions = dashboardInstitutions(tenantId);
+        if (substitutes == null || institutions.isEmpty()) {
+            throw new IllegalStateException("Substitute attendance requires an institution in the active role scope.");
         }
         LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", Map.of(), LocalDate.class);
-        List<SubstitutePlanningAttendanceReadPort.StaffAway> away = substitutes.staffAwayOn(tenantId, institutionId, today);
-        return status == null ? away.size() : away.stream().filter(item -> status.equals(item.status())).count();
+        long total = 0;
+        for (UUID scopedInstitutionId : institutions) {
+            List<SubstitutePlanningAttendanceReadPort.StaffAway> away = substitutes.staffAwayOn(tenantId, scopedInstitutionId, today);
+            total += status == null ? away.size() : away.stream().filter(item -> status.equals(item.status())).count();
+        }
+        return total;
     }
 
     private Object pendingApprovals(UUID tenantId, TenantPrincipal caller) {
