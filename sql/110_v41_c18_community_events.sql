@@ -23,7 +23,9 @@ ALTER TABLE app.event
  ADD COLUMN approval_reason text,
  ADD COLUMN calendar_event_id uuid,
  ADD COLUMN completed_at timestamptz;
+ALTER TABLE app.event DISABLE TRIGGER trg_touch;
 UPDATE app.event SET community_event_id=event_id,place=venue;
+ALTER TABLE app.event ENABLE TRIGGER trg_touch;
 ALTER TABLE app.event ALTER COLUMN community_event_id SET NOT NULL;
 ALTER TABLE app.event DROP CONSTRAINT ck_event_status;
 ALTER TABLE app.event ADD CONSTRAINT ck_event_status
@@ -82,7 +84,9 @@ ALTER TABLE app.event_rsvp
  ADD COLUMN user_id uuid,
  ADD COLUMN waitlist_position bigint,
  ADD COLUMN cancelled_at timestamptz;
+ALTER TABLE app.event_rsvp DISABLE TRIGGER trg_touch;
 UPDATE app.event_rsvp SET cancelled_at=updated_at WHERE status='CANCELLED' AND cancelled_at IS NULL;
+ALTER TABLE app.event_rsvp ENABLE TRIGGER trg_touch;
 ALTER TABLE app.event_rsvp DROP CONSTRAINT ck_event_rsvp_status;
 ALTER TABLE app.event_rsvp ADD CONSTRAINT ck_event_rsvp_status
  CHECK(status IN('REGISTERED','CONFIRMED','WAITLISTED','CANCELLED'));
