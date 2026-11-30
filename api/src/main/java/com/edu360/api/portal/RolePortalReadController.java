@@ -99,7 +99,7 @@ public class RolePortalReadController {
                    AND ses.attendance_session_id=ae.attendance_session_id AND ses.institution_id=e.institution_id
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND ses.held_status='HELD'
-            """,tenantId,s.getStudentProfileId()));
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
     }
 
     @GetMapping("/student/results")
@@ -230,9 +230,9 @@ public class RolePortalReadController {
                    CASE WHEN COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT'))=0 THEN NULL
                         ELSE ROUND(100.0*COUNT(*) FILTER (WHERE ae.status='PRESENT')/
                           COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')),2) END AS attendance_percentage
-              FROM app.student_enrollment e JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.enrollment_id=e.enrollment_id
-             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
-            """,tenantId,s.getStudentProfileId()));
+              FROM app.student_enrollment e JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.institution_id=e.institution_id AND ae.enrollment_id=e.enrollment_id
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
     }
 
     @GetMapping("/guardian/children/{studentId}/results")
@@ -252,11 +252,11 @@ public class RolePortalReadController {
         StudentProfile s=linkedChild(tenantId,auth,studentId); authorize(tenantId,principal(auth,tenantId),"FEE_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT r.receipt_id AS item_key,r.receipt_label,r.amount,r.issued_at,r.status
-              FROM app.student_fee_account fa JOIN app.payment p ON p.tenant_id=fa.tenant_id AND p.student_fee_account_id=fa.student_fee_account_id
+              FROM app.student_fee_account fa JOIN app.payment p ON p.tenant_id=fa.tenant_id AND p.institution_id=? AND p.student_fee_account_id=fa.student_fee_account_id
               JOIN app.receipt r ON r.tenant_id=p.tenant_id AND r.institution_id=p.institution_id AND r.payment_id=p.payment_id
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND p.status='PAID'
              ORDER BY r.issued_at DESC
-            """,tenantId,s.getStudentProfileId()));
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
     }
 
     private List<Map<String,Object>> publishedResults(UUID tenantId,StudentProfile s) {
