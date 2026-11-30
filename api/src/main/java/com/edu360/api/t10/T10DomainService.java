@@ -206,7 +206,17 @@ public class T10DomainService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> dispatchHistory(UUID tenant,TenantPrincipal p,UUID institution) {
         allow(tenant,p.userAccountId(),"DELIVERY_FAILURES_VIEW",institution);
-        return jdbc.queryForList("SELECT id,channel,status,dispatched_by_user_id,recipient_user_id,message_body,failure_reason,sent_at,delivered_at,created_at FROM app.message_dispatch WHERE tenant_id=? AND institution_id=? ORDER BY created_at DESC LIMIT 200",tenant,institution);
+        return jdbc.queryForList("SELECT d.id,d.channel,d.status,
+                       COALESCE(actor.display_name,'Staff account') AS dispatched_by,
+                       COALESCE(recipient.display_name,'Recipient') AS recipient,
+                       d.message_body,d.failure_reason,d.sent_at,d.delivered_at,d.created_at
+                  FROM app.message_dispatch d
+                  LEFT JOIN app.user_account actor ON actor.tenant_id=d.tenant_id
+                   AND actor.user_account_id=d.dispatched_by_user_id
+                  LEFT JOIN app.user_account recipient ON recipient.tenant_id=d.tenant_id
+                   AND recipient.user_account_id=d.recipient_user_id
+                 WHERE d.tenant_id=? AND d.institution_id=?
+                 ORDER BY d.created_at DESC LIMIT 200",tenant,institution);
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryCatalog(UUID tenant,TenantPrincipal p,UUID institution,String q) {
