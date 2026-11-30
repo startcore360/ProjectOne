@@ -368,15 +368,15 @@ public class OwnerSummaryService {
     private List<SetupStep> setup(MapSqlParameterSource p, UUID tenantId, UUID institutionId,
             Long students, Long staff, Long activeSections) {
         List<SetupStep> steps = new ArrayList<>();
-        boolean year = flag("year", "SELECT count(*) FROM app.academic_session WHERE tenant_id=:tenantId AND status='ACTIVE'", p);
+        boolean year = flag("year", "SELECT count(*) FROM app.academic_session WHERE tenant_id=:tenantId AND status='ACTIVE' AND (institution_id=:institutionId OR institution_id IS NULL)", p);
         String institutionType = institutionId == null ? "SCHOOL" : safe("institutionType", () ->
                 jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=:tenantId AND institution_id=:institutionId",
                         Map.of("tenantId", tenantId, "institutionId", institutionId), String.class));
         boolean college = "COLLEGE".equalsIgnoreCase(institutionType);
-        boolean subjects = flag("subjects", "SELECT count(*) FROM app.subject WHERE tenant_id=:tenantId AND status='ACTIVE'", p);
-        boolean timetable = flag("timetable", "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=:tenantId", p);
+        boolean subjects = flag("subjects", "SELECT count(*) FROM app.subject WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p);
+        boolean timetable = flag("timetable", "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=:tenantId AND status='PUBLISHED'" + institutionFilter("institution_id", institutionId, p), p);
         boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')" + institutionFilter("institution_id", institutionId, p), p);
-        boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED'", p);
+        boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED' AND (institution_id=:institutionId OR (institution_id IS NULL AND notice_level='UNIVERSITY'))", p);
         Long uncategorised = safe("staffCategoryMissing", () -> count(
                 "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE' AND sp.staff_category IS NULL", p));
         boolean category = staff != null && staff > 0 && uncategorised != null && uncategorised == 0;
