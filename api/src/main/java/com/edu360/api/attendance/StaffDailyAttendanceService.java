@@ -45,29 +45,39 @@ public class StaffDailyAttendanceService {
         boolean leave = policyService.hasApprovedLeave(tenantId, institutionId, staffUserId, day);
         boolean weeklyOff = isWeeklyOff(policy.weeklyOffDays(), policy.alternateSaturdayOff(),
                 policy.alternateSaturdayAnchor(), day);
+        Instant now = Instant.now();
+        Instant shiftEndInstant = shiftEnd.atZone(zone).toInstant();
+        boolean dayEnded = !now.isBefore(shiftEndInstant);
+        int workedMinutes = dayEnded ? (int)Math.min(1440,Math.max(0,
+                Duration.between(capturedAt,shiftEndInstant).toMinutes())) : 0;
+        boolean late = localCheckIn.isAfter(shiftStart.plusMinutes(
+                (long) policy.graceMinutes() + policy.lateAfterMinutes()));
         String status;
         if (holiday) status = "HOLIDAY";
         else if (weeklyOff) status = "WEEKLY_OFF";
         else if (leave) status = "ON_LEAVE";
-        else status = localCheckIn.isAfter(shiftStart.plusMinutes(
-                (long) policy.graceMinutes() + policy.lateAfterMinutes())) ? "LATE" : "PRESENT";
+        else if (dayEnded && workedMinutes < policy.halfDayMinutes()) status = "ABSENT";
+        else if (dayEnded && workedMinutes < policy.minimumFullDayMinutes()) status = "HALF_DAY";
+        else status = late ? "LATE" : "PRESENT";
 
         int inserted = jdbc.update("""
             INSERT INTO app.staff_daily_attendance
               (tenant_id,staff_daily_attendance_id,institution_id,staff_user_id,attendance_date,
-               check_in_at,source_checkin_id,shift_start_at,shift_end_at,status,created_by,updated_by)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+               check_in_at,source_checkin_id,worked_minutes,shift_start_at,shift_end_at,status,is_finalized,created_by,updated_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT (tenant_id,staff_user_id,attendance_date) DO UPDATE
                SET check_in_at=EXCLUDED.check_in_at,source_checkin_id=EXCLUDED.source_checkin_id,
-                   shift_start_at=EXCLUDED.shift_start_at,shift_end_at=EXCLUDED.shift_end_at,
-                   status=EXCLUDED.status,updated_at=now(),updated_by=EXCLUDED.updated_by,
+                   worked_minutes=EXCLUDED.worked_minutes,shift_start_at=EXCLUDED.shift_start_at,
+                   shift_end_at=EXCLUDED.shift_end_at,status=EXCLUDED.status,
+                   is_finalized=app.staff_daily_attendance.is_finalized OR EXCLUDED.is_finalized,
+                   updated_at=now(),updated_by=EXCLUDED.updated_by,
                    calculated_at=now(),row_version=app.staff_daily_attendance.row_version+1
              WHERE app.staff_daily_attendance.institution_id=EXCLUDED.institution_id
                AND app.staff_daily_attendance.check_in_at IS NULL
                AND app.staff_daily_attendance.source_checkin_id IS NULL
             """, tenantId, UUID.randomUUID(), institutionId, staffUserId, day, capturedAt, captureId,
-                shiftStart.atZone(zone).toOffsetDateTime(), shiftEnd.atZone(zone).toOffsetDateTime(),
-                status, actorId, actorId);
+                workedMinutes,shiftStart.atZone(zone).toOffsetDateTime(),shiftEnd.atZone(zone).toOffsetDateTime(),
+                status,dayEnded,actorId,actorId);
         if (inserted == 0) {
             throw new BusinessRuleViolationException("DAILY_ATTENDANCE_ALREADY_RECORDED",
                     "A daily attendance result already exists for this attendance day. Contact the School office for a correction.");
