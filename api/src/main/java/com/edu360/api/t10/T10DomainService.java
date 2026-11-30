@@ -354,8 +354,8 @@ public class T10DomainService {
               subject=EXCLUDED.subject,body=EXCLUDED.body,active=true,
               supported_variables=EXCLUDED.supported_variables
             """,id,tenant,r.institutionId(),r.templateCode(),r.channel(),r.subject(),r.body().trim());
-        audit.record(AuditEventType.EDIT,"MESSAGE_SEND","MESSAGE_TEMPLATE",id,r.institutionId(),
-            null,Map.of("templateCode",r.templateCode(),"channel",r.channel()),1,"P","SUCCESS");
+        audit.record(AuditEventType.EDIT,null,p.userAccountId().toString(),tenant.toString(),
+            "Message template "+r.templateCode()+" saved for channel "+r.channel()+".");
         return Map.of("templateCode",r.templateCode(),"channel",r.channel(),"status","SAVED");
     }
 
@@ -377,7 +377,7 @@ public class T10DomainService {
         String audiencePredicate=switch(r.audienceKind()) {
             case "CLASS" -> "sec.class_id=?";
             case "SECTION" -> "sec.section_id=?";
-            case "DEPARTMENT" -> "pr.department_id=?";
+            case "DEPARTMENT" -> "PARENT".equals(r.groupType()) ? "pr.department_id=?" : "sa.department_id=?";
             case "PROGRAM" -> "pr.program_id=?";
             case "SEMESTER" -> "sem.semester_id=?";
             default -> throw new BusinessRuleViolationException("MESSAGE_GROUP_SCOPE_INVALID","Unsupported group audience.");
