@@ -9,6 +9,9 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.timetable_pin'::regclass AND tgname='trg_timetable_pin_scope_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C7_92_PIN_ALLOCATION_GUARD: active allocation scope must be validated';
  END IF;
+ IF position('TIMETABLE_PIN_TARGET_SESSION' IN pg_get_functiondef('app.fn_timetable_pin_scope_guard()'::regprocedure))=0 THEN
+  RAISE EXCEPTION 'C7_92_PIN_SESSION_GUARD: pin target must belong to the selected academic session';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_timetable_pin_section_period')
     OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_timetable_pin_group_period')
     OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_timetable_pin_room_period') THEN
