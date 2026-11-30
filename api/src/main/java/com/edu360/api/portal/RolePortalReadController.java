@@ -140,6 +140,9 @@ public class RolePortalReadController {
                   JOIN app.timetable_slot ts ON ts.tenant_id=al.tenant_id AND ts.subject_allocation_id=al.subject_allocation_id
                  WHERE ts.status='PUBLISHED' AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
                    AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
+                   AND NOT EXISTS (SELECT 1 FROM app.substitute_assignment active_sub
+                        WHERE active_sub.tenant_id=ts.tenant_id AND active_sub.subject_allocation_id=al.subject_allocation_id
+                          AND CURRENT_DATE BETWEEN active_sub.start_date AND active_sub.end_date)
             ), substitute_slots AS (
                 SELECT ts.timetable_slot_id AS slot_key,ts.institution_id,ts.day_of_week,ts.period_no,
                        ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,true AS substituted
