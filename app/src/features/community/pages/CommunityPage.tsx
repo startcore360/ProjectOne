@@ -376,7 +376,7 @@ export default function CommunityPage() {
             <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,minWidth:520,overflowX:"auto"}}>
               {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day)=><strong key={day} style={{textAlign:"center",padding:6}}>{day}</strong>)}
               {calendarCells.map((day,index)=><div key={index} style={{minHeight:78,border:"1px solid var(--eds-border, #ddd)",borderRadius:8,padding:5,background:day<1||day>daysInMonth?"var(--eds-surface-muted, transparent)":"transparent"}}>
-                {day>0&&day<=daysInMonth&&<><strong>{day}</strong>{events.filter((event)=>{const date=new Date(event.starts_at);return date.getFullYear()===calendarMonth.getFullYear()&&date.getMonth()===calendarMonth.getMonth()&&date.getDate()===day;}).map((event)=><button key={event.community_event_id} type="button" onClick={()=>setSelectedEvent(event.community_event_id)} style={{display:"block",width:"100%",textAlign:"left",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",border:0,background:"transparent",color:"var(--eds-link, inherit)",padding:"2px 0",cursor:"pointer"}}>{event.title}</button>)}</>}
+                {day>0&&day<=daysInMonth&&<><strong>{day}</strong>{events.filter((event)=>{const date=new Date(event.starts_at);return date.getFullYear()===calendarMonth.getFullYear()&&date.getMonth()===calendarMonth.getMonth()&&date.getDate()===day;}).map((event)=><Button key={event.community_event_id} size="sm" variant="tertiary" block onClick={()=>setSelectedEvent(event.community_event_id)}>{event.title}</Button>)}</>}
               </div>)}
             </div>
           </Panel>}
