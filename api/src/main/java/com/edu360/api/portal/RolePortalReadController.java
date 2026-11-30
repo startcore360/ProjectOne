@@ -227,11 +227,11 @@ public class RolePortalReadController {
               LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.institution_id=a.institution_id AND sub.assignment_id=a.assignment_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
-               AND al.status='ACTIVE' AND a.status='PUBLISHED'
+               AND al.status='ACTIVE' AND a.status='PUBLISHED' AND a.created_by_user_id=?
              GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at,sc.class_name,sem.label,sg.group_name,sec.section_name
             HAVING COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED')>0
              ORDER BY a.due_at
-            """,tenantId,p.userAccountId()),authorizedInstitutions));
+            """,tenantId,p.userAccountId(),p.userAccountId()),authorizedInstitutions));
     }
 
     @GetMapping("/teacher/marks-due")
