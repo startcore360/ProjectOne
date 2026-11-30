@@ -16,6 +16,8 @@ BEGIN
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname='staff_daily_attendance_revision' AND c.relrowsecurity AND c.relforcerowsecurity)
  THEN RAISE EXCEPTION 'C13_100_REVISION_RLS: missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_staff_daily_attendance_revision_immutable' AND NOT tgisinternal)
+ THEN RAISE EXCEPTION 'C13_100_REVISION_IMMUTABLE: missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_staff_daily_attendance_revision_request')
  THEN RAISE EXCEPTION 'C13_100_REVISION_APPEND: one revision per correction request required'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname='staff_attendance_correction_request' AND c.relrowsecurity AND c.relforcerowsecurity)
