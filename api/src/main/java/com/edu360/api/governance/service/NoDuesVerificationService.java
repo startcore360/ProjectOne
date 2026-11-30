@@ -97,6 +97,40 @@ public class NoDuesVerificationService {
             }
         }
 
+        if (!exists("app.v_student_transport_dues_flag")
+                || !exists("app.v_student_transport_unlinked_dues")) {
+            items.add(new DuesItem("TRANSPORT", "INTEGRATION_UNAVAILABLE",
+                    "Transport fee clearance is not configured; certificate clearance cannot be confirmed.",
+                    0, BigDecimal.ZERO, true));
+        } else {
+            List<Map<String,Object>> transportDues = jdbc.queryForList("""
+                    SELECT outstanding_items,outstanding_amount
+                      FROM app.v_student_transport_dues_flag
+                     WHERE tenant_id=? AND institution_id=? AND student_profile_id=?
+                    """, tenantId, institutionId, studentId);
+            if (!transportDues.isEmpty()) {
+                Map<String,Object> row = transportDues.getFirst();
+                long count = ((Number) row.get("outstanding_items")).longValue();
+                BigDecimal amount = (BigDecimal) row.get("outstanding_amount");
+                if (count > 0) items.add(new DuesItem("TRANSPORT", "TRANSPORT_FEE_DUES",
+                        "Outstanding transport fee installments", count,
+                        amount == null ? BigDecimal.ZERO : amount, true));
+            }
+            List<Map<String,Object>> unlinked = jdbc.queryForList("""
+                    SELECT unlinked_allocations,unlinked_fee_amount
+                      FROM app.v_student_transport_unlinked_dues
+                     WHERE tenant_id=? AND institution_id=? AND student_profile_id=?
+                    """, tenantId, institutionId, studentId);
+            if (!unlinked.isEmpty()) {
+                Map<String,Object> row = unlinked.getFirst();
+                long count = ((Number) row.get("unlinked_allocations")).longValue();
+                BigDecimal amount = (BigDecimal) row.get("unlinked_fee_amount");
+                if (count > 0) items.add(new DuesItem("TRANSPORT", "TRANSPORT_FEE_NOT_LINKED",
+                        "Transport charges have not been linked to the C8 fee ledger; clearance cannot be confirmed.",
+                        count, amount == null ? BigDecimal.ZERO : amount, true));
+            }
+        }
+
         if (!exists("app.department_equipment_clearance")
                 || !functionExists("app.fn_no_dues_department_clearance(uuid,uuid,uuid)")) {
             items.add(new DuesItem("DEPARTMENT", "INTEGRATION_UNAVAILABLE",
