@@ -72,7 +72,7 @@ BEGIN
     INSERT INTO app.leave_type
       (tenant_id,leave_type_id,institution_id,audience,leave_code,leave_name,tracks_balance,
        is_loss_of_pay,is_default,status,created_by,updated_by)
-    VALUES (v_tenant,v_leave_type,v_institution,'STAFF','C5_ACCRUAL_TEST','C5 Accrual Test',true,
+    VALUES (v_tenant,v_leave_type,v_institution,'STAFF','C_ACCRUAL_TEST','C5 Accrual Test',true,
             false,false,'ACTIVE',v_actor,v_actor);
 
     EXECUTE 'DROP INDEX app.uq_leave_balance_staff_type_year_active';
