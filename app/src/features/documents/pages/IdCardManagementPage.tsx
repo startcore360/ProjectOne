@@ -54,11 +54,21 @@ export default function IdCardManagementPage() {
   const [batchAudiences, setBatchAudiences] = useState<Array<{ value: string; label: string }>>([]);
   const [expiryDate, setExpiryDate] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchScopeType, setBatchScopeType] = useState<"CLASS" | "SECTION" | "PROGRAM" | "SEMESTER">("CLASS");
+  const [batchScopeId, setBatchScopeId] = useState("");
+  const [batchScopeOptions, setBatchScopeOptions] = useState<Array<{ value: string; label: string }>>([]);
   const [previewSvg, setPreviewSvg] = useState("");
   const [previewTitle, setPreviewTitle] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!tenantId || !institutionId || !canIssue) return;
+    documentsApi.idCardBatchAudiences(tenantId,institutionId,batchScopeType)
+      .then((items) => { setBatchScopeOptions(items); setBatchScopeId(items[0]?.value ?? ""); })
+      .catch(() => { setBatchScopeOptions([]); setBatchScopeId(""); setError("Academic groups could not be loaded. Check institution access and contact your Admin."); });
+  }, [tenantId,institutionId,canIssue,batchScopeType]);
 
   const load = useCallback(async () => {
     if (!tenantId || !institutionId.trim()) return;
@@ -142,6 +152,31 @@ export default function IdCardManagementPage() {
       await load();
     } catch (cause) { setError(messageOf(cause, "The identity-card batch could not be issued. Check active enrollment and template access, then contact your Admin.")); }
     finally { setBusy(false); }
+  }
+
+  async function issueBatch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tenantId || !institutionId || !batchScopeId || !templateId) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const issued=await documentsApi.issueIdCardBatch(tenantId,{ institutionId, scopeType: batchScopeType, scopeId: batchScopeId, templateId, expiryDate: expiryDate || null });
+      setNotice(`Issued ${issued.length} identity cards for the selected academic group. Cards without a stored photo show the standard photo placeholder. Select cards below to download a PDF batch.`);
+      await load();
+    } catch (cause) {
+      setError(messageOf(cause,"The batch could not be issued. Check the selected academic group, template and existing active cards, then contact your Admin."));
+    } finally { setBusy(false); }
+  }
+
+  async function downloadSinglePdf(card: IdCard) {
+    if (!tenantId) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const blob=await documentsApi.idCardPdf(tenantId,card.issuanceId);
+      downloadBlob(blob,"identity-card.pdf");
+      setNotice("The PDF identity card was prepared. If the download did not start, check browser download permissions.");
+    } catch (cause) {
+      setError(messageOf(cause,"The PDF could not be prepared. Confirm the card is active and contact your Admin if the problem continues."));
+    } finally { setBusy(false); }
   }
 
   async function showCard(card: IdCard) {
@@ -245,6 +280,22 @@ export default function IdCardManagementPage() {
         </ul>
       </Panel>}
 
+      {canIssue && <Panel title="Batch issue student cards" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={issueBatch}>
+          <label><span className={labelClass}>Academic scope</span><select className={inputClass} value={batchScopeType} onChange={e => setBatchScopeType(e.target.value as typeof batchScopeType)}>
+            <option value="CLASS">Class</option><option value="SECTION">Section</option><option value="PROGRAM">Program</option><option value="SEMESTER">Semester</option>
+          </select></label>
+          <label><span className={labelClass}>Choose group</span><select className={inputClass} required value={batchScopeId} onChange={e => setBatchScopeId(e.target.value)}>
+            <option value="">Select an academic group</option>{batchScopeOptions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </select></label>
+          <label><span className={labelClass}>Card template</span><select className={inputClass} required value={templateId} onChange={e => setTemplateId(e.target.value)}>
+            <option value="">Select a template</option>{templates.map(item => <option key={item.templateId} value={item.templateId}>{item.name}</option>)}
+          </select></label>
+          <label><span className={labelClass}>Expiry date (optional)</span><input className={inputClass} type="date" value={expiryDate} onChange={e => setExpiryDate(e.target.value)} /></label>
+          <div><Button type="submit" busy={busy} disabled={!institutionId || !batchScopeId || !templateId}>Issue batch</Button></div>
+        </form>
+      </Panel>}
+
       {canIssue && <Panel title="Issue a card" description="Issue an identity card to a student or staff member in this institution.">
         <form className="grid gap-3 md:grid-cols-2" onSubmit={issueCard}>
           <label><span className={labelClass}>Subject type</span><select className={inputClass} value={subjectType} onChange={e => setSubjectType(e.target.value as "STUDENT" | "STAFF")}><option value="STUDENT">Student</option><option value="STAFF">Staff</option></select></label>
@@ -275,7 +326,8 @@ export default function IdCardManagementPage() {
               <td className="p-2 font-medium">{card.cardNumber}</td><td className="p-2">{card.fullName}</td><td className="p-2">{card.profileCode}</td><td className="p-2">{card.status}</td><td className="p-2">{card.expiryDate ?? "No expiry"}</td>
               <td className="p-2"><div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="secondary" onClick={() => void showCard(card)}>Preview</Button>
-                {(canRequestReplacement || canProcessReplacement) && card.status === "ACTIVE" && <Button size="sm" variant="secondary" onClick={() => void requestReplacement(card)}>Request replacement</Button>}
+                {canExport && <Button size="sm" variant="secondary" onClick={() => void downloadSinglePdf(card)} busy={busy}>Download PDF</Button>}
+                {(canRequestReplacement || canProcessReplacement) && card.status === "ACTIVE" && <Button size="sm" variant="secondary" onClick={() => void requestReplacement(card)}>Report lost or damaged / reissue</Button>}
                 {canRevoke && card.status === "ACTIVE" && <Button size="sm" variant="danger" onClick={() => void revoke(card)}>Revoke</Button>}
               </div></td>
             </tr>)}
