@@ -131,7 +131,7 @@ export function StaffAttendanceCheckInPage() {
       setResult(response.data);
       setFeedback(response.data.status === "PROVISIONAL"
         ? "Your check-in was captured and is waiting for approval."
-        : "Your School day check-in was recorded.");
+        : `Your ${facultyWord === "Faculty" ? "College" : "School"} day check-in was recorded.`);
       stopCamera();
     } catch (e) { setError(e); }
     finally { setBusy(false); }
@@ -225,7 +225,7 @@ export function StaffAttendanceRegisterPage() {
   return (
     <div className="page-container staff-attendance-page">
       <PageHeader title={`Today's ${staffLabel.toLowerCase()} register`} description={`Daily attendance register for ${staffLabel.toLowerCase()} at this institution.`} />
-      <TextField id="attendance-date" label="School day" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <TextField id="attendance-date" label={isCollege ? "College day" : "School day"} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       {error && errorState(error, () => void load())}
       {loading ? <Spinner label="Loading attendance register" /> : data ? <>
         <div className="staff-attendance-metrics">
