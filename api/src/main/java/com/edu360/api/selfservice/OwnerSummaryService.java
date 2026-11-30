@@ -204,7 +204,7 @@ public class OwnerSummaryService {
         if (substitutes == null || institutionId == null) {
             throw new IllegalStateException("Substitute attendance requires one institution in the active role scope.");
         }
-        LocalDate today = jdbc.getJdbcTemplate().queryForObject("SELECT CURRENT_DATE", LocalDate.class);
+        LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", Map.of(), LocalDate.class);
         List<SubstitutePlanningAttendanceReadPort.StaffAway> away = substitutes.staffAwayOn(tenantId, institutionId, today);
         return status == null ? away.size() : away.stream().filter(item -> status.equals(item.status())).count();
     }
