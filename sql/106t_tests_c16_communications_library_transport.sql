@@ -7,6 +7,10 @@ BEGIN
   IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=to_regclass('app.'||t)) THEN
    RAISE EXCEPTION 'C16-106 RLS/FORCE RLS missing on app.%',t;
   END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_tenant')
+   OR NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_institution' AND permissive='RESTRICTIVE') THEN
+   RAISE EXCEPTION 'C16-106 tenant/institution isolation policies missing on app.%',t;
+  END IF;
  END LOOP;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='notice_bulletin' AND column_name='approval_required')
  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='notice_bulletin' AND column_name='audience_kind') THEN
@@ -47,6 +51,10 @@ BEGIN
  IF fine<>2 THEN RAISE EXCEPTION 'C16-106 staff-specific grace/rate failed: %',fine; END IF;
  IF to_regclass('app.v_library_overdue') IS NULL OR to_regclass('app.v_transport_route_manifest') IS NULL THEN
   RAISE EXCEPTION 'C16-106 overdue list or driver manifest view missing';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.library_fine_waiver'::regclass
+  AND pg_get_constraintdef(oid) LIKE '%decided_by_user_id%requested_by_user_id%') THEN
+  RAISE EXCEPTION 'C16-106 fine waiver must require a different approver';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='transport_allocation' AND column_name='pickup_stop_id')
  OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='transport_allocation' AND column_name='drop_stop_id') THEN
