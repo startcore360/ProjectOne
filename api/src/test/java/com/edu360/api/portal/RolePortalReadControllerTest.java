@@ -112,6 +112,7 @@ class RolePortalReadControllerTest {
         TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
         Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
         when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child)).thenReturn(profile);
+        when(jdbc.queryForObject(contains("SELECT EXISTS"),eq(Boolean.class),eq(tenant),eq(child),eq(user))).thenReturn(true);
         when(jdbc.queryForList(contains("i.status='UNPAID'"),eq(institution),eq(tenant),eq(child))).thenReturn(List.of());
         when(jdbc.queryForList(contains("r.receipt_id"),eq(institution),eq(tenant),eq(child))).thenReturn(List.of());
 
@@ -123,6 +124,22 @@ class RolePortalReadControllerTest {
         order.verify(permissions).authorize(any(),eq("FEE_VIEW_OWN"),any(),any());
         order.verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
         order.verify(permissions).authorize(any(),eq("FEE_VIEW_OWN"),any(),any());
+    }
+
+    @Test
+    void guardianFeeReadRequiresTheExistingPrimaryGuardianRule() {
+        TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
+        when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child)).thenReturn(profile);
+        when(jdbc.queryForObject(contains("SELECT EXISTS"),eq(Boolean.class),eq(tenant),eq(child),eq(user))).thenReturn(false);
+
+        ResourceNotFoundException refused = assertThrows(ResourceNotFoundException.class,
+                () -> controller.guardianFees(tenant,child,guardianAuth));
+
+        assertEquals("Fee information is not available for this linked child.",refused.getMessage());
+        verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
+        verify(permissions,never()).authorize(any(),eq("FEE_VIEW_OWN"),any(),any());
+        verify(jdbc,never()).queryForList(any(String.class),any(Object[].class));
     }
 
     @Test
