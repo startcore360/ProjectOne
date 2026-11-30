@@ -3,6 +3,22 @@ package com.edu360.api.document;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.identity.UserType;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.PermissionDecision;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.LocalFileStorage;
+import com.edu360.api.audit.AuditLogService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.edu360.api.document.service.IdCardService;
+import com.edu360.api.exception.BusinessRuleViolationException;
 
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +91,42 @@ class IdCardRendererTest {
                 List.of("signed-student-token-1", "signed-student-token-2"));
 
         assertThat(new String(pdf, java.nio.charset.StandardCharsets.US_ASCII)).startsWith("%PDF");
+    }
+
+    @Test
+    void batchIssuanceScopesSchoolClassAndInstitutionBeforeCreatingCards() {
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),actor=UUID.randomUUID(),classId=UUID.randomUUID();
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        when(permissions.targetScope(any(),eq(institution),isNull())).thenReturn(RbacScope.institution(institution));
+        when(permissions.can(any(),eq("ID_CARD_ISSUE"),any(),any())).thenReturn(PermissionDecision.allow());
+        when(jdbc.query(anyString(),any(RowMapper.class),any(Object[].class))).thenReturn(List.of());
+        IdCardService service=new IdCardService(jdbc,permissions,mock(AuditLogService.class),
+                renderer,new ObjectMapper(),mock(FileObjectRepository.class),mock(LocalFileStorage.class),"a".repeat(40));
+        TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Admin",false);
+
+        assertThatThrownBy(()->service.issueBatch(principal,institution,"CLASS",classId,UUID.randomUUID(),null))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("No eligible students");
+        verify(jdbc).query(contains("sp.tenant_id=? AND sp.institution_id=?"),any(RowMapper.class),
+                eq(tenant),eq(institution),eq(classId));
+        verify(jdbc).query(contains("sec.class_id=?"),any(RowMapper.class),eq(tenant),eq(institution),eq(classId));
+    }
+
+    @Test
+    void batchIssuanceSupportsCollegeSemesterScopeWithoutCrossInstitutionLookup() {
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),actor=UUID.randomUUID(),semesterId=UUID.randomUUID();
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        when(permissions.targetScope(any(),eq(institution),isNull())).thenReturn(RbacScope.institution(institution));
+        when(permissions.can(any(),eq("ID_CARD_ISSUE"),any(),any())).thenReturn(PermissionDecision.allow());
+        when(jdbc.query(anyString(),any(RowMapper.class),any(Object[].class))).thenReturn(List.of());
+        IdCardService service=new IdCardService(jdbc,permissions,mock(AuditLogService.class),
+                renderer,new ObjectMapper(),mock(FileObjectRepository.class),mock(LocalFileStorage.class),"a".repeat(40));
+        TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Admin",false);
+
+        assertThatThrownBy(()->service.issueBatch(principal,institution,"SEMESTER",semesterId,UUID.randomUUID(),null))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("No eligible students");
+        verify(jdbc).query(contains("sem.semester_id=?"),any(RowMapper.class),eq(tenant),eq(institution),eq(semesterId));
     }
 
     @Test
