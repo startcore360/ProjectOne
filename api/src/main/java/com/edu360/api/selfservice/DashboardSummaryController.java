@@ -69,10 +69,10 @@ public class DashboardSummaryController {
                 || !tenantId.equals(principal.tenantId())) {
             throw new UnauthorizedException("The dashboard summary is available only to signed-in users of this tenant.");
         }
-        boolean institutionScoped = "LIST".equals(TenantContext.currentInstitutionScope());
+        boolean tenantWide = "ALL".equals(TenantContext.currentInstitutionScope());
         Long activeUsers = null;
         Long activeSections = null;
-        if (!institutionScoped) {
+        if (tenantWide) {
             try { activeUsers = userAccountService.currentUserLimit(tenantId).active(); }
             catch (RuntimeException ex) { log.warn("Dashboard active-user count unavailable: {}", ex.getMessage()); }
             try { activeSections = sectionRepository.countByTenantIdAndStatus(tenantId, "ACTIVE"); }
