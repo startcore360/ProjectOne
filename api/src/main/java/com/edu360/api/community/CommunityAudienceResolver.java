@@ -1,0 +1,154 @@
+package com.edu360.api.community;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.tenant.TenantContext;
+
+/**
+ * Resolves Community visibility from authenticated identity and persisted C2 structure.
+ * No caller-supplied audience identifiers are used to establish membership.
+ */
+@Service
+public class CommunityAudienceResolver {
+    public record Audience(UUID institutionId, String kind, UUID targetId) {}
+
+    private static final Set<String> SCHOOL_STUDENT_ROLES = Set.of("SCHOOL_STUDENT", "STUDENT_SCHOOL");
+    private static final Set<String> COMMUNITY_ACTIONS = Set.of(
+            "COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT",
+            "COMMUNITY_POST_APPROVE", "EVENT_PROPOSE", "EVENT_APPROVE", "EVENT_RSVP");
+
+    private final JdbcTemplate jdbc;
+    private final PermissionEvaluatorService permissions;
+
+    public CommunityAudienceResolver(JdbcTemplate jdbc, PermissionEvaluatorService permissions) {
+        this.jdbc = jdbc;
+        this.permissions = permissions;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Audience> resolve(RbacPrincipal principal, UUID institutionId) {
+        if (principal == null || principal.tenantId() == null || principal.userAccountId() == null
+                || !principal.tenantId().equals(TenantContext.currentTenantId())) {
+            throw new UnauthorizedException("Your signed-in session could not be verified. Sign in again or contact your Admin.");
+        }
+        String role = TenantContext.currentActiveRoleCode();
+        if (role != null && SCHOOL_STUDENT_ROLES.contains(role.toUpperCase())) {
+            throw new UnauthorizedException("School students do not have access to Community. Contact your School Admin if you need help.");
+        }
+
+        Set<UUID> institutions = new LinkedHashSet<>();
+        if (institutionId != null) {
+            if (!TenantContext.currentInstitutionIds().contains(institutionId)
+                    && !"ALL".equalsIgnoreCase(TenantContext.currentInstitutionScope())) {
+                throw new UnauthorizedException("This institution is outside your assigned access. Contact your Admin.");
+            }
+            institutions.add(institutionId);
+        } else if ("ALL".equalsIgnoreCase(TenantContext.currentInstitutionScope())) {
+            institutions.addAll(jdbc.query("select institution_id from app.institution where tenant_id=? and status='ACTIVE'",
+                    (rs, n) -> rs.getObject(1, UUID.class), principal.tenantId()));
+        } else {
+            institutions.addAll(TenantContext.currentInstitutionIds());
+        }
+        if (institutions.isEmpty()) {
+            throw new UnauthorizedException("No institution is assigned to your current role. Contact your Admin.");
+        }
+
+        boolean permitted = false;
+        for (UUID id : institutions) {
+            RbacScope scope = RbacScope.institution(id);
+            for (String action : COMMUNITY_ACTIONS) {
+                if (permissions.can(principal, action, scope, RbacTarget.NONE).allowed()) {
+                    permitted = true;
+                    break;
+                }
+            }
+            if (permitted) break;
+        }
+        if (!permitted) {
+            throw new UnauthorizedException("Your current role cannot access Community. Contact your Admin if you need access.");
+        }
+
+        Set<Audience> result = new LinkedHashSet<>();
+        for (UUID id : institutions) {
+            result.add(new Audience(id, "INSTITUTION", null));
+            result.add(new Audience(id, "STAFF", null));
+            result.add(new Audience(id, "PARENTS", null));
+
+            jdbc.query("select distinct e.section_id,s.class_id,s.semester_id,sp.student_profile_id " +
+                    "from app.student_profile sp join app.student_enrollment e on e.tenant_id=sp.tenant_id and e.student_profile_id=sp.student_profile_id " +
+                    "join app.section s on s.tenant_id=e.tenant_id and s.section_id=e.section_id " +
+                    "where sp.tenant_id=? and sp.institution_id=? and sp.user_account_id=? and sp.status='ACTIVE' " +
+                    "and e.outcome='IN_PROGRESS' and e.ended_on is null and s.status='ACTIVE'",
+                    rs -> {
+                        while (rs.next()) {
+                            UUID section = rs.getObject("section_id", UUID.class);
+                            UUID clazz = rs.getObject("class_id", UUID.class);
+                            UUID semester = rs.getObject("semester_id", UUID.class);
+                            result.add(new Audience(id, "SECTION", section));
+                            if (clazz != null) result.add(new Audience(id, "CLASS", clazz));
+                            if (semester != null) {
+                                result.add(new Audience(id, "SEMESTER", semester));
+                                jdbc.query("select py.program_id from app.semester sem join app.program_year py " +
+                                        "on py.tenant_id=sem.tenant_id and py.program_year_id=sem.program_year_id " +
+                                        "where sem.tenant_id=? and sem.semester_id=?",
+                                        r -> { while (r.next()) result.add(new Audience(id, "PROGRAM", r.getObject(1, UUID.class))); },
+                                        principal.tenantId(), semester);
+                            }
+                        }
+                    }, principal.tenantId(), id, principal.userAccountId());
+
+            jdbc.query("select distinct sa.department_id from app.staff_profile sf " +
+                    "join app.staff_assignment sa on sa.tenant_id=sf.tenant_id and sa.staff_profile_id=sf.staff_profile_id " +
+                    "where sf.tenant_id=? and sf.user_account_id=? and sf.employment_status='ACTIVE' " +
+                    "and sa.status='ACTIVE' and (sa.effective_to is null or sa.effective_to>=current_date) " +
+                    "and sa.institution_id=?",
+                    rs -> { while (rs.next()) {
+                        UUID department = rs.getObject(1, UUID.class);
+                        if (department != null) result.add(new Audience(id, "DEPARTMENT", department));
+                    }}, principal.tenantId(), principal.userAccountId(), id);
+
+            jdbc.query("select distinct s.section_id,s.class_id,s.semester_id,py.program_id " +
+                    "from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id " +
+                    "and gl.guardian_profile_id=gp.guardian_profile_id " +
+                    "join app.student_profile sp on sp.tenant_id=gl.tenant_id and sp.student_profile_id=gl.student_profile_id " +
+                    "join app.student_enrollment e on e.tenant_id=sp.tenant_id and e.student_profile_id=sp.student_profile_id " +
+                    "join app.section s on s.tenant_id=e.tenant_id and s.section_id=e.section_id " +
+                    "left join app.semester sem on sem.tenant_id=s.tenant_id and sem.semester_id=s.semester_id " +
+                    "left join app.program_year py on py.tenant_id=sem.tenant_id and py.program_year_id=sem.program_year_id " +
+                    "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' " +
+                    "and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.ended_on is null",
+                    rs -> { while (rs.next()) {
+                        UUID section = rs.getObject("section_id", UUID.class);
+                        UUID clazz = rs.getObject("class_id", UUID.class);
+                        UUID semester = rs.getObject("semester_id", UUID.class);
+                        UUID program = rs.getObject("program_id", UUID.class);
+                        result.add(new Audience(id, "SECTION", section));
+                        if (clazz != null) result.add(new Audience(id, "CLASS", clazz));
+                        if (semester != null) {
+                            result.add(new Audience(id, "SEMESTER", semester));
+                            if (program != null) result.add(new Audience(id, "PROGRAM", program));
+                        }
+                    }}, principal.tenantId(), principal.userAccountId(), id);
+        }
+        return List.copyOf(result);
+    }
+
+    public boolean canSee(RbacPrincipal principal, UUID institutionId, String kind, UUID targetId) {
+        return resolve(principal, institutionId).stream().anyMatch(a ->
+                a.institutionId().equals(institutionId) && a.kind().equals(kind)
+                        && java.util.Objects.equals(a.targetId(), targetId));
+    }
+}
