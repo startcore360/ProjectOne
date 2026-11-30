@@ -147,6 +147,57 @@ public class TimetableGenerationService {
     }
 
     @Transactional(readOnly = true)
+    public List<Map<String, Object>> activeAllocationsForGeneration(UUID tenantId, TenantPrincipal actor,
+            UUID institutionId, UUID academicSessionId) {
+        UUID department = activeDepartment(tenantId, actor);
+        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
+        Map<String, Object> session = jdbc.queryForMap("""
+            SELECT start_date,end_date FROM app.academic_session
+             WHERE tenant_id=? AND academic_session_id=? AND (institution_id IS NULL OR institution_id=?)
+            """, tenantId, academicSessionId, institutionId);
+        LocalDate sessionStart = LocalDate.parse(session.get("start_date").toString());
+        LocalDate sessionEnd = LocalDate.parse(session.get("end_date").toString());
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            SELECT sa.subject_allocation_id,sa.section_id,sa.subject_group_id,sub.subject_name,
+                   COALESCE(sec.section_name,sg.group_name,'Teaching group') AS target_name,
+                   sp.full_name AS teacher_name,st.designation
+              FROM app.subject_allocation sa
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
+               AND co.course_offering_id=sa.course_offering_id
+              JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.institution_id=co.institution_id
+               AND sub.subject_id=co.subject_id
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+              LEFT JOIN app.section sec ON sec.tenant_id=sa.tenant_id AND sec.institution_id=sa.institution_id AND sec.section_id=sa.section_id
+              LEFT JOIN app.subject_group sg ON sg.tenant_id=sa.tenant_id AND sg.institution_id=sa.institution_id AND sg.subject_group_id=sa.subject_group_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+             WHERE sa.tenant_id=? AND sa.institution_id=? AND co.academic_session_id=?
+               AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
+               AND sub.status='ACTIVE' AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+               AND (sec.section_id IS NULL OR sec.status='ACTIVE')
+               AND (sg.subject_group_id IS NULL OR sg.status='ACTIVE')
+               AND (?::uuid IS NULL OR pr.department_id=?)
+             ORDER BY sub.subject_name,target_name,sp.full_name
+            """, tenantId, institutionId, academicSessionId, sessionEnd, sessionStart, department, department);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            UUID allocationId = (UUID) row.get("subject_allocation_id");
+            UUID sectionId = (UUID) row.get("section_id");
+            UUID groupId = (UUID) row.get("subject_group_id");
+            item.put("subjectAllocationId", allocationId);
+            item.put("sectionId", sectionId);
+            item.put("subjectGroupId", groupId);
+            item.put("status", "ACTIVE");
+            item.put("label", row.get("subject_name") + " · " + row.get("target_name") + " · " + row.get("teacher_name"));
+            result.add(item);
+        }
+        return result;
+    }
+
+    @Transactional(readOnly = true)
     public List<Map<String, Object>> teacherAvailability(UUID tenantId, TenantPrincipal actor,
             UUID institutionId, UUID academicSessionId) {
         UUID department = activeDepartment(tenantId, actor);
