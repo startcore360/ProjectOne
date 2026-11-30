@@ -346,6 +346,10 @@ public class StaffLeavePolicyService {
         return value.multiply(BigDecimal.valueOf(2)).stripTrailingZeros().scale() <= 0;
     }
 
+    static boolean documentRequired(BigDecimal days, BigDecimal threshold) {
+        return days != null && threshold != null && days.compareTo(threshold) > 0;
+    }
+
     static void validateHalfDayPolicy(boolean policyAllowsHalfDay, boolean halfDayRequested) {
         if (halfDayRequested && !policyAllowsHalfDay) {
             throw new BusinessRuleViolationException("HALF_DAY_NOT_ALLOWED",
