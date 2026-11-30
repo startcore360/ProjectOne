@@ -57,7 +57,7 @@ public class T10DomainService {
         String audienceSql=guardian ? """
             AND (
               n.audience_kind IN ('INSTITUTION','PARENTS')
-              OR (n.audience_kind IN ('CLASS','SECTION','SEMESTER','PROGRAM') AND EXISTS(
+              OR (n.audience_kind IN ('CLASS','SECTION','SEMESTER','PROGRAM','DEPARTMENT') AND EXISTS(
                 SELECT 1 FROM app.student_guardian_link gl
                 JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
                 JOIN app.student_profile sp ON sp.tenant_id=gl.tenant_id AND sp.student_profile_id=gl.student_profile_id
@@ -72,7 +72,8 @@ public class T10DomainService {
                   AND ((n.audience_kind='CLASS' AND sec.class_id=n.audience_id)
                     OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id)
                     OR (n.audience_kind='SEMESTER' AND sem.semester_id=n.audience_id)
-                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id))
+                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id)
+                    OR (n.audience_kind='DEPARTMENT' AND pr.department_id=n.audience_id))
               ))
             )
             """ : """
@@ -91,7 +92,8 @@ public class T10DomainService {
                   AND ((n.audience_kind='CLASS' AND sec.class_id=n.audience_id)
                     OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id)
                     OR (n.audience_kind='SEMESTER' AND sem.semester_id=n.audience_id)
-                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id))
+                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id)
+                    OR (n.audience_kind='DEPARTMENT' AND pr.department_id=n.audience_id))
               )
               OR EXISTS(
                 SELECT 1 FROM app.staff_profile st
