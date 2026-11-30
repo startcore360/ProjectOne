@@ -48,7 +48,7 @@ class PayrollOrchestrationServiceTest {
                 eq(tenant), eq(institution), eq(month.atDay(1)))).thenReturn(run);
         when(jdbc.queryForObject(contains("SELECT status"), eq(String.class), eq(tenant), eq(run)))
                 .thenReturn("DRAFT");
-        when(jdbc.query(anyString(), any(RowMapper.class), eq(tenant), eq(run))).thenReturn(List.of());
+        when(jdbc.query(anyString(), any(RowMapper.class), eq(actor), eq(tenant), eq(run))).thenReturn(List.of());
 
         var preview = service.createDraft(tenant, principal, institution, month);
 
