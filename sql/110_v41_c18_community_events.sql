@@ -228,11 +228,11 @@ CREATE TRIGGER trg_community_event_promote_waitlist AFTER UPDATE OF status ON ap
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_gallery_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
-DECLARE v_scan text; v_file_status text; v_file_institution uuid; v_event_status text;
+DECLARE v_scan text; v_file_status text; v_file_institution uuid; v_content_type text; v_event_status text;
 BEGIN
- SELECT scan_status,status,institution_id INTO v_scan,v_file_status,v_file_institution FROM app.file_object
+ SELECT scan_status,status,institution_id,content_type INTO v_scan,v_file_status,v_file_institution,v_content_type FROM app.file_object
   WHERE tenant_id=NEW.tenant_id AND file_id=NEW.file_id;
- IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' OR v_file_institution IS DISTINCT FROM NEW.institution_id THEN
+ IF v_scan IS DISTINCT FROM 'CLEAN' OR v_file_status IS DISTINCT FROM 'ACTIVE' OR v_file_institution IS DISTINCT FROM NEW.institution_id OR v_content_type NOT LIKE 'image/%' THEN
   RAISE EXCEPTION 'COMMUNITY_GALLERY_SCAN_PENDING: the gallery image is hidden because its file scan is not CLEAN. Next: wait for the scanner to complete and retry. Contact your institution Admin if the scan remains pending' USING ERRCODE='23514';
  END IF;
  SELECT status INTO v_event_status FROM app.event
