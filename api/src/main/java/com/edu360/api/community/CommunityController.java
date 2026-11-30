@@ -32,8 +32,8 @@ public class CommunityController {
     public record PinBody(boolean pinned,@NotBlank @Size(max=1000) String reason) {}
     public record WordFilterBody(@NotBlank @Size(min=2,max=100) String word,boolean active) {}
     public record EventBody(@NotNull UUID institutionId,@NotBlank @Size(max=200) String title,
-            @Size(max=10000) String description,@NotNull java.time.Instant startsAt,@NotNull java.time.Instant endsAt,
-            @NotBlank @Size(max=300) String place,@NotBlank String audienceKind,UUID audienceTargetId,
+            @Size(max=5000) String description,@NotNull java.time.Instant startsAt,@NotNull java.time.Instant endsAt,
+            @NotBlank @Size(max=200) String place,@NotBlank String audienceKind,UUID audienceTargetId,
             Integer capacity,java.math.BigDecimal feeAmount,Map<String,Object> registrationForm) {}
     public record AttendanceBody(@NotNull UUID attendeeUserId,@NotBlank String status) {}
     public record GalleryBody(@NotNull UUID fileId,@Size(max=1000) String caption,boolean photoConsentDeclaration) {}
