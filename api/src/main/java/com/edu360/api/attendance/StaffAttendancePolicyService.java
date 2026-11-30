@@ -67,7 +67,7 @@ public class StaffAttendancePolicyService {
         if (stored == null) stored = Policy.defaults();
         var shift = bellSchedule.shiftFor(tenantId, institutionId, staffUserId, date)
                 .orElseThrow(() -> new BusinessRuleViolationException("BELL_SCHEDULE_NOT_CONFIGURED",
-                        "No active bell schedule is configured for this School day."));
+                        "No active bell schedule is configured for this institution day."));
         LocalTime start = stored.shiftStart() == null ? shift.start() : stored.shiftStart();
         LocalTime end = stored.shiftEnd() == null ? shift.end() : stored.shiftEnd();
         String zone = stored.timezone();
