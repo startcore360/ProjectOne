@@ -17,8 +17,6 @@ CREATE TABLE app.staff_attendance_rule (
  CONSTRAINT uq_staff_attendance_rule_scope UNIQUE (tenant_id,institution_id,staff_attendance_rule_id),
  CONSTRAINT fk_staff_attendance_rule_institution FOREIGN KEY (tenant_id,institution_id)
   REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
- CONSTRAINT fk_staff_attendance_rule_structure FOREIGN KEY (tenant_id,institution_id,period_structure_id)
-  REFERENCES app.period_structure(tenant_id,institution_id,period_structure_id) ON DELETE RESTRICT,
  CONSTRAINT ck_staff_attendance_rule_minutes CHECK (grace_minutes BETWEEN 0 AND 240
   AND late_after_minutes BETWEEN 0 AND 720 AND half_day_minutes BETWEEN 1 AND 1440
   AND minimum_full_day_minutes BETWEEN 1 AND 1440),
