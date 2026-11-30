@@ -33,6 +33,7 @@ class PayrollOrchestrationServiceTest {
     @Mock PayrollLeaveReadPort leave;
     @Mock InstitutionWorkingDayReadPort calendar;
     @Mock PayrollCalculationService calculator;
+    @Mock PayrollSensitiveAccessAudit salaryAudit;
     @InjectMocks PayrollOrchestrationService service;
 
     @Test
