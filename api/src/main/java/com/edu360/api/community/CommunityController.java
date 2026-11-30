@@ -31,7 +31,7 @@ public class CommunityController {
             @NotBlank @Size(max=300) String place,@NotBlank String audienceKind,UUID audienceTargetId,
             Integer capacity,java.math.BigDecimal feeAmount,Map<String,Object> registrationForm) {}
     public record AttendanceBody(@NotNull UUID attendeeUserId,@NotBlank String status) {}
-    public record GalleryBody(@NotNull UUID fileId,@Size(max=1000) String caption) {}
+    public record GalleryBody(@NotNull UUID fileId,@Size(max=1000) String caption,boolean photoConsentDeclaration) {}
     public record GalleryTagBody(@NotNull UUID studentProfileId) {}
 
     private final CommunityService service;
@@ -162,7 +162,7 @@ public class CommunityController {
 
     @PostMapping("/events/{eventId}/gallery")
     public ResponseEntity<Map<String,UUID>> gallery(@PathVariable UUID tenantId,@PathVariable UUID eventId,@RequestParam UUID institutionId,@Valid @RequestBody GalleryBody body,Authentication auth){
-        return ResponseEntity.ok(Map.of("galleryItemId",service.addGalleryItem(principal(tenantId,auth),institutionId,eventId,body.fileId(),body.caption())));
+        return ResponseEntity.ok(Map.of("galleryItemId",service.addGalleryItem(principal(tenantId,auth),institutionId,eventId,body.fileId(),body.caption(),body.photoConsentDeclaration())));
     }
 
     @PostMapping("/gallery/{galleryItemId}/students")
