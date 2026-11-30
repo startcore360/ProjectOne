@@ -10,6 +10,12 @@ export type DashboardMoney = {
   overdue: number;
 };
 
+export type DashboardMetricResult<T = unknown> = {
+  status: "SUCCESS" | "ERROR" | "DENIED";
+  value?: T | null;
+  message?: string | null;
+};
+
 export type DashboardSetupStep = {
   key: string;
   label: string;
@@ -25,8 +31,11 @@ export type DashboardSummary = {
   totalStaff?: number | null;
   money?: DashboardMoney | null;
   setup?: DashboardSetupStep[] | null;
+  metrics?: Record<string, DashboardMetricResult>;
 };
 
 export const dashboardService = {
   getSummary: (tenantId: string) => api.get<DashboardSummary>(`/tenants/${tenantId}/dashboard/summary`),
+  getMetric: (tenantId: string, metricKey: string) =>
+    api.get<DashboardMetricResult>(`/tenants/${tenantId}/dashboard/metrics/${encodeURIComponent(metricKey)}`),
 };
