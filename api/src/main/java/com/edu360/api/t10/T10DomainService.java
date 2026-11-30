@@ -535,8 +535,8 @@ public class T10DomainService {
         UUID id=UUID.randomUUID();
         jdbc.update("INSERT INTO app.transport_route(id,tenant_id,institution_id,route_name,vehicle_id,vehicle_number,driver_name,driver_phone,total_capacity,transport_fee_code) VALUES (?,?,?,?,?,?,?,?,?,?)",
           id,tenant,r.institutionId(),r.routeName(),vehicleId,r.vehicleNumber(),r.driverName(),r.driverPhone(),r.capacity(),r.transportFeeCode());
-        for(var s:r.stops()) jdbc.update("INSERT INTO app.route_stop(id,tenant_id,institution_id,route_id,stop_name,pickup_time,drop_time,fee_amount,stop_order) VALUES (?,?,?,?,?,?,?,?,?)",
-          UUID.randomUUID(),tenant,r.institutionId(),id,s.name(),s.pickupTime(),s.dropTime(),s.feeAmount(),s.order());
+        for(var s:r.stops()) jdbc.update("INSERT INTO app.route_stop(id,tenant_id,institution_id,route_id,stop_name,pickup_time,drop_time,fee_amount,stop_order,fee_structure_reference) VALUES (?,?,?,?,?,?,?,?,?,?)",
+          UUID.randomUUID(),tenant,r.institutionId(),id,s.name(),s.pickupTime(),s.dropTime(),s.feeAmount(),s.order(),s.feeStructureReference());
         return Map.of("routeId",id,"capacity",r.capacity(),"stops",r.stops().size());
     }
     @Transactional
