@@ -131,7 +131,7 @@ public class RolePortalReadController {
                 SELECT ts.timetable_slot_id AS slot_key,ts.institution_id,ts.day_of_week,ts.period_no,
                        ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,ts.subject_group_id,COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name,subj.subject_name,false AS substituted
                   FROM own_staff os
-                  JOIN app.subject_allocation al ON al.tenant_id=? AND al.institution_id=os.institution_id AND al.staff_assignment_id=os.staff_assignment_id AND al.institution_id=ts.institution_id AND al.status='ACTIVE'
+                  JOIN app.subject_allocation al ON al.tenant_id=? AND al.institution_id=os.institution_id AND al.staff_assignment_id=os.staff_assignment_id AND al.status='ACTIVE'
                   JOIN app.timetable_slot ts ON ts.tenant_id=al.tenant_id AND ts.institution_id=al.institution_id AND ts.subject_allocation_id=al.subject_allocation_id
                   LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id AND sec.institution_id=ts.institution_id
                   LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
@@ -156,8 +156,8 @@ public class RolePortalReadController {
                   LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
                   LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
                   JOIN app.subject_allocation al ON al.tenant_id=sub.tenant_id AND al.institution_id=sub.institution_id AND al.subject_allocation_id=sub.subject_allocation_id AND al.institution_id=ts.institution_id AND al.status='ACTIVE'
-                  JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id
-                  JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id
+                  JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id AND co.institution_id=ts.institution_id
+                  JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id AND subj.institution_id=co.institution_id
                  WHERE ts.status='PUBLISHED' AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
                    AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
             )
