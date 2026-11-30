@@ -49,9 +49,6 @@ export default function IdCardManagementPage() {
   const [subjectType, setSubjectType] = useState<"STUDENT" | "STAFF">("STUDENT");
   const [profileId, setProfileId] = useState("");
   const [templateId, setTemplateId] = useState("");
-  const [batchAudienceKind, setBatchAudienceKind] = useState<"CLASS" | "SECTION">("CLASS");
-  const [batchAudienceId, setBatchAudienceId] = useState("");
-  const [batchAudiences, setBatchAudiences] = useState<Array<{ value: string; label: string }>>([]);
   const [expiryDate, setExpiryDate] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchScopeType, setBatchScopeType] = useState<"CLASS" | "SECTION" | "PROGRAM" | "SEMESTER">("CLASS");
@@ -101,15 +98,6 @@ export default function IdCardManagementPage() {
     setPreviewSvg("");
   }, [institutionId]);
 
-  useEffect(() => {
-    if (!tenantId || !institutionId || !canIssue) { setBatchAudiences([]); setBatchAudienceId(""); return; }
-    let active = true;
-    documentsApi.idCardBatchAudiences(tenantId, institutionId, batchAudienceKind)
-      .then((items) => { if (active) { setBatchAudiences(items); setBatchAudienceId(items[0]?.value ?? ""); } })
-      .catch((cause) => { if (active) { setBatchAudiences([]); setBatchAudienceId(""); setError(messageOf(cause, "Class or section choices could not be loaded. Check institution access and contact your Admin.")); } });
-    return () => { active = false; };
-  }, [tenantId, institutionId, batchAudienceKind, canIssue]);
-
   async function createTemplate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId) return;
@@ -134,23 +122,10 @@ export default function IdCardManagementPage() {
         institutionId, subjectType, profileId, templateId,
         expiryDate: expiryDate || null,
       });
-      setNotice(`Issued ${card.cardNumber} to ${card.fullName}. Save the QR code token securely; the card can be printed again by an authorized issuer.`);
+      setNotice(`The identity card was issued to ${card.fullName}. Its QR code can be scanned to verify the card through the public verification route.`);
       await load();
       await showCard(card);
     } catch (cause) { setError(messageOf(cause, "Unable to issue this identity card.")); }
-    finally { setBusy(false); }
-  }
-
-  async function issueBatch() {
-    if (!tenantId || !institutionId || !templateId || !batchAudienceId) return;
-    setBusy(true); setError(""); setNotice("");
-    try {
-      const issued = await documentsApi.issueIdCardBatch(tenantId, { institutionId, audienceKind: batchAudienceKind, audienceId: batchAudienceId, templateId, expiryDate: expiryDate || null });
-      const pdf = await documentsApi.idCardsPdf(tenantId, institutionId, issued.map(card => card.issuanceId));
-      downloadBlob(pdf, "edu360-identity-card-batch.pdf");
-      setNotice("Issued and prepared a PDF for " + issued.length + " student identity cards in the selected " + (batchAudienceKind === "CLASS" ? "class." : "section."));
-      await load();
-    } catch (cause) { setError(messageOf(cause, "The identity-card batch could not be issued. Check active enrollment and template access, then contact your Admin.")); }
     finally { setBusy(false); }
   }
 
@@ -196,7 +171,7 @@ export default function IdCardManagementPage() {
     if (!feeReceiptNumber?.trim()) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const replacement = await documentsApi.requestReplacement(tenantId, card.issuanceId, {
+      await documentsApi.requestReplacement(tenantId, card.issuanceId, {
         reason: reason.trim(), feeReceiptNumber: feeReceiptNumber.trim(),
       });
       setNotice("Your replacement request was submitted for review.");
@@ -306,15 +281,6 @@ export default function IdCardManagementPage() {
           <label><span className={labelClass}>Expiry date (optional)</span><input className={inputClass} type="date" value={expiryDate} onChange={e => setExpiryDate(e.target.value)} /></label>
           <div><Button type="submit" busy={busy} disabled={!institutionId || !templateId || !profileId}>Issue card</Button></div>
         </form>
-      </Panel>}
-
-      {canIssue && <Panel title="Issue student cards by class or section" description="Create cards for currently enrolled students in one institution-scoped class or section.">
-        <div className="grid gap-3 md:grid-cols-2">
-          <label><span className={labelClass}>Audience type</span><select className={inputClass} value={batchAudienceKind} onChange={e => setBatchAudienceKind(e.target.value as "CLASS" | "SECTION")}><option value="CLASS">Class</option><option value="SECTION">Section</option></select></label>
-          <label><span className={labelClass}>Class or section</span><select className={inputClass} value={batchAudienceId} onChange={e => setBatchAudienceId(e.target.value)} disabled={busy || batchAudiences.length === 0}><option value="">Select a class or section</option>{batchAudiences.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-          <p className="text-sm text-slate-600 md:col-span-2">{batchAudiences.length === 0 ? "No active class or section is available in this institution." : "Only active student profiles with an active enrollment in this scope are included. A maximum of 500 cards can be issued per batch."}</p>
-          <div><Button onClick={() => void issueBatch()} busy={busy} disabled={!institutionId || !templateId || !batchAudienceId || batchAudiences.length === 0}>Issue batch</Button></div>
-        </div>
       </Panel>}
 
       {(canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
