@@ -960,7 +960,7 @@ public class TimetableGenerationService {
             UUID teacherScope, UUID departmentScope) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT ts.section_id,ts.subject_group_id,ts.teacher_id,ts.room_id,ts.day_of_week,ts.period_no,
-                   ts.start_time,ts.end_time,ts.status,pr.department_id
+                   ts.start_time,ts.end_time,ts.status,ts.generation_run_id,pr.department_id
               FROM app.timetable_slot ts
               LEFT JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
                AND sa.subject_allocation_id=ts.subject_allocation_id
@@ -980,7 +980,9 @@ public class TimetableGenerationService {
             UUID teacher = (UUID) row.get("teacher_id");
             UUID slotDepartment = (UUID) row.get("department_id");
             boolean sameDepartment = departmentScope == null || departmentScope.equals(slotDepartment);
-            boolean replacing = "PUBLISHED".equals(status) && (
+            boolean replaceableStatus = "PUBLISHED".equals(status)
+                    || ("DRAFT".equals(status) && row.get("generation_run_id") != null);
+            boolean replacing = replaceableStatus && (
                     ("ALL".equals(scopeType) && departmentScope == null)
                     || ("DEPARTMENT".equals(scopeType) && sameDepartment)
                     || ("SECTION".equals(scopeType) && sameDepartment && sectionScope != null && sectionScope.equals(section))
@@ -1179,15 +1181,16 @@ public class TimetableGenerationService {
             case "DEPARTMENT" -> "";
             default -> "";
         };
+        String replaceable = "(o.status='PUBLISHED' OR (o.status='DRAFT' AND o.generation_run_id IS NOT NULL))";
         if (departmentId == null) {
             return switch (scopeType) {
-                case "ALL" -> " AND o.status<>'PUBLISHED'";
-                case "SECTION" -> " AND NOT (o.status='PUBLISHED' AND o.section_id=?)";
-                case "TEACHER" -> " AND NOT (o.status='PUBLISHED' AND o.teacher_id=?)";
-                default -> " AND o.status<>'PUBLISHED'";
+                case "ALL" -> " AND NOT " + replaceable;
+                case "SECTION" -> " AND NOT (" + replaceable + " AND o.section_id=?)";
+                case "TEACHER" -> " AND NOT (" + replaceable + " AND o.teacher_id=?)";
+                default -> " AND NOT " + replaceable;
             };
         }
-        return " AND NOT (o.status='PUBLISHED'" + target
+        return " AND NOT (" + replaceable + target
                 + " AND EXISTS(SELECT 1 FROM app.subject_allocation sa"
                 + " JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id AND co.course_offering_id=sa.course_offering_id"
                 + " LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id"
