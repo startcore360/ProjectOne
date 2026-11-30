@@ -9,9 +9,9 @@ import { GuardianChildSwitcher } from "./GuardianChildSwitcher";
 const get = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/axios", () => ({ default: { get } }));
 
-function renderGuardian(element:ReactElement) {
+function renderGuardian(element:ReactElement, allowedActions:string[] = ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN"]) {
   const store=configureStore({ reducer:{ tenantPermissions:tenantPermissionsReducer } });
-  store.dispatch(setTenantPermissions({ tenantId:"tenant-1",userAccountId:"guardian-1",activeRoleCode:"PARENT",activeRoleName:"PARENT",scopeType:"INSTITUTION",institutionId:"i1",departmentId:null,allowedActions:["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN"] }));
+  store.dispatch(setTenantPermissions({ tenantId:"tenant-1",userAccountId:"guardian-1",activeRoleCode:"PARENT",activeRoleName:"PARENT",scopeType:"INSTITUTION",institutionId:"i1",departmentId:null,allowedActions }));
   return render(<Provider store={store}>{element}</Provider>);
 }
 
@@ -73,6 +73,24 @@ describe("GuardianChildSwitcher", () => {
     expect(await screen.findByRole("heading", { name: "Mira Rao" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Program notices" })).toBeInTheDocument();
     expect(screen.getByText(/PUBLISHED TO PARENTS OF THIS PROGRAM AND SEMESTER/i)).toBeInTheDocument();
+  });
+
+  it("links to C8 payment and receipt screens only when payment permission exists", async () => {
+    get.mockImplementation((url:string) => {
+      if (url.endsWith("/guardian/children")) return Promise.resolve({ data: [
+        { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE" },
+      ] });
+      if (url.endsWith("/receipts")) return Promise.resolve({ data: [
+        { item_key:"receipt-key",payment_key:"payment-123",receipt_label:"RCPT-2026-1",amount:500,status:"ISSUED" },
+      ] });
+      return Promise.resolve({ data: [] });
+    });
+    renderGuardian(
+      <GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />,
+      ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN","FEE_VIEW_OWN","FEE_PAY_ONLINE"],
+    );
+    expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/finance/payments");
+    expect(await screen.findByRole("link", { name: "Open receipt" })).toHaveAttribute("href", "/finance/payments?paymentId=payment-123");
   });
 
 });
