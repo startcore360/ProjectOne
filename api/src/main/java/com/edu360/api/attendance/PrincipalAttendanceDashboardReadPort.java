@@ -7,5 +7,5 @@ import java.util.UUID;
 public interface PrincipalAttendanceDashboardReadPort {
     DashboardCounts countsFor(UUID tenantId, UUID institutionId, LocalDate date);
 
-    record DashboardCounts(int late, int absent, int onLeave, int notYetIn) {}
+    record DashboardCounts(int present, int late, int absent, int onLeave, int notYetIn) {}
 }
