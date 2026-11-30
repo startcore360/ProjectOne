@@ -99,7 +99,7 @@ public class CommunityAudienceResolver {
                     "left join app.program_year py on py.tenant_id=sem.tenant_id and py.program_year_id=sem.program_year_id " +
                     "left join app.program pr on pr.tenant_id=py.tenant_id and pr.program_id=py.program_id " +
                     "where sp.tenant_id=? and sp.institution_id=? and sp.user_account_id=? and sp.status='ACTIVE' " +
-                    "and e.outcome='IN_PROGRESS' and e.ended_on is null and s.status='ACTIVE'",
+                    "and e.outcome='IN_PROGRESS' and e.started_on<=current_date and e.ended_on is null and s.status='ACTIVE'",
                     rs -> {
                         while (rs.next()) {
                             UUID section=rs.getObject("section_id",UUID.class);
@@ -158,7 +158,7 @@ public class CommunityAudienceResolver {
                     "left join app.program_year py on py.tenant_id=sem.tenant_id and py.program_year_id=sem.program_year_id " +
                     "left join app.program pr on pr.tenant_id=py.tenant_id and pr.program_id=py.program_id " +
                     "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' " +
-                    "and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.ended_on is null",
+                    "and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.started_on<=current_date and e.ended_on is null",
                     rs -> { while (rs.next()) {
                         UUID section = rs.getObject("section_id", UUID.class);
                         UUID clazz = rs.getObject("class_id", UUID.class);
