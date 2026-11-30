@@ -120,14 +120,16 @@ public class CommunityService {
         if(!Set.of("INSTITUTION","STAFF","PARENTS").contains(command.audienceKind())
                 && !audiences.canSee(p,command.institutionId(),command.audienceKind(),command.audienceTargetId()))
             throw new UnauthorizedException("Your current role is not assigned to that class, section, department, program or semester. Choose an assigned audience or contact your Admin.");
-        if(command.text()==null||command.text().isBlank()||command.text().length()>10000)
-            throw new IllegalArgumentException("The post was not created because its text is empty or exceeds 10,000 characters. Next: enter post text within the limit. Contact your Admin if the limit appears incorrect.");
+        if(command.text()==null||command.text().isBlank()||command.text().length()>5000)
+            throw new IllegalArgumentException("The post was not created because its text is empty or exceeds 5,000 characters. Next: enter post text within the limit. Contact your Admin if the limit appears incorrect.");
         if(command.fileIds()!=null&&!command.fileIds().isEmpty()&&!command.photoConsentDeclaration())
             throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","The post was not created because the photo declaration is missing. Next: remove the photos or confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");
         UUID id=UUID.randomUUID(); Instant now=Instant.now();
         String status=command.direct()?"PUBLISHED":"PENDING_APPROVAL";
-        jdbc.update("insert into app.community_post(tenant_id,community_post_id,institution_id,author_user_id,post_text,status,audience_kind,audience_target_id,submitted_at,published_at,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?)",
-                p.tenantId(),id,command.institutionId(),p.userAccountId(),command.text().trim(),status,command.audienceKind(),command.audienceTargetId(),
+        UUID approvalId=command.direct()?null:createApproval(p,command.institutionId(),"COMMUNITY_POST","COMMUNITY_POST",id);
+        jdbc.update("insert into app.community_post(tenant_id,community_post_id,institution_id,author_user_id,post_kind,body,post_text,publish_path,status,approval_request_id,audience_kind,audience_target_id,submitted_at,published_at,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                p.tenantId(),id,command.institutionId(),p.userAccountId(),"ANNOUNCEMENT",command.text().trim(),command.text().trim(),
+                command.direct()?"DIRECT":"APPROVAL",status,approvalId,command.audienceKind(),command.audienceTargetId(),
                 command.direct()?null:now,command.direct()?now:null,p.userAccountId(),p.userAccountId());
         if(command.photoConsentDeclaration()){
             audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_PHOTO_DECLARATION",id,command.institutionId(),
@@ -143,7 +145,6 @@ public class CommunityService {
             jdbc.update("insert into app.community_post_student_tag(tenant_id,community_post_student_tag_id,community_post_id,institution_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
                     p.tenantId(),UUID.randomUUID(),id,command.institutionId(),student,p.userAccountId());
         }
-        if(!command.direct()) createApproval(p,command.institutionId(),"COMMUNITY_POST","COMMUNITY_POST",id);
         return Map.of("postId",id,"status",status,"message",command.direct()?"Your post is published. People in the selected audience can now see it.":"Your post was submitted for approval. It will appear to the selected audience after an approver reviews it.");
     }
 
