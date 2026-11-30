@@ -122,8 +122,16 @@ public class CommunityService {
             throw new UnauthorizedException("Your current role is not assigned to that class, section, department, program or semester. Choose an assigned audience or contact your Admin.");
         if(command.text()==null||command.text().isBlank()||command.text().length()>5000)
             throw new IllegalArgumentException("The post was not created because its text is empty or exceeds 5,000 characters. Next: enter post text within the limit. Contact your Admin if the limit appears incorrect.");
-        if(command.fileIds()!=null&&!command.fileIds().isEmpty()&&!command.photoConsentDeclaration())
-            throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","The post was not created because the photo declaration is missing. Next: remove the photos or confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");
+        int photoFileCount=0;
+        if(command.fileIds()!=null) for(UUID fileId:command.fileIds()){
+            if(fileId==null) throw new IllegalArgumentException("The attachment was not added because its file reference is invalid. Next: upload the file again through Community. Contact your Admin if the upload still fails.");
+            List<String> contentTypes=jdbc.queryForList("select content_type from app.file_object where tenant_id=? and institution_id=? and file_id=? and purpose='COMMUNITY_MEDIA' and status='ACTIVE'",
+                    String.class,p.tenantId(),command.institutionId(),fileId);
+            if(contentTypes.isEmpty()) throw new IllegalArgumentException("The attachment was not added because it is not available in this institution. Next: upload it again through Community. Contact your Admin if the file should be available.");
+            if(contentTypes.get(0)!=null&&contentTypes.get(0).toLowerCase(java.util.Locale.ROOT).startsWith("image/")) photoFileCount++;
+        }
+        if(photoFileCount>0&&!command.photoConsentDeclaration())
+            throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","The post was not created because an image is attached without the required photo declaration. Next: remove the images or confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");
         UUID id=UUID.randomUUID(); Instant now=Instant.now();
         String status=command.direct()?"PUBLISHED":"PENDING_APPROVAL";
         UUID approvalId=command.direct()?null:createApproval(p,command.institutionId(),"COMMUNITY_POST","COMMUNITY_POST",id);
@@ -131,9 +139,9 @@ public class CommunityService {
                 p.tenantId(),id,command.institutionId(),p.userAccountId(),"ANNOUNCEMENT",command.text().trim(),command.text().trim(),
                 command.direct()?"DIRECT":"APPROVAL",status,approvalId,command.audienceKind(),command.audienceTargetId(),
                 command.direct()?null:now,command.direct()?now:null,p.userAccountId(),p.userAccountId());
-        if(command.photoConsentDeclaration()){
+        if(photoFileCount>0&&command.photoConsentDeclaration()){
             audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_PHOTO_DECLARATION",id,command.institutionId(),
-                    null,Map.of("confirmed",true,"photo_consent_declaration",true,"file_count",command.fileIds()==null?0:command.fileIds().size(),
+                    null,Map.of("confirmed",true,"photo_consent_declaration",true,"photo_file_count",photoFileCount,
                     "actor",p.userAccountId().toString(),"recorded_at",now.toString()),1,"P","SUCCESS"));
         }
         if(command.fileIds()!=null) for(UUID file:command.fileIds()){
