@@ -53,6 +53,12 @@ public class TimetableGenerationController {
                         body.needsDoublePeriod(), body.preferredPartOfDay(), body.requiredRoomKind()));
     }
 
+    @GetMapping("/sessions")
+    public List<com.edu360.api.institution.dto.AcademicSessionResponse> sessions(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, Authentication auth) {
+        return service.sessionsForTimetable(tenantId, principal(auth, tenantId), institutionId);
+    }
+
     @GetMapping("/allocations")
     public List<Map<String, Object>> activeAllocations(@PathVariable UUID tenantId,
             @RequestParam UUID institutionId, @RequestParam UUID academicSessionId, Authentication auth) {
