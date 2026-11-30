@@ -193,10 +193,10 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions", status: "SUCCESS" },
       ]
     : metricSpecs.length > 0 ? metricSpecs.flatMap((spec) => {
-        const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ??
+        const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ?? summary?.metrics?.[spec.key] ??
           (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
             : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
-              : summary?.metrics?.[spec.key]);
+              : undefined);
         const moneyMetric = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"].includes(spec.key);
         if (!base && moneyMetric && !metricOverrides[spec.key]) return [];
         if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
