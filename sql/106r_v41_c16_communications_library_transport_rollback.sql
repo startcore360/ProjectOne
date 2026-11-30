@@ -1,0 +1,48 @@
+-- Rollback for 106_v41_c16_communications_library_transport.sql.
+BEGIN;
+DROP VIEW IF EXISTS app.v_transport_route_manifest;
+DROP INDEX IF EXISTS app.ix_transport_manifest;
+ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS ck_allocation_pickup_stop_matches;
+ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS fk_allocation_drop_stop_scope;
+ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS fk_allocation_pickup_stop_scope;
+ALTER TABLE app.transport_allocation DROP COLUMN IF EXISTS drop_stop_id;
+ALTER TABLE app.transport_allocation DROP COLUMN IF EXISTS pickup_stop_id;
+ALTER TABLE app.transport_route DROP COLUMN IF EXISTS fee_structure_reference;
+ALTER TABLE app.transport_route DROP COLUMN IF EXISTS driver_user_id;
+ALTER TABLE app.vehicle DROP COLUMN IF EXISTS driver_user_id;
+
+DROP VIEW IF EXISTS app.v_library_overdue;
+DROP INDEX IF EXISTS app.ix_book_circulation_overdue;
+ALTER TABLE app.book_circulation DROP CONSTRAINT IF EXISTS ck_book_circulation_renewal_count;
+ALTER TABLE app.book_circulation DROP COLUMN IF EXISTS renewal_count;
+DROP TABLE IF EXISTS app.library_fine_waiver;
+DROP TABLE IF EXISTS app.library_member_fine_policy;
+
+ALTER TABLE app.message_template DROP CONSTRAINT IF EXISTS ck_message_template_variables;
+ALTER TABLE app.message_template DROP COLUMN IF EXISTS supported_variables;
+ALTER TABLE app.message_dispatch DROP CONSTRAINT IF EXISTS ck_message_dispatch_provider_state;
+ALTER TABLE app.message_dispatch DROP CONSTRAINT IF EXISTS ck_message_dispatch_recipient_group;
+ALTER TABLE app.message_dispatch DROP COLUMN IF EXISTS failure_code;
+ALTER TABLE app.message_dispatch DROP COLUMN IF EXISTS provider_name;
+ALTER TABLE app.message_dispatch DROP COLUMN IF EXISTS provider_state;
+ALTER TABLE app.message_dispatch DROP COLUMN IF EXISTS recipient_group;
+ALTER TABLE app.message_dispatch DROP COLUMN IF EXISTS dispatched_by_user_id;
+DROP TABLE IF EXISTS app.communication_opt_out;
+
+DROP INDEX IF EXISTS app.ix_notice_audience;
+ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_kind;
+ALTER TABLE app.notice_target ADD CONSTRAINT notice_target_target_kind_check
+ CHECK(target_kind IN ('ROLE','DEPARTMENT','CLASS','INSTITUTION'));
+ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_approval_reason;
+ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_approval_pair;
+ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_audience_kind;
+ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_status;
+ALTER TABLE app.notice_bulletin ADD CONSTRAINT ck_notice_status
+ CHECK(status IN ('DRAFT','PUBLISHED','ARCHIVED'));
+ALTER TABLE app.notice_bulletin DROP COLUMN IF EXISTS approved_reason;
+ALTER TABLE app.notice_bulletin DROP COLUMN IF EXISTS approved_at;
+ALTER TABLE app.notice_bulletin DROP COLUMN IF EXISTS approved_by_user_id;
+ALTER TABLE app.notice_bulletin DROP COLUMN IF EXISTS approval_required;
+ALTER TABLE app.notice_bulletin DROP COLUMN IF EXISTS audience_id;
+ALTER TABLE app.notice_bulletin DROP COLUMN IF EXISTS audience_kind;
+COMMIT;
