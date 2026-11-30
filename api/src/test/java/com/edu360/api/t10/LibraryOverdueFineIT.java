@@ -122,4 +122,42 @@ class LibraryOverdueFineIT {
   }
  }
 
+ @Test void memberTypeFinePoliciesHonorGraceDaysDailyRatesAndMaximums() throws Exception {
+  UUID tenant=UUID.randomUUID(), institution=UUID.randomUUID(), actor=UUID.randomUUID();
+  try(var c=DriverManager.getConnection(System.getenv("EDU360_T10_JDBC_URL"),System.getenv("EDU360_T10_JDBC_USER"),System.getenv("EDU360_T10_JDBC_PASSWORD"))) {
+   c.setAutoCommit(false);
+   try {
+    try(var st=c.createStatement()) {
+     st.execute("SELECT set_config('app.tenant_id','" + tenant + "',true)");
+     st.execute("SELECT set_config('app.institution_scope','LIST',true)");
+     st.execute("SELECT set_config('app.institution_ids','" + institution + "',true)");
+    }
+    try(var ps=c.prepareStatement("""
+      INSERT INTO app.library_member_fine_policy
+       (id,tenant_id,institution_id,member_type,grace_period_days,daily_amount,maximum_amount,max_renewals,updated_by)
+      VALUES (?,?,?,'STUDENT',2,4.00,10.00,2,?),(?,?,?,'STAFF',0,3.00,100.00,5,?)
+      """)) {
+     ps.setObject(1,UUID.randomUUID());ps.setObject(2,tenant);ps.setObject(3,institution);ps.setObject(4,actor);
+     ps.setObject(5,UUID.randomUUID());ps.setObject(6,tenant);ps.setObject(7,institution);ps.setObject(8,actor);
+     ps.executeUpdate();
+    }
+    try(var ps=c.prepareStatement("""
+      SELECT app.fn_library_fine_amount(?,?,current_date-1,'STUDENT'),
+             app.fn_library_fine_amount(?,?,current_date-5,'STUDENT'),
+             app.fn_library_fine_amount(?,?,current_date-1,'STAFF')
+      """)) {
+     ps.setObject(1,tenant);ps.setObject(2,institution);
+     ps.setObject(3,tenant);ps.setObject(4,institution);
+     ps.setObject(5,tenant);ps.setObject(6,institution);
+     try(var rs=ps.executeQuery()) {
+      assertThat(rs.next()).isTrue();
+      assertThat(rs.getBigDecimal(1)).isEqualByComparingTo("0.00");
+      assertThat(rs.getBigDecimal(2)).isEqualByComparingTo("10.00");
+      assertThat(rs.getBigDecimal(3)).isEqualByComparingTo("3.00");
+     }
+    }
+   } finally {c.rollback();}
+  }
+ }
+
 }
