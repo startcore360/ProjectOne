@@ -90,6 +90,8 @@ CREATE TABLE IF NOT EXISTS app.staff_daily_attendance_revision (
  CONSTRAINT ck_staff_daily_attendance_revision_times CHECK (check_out_at IS NULL OR check_in_at IS NOT NULL AND check_out_at>=check_in_at),
  CONSTRAINT ck_staff_daily_attendance_revision_number CHECK (revision_no>=1)
 );
+DROP TRIGGER IF EXISTS trg_staff_daily_attendance_revision_immutable ON app.staff_daily_attendance_revision;
+CREATE TRIGGER trg_staff_daily_attendance_revision_immutable BEFORE UPDATE OR DELETE ON app.staff_daily_attendance_revision FOR EACH ROW EXECUTE FUNCTION app.fn_staff_attendance_correction_append_only();
 CREATE INDEX IF NOT EXISTS ix_staff_daily_attendance_revision_current
  ON app.staff_daily_attendance_revision(tenant_id,daily_attendance_id,revision_no DESC);
 
