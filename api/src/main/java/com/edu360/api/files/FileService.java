@@ -26,6 +26,8 @@ import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.rbac.UserRoleAssignment;
+import com.edu360.api.payroll.PayrollOwnerAccessGuard;
+import com.edu360.api.payroll.PayrollSensitiveAccessAudit;
 
 @Service
 public class FileService {
@@ -43,6 +45,10 @@ public class FileService {
     private final FileAccessPolicy accessPolicy;
     private final AuditLogService auditLog;
     private final boolean allowPendingDownload;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PayrollOwnerAccessGuard payrollOwnerAccess;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PayrollSensitiveAccessAudit payrollSensitiveAudit;
 
     public FileService(FileObjectRepository repository, LocalFileStorage storage,
             PermissionEvaluatorService permissions, FileContentInspector inspector,
@@ -87,7 +93,14 @@ public class FileService {
         RbacScope scope = requestedInstitutionId == null
                 ? PermissionEvaluatorService.scopeOf(active)
                 : permissions.targetScope(caller, institutionId, active.getDepartmentId());
-        permissions.authorize(caller, purpose.actionCode(), scope, RbacTarget.NONE);
+        if (purpose == FilePurpose.PAYSLIP) {
+            if (payrollOwnerAccess == null) throw new UnauthorizedException(
+                    "Payslip storage is unavailable until payroll access controls are configured.");
+            payrollOwnerAccess.authorize(caller, institutionId, "STAFF_RECORD_MANAGE",
+                    "PAYROLL_GENERATE", RbacTarget.NONE);
+        } else {
+            permissions.authorize(caller, purpose.actionCode(), scope, RbacTarget.NONE);
+        }
 
         byte[] content;
         try { content = upload.getBytes(); }
@@ -212,6 +225,12 @@ public class FileService {
             case DISCIPLINARY_EVIDENCE -> permissions.authorize(caller,
                     "DISCIPLINARY_INCIDENT_VIEW", scope, RbacTarget.NONE);
             case STAFF_ATTENDANCE_SELFIE -> { /* accessPolicy already checked owner, routed approver or review holder */ }
+            case PAYSLIP -> { /* accessPolicy has checked self ownership or authorised salary-view access */ }
+        }
+        if (purpose == FilePurpose.PAYSLIP) {
+            if (payrollSensitiveAudit == null) throw new IllegalStateException(
+                    "Payslip access audit is unavailable; the file was not opened.");
+            payrollSensitiveAudit.recordPayslipView(principal, fileId);
         }
         if (purpose == FilePurpose.STAFF_ATTENDANCE_SELFIE && !principal.userAccountId().equals(file.getUploadedBy())) {
             auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, STAFF_ATTENDANCE_REVIEW_ACTION,
