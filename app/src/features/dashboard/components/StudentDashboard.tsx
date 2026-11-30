@@ -39,7 +39,7 @@ export function StudentDashboard({ name, roleCode }: StudentDashboardProps) {
               description="Your personal homework list is not connected yet. No class-wide assignments are shown as if they were assigned to you."
             />
           </DashboardPanel>
-          <DashboardPanel id="student-updates" title="Class notices" eyebrow="PUBLISHED TO YOUR ${classLabel.toUpperCase()}">
+          <DashboardPanel id="student-updates" title="Class notices" eyebrow={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`}>
             <QuietEmpty
               title="Class notices are not connected yet"
               description={`Notices will appear when the server confirms the audience is your own ${classLabel}. Contact your ${teacherLabel} or institution Admin for an urgent update.`}
