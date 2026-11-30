@@ -61,6 +61,17 @@ BEGIN
     RAISE EXCEPTION 'DB-C6-102-06: audit DELETE unexpectedly succeeded';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
+  PERFORM set_config('app.tenant_id','20202020-2020-4020-8020-202020202020',true);
+  IF EXISTS(SELECT 1 FROM app.staff_payout_bank_access_audit
+       WHERE staff_payout_bank_access_audit_id='10210210-1021-4102-8102-102102102105') THEN
+    RAISE EXCEPTION 'DB-C6-102-07: another tenant can read payout account access audit';
+  END IF;
+  PERFORM set_config('app.tenant_id','10210210-1021-4102-8102-102102102101',true);
+  PERFORM set_config('app.institution_ids','20202020-2020-4020-8020-202020202021',true);
+  IF EXISTS(SELECT 1 FROM app.staff_payout_bank_access_audit
+       WHERE staff_payout_bank_access_audit_id='10210210-1021-4102-8102-102102102105') THEN
+    RAISE EXCEPTION 'DB-C6-102-08: another institution can read payout account access audit';
+  END IF;
 END
 $runtime$;
 RESET ROLE;
