@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 
 import com.edu360.api.approval.ApprovalInboxService;
 import com.edu360.api.approval.dto.ApprovalInboxResponseDto;
@@ -47,11 +48,11 @@ class OwnerSummaryServiceMetricCalculationTest {
         service = new OwnerSummaryService(jdbc, mock(PermissionEvaluatorService.class), staffAttendance, substitutes, approvals);
         TenantContext.set(tenantId, null, null, "LIST", Set.of(institutionId), "SCHOOL_ADMIN", ScopeType.INSTITUTION);
         when(jdbc.queryForObject(eq("SELECT CURRENT_DATE"), any(Map.class), eq(LocalDate.class))).thenReturn(LocalDate.of(2026, 11, 30));
-        when(jdbc.queryForObject(any(String.class), any(Map.class), eq(Long.class))).thenReturn(6L);
-        when(jdbc.queryForMap(any(String.class), any(Map.class))).thenReturn(Map.of(
+        when(jdbc.queryForObject(any(String.class), any(SqlParameterSource.class), eq(Long.class))).thenReturn(6L);
+        when(jdbc.queryForMap(any(String.class), any(SqlParameterSource.class))).thenReturn(Map.of(
                 "present", 24L, "absent", 3L, "on_leave", 2L, "marked", 29L,
                 "amount", new BigDecimal("12500"), "invoices", 4L));
-        when(jdbc.queryForList(any(String.class), any(Map.class))).thenReturn(List.of(
+        when(jdbc.queryForList(any(String.class), any(SqlParameterSource.class))).thenReturn(List.of(
                 Map.of("month", "Jun 2026", "amount", new BigDecimal("10000")),
                 Map.of("month", "Jul 2026", "amount", new BigDecimal("12500"))));
         when(staffAttendance.countsFor(eq(tenantId), eq(institutionId), eq(LocalDate.of(2026, 11, 30))))
