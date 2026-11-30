@@ -84,9 +84,7 @@ public class OwnerSummaryService {
         boolean canViewStaff = allowed(rbac, "STAFF_RECORD_VIEW", institutionId);
         Long students = canViewStudents ? safe("students", () -> count(
                 "SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p)) : null;
-        Long staff = canViewStaff ? safe("staff", () -> count(institutionId == null
-                ? "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'"
-                : "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p)) : null;
+        Long staff = canViewStaff ? safe("staff", () -> staffCount(p, institutionId)) : null;
         boolean canSeeMoney = allowed(rbac, "LEDGER_VIEW", institutionId);
         Money money = canSeeMoney ? safe("money", () -> money(p)) : null;
         List<SetupStep> setup = institutionId != null && allowed(rbac, "STRUCTURE_MANAGE", institutionId)
@@ -129,9 +127,7 @@ public class OwnerSummaryService {
         if (institutionId != null) p.addValue("institutionId", institutionId);
         return switch (key) {
             case "students" -> gated(rbac, "STUDENT_SEARCH", institutionId, () -> count("SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p));
-            case "staff" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> count(institutionId == null
-                    ? "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'"
-                    : "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p));
+            case "staff" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> staffCount(p, institutionId));
             case "pendingAdmissions" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId), p));
             case "documentsPending" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId), p));
             case "staffAttendanceToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAttendanceCounts(tenantId, institutionId));
@@ -208,6 +204,19 @@ public class OwnerSummaryService {
 
     private static String institutionFilter(String column, UUID institutionId) {
         return institutionId == null ? "" : " AND " + column + "=:institutionId";
+    }
+
+    private long staffCount(MapSqlParameterSource p, UUID institutionId) {
+        if (institutionId != null) {
+            return count("SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p);
+        }
+        if ("LIST".equals(TenantContext.currentInstitutionScope())) {
+            Set<UUID> assigned = TenantContext.currentInstitutionIds();
+            if (assigned.isEmpty()) throw new IllegalStateException("No institution is assigned to the active role scope.");
+            p.addValue("institutionIds", assigned);
+            return count("SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id IN (:institutionIds) AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p);
+        }
+        return count("SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'", p);
     }
 
     private Object staffAttendanceCounts(UUID tenantId, UUID institutionId) {
