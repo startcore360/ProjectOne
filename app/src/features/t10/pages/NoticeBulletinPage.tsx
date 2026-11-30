@@ -139,7 +139,7 @@ export default function NoticeBulletinPage() {
     if (!tenant || !effectiveInstitution) return;
     const reason = window.prompt("Reason for approving this notice"); if (!reason?.trim()) return;
     setBusy(true); setError(""); setSuccessMsg("");
-    try { await t10Api.approveNotice(tenant, effectiveInstitution, notice.notice_id, reason.trim()); setSuccessMsg("The notice was approved and published."); await load(); }
+    try { await t10Api.approveNotice(tenant, effectiveInstitution, notice.notice_id, reason.trim()); setSuccessMsg("The notice was approved and published to its selected audience. Review the read-receipt count as recipients acknowledge it; contact your Admin if it is not visible."); await load(); }
     catch { setError("The notice could not be approved. Its preparer cannot approve it; ask another authorised approver or contact your Admin."); }
     finally { setBusy(false); }
   };
@@ -331,7 +331,7 @@ export default function NoticeBulletinPage() {
                 >
                   {notice.body}
                 </p>
-                <p className="text-xs text-slate-500">Read receipts: {notice.read_receipt_count}</p>
+                <p className="text-xs text-[var(--color-text-muted)]">Read receipts: {notice.read_receipt_count}</p>
                 {notice.status === "DRAFT" && notice.created_by === currentUserId && canPublish && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>Publish draft</Button>}
                 {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && <Button size="sm" onClick={() => void approve(notice)} busy={busy}>Approve and publish</Button>}
                 {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
