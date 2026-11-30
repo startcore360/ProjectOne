@@ -16,7 +16,9 @@ ALTER TABLE app.community_post
  ADD COLUMN pinned_by_user_id uuid,
  ADD COLUMN pinned_at timestamptz,
  ADD COLUMN pin_reason text;
+ALTER TABLE app.community_post DISABLE TRIGGER trg_touch;
 UPDATE app.community_post SET community_post_id=post_id,post_text=body;
+ALTER TABLE app.community_post ENABLE TRIGGER trg_touch;
 ALTER TABLE app.community_post ALTER COLUMN community_post_id SET NOT NULL;
 ALTER TABLE app.community_post ADD CONSTRAINT uq_community_post_institution UNIQUE(tenant_id,institution_id,community_post_id);
 ALTER TABLE app.community_post ADD CONSTRAINT fk_community_post_approver
