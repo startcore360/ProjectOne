@@ -38,7 +38,11 @@ export default function TransportRoutePage() {
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
-    if (!tenant || !institution || !canView) { setLoading(false); return; }
+    if (!tenant || !institution || !canView) {
+      setLoading(false); setRoutes([]); setAllocations([]); setStops([]); setManifest([]);
+      setManifestRoute(""); setSelectedRoute(""); setSelectedStop(""); setSelectedDropStop([]);
+      return;
+    }
     setLoading(true); setError(""); setRoutes([]); setAllocations([]); setStops([]);
     try {
       setRoutes(await t10Api.routes(tenant, institution));
@@ -49,7 +53,7 @@ export default function TransportRoutePage() {
   }, [tenant, institution, canManage, canView]);
 
   const loadStops = useCallback(async (routeId: string) => {
-    if (!tenant || !institution || !routeId) { setStops([]); setSelectedStop(""); return; }
+    if (!tenant || !institution || !routeId || !canView) { setStops([]); setSelectedStop(""); setSelectedDropStop(""); return; }
     setStops([]); setSelectedStop("");
     try {
       const result = await t10Api.routeStops(tenant, institution, routeId);
