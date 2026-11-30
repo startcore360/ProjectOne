@@ -726,7 +726,6 @@ public class TimetableGenerationService {
              WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
             """, tenantId, institutionId, runId);
         Map<UUID, AvailabilityData> availability = loadAvailability(tenantId, institutionId, sessionId);
-        Map<UUID, Set<String>> leaveBlocks = approvedLeaveBlocks(tenantId, institutionId, from, through, runSlots);
         for (Map<String, Object> slot : runSlots) {
             UUID teacher = (UUID) slot.get("teacher_id");
             int day = ((Number) slot.get("day_of_week")).intValue();
@@ -734,9 +733,6 @@ public class TimetableGenerationService {
             AvailabilityData rule = availability.get(teacher);
             if (rule != null && (!rule.workingDays().contains(day) || rule.unavailable().contains(day + ":" + period))) {
                 throw rule("TIMETABLE_AVAILABILITY_CHANGED", "A teacher is no longer available for one of the draft periods. Regenerate the timetable using the latest availability.");
-            }
-            if (leaveBlocks.getOrDefault(teacher, Set.of()).contains(day + ":" + period)) {
-                throw rule("TIMETABLE_APPROVED_LEAVE", "An approved leave period overlaps one of the draft lessons. Regenerate the timetable or choose another teacher.");
             }
         }
     }
@@ -840,7 +836,6 @@ public class TimetableGenerationService {
     private Map<UUID, TimetableConstraintSolver.TeacherLimit> teacherLimits(UUID tenantId, UUID institutionId,
             UUID sessionId, LocalDate from, LocalDate through, Map<UUID, Set<Integer>> defaultDays) {
         Map<UUID, AvailabilityData> stored = loadAvailability(tenantId, institutionId, sessionId);
-        Map<UUID, Set<String>> leaveBlocks = approvedLeaveBlocks(tenantId, institutionId, from, through, List.of());
         Map<UUID, TimetableConstraintSolver.TeacherLimit> result = new HashMap<>();
         Set<UUID> teachers = new HashSet<>(defaultDays.keySet());
         teachers.addAll(stored.keySet());
@@ -848,7 +843,6 @@ public class TimetableGenerationService {
             AvailabilityData row = stored.get(teacher);
             Set<Integer> days = row == null ? defaultDays.getOrDefault(teacher, Set.of(1, 2, 3, 4, 5)) : row.workingDays();
             Set<String> unavailable = new HashSet<>(row == null ? Set.of() : row.unavailable());
-            unavailable.addAll(leaveBlocks.getOrDefault(teacher, Set.of()));
             result.put(teacher, new TimetableConstraintSolver.TeacherLimit(days, unavailable,
                     row == null ? 6 : row.maxPerDay(), row == null ? 30 : row.maxPerWeek()));
         }
@@ -875,34 +869,6 @@ public class TimetableGenerationService {
                     throw new IllegalStateException("Saved teacher availability could not be read.", ex);
                 }
             }, tenantId, institutionId, sessionId);
-        return result;
-    }
-
-    private Map<UUID, Set<String>> approvedLeaveBlocks(UUID tenantId, UUID institutionId,
-            LocalDate from, LocalDate through, List<Map<String, Object>> slots) {
-        Map<UUID, Set<String>> result = new HashMap<>();
-        if (from == null) return result;
-        LocalDate end = through == null ? from : through;
-        List<StaffLeaveReadPort.ApprovedLeavePeriod> leaves = leaveReadPort.approvedLeavePeriods(tenantId, institutionId, from, end);
-        Map<UUID, Set<Integer>> periodsByTeacher = new HashMap<>();
-        for (Map<String, Object> slot : slots) {
-            UUID teacher = (UUID) slot.get("teacher_id");
-            periodsByTeacher.computeIfAbsent(teacher, ignored -> new HashSet<>()).add(((Number) slot.get("period_no")).intValue());
-        }
-        for (StaffLeaveReadPort.ApprovedLeavePeriod leave : leaves) {
-            LocalDate start = leave.startDate().isBefore(from) ? from : leave.startDate();
-            LocalDate finish = leave.endDate().isAfter(end) ? end : leave.endDate();
-            Set<String> blocked = result.computeIfAbsent(leave.staffProfileId(), ignored -> new HashSet<>());
-            for (LocalDate day = start; !day.isAfter(finish); day = day.plusDays(1)) {
-                int weekday = day.getDayOfWeek().getValue();
-                Set<Integer> periods = periodsByTeacher.getOrDefault(leave.staffProfileId(), Set.of());
-                if (periods.isEmpty()) {
-                    for (int period = 1; period <= 20; period++) blocked.add(weekday + ":" + period);
-                } else {
-                    for (Integer period : periods) blocked.add(weekday + ":" + period);
-                }
-            }
-        }
         return result;
     }
 
@@ -958,30 +924,6 @@ public class TimetableGenerationService {
                     teacher, (UUID) row.get("room_id"), ((Number) row.get("day_of_week")).intValue(),
                     ((Number) row.get("period_no")).intValue(), row.get("start_time").toString(),
                     row.get("end_time").toString()));
-        }
-        return result;
-    }
-
-    private Map<UUID, Set<String>> approvedLeaveBlocks(UUID tenantId, UUID institutionId,
-            LocalDate from, LocalDate through, List<TimetableConstraintSolver.Placement> placements, boolean includeAllPeriods) {
-        Map<UUID, Set<String>> result = new HashMap<>();
-        LocalDate end = through == null ? from : through;
-        for (StaffLeaveReadPort.ApprovedLeavePeriod leave : leaveReadPort.approvedLeavePeriods(tenantId, institutionId, from, end)) {
-            LocalDate start = leave.startDate().isBefore(from) ? from : leave.startDate();
-            LocalDate finish = leave.endDate().isAfter(end) ? end : leave.endDate();
-            Set<String> blocked = result.computeIfAbsent(leave.staffProfileId(), ignored -> new HashSet<>());
-            for (LocalDate date = start; !date.isAfter(finish); date = date.plusDays(1)) {
-                int day = date.getDayOfWeek().getValue();
-                if (includeAllPeriods) {
-                    for (int period = 1; period <= 20; period++) blocked.add(day + ":" + period);
-                } else {
-                    for (TimetableConstraintSolver.Placement placement : placements) {
-                        if (leave.staffProfileId().equals(placement.teacherId()) && placement.dayOfWeek() == day) {
-                            blocked.add(day + ":" + placement.periodNo());
-                        }
-                    }
-                }
-            }
         }
         return result;
     }
