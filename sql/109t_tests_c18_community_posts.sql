@@ -34,6 +34,10 @@ BEGIN
    AND tgname='trg_community_attachment_scan_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_CLEAN_SCAN_GUARD_MISSING';
  END IF;
+ SELECT pg_get_functiondef('app.fn_community_scan_guard()'::regprocedure) INTO v_definition;
+ IF position('COMMUNITY_MEDIA' IN v_definition)=0 OR position('CLEAN' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_109_ATTACHMENT_PURPOSE_OR_SCAN_GUARD_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post_student_tag'::regclass
    AND tgname='trg_community_tag_consent_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_PHOTO_CONSENT_GUARD_MISSING';
