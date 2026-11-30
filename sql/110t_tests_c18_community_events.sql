@@ -71,6 +71,10 @@ BEGIN
   AND tgname='trg_community_event_photo_consent_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_GALLERY_SCAN_OR_CONSENT_GUARD_MISSING';
  END IF;
+ SELECT pg_get_functiondef('app.fn_community_event_gallery_guard()'::regprocedure) INTO v_definition;
+ IF position('COMMUNITY_MEDIA' IN v_definition)=0 OR position('image/%' IN v_definition)=0 OR position('CLEAN' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_GALLERY_PURPOSE_IMAGE_OR_SCAN_GUARD_MISSING';
+ END IF;
  IF to_regprocedure('app.fn_community_has_photo_consent(uuid,uuid,uuid,text)') IS NULL THEN
   RAISE EXCEPTION 'C18_110_INSTITUTION_SCOPED_GALLERY_CONSENT_MISSING';
  END IF;
