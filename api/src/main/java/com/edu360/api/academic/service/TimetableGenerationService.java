@@ -513,7 +513,7 @@ public class TimetableGenerationService {
         Map<String, Object> target;
         try {
             target = jdbc.queryForMap("""
-                SELECT sa.staff_assignment_id,st.staff_profile_id,co.subject_id
+                SELECT sa.staff_assignment_id,st.staff_profile_id,co.subject_id,co.academic_session_id
                   FROM app.subject_allocation sa
                   JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
                    AND co.course_offering_id=sa.course_offering_id
@@ -528,6 +528,7 @@ public class TimetableGenerationService {
         Set<UUID> onLeave = leaveReadPort.approvedLeavePeriods(tenantId, institutionId, date, date).stream()
                 .map(StaffLeaveReadPort.ApprovedLeavePeriod::staffProfileId).collect(java.util.stream.Collectors.toSet());
         UUID assignedTeacher = (UUID) target.get("staff_profile_id");
+        UUID sessionId = (UUID) target.get("academic_session_id");
         int day = date.getDayOfWeek().getValue();
         List<Map<String, Object>> candidates = jdbc.queryForList("""
             SELECT DISTINCT sp.staff_profile_id,sp.user_account_id,sp.full_name
@@ -550,8 +551,47 @@ public class TimetableGenerationService {
         return candidates.stream().filter(row -> {
             UUID profile = (UUID) row.get("staff_profile_id");
             UUID user = (UUID) row.get("user_account_id");
-            return !onLeave.contains(profile) && (user == null || !absentUsers.contains(user));
+            return !onLeave.contains(profile) && (user == null || !absentUsers.contains(user))
+                    && availableAsSubstitute(tenantId, institutionId, sessionId, profile, date, periodNo);
         }).toList();
+    }
+
+    private boolean availableAsSubstitute(UUID tenantId, UUID institutionId, UUID sessionId,
+            UUID staffProfileId, LocalDate date, int periodNo) {
+        int day = date.getDayOfWeek().getValue();
+        int maxPerDay = 6;
+        int maxPerWeek = 30;
+        try {
+            Map<String, Object> row = jdbc.queryForMap("""
+                SELECT working_days,unavailable_slots::text AS unavailable_slots,
+                       max_periods_per_day,max_periods_per_week
+                  FROM app.teacher_availability
+                 WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND staff_profile_id=?
+                """, tenantId, institutionId, sessionId, staffProfileId);
+            Set<Integer> workingDays = readSmallIntSet(row.get("working_days"));
+            if (!workingDays.contains(day)) return false;
+            List<UnavailablePeriod> unavailable = mapper.readValue(String.valueOf(row.get("unavailable_slots")),
+                    new TypeReference<List<UnavailablePeriod>>() {});
+            if (unavailable.stream().anyMatch(p -> p.dayOfWeek()==day && p.periodNo()==periodNo)) return false;
+            maxPerDay = ((Number) row.get("max_periods_per_day")).intValue();
+            maxPerWeek = ((Number) row.get("max_periods_per_week")).intValue();
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            if (day > 5) return false;
+        } catch (Exception ex) {
+            throw new IllegalStateException("Teacher availability could not be checked for substitute planning.", ex);
+        }
+        Integer daily = jdbc.queryForObject("""
+            SELECT count(*) FROM app.timetable_slot
+             WHERE tenant_id=? AND institution_id=? AND teacher_id=? AND day_of_week=?
+               AND status IN ('DRAFT','PUBLISHED') AND valid_from<=?
+               AND (valid_to IS NULL OR valid_to>=?)
+            """, Integer.class, tenantId, institutionId, staffProfileId, day, date, date);
+        Integer weekly = jdbc.queryForObject("""
+            SELECT count(*) FROM app.timetable_slot
+             WHERE tenant_id=? AND institution_id=? AND academic_session_id=? AND teacher_id=?
+               AND status IN ('DRAFT','PUBLISHED')
+            """, Integer.class, tenantId, institutionId, sessionId, staffProfileId);
+        return (daily == null || daily < maxPerDay) && (weekly == null || weekly < maxPerWeek);
     }
 
     private void validateDraftConflicts(UUID tenantId, UUID institutionId, UUID runId, UUID sessionId,
