@@ -6,121 +6,74 @@ import { renderGreeting } from "../../../utils/greeting";
 export interface StudentDashboardProps {
   name: string;
   tenantId?: string;
+  roleCode?: string | null;
 }
 
-export function StudentDashboard({ name, tenantId }: StudentDashboardProps) {
-
+/**
+ * Student Today workspace. Personal academic read endpoints are not yet available on this
+ * branch, so each tile states that explicitly instead of displaying tenant-wide or draft data.
+ */
+export function StudentDashboard({ name, roleCode }: StudentDashboardProps) {
+  const isCollege = roleCode === "STUDENT_COLLEGE";
+  const classLabel = isCollege ? "Program and Semester" : "Class and Section";
+  const teacherLabel = isCollege ? "Faculty" : "Class Teacher";
 
   return (
     <div className="app-dashboard app-page">
       <PageHeader
         title={renderGreeting(name)}
-        description="Your school or college day at a glance. Only information authorised for your own student account is shown."
+        description="Your day at a glance. This workspace shows only information verified for your own student account."
       />
 
-      <section className="hero" aria-labelledby="student-hero-title">
-        <div>
-          <p className="kicker">Your week, in balance</p>
-          <h2 className="hero__title" id="student-hero-title">
-            Progress isn&rsquo;t a race.
-            <br />
-            It&rsquo;s a rhythm.
-          </h2>
-          <p>
-            Take it one step at a time. Your classes and tasks for today will appear here once your
-            institution timetable is connected.
-          </p>
-          <a className="hero__cta" href="#student-plan">
-            View timetable status
-            <Icon name="send" size={16} />
-          </a>
-        </div>
-        <div className="hero__art" aria-hidden="true">
-          <span className="halo" />
-          <span className="leaf" />
-          <span className="star" />
-        </div>
-      </section>
-
-      <Panel title="Your progress" description="AT A GLANCE · Key metrics for this term">
-        <div className="app-panel__body">
-          <div className="kpi-grid">
-            <Kpi label="Attendance" value="—" context="Your attendance percentage is not available through the student read service yet." icon="calendar" />
-            <Kpi label="Published results" value="—" context="Only approved and published results will appear here." icon="chart" />
-          </div>
+      <Panel title="Today" description="YOUR TIMETABLE, HOMEWORK AND CLASS UPDATES">
+        <div className="app-content-grid">
+          <DashboardPanel id="student-plan" title="Today’s timetable" eyebrow="PUBLISHED SLOTS">
+            <QuietEmpty
+              title="Your timetable is not connected yet"
+              description={`Published periods for your ${classLabel} will appear here. Contact your institution Admin if today's timetable should already be available.`}
+            />
+          </DashboardPanel>
+          <DashboardPanel id="student-focus" title="Homework due" eyebrow="ASSIGNMENTS & HOMEWORK">
+            <QuietEmpty
+              title="No homework due today"
+              description="Your personal homework list is not connected yet. No class-wide assignments are shown as if they were assigned to you."
+            />
+          </DashboardPanel>
+          <DashboardPanel id="student-updates" title="Class notices" eyebrow="PUBLISHED TO YOUR ${classLabel.toUpperCase()}">
+            <QuietEmpty
+              title="Class notices are not connected yet"
+              description={`Notices will appear when the server confirms the audience is your own ${classLabel}. Contact your ${teacherLabel} or institution Admin for an urgent update.`}
+            />
+          </DashboardPanel>
         </div>
       </Panel>
 
-      <div className="app-content-grid">
-        <DashboardPanel
-          id="student-plan"
-          title="Your timetable"
-          eyebrow="TODAY · WHAT’S AHEAD"
-          
-        >
-          <QuietEmpty
-            title="Your classes will appear here"
-            description="See today’s periods, subjects, rooms and teachers when your institution timetable is connected."
-          />
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-focus"
-          title="Next small steps"
-          eyebrow="CLEAR PRIORITIES, NO CLUTTER"
-          
-        >
-          <QuietEmpty
-            title="Assignments are not connected yet"
-            description="Published assignments and due dates will appear here when the assignment service is available."
-          />
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-updates"
-          title="From your class"
-          eyebrow="CLASS OR PROGRAMME NOTICES"
-        >
-          <QuietEmpty
-            title="Class notices are not connected yet"
-            description="Notices will appear here when the server can confirm the audience is your own Class and Section or Program and Semester. Contact your Class Teacher or institution Admin if you need an update today."
-          />
-        </DashboardPanel>rdPanel>
-        <DashboardPanel
-          id="student-results"
-          title="Recent results"
-          eyebrow="LATEST PUBLISHED ASSESSMENTS"
-          
-        >
-          <QuietEmpty
-            title="Your results will appear here"
-            description="Only results that have been approved and published will be shown."
-          />
-        </DashboardPanel>
-      </div>
-
-      <div className="app-content-grid app-content-grid--lower">
-        <DashboardPanel
-          id="student-attendance"
-          title="Attendance, at a glance"
-          eyebrow="TERM TO DATE · ALL SUBJECTS"
-          
-        >
-          <div className="app-attendance-summary">
-            <div className="app-attendance-ring" aria-hidden="true">
-              <span>—</span>
-            </div>
-            <div>
-              <strong>Attendance data isn’t available yet</strong>
-              <p>
-                When registers are connected, this view will show your attendance percentage and
-                sessions attended.
-              </p>
-            </div>
+      <Panel title="Your progress" description="PERSONAL ATTENDANCE AND PUBLISHED RESULTS ONLY">
+        <div className="app-panel__body">
+          <div className="kpi-grid">
+            <Kpi label="Attendance" value="—" context="Your attendance percentage is not available through a personal read endpoint yet." icon="calendar" />
+            <Kpi label="Published results" value="—" context="Draft and unpublished marks are never displayed here." icon="chart" />
           </div>
-        </DashboardPanel>
-        <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />rdPanel>
-      </div>
+        </div>
+        <div className="app-content-grid app-content-grid--lower">
+          <DashboardPanel id="student-attendance" title="Attendance, at a glance" eyebrow="TERM TO DATE">
+            <QuietEmpty
+              title="Attendance data is not available yet"
+              description="Your own attendance percentage and sessions attended will appear when the student-scoped attendance read service is connected."
+            />
+          </DashboardPanel>
+          <DashboardPanel id="student-results" title="Recent results" eyebrow="PUBLISHED ASSESSMENTS">
+            <QuietEmpty
+              title="Your published results will appear here"
+              description="Only results that have passed the existing approval and publication gate will be shown."
+            />
+          </DashboardPanel>
+        </div>
+      </Panel>
+
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
       <p className="app-data-note">
-        <Icon name="info" size={16} /> Your dashboard shows only information verified for your signed-in student account. Unavailable data is not replaced with sample scores, attendance figures or assignment counts.
+        <Icon name="info" size={16} /> Fee information is shown only when the existing fee-view permission allows it. Unavailable data is not replaced with sample figures, and no staff leave balance is shown on a student account.
       </p>
     </div>
   );
