@@ -112,6 +112,7 @@ class DailyModulesC14ContractIT {
         assertTable("certificate_request");
         assertColumn("student_note","corrects_note_id");
         assertColumn("certificate_request","correction_payload");
+        assertColumn("certificate_request","no_dues_override_by");
         assertAction("NOTE_ADD");
         assertAction("NOTE_CORRECT");
         assertAction("NOTE_VIEW_DISCIPLINE");
@@ -121,6 +122,7 @@ class DailyModulesC14ContractIT {
         assertAction("RECORD_CORRECTION_APPLY");
         assertProcess("CERTIFICATE_REQUEST");
         assertRls("student_note");
+        assertTrigger("student_note","trg_note_guard");
         assertRls("certificate_request");
     }
 
