@@ -714,20 +714,35 @@ public class T10DomainService {
         int catalogChanged=jdbc.update("UPDATE app.library_catalog SET available_copies=LEAST(total_copies,available_copies+1) WHERE id=? AND tenant_id=? AND institution_id=?",row.get("book_id"),tenant,institution);
         if(catalogChanged!=1) throw new BusinessRuleViolationException("CATALOG_ITEM_NOT_FOUND","The circulation catalog item is no longer available.");
         BigDecimal fine=jdbc.queryForObject("SELECT app.fn_library_fine_amount(?,?,?,?)",BigDecimal.class,tenant,institution,row.get("due_date"),"STUDENT".equals(row.get("borrower_role"))?"STUDENT":"STAFF");
+        String feePostingStatus="NOT_REQUIRED";
+        String message=fine==null||fine.signum()<=0
+                ? "The book was returned. No overdue fine was due."
+                : "The book was returned and the fine was recorded in the Library register.";
         if(fine!=null&&fine.signum()>0) {
             UUID fineId=UUID.randomUUID();
             jdbc.update("INSERT INTO app.library_fine(id,tenant_id,institution_id,circulation_id,amount,status) VALUES (?,?,?, ?,?,'OUTSTANDING')",fineId,tenant,institution,circulation,fine);
             jdbc.update("UPDATE app.book_circulation SET accrued_fine=? WHERE id=?",fine,circulation);
-            if ("STUDENT".equals(row.get("borrower_role")) && feeAccountExtraChargePort!=null) {
+            if ("STUDENT".equals(row.get("borrower_role"))) {
                 UUID studentProfileId=jdbc.queryForObject("""
                     SELECT student_profile_id FROM app.student_profile
                      WHERE tenant_id=? AND institution_id=? AND user_account_id=?
                     """,UUID.class,tenant,institution,row.get("borrower_user_id"));
-                feeAccountExtraChargePort.postExtraCharge(tenant,institution,studentProfileId,fine,
-                        "LIBRARY","LIBRARY_FINE",fineId,p.userAccountId());
+                if(feeAccountExtraChargePort==null) {
+                    feePostingStatus="PENDING_C8_ADAPTER";
+                    message += " It has not been added to the student's fee account because C8 extra-charge posting is not connected. Ask your Admin to connect the C8 fee adapter or contact EDU 360 support from the Support page.";
+                } else {
+                    feeAccountExtraChargePort.postExtraCharge(tenant,institution,studentProfileId,fine,
+                            "LIBRARY","LIBRARY_FINE",fineId,p.userAccountId());
+                    feePostingStatus="POSTED";
+                    message += " The fine was added to the student's fee account through C8.";
+                }
+            } else {
+                feePostingStatus="NOT_APPLICABLE";
+                message += " No student fee account was charged because the borrower is a staff member.";
             }
         }
-        return Map.of("circulationId",circulation,"status","RETURNED","fineAssessed",fine==null?BigDecimal.ZERO:fine);
+        return Map.of("circulationId",circulation,"status","RETURNED","fineAssessed",fine==null?BigDecimal.ZERO:fine,
+                "feePostingStatus",feePostingStatus,"message",message);
     }
     @Transactional
     public Map<String,Object> renewBook(UUID tenant,TenantPrincipal p,UUID institution,UUID circulation,LocalDate newDueDate) {
@@ -1034,15 +1049,27 @@ public class T10DomainService {
               (id,tenant_id,institution_id,route_id,stop_id,pickup_stop_id,drop_stop_id,passenger_user_id)
             VALUES (?,?,?,?,?,?,?,?)
             """,id,tenant,r.institutionId(),r.routeId(),pickupStopId,pickupStopId,dropStopId,r.passengerUserId());
-        if(transportFee!=null&&transportFee.signum()>0&&feeAccountExtraChargePort!=null) {
+        String feePostingStatus="NOT_REQUIRED";
+        String message="The passenger was allocated to the route.";
+        if(transportFee!=null&&transportFee.signum()>0) {
             UUID studentProfileId=jdbc.query("""
                 SELECT student_profile_id FROM app.student_profile
                  WHERE tenant_id=? AND institution_id=? AND user_account_id=?
                 """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,r.institutionId(),r.passengerUserId());
-            if(studentProfileId!=null) feeAccountExtraChargePort.postExtraCharge(tenant,r.institutionId(),
-                    studentProfileId,transportFee,feeReference,"TRANSPORT_STOP",id,p.userAccountId());
+            if(studentProfileId==null) {
+                feePostingStatus="NOT_APPLICABLE";
+                message += " No student fee account was charged because this passenger is not a student.";
+            } else if(feeAccountExtraChargePort==null) {
+                feePostingStatus="PENDING_C8_ADAPTER";
+                message += " The stop fee has not been added to the student's fee account because C8 extra-charge posting is not connected. Ask your Admin to connect the C8 fee adapter or contact EDU 360 support from the Support page.";
+            } else {
+                feeAccountExtraChargePort.postExtraCharge(tenant,r.institutionId(),
+                        studentProfileId,transportFee,feeReference,"TRANSPORT_STOP",id,p.userAccountId());
+                feePostingStatus="POSTED";
+                message += " The stop fee was added to the student's fee account through C8.";
+            }
         }
-        return Map.of("allocationId",id,"status","ACTIVE");
+        return Map.of("allocationId",id,"status","ACTIVE","feePostingStatus",feePostingStatus,"message",message);
     }
     private String json(Object value) {
         try{return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(value);}
