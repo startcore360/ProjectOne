@@ -504,8 +504,8 @@ public class IdCardService {
 
     @Transactional
     public byte[] batchPdf(TenantPrincipal principal, UUID institutionId, List<UUID> issuanceIds) {
-        if (issuanceIds == null || issuanceIds.isEmpty() || issuanceIds.size() > 50) {
-            throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT", "Select between 1 and 50 cards for a PDF batch.");
+        if (issuanceIds == null || issuanceIds.isEmpty() || issuanceIds.size() > 500) {
+            throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT", "Select between 1 and 500 cards for a PDF batch.");
         }
         authorize(principal, institutionId, "ID_CARD_EXPORT", RbacTarget.NONE);
         List<Card> cards = issuanceIds.stream().map(id -> card(principal.tenantId(), id)).toList();
