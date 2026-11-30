@@ -210,15 +210,16 @@ public class GuardianLinkController {
                  ORDER BY a.due_at
                 """,tenantId,institutionId,sectionId,enrollmentId,enrollmentId);
             case "attendance" -> jdbc.queryForList("""
-                SELECT count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS held_sessions,
+                SELECT 'Attendance summary' AS title,
+                       count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS held_sessions,
                        count(*) FILTER(WHERE status='PRESENT') AS present_sessions,
                        count(*) FILTER(WHERE status='ABSENT') AS absent_sessions,
-                       CASE WHEN count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE'))=0 THEN NULL
-                         ELSE round(100.0*count(*) FILTER(WHERE status='PRESENT')/
-                           count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')),2) END AS attendance_percentage
+                       (SELECT rf.attendance_percent FROM app.risk_flag rf
+                         WHERE rf.tenant_id=? AND rf.institution_id=? AND rf.enrollment_id=?
+                         ORDER BY rf.computed_at DESC LIMIT 1) AS attendance_percentage
                   FROM app.attendance_entry WHERE tenant_id=? AND institution_id=? AND enrollment_id=?
                     AND status<>'NOT_HELD'
-                """,tenantId,institutionId,enrollmentId);
+                """,tenantId,institutionId,enrollmentId,tenantId,institutionId,enrollmentId);
             case "results" -> jdbc.queryForList("""
                 SELECT ex.exam_name,r.total_marks,r.max_total_marks,r.percentage,r.overall_outcome,
                        r.semester_gpa,r.cgpa,rp.published_at
@@ -274,14 +275,15 @@ public class GuardianLinkController {
                    AND outcome='IN_PROGRESS' AND ended_on IS NULL ORDER BY started_on DESC LIMIT 1
                 """,tenantId,studentId,child.getInstitutionId());
             if ("attendance".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
-                SELECT count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS held_sessions,
+                SELECT 'Attendance summary' AS title,
+                       count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS held_sessions,
                        count(*) FILTER(WHERE status='PRESENT') AS present_sessions,
                        count(*) FILTER(WHERE status='ABSENT') AS absent_sessions,
-                       CASE WHEN count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE'))=0 THEN NULL
-                         ELSE round(100.0*count(*) FILTER(WHERE status='PRESENT')/
-                           count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')),2) END AS attendance_percentage
+                       (SELECT rf.attendance_percent FROM app.risk_flag rf
+                         WHERE rf.tenant_id=? AND rf.institution_id=? AND rf.enrollment_id=?
+                         ORDER BY rf.computed_at DESC LIMIT 1) AS attendance_percentage
                   FROM app.attendance_entry WHERE tenant_id=? AND institution_id=? AND enrollment_id=?
-                """,tenantId,child.getInstitutionId(),e.get("enrollment_id")));
+                """,tenantId,child.getInstitutionId(),e.get("enrollment_id"),tenantId,child.getInstitutionId(),e.get("enrollment_id")));
             return ResponseEntity.ok(jdbc.queryForList("""
                 SELECT ex.exam_name,r.total_marks,r.max_total_marks,r.percentage,r.overall_outcome,
                        r.semester_gpa,r.cgpa,rp.published_at
