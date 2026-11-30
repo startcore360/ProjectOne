@@ -18,6 +18,7 @@ import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.guardian.GuardianChildReadGuard;
 import com.edu360.api.identity.StudentProfile;
 import com.edu360.api.identity.StudentProfileRepository;
+import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
@@ -287,6 +288,7 @@ public class RolePortalReadController {
     }
 
     private StudentProfile ownStudent(UUID tenantId,TenantPrincipal p) {
+        if (p.userType() != UserType.STUDENT) throw new UnauthorizedException("Student account required.");
         return students.findByTenantIdAndUserAccountId(tenantId,p.userAccountId())
                 .filter(s -> "ACTIVE".equals(s.getStatus()))
                 .orElseThrow(() -> new ResourceNotFoundException("Active student profile not found."));
@@ -310,6 +312,7 @@ public class RolePortalReadController {
     }
 
     private void authorizeTeacherAcrossOwnInstitutions(UUID tenantId,TenantPrincipal p,String action) {
+        if (p.userType() != UserType.STAFF) throw new UnauthorizedException("Staff account required.");
         List<UUID> institutions=jdbc.queryForList("""
             SELECT DISTINCT sa.institution_id FROM app.staff_profile sp
               JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
