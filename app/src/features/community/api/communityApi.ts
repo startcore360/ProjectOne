@@ -28,7 +28,9 @@ export const communityApi = {
     institutionId: string; text: string; audienceKind: string; audienceTargetId: string | null;
     fileIds: string[]; studentTags: string[]; direct: boolean; photoConsentDeclaration: boolean;
   }) => (await api.post(`${base(tenant)}/posts`, body)).data,
-  comments: async (tenant: string, institution: string, post: string) =>\n    (await api.get<Array<{ comment_text: string; created_at: string }>>(`${base(tenant)}/posts/${post}/comments`, { params: { institutionId: institution } })).data,\n  like: async (tenant: string, institution: string, post: string) =>
+  comments: async (tenant: string, institution: string, post: string) =>
+    (await api.get<Array<{ comment_text: string; created_at: string }>>(`${base(tenant)}/posts/${post}/comments`, { params: { institutionId: institution } })).data,
+  like: async (tenant: string, institution: string, post: string) =>
     api.post(`${base(tenant)}/posts/${post}/like`, null, { params: { institutionId: institution } }),
   comment: async (tenant: string, institution: string, post: string, text: string) =>
     (await api.post(`${base(tenant)}/posts/${post}/comments`, { text }, { params: { institutionId: institution } })).data,
@@ -41,7 +43,11 @@ export const communityApi = {
       `${base(tenant)}/moderation`, { params: { institutionId: institution } })).data,
   hideComment: async (tenant: string, institution: string, comment: string, reason: string, hidden = true) =>
     api.post(`${base(tenant)}/comments/${comment}/visibility`, { reason }, { params: { institutionId: institution, hidden } }),
-  resolveReport: async (tenant: string, institution: string, report: string, decision: "ACTIONED" | "DISMISSED", reason: string) =>\n    api.put(`${base(tenant)}/moderation/reports/${report}`, { reason }, { params: { institutionId: institution, decision } }),\n  rejectPost: async (tenant: string, institution: string, post: string, reason: string) =>\n    api.put(`${base(tenant)}/moderation/posts/${post}/reject`, { reason }, { params: { institutionId: institution } }),\n  setWordFilter: async (tenant: string, institution: string, word: string, active: boolean) =>
+  resolveReport: async (tenant: string, institution: string, report: string, decision: "ACTIONED" | "DISMISSED", reason: string) =>
+    api.put(`${base(tenant)}/moderation/reports/${report}`, { reason }, { params: { institutionId: institution, decision } }),
+  rejectPost: async (tenant: string, institution: string, post: string, reason: string) =>
+    api.put(`${base(tenant)}/moderation/posts/${post}/reject`, { reason }, { params: { institutionId: institution } }),
+  setWordFilter: async (tenant: string, institution: string, word: string, active: boolean) =>
     api.put(`${base(tenant)}/moderation/word-filter`, { word, active }, { params: { institutionId: institution } }),
   events: async (tenant: string, institution: string) =>
     (await api.get<CommunityEvent[]>(`${base(tenant)}/events`, { params: { institutionId: institution } })).data,
