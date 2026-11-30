@@ -64,7 +64,7 @@ describe("RoleWorkspace", () => {
   beforeEach(() => vi.clearAllMocks());
   it("shows real active-user and active-section counts for School Admin once loaded", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({
-      data: { activeUsers: 12, activeSections: 7 },
+      data: { activeUsers: 12, activeSections: 7, totalStudents: 80, totalStaff: 14 },
     } as never);
 
     renderWorkspace("SCHOOL_ADMIN");
@@ -75,6 +75,9 @@ describe("RoleWorkspace", () => {
     });
     expect(screen.getByText("Active accounts in this institution")).toBeInTheDocument();
     expect(screen.getByText("Configured active sections")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Students: 80/ })).toHaveAttribute("href", "/tenants/students");
+    expect(screen.getByRole("link", { name: /Teachers and staff: 14/ })).toHaveAttribute("href", "/university/staff");
+    expect(screen.getByRole("link", { name: /Fees overdue/ })).toHaveAttribute("href", "/finance/invoices");
     expect(screen.getByText("Approvals assigned")).toBeInTheDocument();
   });
 
