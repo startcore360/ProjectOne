@@ -230,6 +230,8 @@ class GuardianLinkControllerTest {
 
         assertThat(response.getBody()).hasSize(1);
         verify(portalJdbc).queryForList(contains("sp.user_account_id=?"),eq(UUID.class),any(Object[].class));
+        verify(portalJdbc).queryForList(contains("coalesce(ssp.user_account_id,osp.user_account_id)=?"),any(Object[].class));
+        verify(portalJdbc).queryForList(contains("ts.institution_id=ANY(?)"),any(Object[].class));
         verify(portalPermissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
     }
 
