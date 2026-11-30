@@ -45,7 +45,9 @@ public class TransportController {
         if(!t.equals(p.tenantId())) throw new AccessDeniedException("Cross-tenant access forbidden");
         return p;
     }
-    public record StopRequest(String name,LocalTime pickupTime,LocalTime dropTime,BigDecimal feeAmount,int order) {}
+    public record StopRequest(String name,LocalTime pickupTime,LocalTime dropTime,BigDecimal feeAmount,int order,String feeStructureReference) {
+        public StopRequest(String name,LocalTime pickupTime,LocalTime dropTime,BigDecimal feeAmount,int order) { this(name,pickupTime,dropTime,feeAmount,order,null); }
+    }
     public record RouteRequest(UUID institutionId,String routeName,String vehicleNumber,String driverName,String driverPhone,int capacity,String transportFeeCode,List<StopRequest> stops) {}
     public record AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId,UUID pickupStopId,UUID dropStopId) {
         public AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId) {
