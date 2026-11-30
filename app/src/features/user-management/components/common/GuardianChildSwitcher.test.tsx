@@ -13,22 +13,29 @@ describe("GuardianChildSwitcher", () => {
       { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", status: "ACTIVE" },
       { studentProfileId: "blocked-child", institutionId: "i2", studentCode: "STU-2", status: "BLOCKED" },
     ] });
-    render(<GuardianChildSwitcher value="active-child" onChange={vi.fn()} />);
+    render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole("option", { name: "STU-1" })).toBeInTheDocument());
     expect(screen.queryByRole("option", { name: "STU-2" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "STU-1" })).toBeInTheDocument();
-    expect(screen.getByText(/Academic progress, attendance, fee details and notices are not yet available/i)).toBeInTheDocument();
-    expect(get).toHaveBeenCalledWith("/guardian/children");
+    expect(screen.getByText(/server can confirm the audience is your own Class and Section or Program and Semester/i)).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith("/api/tenants/tenant-1/guardian/children");
   });
 
   it("offers retry when the guardian child request fails", async () => {
     get.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ data: [
       { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", status: "ACTIVE" },
     ] });
-    render(<GuardianChildSwitcher value="active-child" onChange={vi.fn()} />);
+    render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Linked children could not be loaded");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "STU-1" })).toBeInTheDocument());
     expect(get).toHaveBeenCalledTimes(2);
   });
+  it("does not offer a retry when the server denies guardian access", async () => {
+    get.mockRejectedValueOnce({ response: { status: 403 } });
+    render(<GuardianChildSwitcher tenantId="tenant-1" value="" onChange={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not authorised to view linked children/i);
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
+
 });
