@@ -662,7 +662,8 @@ public class TimetableGenerationService {
               JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
              WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
                AND (sa.status<>'ACTIVE' OR st.status<>'ACTIVE' OR sp.employment_status<>'ACTIVE'
-                    OR st.effective_from>? OR (st.effective_to IS NOT NULL AND st.effective_to<?))
+                    OR st.effective_from>? OR (st.effective_to IS NOT NULL AND st.effective_to<?)
+                    OR ts.teacher_id IS DISTINCT FROM st.staff_profile_id)
             """, Integer.class, tenantId, institutionId, runId, validFrom, validThrough);
         if (staleAssignments != null && staleAssignments > 0) {
             throw rule("TIMETABLE_ALLOCATION_CHANGED", "A teacher or subject allocation is no longer active for the full timetable period. Review the allocation and generate a new draft.");
@@ -990,7 +991,9 @@ public class TimetableGenerationService {
         List<AllocationData> allocations = activeAllocations(tenantId, institutionId, sessionId,
                 sectionScope, teacherScope, departmentId, validFrom, validThrough);
         Map<UUID, Set<String>> validCells = new HashMap<>();
+        Map<UUID, AllocationData> currentAllocations = new HashMap<>();
         for (AllocationData allocation : allocations) {
+            currentAllocations.put(allocation.allocationId(), allocation);
             PeriodData data = periodData(tenantId, institutionId, sessionId, allocation);
             Set<String> keys = new HashSet<>();
             for (TimetableConstraintSolver.Cell cell : data.cells()) {
@@ -999,16 +1002,20 @@ public class TimetableGenerationService {
             validCells.put(allocation.allocationId(), keys);
         }
         List<Map<String, Object>> slots = jdbc.queryForList("""
-            SELECT subject_allocation_id,day_of_week,period_no,start_time,end_time
+            SELECT subject_allocation_id,section_id,subject_group_id,day_of_week,period_no,start_time,end_time
               FROM app.timetable_slot
              WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND status='DRAFT'
             """, tenantId, institutionId, runId);
         for (Map<String, Object> slot : slots) {
             UUID allocationId = (UUID) slot.get("subject_allocation_id");
+            AllocationData allocation = currentAllocations.get(allocationId);
             String key = ((Number) slot.get("day_of_week")).intValue() + "|"
                     + ((Number) slot.get("period_no")).intValue() + "|"
                     + slot.get("start_time") + "|" + slot.get("end_time");
-            if (!validCells.getOrDefault(allocationId, Set.of()).contains(key)) {
+            if (allocation == null
+                    || !Objects.equals(allocation.sectionId(), slot.get("section_id"))
+                    || !Objects.equals(allocation.subjectGroupId(), slot.get("subject_group_id"))
+                    || !validCells.getOrDefault(allocationId, Set.of()).contains(key)) {
                 throw rule("TIMETABLE_PERIOD_STRUCTURE_CHANGED",
                         "The bell schedule changed after this draft was generated. Review the current period structure and generate a new draft.");
             }
