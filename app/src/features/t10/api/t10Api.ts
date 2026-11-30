@@ -86,6 +86,10 @@ export const t10Api = {
     (await api.get<LibraryFine[]>(`/tenants/${tenant}/library/fines`, { params: { institutionId: institution } })).data,
   payFine: async (tenant: string, institution: string, fineId: string) =>
     (await api.post(`/tenants/${tenant}/library/fines/${fineId}/pay`, null, { params: { institutionId: institution } })).data,
+  fineWaivers: async (tenant: string, institution: string) =>
+    (await api.get<Array<{ reason: string; status: string; requested_at: string; decided_at: string | null; title: string; borrower_role: string; amount: number; amount_paid: number; waived_amount: number; outstanding_balance: number }>>(`/tenants/${tenant}/library/fine-waivers`, { params: { institutionId: institution } })).data,
+  requestFineWaiver: async (tenant: string, institution: string, fineId: string, reason: string) =>
+    (await api.post(`/tenants/${tenant}/library/fines/${fineId}/waiver`, { institutionId: institution, reason })).data,
   finePolicy: async (tenant: string, institution: string) =>
     (await api.get<FinePolicy>(`/tenants/${tenant}/library/fine-policy`, { params: { institutionId: institution } })).data,
   updateFinePolicy: async (tenant: string, body: {
