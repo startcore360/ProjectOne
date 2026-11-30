@@ -186,6 +186,75 @@ class JdbcFileAccessPolicyTest {
         assertThat(policy.canAccess(file,actor)).isFalse();
     }
 
+    private JdbcTemplate jdbcWithLeaveDocumentLink(UUID tenantId, UUID fileId,
+            UUID requesterId, UUID institutionId, UUID approvalRequestId) {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.ResultSetExtractor.class),
+                eq(tenantId), eq(fileId))).thenAnswer(invocation -> {
+            java.sql.ResultSet rs = mock(java.sql.ResultSet.class);
+            when(rs.next()).thenReturn(true);
+            when(rs.getObject("requested_by_user_id", UUID.class)).thenReturn(requesterId);
+            when(rs.getObject("institution_id", UUID.class)).thenReturn(institutionId);
+            when(rs.getObject("approval_request_id", UUID.class)).thenReturn(approvalRequestId);
+            return ((org.springframework.jdbc.core.ResultSetExtractor<Object>) invocation.getArgument(1)).extractData(rs);
+        });
+        return jdbc;
+    }
+
+    @Test
+    void leaveDocumentCanBeReadByItsRequesterAfterItIsAttached() {
+        UUID tenantId = UUID.randomUUID(), requesterId = UUID.randomUUID(), institutionId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        JdbcFileAccessPolicy policy = new JdbcFileAccessPolicy(
+                jdbcWithLeaveDocumentLink(tenantId, fileId, requesterId, institutionId, null));
+        FileObject file = FileObject.builder().id(new FileObjectId(tenantId, fileId))
+                .institutionId(institutionId).purpose("LEAVE_DOCUMENT").status("ACTIVE")
+                .scanStatus("CLEAN").uploadedBy(requesterId).build();
+
+        assertThat(policy.canAccess(file, new TenantPrincipal(tenantId, requesterId, UserType.STAFF, "Staff", false)))
+                .isTrue();
+    }
+
+    @Test
+    void leaveDocumentCanBeReadByStaffRecordAdministratorAtTheOwningInstitution() {
+        UUID tenantId = UUID.randomUUID(), requesterId = UUID.randomUUID(), adminId = UUID.randomUUID();
+        UUID institutionId = UUID.randomUUID(), fileId = UUID.randomUUID();
+        JdbcTemplate jdbc = jdbcWithLeaveDocumentLink(tenantId, fileId, requesterId, institutionId, null);
+        PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+        RbacPrincipal caller = new RbacPrincipal(tenantId, adminId);
+        RbacScope scope = RbacScope.institution(institutionId);
+        when(permissions.targetScope(caller, institutionId, null)).thenReturn(scope);
+        when(permissions.can(caller, "STAFF_RECORD_VIEW", scope, RbacTarget.of(requesterId)))
+                .thenReturn(PermissionDecision.allow());
+        JdbcFileAccessPolicy policy = new JdbcFileAccessPolicy(jdbc);
+        ReflectionTestUtils.setField(policy, "permissions", permissions);
+        FileObject file = FileObject.builder().id(new FileObjectId(tenantId, fileId))
+                .institutionId(institutionId).purpose("LEAVE_DOCUMENT").status("ACTIVE")
+                .scanStatus("CLEAN").uploadedBy(requesterId).build();
+
+        assertThat(policy.canAccess(file, new TenantPrincipal(tenantId, adminId, UserType.STAFF, "Admin", false)))
+                .isTrue();
+    }
+
+    @Test
+    void unlinkedLeaveDocumentCannotBeReadByAnotherStaffMember() {
+        UUID tenantId = UUID.randomUUID(), userId = UUID.randomUUID(), fileId = UUID.randomUUID();
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.ResultSetExtractor.class),
+                eq(tenantId), eq(fileId))).thenAnswer(invocation -> {
+            java.sql.ResultSet rs = mock(java.sql.ResultSet.class);
+            when(rs.next()).thenReturn(false);
+            return ((org.springframework.jdbc.core.ResultSetExtractor<Object>) invocation.getArgument(1)).extractData(rs);
+        });
+        JdbcFileAccessPolicy policy = new JdbcFileAccessPolicy(jdbc);
+        FileObject file = FileObject.builder().id(new FileObjectId(tenantId, fileId))
+                .institutionId(UUID.randomUUID()).purpose("LEAVE_DOCUMENT").status("ACTIVE")
+                .scanStatus("CLEAN").uploadedBy(UUID.randomUUID()).build();
+
+        assertThat(policy.canAccess(file, new TenantPrincipal(tenantId, userId, UserType.STAFF, "Peer", false)))
+                .isFalse();
+    }
+
     // ------------------------------------------------------------ STAFF_ATTENDANCE_SELFIE
 
     private final UUID selfieTenant = UUID.randomUUID();
