@@ -2,35 +2,60 @@
 -- Additive only: reuses existing action codes, file_object scanner state and approval engine.
 BEGIN;
 
-CREATE TABLE app.community_post (
- tenant_id uuid NOT NULL, community_post_id uuid NOT NULL, institution_id uuid NOT NULL,
- author_user_id uuid NOT NULL, post_text text NOT NULL DEFAULT '',
- status text NOT NULL DEFAULT 'DRAFT',
- audience_kind text NOT NULL, audience_target_id uuid,
- submitted_at timestamptz, published_at timestamptz,
- approved_by_user_id uuid, approved_at timestamptz, approval_reason text,
- is_pinned boolean NOT NULL DEFAULT false, pinned_by_user_id uuid, pinned_at timestamptz, pin_reason text,
- created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
- updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL,
- row_version integer NOT NULL DEFAULT 1,
- CONSTRAINT pk_community_post PRIMARY KEY(tenant_id,community_post_id),
- CONSTRAINT fk_community_post_institution FOREIGN KEY(tenant_id,institution_id)
-  REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
- CONSTRAINT fk_community_post_author FOREIGN KEY(tenant_id,author_user_id)
-  REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
- CONSTRAINT fk_community_post_approver FOREIGN KEY(tenant_id,approved_by_user_id)
-  REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
- CONSTRAINT ck_community_post_text CHECK(char_length(post_text)<=10000),
- CONSTRAINT ck_community_post_status CHECK(status IN('DRAFT','PENDING_APPROVAL','PUBLISHED','REJECTED','WITHDRAWN')),
- CONSTRAINT ck_community_post_audience CHECK(audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS')),
- CONSTRAINT ck_community_post_audience_target CHECK((audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL) OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL)),
- CONSTRAINT ck_community_post_approval_pair CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL)),
- CONSTRAINT ck_community_post_approval_reason CHECK(approval_reason IS NULL OR char_length(approval_reason) BETWEEN 1 AND 1000),
- CONSTRAINT ck_community_post_approver_not_author CHECK(approved_by_user_id IS NULL OR approved_by_user_id<>author_user_id),
- CONSTRAINT ck_community_post_pin_pair CHECK((is_pinned AND pinned_by_user_id IS NOT NULL AND pinned_at IS NOT NULL AND char_length(pin_reason) BETWEEN 1 AND 1000) OR (NOT is_pinned AND pinned_by_user_id IS NULL AND pinned_at IS NULL)),
- CONSTRAINT ck_community_post_version CHECK(row_version>=1)
-);
+-- Extend the existing legacy post record; do not create a second community_post table.
+ALTER TABLE app.community_post
+ ADD COLUMN community_post_id uuid,
+ ADD COLUMN post_text text NOT NULL DEFAULT '',
+ ADD COLUMN audience_kind text NOT NULL DEFAULT 'INSTITUTION',
+ ADD COLUMN audience_target_id uuid,
+ ADD COLUMN submitted_at timestamptz,
+ ADD COLUMN approved_by_user_id uuid,
+ ADD COLUMN approved_at timestamptz,
+ ADD COLUMN approval_reason text,
+ ADD COLUMN is_pinned boolean NOT NULL DEFAULT false,
+ ADD COLUMN pinned_by_user_id uuid,
+ ADD COLUMN pinned_at timestamptz,
+ ADD COLUMN pin_reason text;
+UPDATE app.community_post SET community_post_id=post_id,post_text=body;
+ALTER TABLE app.community_post ALTER COLUMN community_post_id SET NOT NULL;
 ALTER TABLE app.community_post ADD CONSTRAINT uq_community_post_institution UNIQUE(tenant_id,institution_id,community_post_id);
+ALTER TABLE app.community_post ADD CONSTRAINT fk_community_post_approver
+ FOREIGN KEY(tenant_id,approved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT;
+ALTER TABLE app.community_post ADD CONSTRAINT fk_community_post_pinner
+ FOREIGN KEY(tenant_id,pinned_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT;
+ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_text CHECK(char_length(post_text) BETWEEN 1 AND 5000);
+ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_audience CHECK(audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS'));
+ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_audience_target
+ CHECK((audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
+ OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL));
+ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_approval_pair
+ CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL));
+ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_approver_not_author
+ CHECK(approved_by_user_id IS NULL OR approved_by_user_id<>author_user_id);
+ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_pin_pair
+ CHECK((is_pinned AND pinned_by_user_id IS NOT NULL AND pinned_at IS NOT NULL AND char_length(pin_reason) BETWEEN 1 AND 1000)
+ OR (NOT is_pinned AND pinned_by_user_id IS NULL AND pinned_at IS NULL));
+CREATE OR REPLACE FUNCTION app.fn_community_post_alias_guard()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+  IF NEW.post_id IS NULL THEN NEW.post_id:=COALESCE(NEW.community_post_id,gen_random_uuid()); END IF;
+  IF NEW.community_post_id IS NULL THEN NEW.community_post_id:=NEW.post_id; END IF;
+  IF NEW.body IS NULL OR NEW.body='' THEN NEW.body:=NEW.post_text; END IF;
+  IF NEW.post_text IS NULL OR NEW.post_text='' THEN NEW.post_text:=NEW.body; END IF;
+ ELSE
+  IF NEW.community_post_id IS NULL THEN NEW.community_post_id:=NEW.post_id; END IF;
+  IF NEW.post_id IS NULL THEN NEW.post_id:=NEW.community_post_id; END IF;
+  IF NEW.post_text IS DISTINCT FROM OLD.post_text THEN NEW.body:=NEW.post_text;
+  ELSIF NEW.body IS DISTINCT FROM OLD.body THEN NEW.post_text:=NEW.body; END IF;
+ END IF;
+ IF NEW.post_id IS DISTINCT FROM NEW.community_post_id THEN
+  RAISE EXCEPTION 'COMMUNITY_POST_ID_MISMATCH: post identifiers must remain aligned' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_post_alias_guard BEFORE INSERT OR UPDATE ON app.community_post
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_post_alias_guard();
 CREATE INDEX ix_community_post_feed ON app.community_post(tenant_id,institution_id,status,audience_kind,audience_target_id,published_at DESC);
 CREATE INDEX ix_community_post_author ON app.community_post(tenant_id,author_user_id,created_at DESC);
 
@@ -408,7 +433,7 @@ COMMENT ON TABLE app.community_moderation_log IS 'Append-only record of every mo
 DO $$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['community_post','community_post_attachment','community_photo_consent_event',
+ FOREACH t IN ARRAY ARRAY['community_post_attachment','community_photo_consent_event',
   'community_post_student_tag','community_post_reaction','community_comment','community_post_report','community_comment_report',
   'community_word_filter','community_moderation_log','community_moderation_queue'] LOOP
   EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
