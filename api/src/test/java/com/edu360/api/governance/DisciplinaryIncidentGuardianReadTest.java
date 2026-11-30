@@ -15,8 +15,6 @@ import java.util.List;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
 
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
@@ -32,7 +30,6 @@ import com.edu360.api.rbac.RbacTarget;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.security.access.AccessDeniedException;
 import org.mockito.ArgumentCaptor;
@@ -67,7 +64,7 @@ class DisciplinaryIncidentGuardianReadTest {
         var incident=new DisciplinaryIncidentService.Incident(incidentId,institution,student,"Student Name",
                 LocalDate.now(),"LOW","Incident details",null,"RECORDED",OffsetDateTime.now());
         when(jdbc.query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(incidentId))).thenReturn(incident);
-        when(jdbc.queryForObject(anyString(),eq(Integer.class),eq(tenant),eq(student),eq(guardian))).thenReturn(0);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),eq(tenant),eq(institution),eq(student),eq(guardian))).thenReturn(0);
 
         assertThatThrownBy(()->service.get(principal,incidentId))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -83,7 +80,7 @@ class DisciplinaryIncidentGuardianReadTest {
                 .thenReturn(new DisciplinaryIncidentService.Incident(incidentId, institution, student,
                         "Child", LocalDate.of(2026, 11, 1), "LOW", "Description", null,
                         "RECORDED", OffsetDateTime.parse("2026-11-01T10:00:00Z")));
-        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(tenant), eq(student), eq(guardian)))
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(tenant), eq(institution), eq(student), eq(guardian)))
                 .thenReturn(0);
 
         assertThatThrownBy(() -> service.get(principal, incidentId))
@@ -91,8 +88,8 @@ class DisciplinaryIncidentGuardianReadTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).queryForObject(sql.capture(), eq(Integer.class), eq(tenant), eq(student), eq(guardian));
-        assertThat(sql.getValue()).contains("di.parent_view_enabled=true", "gl.status='ACTIVE'",
-                "gp.user_account_id=?");
+        assertThat(sql.getValue()).contains("di.institution_id=?", "sp.institution_id=di.institution_id",
+                "di.parent_view_enabled=true", "gl.status='ACTIVE'", "gp.user_account_id=?");
     }
 
     @Test
