@@ -30,6 +30,13 @@ public class PayrollSensitiveAccessAudit {
     }
 
     @Transactional
+    public void recordStructureView(UUID tenantId,UUID institutionId,UUID viewerUserId,String viewKind) {
+        if (!java.util.Set.of("SALARY_COMPONENTS","SALARY_TEMPLATES").contains(viewKind)) {
+            throw new IllegalArgumentException("Unsupported salary structure audit view.");
+        }
+        record(tenantId,institutionId,null,viewerUserId,viewKind);
+    }
+
     public void recordPayslipView(TenantPrincipal viewer, UUID fileId) {
         PayslipOwner payslip = jdbc.query("""
                 SELECT p.institution_id,p.staff_profile_id
