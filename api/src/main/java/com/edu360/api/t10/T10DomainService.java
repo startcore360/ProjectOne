@@ -53,29 +53,57 @@ public class T10DomainService {
     public List<Map<String,Object>> listNotices(UUID tenant,TenantPrincipal p,UUID institution) {
         allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY");
         boolean guardian=p.userType()!=null && "GUARDIAN".equals(p.userType().name());
+        boolean staff=p.userType()!=null && "STAFF".equals(p.userType().name());
         String audienceSql=guardian ? """
             AND (
               n.audience_kind IN ('INSTITUTION','PARENTS')
-              OR (n.audience_kind IN ('CLASS','SECTION') AND EXISTS(
+              OR (n.audience_kind IN ('CLASS','SECTION','SEMESTER','PROGRAM') AND EXISTS(
                 SELECT 1 FROM app.student_guardian_link gl
                 JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
                 JOIN app.student_profile sp ON sp.tenant_id=gl.tenant_id AND sp.student_profile_id=gl.student_profile_id
                 JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id
                   AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
                 JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+                LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
                 WHERE gl.tenant_id=n.tenant_id AND gp.user_account_id=?
                   AND gl.status='ACTIVE' AND sp.institution_id=n.institution_id
                   AND ((n.audience_kind='CLASS' AND sec.class_id=n.audience_id)
-                    OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id))
+                    OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id)
+                    OR (n.audience_kind='SEMESTER' AND sem.semester_id=n.audience_id)
+                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id))
               ))
             )
             """ : """
-            AND n.audience_kind<>'PARENTS'
-            AND (n.audience_kind<>'STAFF' OR ?='STAFF')
+            AND (
+              n.audience_kind='INSTITUTION'
+              OR (n.audience_kind='STAFF' AND ?='STAFF')
+              OR EXISTS(
+                SELECT 1 FROM app.student_profile sp
+                JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id
+                  AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
+                JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+                LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+                WHERE sp.tenant_id=n.tenant_id AND sp.user_account_id=? AND sp.institution_id=n.institution_id
+                  AND ((n.audience_kind='CLASS' AND sec.class_id=n.audience_id)
+                    OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id)
+                    OR (n.audience_kind='SEMESTER' AND sem.semester_id=n.audience_id)
+                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id))
+              )
+              OR EXISTS(
+                SELECT 1 FROM app.staff_profile st
+                JOIN app.staff_assignment sa ON sa.tenant_id=st.tenant_id AND sa.staff_profile_id=st.staff_profile_id
+                WHERE st.tenant_id=n.tenant_id AND st.user_account_id=? AND sa.institution_id=n.institution_id
+                  AND sa.status='ACTIVE' AND n.audience_kind='DEPARTMENT' AND sa.department_id=n.audience_id
+              )
+            )
             """;
         String sql="""
             SELECT n.id AS notice_id,n.title,n.body,n.is_urgent,n.requires_acknowledgment,n.published_at,
-                   n.expires_at,n.status,n.audience_kind,
+                   n.expires_at,n.status,n.audience_kind,n.created_by,
                    (SELECT count(*) FROM app.notice_acknowledgment a
                      WHERE a.tenant_id=n.tenant_id AND a.institution_id=n.institution_id
                        AND a.notice_id=n.id) AS read_receipt_count,
@@ -91,7 +119,7 @@ public class T10DomainService {
             """;
         String role=Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),"");
         if(guardian) return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),role,p.userAccountId());
-        return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),role,role);
+        return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),role,staff?"STAFF":p.userType().name(),p.userAccountId(),p.userAccountId());
     }
 
     private String noticePublishAction() {
@@ -102,7 +130,7 @@ public class T10DomainService {
     }
 
     private void validateNoticeAudience(UUID tenant,UUID institution,String kind,UUID audienceId) {
-        if(kind==null || !Set.of("INSTITUTION","CLASS","SECTION","DEPARTMENT","PROGRAM","STAFF","PARENTS").contains(kind))
+        if(kind==null || !Set.of("INSTITUTION","CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER","STAFF","PARENTS").contains(kind))
             throw new BusinessRuleViolationException("NOTICE_AUDIENCE_INVALID","Choose a supported institution, class, section, department, program, staff or parent audience.");
         if(Set.of("INSTITUTION","STAFF","PARENTS").contains(kind)) {
             if(audienceId!=null && !"INSTITUTION".equals(kind))
@@ -117,6 +145,7 @@ public class T10DomainService {
             case "SECTION" -> "section";
             case "DEPARTMENT" -> "department";
             case "PROGRAM" -> "program";
+            case "SEMESTER" -> "semester";
             default -> throw new BusinessRuleViolationException("NOTICE_AUDIENCE_INVALID","Unsupported notice audience.");
         };
         String idColumn=switch(kind) {
@@ -124,6 +153,7 @@ public class T10DomainService {
             case "SECTION" -> "section_id";
             case "DEPARTMENT" -> "department_id";
             case "PROGRAM" -> "program_id";
+            case "SEMESTER" -> "semester_id";
             default -> throw new IllegalStateException("Unsupported notice audience.");
         };
         Integer exists=jdbc.queryForObject("SELECT count(*) FROM app."+table+" WHERE tenant_id=? AND institution_id=? AND "+idColumn+"=?",
@@ -209,13 +239,9 @@ public class T10DomainService {
     @Transactional
     public void acknowledgeNotice(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
         allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY");
-        Integer visible=jdbc.queryForObject("""
-          SELECT count(*) FROM app.notice_bulletin n
-           WHERE n.id=? AND n.tenant_id=? AND n.institution_id=? AND n.status='PUBLISHED'
-             AND n.requires_acknowledgment=true AND (n.expires_at IS NULL OR n.expires_at>now())
-             AND (n.target_roles_json='[]'::jsonb OR n.target_roles_json ? ?)
-          """,Integer.class,notice,tenant,institution,Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),""));
-        if(visible==null||visible==0) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
+        boolean visible=listNotices(tenant,p,institution).stream()
+            .anyMatch(item->notice.equals(item.get("notice_id")) && Boolean.TRUE.equals(item.get("requires_acknowledgment")));
+        if(!visible) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
         jdbc.update("""
           INSERT INTO app.notice_acknowledgment(id,tenant_id,institution_id,notice_id,user_id)
           VALUES (?,?,?,?,?) ON CONFLICT(tenant_id,notice_id,user_id) DO NOTHING
