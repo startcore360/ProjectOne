@@ -81,6 +81,11 @@ public class CommunityController {
         service.like(principal(tenantId,auth),institutionId,postId);return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/posts/{postId}/comments")
+    public List<Map<String,Object>> comments(@PathVariable UUID tenantId,@PathVariable UUID postId,@RequestParam UUID institutionId,Authentication auth){
+        return service.comments(principal(tenantId,auth),institutionId,postId);
+    }
+
     @PostMapping("/posts/{postId}/comments")
     public ResponseEntity<Map<String,UUID>> comment(@PathVariable UUID tenantId,@PathVariable UUID postId,@RequestParam UUID institutionId,@Valid @RequestBody CommentBody body,Authentication auth){
         return ResponseEntity.ok(Map.of("commentId",service.comment(principal(tenantId,auth),institutionId,postId,body.text())));
@@ -94,6 +99,18 @@ public class CommunityController {
     @PostMapping("/posts/{postId}/reports")
     public ResponseEntity<Map<String,UUID>> report(@PathVariable UUID tenantId,@PathVariable UUID postId,@RequestParam UUID institutionId,@Valid @RequestBody ReasonBody body,Authentication auth){
         return ResponseEntity.ok(Map.of("reportId",service.report(principal(tenantId,auth),institutionId,postId,body.reason())));
+    }
+
+    @PutMapping("/moderation/reports/{reportId}")
+    public ResponseEntity<Void> resolveReport(@PathVariable UUID tenantId,@PathVariable UUID reportId,
+            @RequestParam UUID institutionId,@RequestParam String decision,@Valid @RequestBody ReasonBody body,Authentication auth){
+        service.resolveReport(principal(tenantId,auth),institutionId,reportId,decision,body.reason());return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/moderation/posts/{postId}/reject")
+    public ResponseEntity<Void> rejectPost(@PathVariable UUID tenantId,@PathVariable UUID postId,
+            @RequestParam UUID institutionId,@Valid @RequestBody ReasonBody body,Authentication auth){
+        service.rejectModeratedPost(principal(tenantId,auth),institutionId,postId,body.reason());return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/moderation")
