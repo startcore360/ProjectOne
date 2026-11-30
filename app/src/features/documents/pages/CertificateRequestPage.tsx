@@ -189,7 +189,7 @@ export default function CertificateRequestPage() {
         <div><Button type="submit" busy={busy} disabled={!institutionId||!yearEndStudentId||!yearEndDetails.trim()}>Request transfer certificate</Button></div>
       </form>
     </Panel>}
-    {canRequest&&<Panel title="Request a certificate" description="Every certificate request is blocked until Fees, Library and Transport confirm No-Dues; active Department equipment clearance is also checked where applicable. Clearance is rechecked at approval and issue. The authorised Principal can apply the documented override with a reason.">
+    {canRequest&&<Panel title="Request a certificate" description={"Every certificate request is blocked until Fees, Library and Transport confirm No-Dues; active Department equipment clearance is also checked where applicable. Clearance is rechecked at approval and issue. The authorised " + clearanceAuthority + " can apply the documented override with a reason."}>
       <form className="app-form-grid" onSubmit={submit}>
         <StudentPicker id="request-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={studentId} onChange={(id)=>setStudentId(id)}/>
         <label><span className={labelClass}>Template</span><select className={inputClass} required value={templateId} onChange={e=>setTemplateId(e.target.value)}><option value="">Select template</option>{templates.map(t=><option key={t.certificateTemplateId} value={t.certificateTemplateId}>{t.name} · {t.type}</option>)}</select></label>
