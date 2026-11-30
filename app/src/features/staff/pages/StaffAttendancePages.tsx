@@ -221,7 +221,8 @@ export function StaffAttendanceRegisterPage() {
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
-    setLoading(true); setError(null);
+    setLoading(true); setError(null); setLocationError(null); setLocationAccessDenied(false);
+    setLocation(null); setLocationConfigured(false);
     try { const res = await api.get<RegisterPayload>(`/api/tenants/${tenantId}/institutions/${institutionId}/staff-attendance/register`, { params: { date } }); setData(res.data); }
     catch (e) { setError(e); } finally { setLoading(false); }
   }, [tenantId,institutionId,date]);
