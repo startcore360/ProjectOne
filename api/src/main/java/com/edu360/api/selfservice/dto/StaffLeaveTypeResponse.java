@@ -8,4 +8,6 @@ public record StaffLeaveTypeResponse(
         String leaveCode,
         String leaveName,
         boolean tracksBalance,
-        boolean isLossOfPay) {}
+        boolean isLossOfPay,
+        boolean isDefault,
+        String status) {}
