@@ -1,21 +1,43 @@
 package com.edu360.api.payroll;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
 
-/**
- * Narrow C5 boundary required by payroll. Implementations must return approved leave
- * split into paid and loss-of-pay days for the same tenant, institution and staff profile.
- * No leave balances or personal leave reasons are exposed to payroll.
- */
-public interface PayrollLeaveReadPort {
-    ApprovedLeaveDays forMonth(UUID tenantId, UUID institutionId, UUID staffProfileId, YearMonth month);
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
-    record ApprovedLeaveDays(int paidLeaveDays, int lossOfPayDays) {
-        public ApprovedLeaveDays {
-            if (paidLeaveDays < 0 || lossOfPayDays < 0) {
-                throw new IllegalArgumentException("Approved leave day counts cannot be negative.");
-            }
+import com.edu360.api.selfservice.StaffLeaveReadPort;
+
+/**
+ * Payroll's C5 adapter. Delegates to the established C5 read service and never queries
+ * the leave ledger itself. Working-day filtering is performed by the institution calendar
+ * in the payroll orchestration layer.
+ */
+@Component
+public class PayrollLeaveReadPort {
+    private final StaffLeaveReadPort staffLeaveReadPort;
+
+    public PayrollLeaveReadPort(StaffLeaveReadPort staffLeaveReadPort) {
+        this.staffLeaveReadPort = staffLeaveReadPort;
+    }
+
+    @Transactional(readOnly = true)
+    public LeaveMonthData forMonth(UUID tenantId, UUID institutionId, YearMonth month) {
+        LocalDate from = month.atDay(1);
+        LocalDate through = month.atEndOfMonth();
+        return new LeaveMonthData(
+                staffLeaveReadPort.approvedLeavePeriods(tenantId, institutionId, from, through),
+                staffLeaveReadPort.unpaidLeaveDays(tenantId, institutionId, from, through));
+    }
+
+    public record LeaveMonthData(
+            List<StaffLeaveReadPort.ApprovedLeavePeriod> approvedPeriods,
+            List<StaffLeaveReadPort.UnpaidLeaveDays> unpaidPeriods) {
+        public LeaveMonthData {
+            approvedPeriods = List.copyOf(approvedPeriods);
+            unpaidPeriods = List.copyOf(unpaidPeriods);
         }
     }
 }
