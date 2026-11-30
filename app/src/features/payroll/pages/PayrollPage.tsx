@@ -9,7 +9,7 @@ import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { staffService, type StaffProfile } from "../../institution-admin/api/staffService";
 import { getApiErrorMessage } from "../../../services/apiHelper";
-import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryAssignment, type Payslip } from "../api/payrollService";
+import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryAssignment, type Payslip, type AdminBankAccount } from "../api/payrollService";
 import "./PayrollPage.css";
 
 type TabId = "salary" | "run" | "payslips" | "bank";
@@ -56,6 +56,7 @@ export default function PayrollPage() {
   const [salaryHistory, setSalaryHistory] = useState<SalaryAssignment[]>([]);
   const [preview, setPreview] = useState<PayrollRunPreview | null>(null);
   const [payslips, setPayslips] = useState<Payslip[]>([]);
+  const [bankAccounts, setBankAccounts] = useState<AdminBankAccount[]>([]);
   const [componentDraft, setComponentDraft] = useState({
     componentCode: "", componentName: "", componentKind: "EARNING" as "EARNING" | "DEDUCTION",
     calculationBasis: "FIXED" as "FIXED" | "PERCENTAGE_OF_BASIC", amount: "", percentage: "", statutory: false,
@@ -85,16 +86,18 @@ export default function PayrollPage() {
     setLoading(true);
     setError("");
     try {
-      const [componentRows, templateRows, staffRows] = await Promise.all([
+      const [componentRows, templateRows, staffRows, bankRows] = await Promise.all([
         canManageStructure ? payrollService.salaryComponents(tenantId, id) : Promise.resolve([]),
         canManageStructure ? payrollService.salaryTemplates(tenantId, id) : Promise.resolve([]),
         ((canManageStructure && canViewIndividualSalary) || canRunPayroll)
           ? staffService.list(tenantId, "")
           : Promise.resolve({ items: [] as StaffProfile[] }),
+        canViewIndividualSalary ? payrollService.bankAccounts(tenantId,id) : Promise.resolve([]),
       ]);
       setComponents(componentRows);
       setTemplates(templateRows);
       setStaff(staffRows.items ?? []);
+      setBankAccounts(bankRows);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -566,9 +569,29 @@ export default function PayrollPage() {
             <Panel title="Bank export" description="Export whole-rupee net payments for a locked month. Every staff row is audited.">
               {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Bank export is not ready" description="Lock the payroll month before exporting bank payments." /> :
                 <div className="payroll-bank-export">
-                  <Notice tone="warning" inline>Bank export also needs the institution staff-bank-details source to be connected. Until it is available, the export will explain what setup is missing rather than produce an incomplete payment file.</Notice>
+                  {bankAccounts.some((row)=>row.status==="MISSING")&&<Notice tone="warning" inline>{bankAccounts.filter((row)=>row.status==="MISSING").length} staff member(s) have no approved bank details. They are listed below and will be left out of the CSV, not exported with blank account fields.</Notice>}
                   <Button onClick={exportBank} busy={working}>Download bank CSV</Button>
                 </div>}
+            </Panel>
+            <Panel title="Bank details" description="Institution Admins can see account numbers only in masked form. Full account numbers are disclosed only to the staff member or to the bank export process, and those disclosures are audited.">
+              {bankAccounts.length===0?<EmptyState title="No staff payout accounts to show" description="Choose an institution with active staff assignments to review bank details."/>:
+                <DataTable headers={["Staff member","Account holder","Bank","Account number","IFSC","Status"]} pagination={false}>
+                  {bankAccounts.map((row)=><tr key={row.staffProfileId}>
+                    <td>{row.staffName}</td><td>{row.accountHolderName??"—"}</td><td>{row.bankName??"—"}</td>
+                    <td>{row.maskedAccountNumber??"Not on file"}</td><td>{row.ifscCode??"—"}</td>
+                    <td>{row.status==="MISSING"?<Badge tone="warning">Bank details missing</Badge>:<Badge tone="success">Available</Badge>}</td>
+                  </tr>)}
+                </DataTable>}
+            </Panel>
+            <Panel title="Bank details missing" description="These staff members are excluded from the bank CSV until an approved payout account is on file.">
+              {bankAccounts.filter((row)=>row.status==="MISSING").length===0?
+                <EmptyState title="No missing bank details" description="Every active staff member has an approved payout account on file."/>:
+                <DataTable headers={["Staff member","Staff code","Next step"]} pagination={false}>
+                  {bankAccounts.filter((row)=>row.status==="MISSING").map((row)=><tr key={row.staffProfileId}>
+                    <td>{row.staffName}</td><td>{row.staffCode}</td>
+                    <td><Link to={`/university/staff/${row.staffProfileId}`}>Open staff record</Link></td>
+                  </tr>)}
+                </DataTable>}
             </Panel>
           )}
         </>
