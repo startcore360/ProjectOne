@@ -334,10 +334,10 @@ public class OwnerSummaryService {
                 jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=:tenantId AND institution_id=:institutionId",
                         Map.of("tenantId", tenantId, "institutionId", institutionId), String.class));
         boolean college = "COLLEGE".equalsIgnoreCase(institutionType);
-        boolean subjects = flag("subjects", "SELECT count(*) FROM app.subject WHERE tenant_id=:tenantId", p);
+        boolean subjects = flag("subjects", "SELECT count(*) FROM app.subject WHERE tenant_id=:tenantId AND status='ACTIVE'", p);
         boolean timetable = flag("timetable", "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=:tenantId", p);
         boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')" + institutionFilter("institution_id", institutionId), p);
-        boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId", p);
+        boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED'", p);
         boolean category = flag("staffCategory", "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE' AND staff_category IS NOT NULL", p)
                 && (staff == null || staff == 0 || count("SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE' AND staff_category IS NULL", p) == 0);
         boolean approver = institutionId != null && flag("principalApprover",
@@ -351,7 +351,7 @@ public class OwnerSummaryService {
         String leavePolicyPath = institutionId == null ? institutionList : institutionDetail + "/leave-policy";
         steps.add(new SetupStep("year", "Academic year", year, structurePath, "Create the current academic year."));
         if (college) {
-            steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId), p), structurePath, "Add the college's programs."));
+            steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p), structurePath, "Add the college's programs."));
             steps.add(new SetupStep("semester", "Semester", flag("semester", "SELECT count(*) FROM app.semester WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId), p), structurePath, "Add the semesters used by each program."));
             steps.add(new SetupStep("subjects", "Courses", subjects, structurePath, "Add the courses taught in each program and semester."));
         } else {
