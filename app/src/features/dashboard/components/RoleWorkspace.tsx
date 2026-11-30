@@ -299,11 +299,11 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
                   <Link to={metric.href} className="app-dashboard__metric-link" aria-label={metric.label + ": " + metric.value + ". Open " + metric.label + " list"}>
                     <Kpi label={metric.label} value={metric.value} context={metric.context} icon={metric.icon} showSparkline={false} />
                     {metric.trend && metric.trend.length > 0 && (
-                      <div className="app-dashboard__revenue-trend" role="img" aria-label={"Six-month revenue trend: " + metric.trend.map((point) => point.month + " " + rupees(Number(point.amount ?? 0))).join(", ")}>
+                      <div className="app-dashboard__revenue-trend" role="img" aria-label={"Six-month revenue trend: " + metric.trend.map((point) => point.month + " " + rupees(Number(point.amount ?? 0))).join(", ")} style={{ display: "flex", alignItems: "end", gap: "var(--space-1)", height: "2.5rem", marginTop: "var(--space-2)" }}>
                         {metric.trend.map((point) => {
                           const max = Math.max(1, ...metric.trend!.map((item) => Number(item.amount ?? 0)));
                           const height = Math.max(6, (Number(point.amount ?? 0) / max) * 100);
-                          return <span key={point.month} title={String(point.month) + ": " + rupees(Number(point.amount ?? 0))} style={{ height: String(height) + "%", background: "var(--color-primary)", flex: 1, borderRadius: "var(--radius-xs)" }} />;
+                          return <span key={point.month} title={String(point.month) + ": " + rupees(Number(point.amount ?? 0))} style={{ height: String(height) + "%", background: "var(--color-primary)", flex: 1, borderRadius: "var(--radius-sm)" }} />;
                         })}
                       </div>
                     )}
