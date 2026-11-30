@@ -126,6 +126,19 @@ class OwnerSummaryServiceTest {
     }
 
     @Test
+    void missingInstitutionScopeFailsClosedInsteadOfReturningTenantWideCounts() {
+        TenantContext.clear();
+
+        var extras = service.compute(tenantId, caller, null);
+
+        assertThat(extras.totalStudents()).isNull();
+        assertThat(extras.totalStaff()).isNull();
+        assertThat(extras.money()).isNull();
+        assertThat(extras.metrics().get("students").status()).isEqualTo("DENIED");
+        assertThat(extras.metrics().get("pendingAdmissions").status()).isEqualTo("DENIED");
+    }
+
+    @Test
     void oneBrokenMetricReadDoesNotBlankOtherDashboardFigures() {
         when(jdbc.queryForMap(any(String.class), any(SqlParameterSource.class))).thenThrow(new IllegalStateException("read view unavailable"));
 
