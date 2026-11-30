@@ -311,8 +311,19 @@ BEGIN
 END $;
 CREATE TRIGGER trg_community_report_moderation_log AFTER UPDATE OF status ON app.community_post_report
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_report_moderation_log();
+CREATE OR REPLACE FUNCTION app.fn_community_comment_report_moderation_log()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+BEGIN
+ IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status IN('ACTIONED','DISMISSED') THEN
+  INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
+  VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'REPORT',NEW.community_comment_report_id,
+   CASE WHEN NEW.status='ACTIONED' THEN 'REPORT_ACTIONED' ELSE 'REPORT_DISMISSED' END,
+   NEW.resolved_by_user_id,NEW.outcome_reason);
+ END IF;
+ RETURN NEW;
+END $;
 CREATE TRIGGER trg_community_comment_report_moderation_log AFTER UPDATE OF status ON app.community_comment_report
- FOR EACH ROW EXECUTE FUNCTION app.fn_community_report_moderation_log();
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_comment_report_moderation_log();
 
 CREATE OR REPLACE FUNCTION app.fn_community_comment_rate_limit()
 RETURNS trigger LANGUAGE plpgsql AS $$
