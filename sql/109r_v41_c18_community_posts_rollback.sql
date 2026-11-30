@@ -1,5 +1,8 @@
 -- C18 / 109 rollback. Run only after dependent C18 services have been stopped.
 BEGIN;
+CREATE TEMP TABLE c18_rollback_posts ON COMMIT DROP AS
+ SELECT tenant_id,community_post_id,approval_request_id
+ FROM app.community_post WHERE audience_kind IS NOT NULL;
 DROP TABLE IF EXISTS app.community_moderation_queue;
 DROP TABLE IF EXISTS app.community_moderation_log;
 DROP TABLE IF EXISTS app.community_word_filter;
@@ -19,6 +22,12 @@ DROP FUNCTION IF EXISTS app.fn_community_post_alias_guard();
 DROP FUNCTION IF EXISTS app.fn_community_resolve_post_queue();
 DROP FUNCTION IF EXISTS app.fn_community_resolve_comment_queue();
 DROP FUNCTION IF EXISTS app.fn_community_comment_report_moderation_log();
+DELETE FROM app.community_post p USING c18_rollback_posts x
+ WHERE p.tenant_id=x.tenant_id AND p.community_post_id=x.community_post_id;
+DELETE FROM app.approval_step s USING c18_rollback_posts x
+ WHERE s.tenant_id=x.tenant_id AND s.approval_request_id=x.approval_request_id;
+DELETE FROM app.approval_request r USING c18_rollback_posts x
+ WHERE r.tenant_id=x.tenant_id AND r.approval_request_id=x.approval_request_id;
 DROP FUNCTION IF EXISTS app.fn_community_report_moderation_log();
 DROP FUNCTION IF EXISTS app.fn_community_post_moderation_log();
 DROP FUNCTION IF EXISTS app.fn_community_comment_moderation_log();
