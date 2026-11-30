@@ -540,6 +540,19 @@ public class TimetableGenerationService {
     private void validateDemandCoverageAndLimits(UUID tenantId, UUID institutionId, UUID runId,
             UUID sessionId, String scopeType, UUID sectionId, UUID teacherId, UUID departmentId,
             LocalDate validFrom, LocalDate validThrough) {
+        Integer staleAssignments = jdbc.queryForObject("""
+            SELECT count(*) FROM app.timetable_slot ts
+              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
+               AND sa.subject_allocation_id=ts.subject_allocation_id
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
+               AND (sa.status<>'ACTIVE' OR st.status<>'ACTIVE' OR sp.employment_status<>'ACTIVE'
+                    OR st.effective_from>? OR (st.effective_to IS NOT NULL AND st.effective_to<?))
+            """, Integer.class, tenantId, institutionId, runId, validFrom, validThrough);
+        if (staleAssignments != null && staleAssignments > 0) {
+            throw rule("TIMETABLE_ALLOCATION_CHANGED", "A teacher or subject allocation is no longer active for the full timetable period. Review the allocation and generate a new draft.");
+        }
         String scopeFilter = switch (scopeType) {
             case "SECTION" -> " AND sa.section_id=?";
             case "TEACHER" -> " AND st.staff_profile_id=?";
