@@ -8,6 +8,10 @@ BEGIN
   IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=to_regclass('app.'||t)) THEN
    RAISE EXCEPTION 'C16-107 RLS/FORCE RLS missing on app.%',t;
   END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_tenant')
+   OR NOT EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_institution' AND permissive='RESTRICTIVE') THEN
+   RAISE EXCEPTION 'C16-107 tenant/institution isolation policies missing on app.%',t;
+  END IF;
  END LOOP;
  IF to_regclass('app.v_student_transport_dues_flag') IS NULL
  OR to_regclass('app.v_student_transport_unlinked_dues') IS NULL THEN
