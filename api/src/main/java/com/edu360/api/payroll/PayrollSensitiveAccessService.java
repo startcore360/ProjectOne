@@ -198,10 +198,12 @@ public class PayrollSensitiveAccessService {
         for(BankLine line:lines) {
             access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
                     institutionId,line.staffProfileId());
-            PayrollBankDetailsReadPort.BankDetails bank=bankDetails.findForStaff(
-                    tenantId,institutionId,line.staffProfileId()).orElseThrow(()->
-                    new BusinessRuleViolationException("STAFF_BANK_DETAILS_MISSING",
-                        "Bank details are missing for one or more staff members. Complete the bank details and try the export again."));
+            java.util.Optional<PayrollBankDetailsReadPort.BankDetails> available=bankDetails.findForStaff(
+                    tenantId,institutionId,line.staffProfileId());
+            // Staff without an approved effective payout account are listed separately in the
+            // export screen and deliberately omitted from the bank file (never blank columns).
+            if(available.isEmpty()) continue;
+            PayrollBankDetailsReadPort.BankDetails bank=available.get();
             audit.record(tenantId,institutionId,line.staffProfileId(),principal.userAccountId(),"BANK_EXPORT");
             csv.append(csv(line.staffCode())).append(',')
                 .append(csv(line.staffName())).append(',')
