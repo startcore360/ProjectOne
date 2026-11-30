@@ -469,7 +469,8 @@ public class TimetableGenerationService {
         UUID sectionId = (UUID) run.get("scope_section_id");
         UUID teacherId = (UUID) run.get("scope_teacher_id");
         UUID departmentId = (UUID) run.get("department_id");
-        authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", departmentId);
+        UserRoleAssignment publisher = authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", departmentId);
+        requireAdminPublisher(tenantId, publisher);
         if (!"DRAFT".equals(run.get("status"))) {
             throw rule("TIMETABLE_RUN_NOT_DRAFT", "Only a saved timetable draft can be published. Choose the latest draft or create a new version.");
         }
@@ -1215,6 +1216,16 @@ public class TimetableGenerationService {
                 + " LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id"
                 + " WHERE sa.tenant_id=o.tenant_id AND sa.institution_id=o.institution_id"
                 + " AND sa.subject_allocation_id=o.subject_allocation_id AND pr.department_id=?))";
+    }
+
+    private void requireAdminPublisher(UUID tenantId, UserRoleAssignment assignment) {
+        String roleCode = jdbc.queryForObject("""
+            SELECT role_code FROM app.role_definition
+             WHERE tenant_id=? AND role_definition_id=? AND status='ACTIVE'
+            """, String.class, tenantId, assignment.getRoleDefinitionId());
+        if (roleCode == null || !roleCode.contains("ADMIN")) {
+            throw new UnauthorizedException("Only an institution Admin can confirm publication of an automatic timetable draft.");
+        }
     }
 
     private UUID activeDepartment(UUID tenantId, TenantPrincipal actor) {
