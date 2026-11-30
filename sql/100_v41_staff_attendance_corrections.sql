@@ -36,7 +36,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_attendance_correction_one_decision
 CREATE OR REPLACE FUNCTION app.fn_staff_attendance_correction_append_only()
 RETURNS trigger LANGUAGE plpgsql AS $guard$
 BEGIN
- RAISE EXCEPTION 'STAFF_ATTENDANCE_CORRECTION_APPEND_ONLY: correction requests and decisions cannot be changed or deleted';
+ RAISE EXCEPTION 'STAFF_ATTENDANCE_CORRECTION_APPEND_ONLY: correction requests, decisions, and approved revisions cannot be changed or deleted';
 END $guard$;
 CREATE OR REPLACE FUNCTION app.fn_staff_attendance_correction_no_self_approval()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $sod$
