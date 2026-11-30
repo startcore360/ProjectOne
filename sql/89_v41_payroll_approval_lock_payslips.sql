@@ -3,6 +3,27 @@ ALTER TABLE app.payroll_run ADD COLUMN payment_reference text;
 ALTER TABLE app.payroll_run ADD COLUMN payment_date date;
 ALTER TABLE app.payroll_run ADD COLUMN finalised_by uuid;
 ALTER TABLE app.payroll_line ADD COLUMN is_run_creator_payee boolean NOT NULL DEFAULT false;
+ALTER TABLE app.payroll_unlock_request ADD COLUMN approval_request_id uuid;
+ALTER TABLE app.payroll_unlock_request ADD CONSTRAINT uq_payroll_unlock_approval UNIQUE(tenant_id,approval_request_id);
+ALTER TABLE app.payroll_unlock_request ADD CONSTRAINT fk_payroll_unlock_approval
+  FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
+
+CREATE TABLE app.payroll_run_decision (
+ tenant_id uuid NOT NULL, payroll_run_decision_id uuid NOT NULL, institution_id uuid NOT NULL,
+ payroll_run_id uuid NOT NULL, approval_request_id uuid NOT NULL,
+ decision text NOT NULL CHECK(decision IN ('APPROVED','REJECTED')),
+ decision_note text, decided_at timestamptz NOT NULL DEFAULT now(), decided_by uuid NOT NULL,
+ PRIMARY KEY(tenant_id,payroll_run_decision_id), UNIQUE(tenant_id,approval_request_id),
+ FOREIGN KEY(tenant_id,institution_id,payroll_run_id)
+   REFERENCES app.payroll_run(tenant_id,institution_id,payroll_run_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,approval_request_id)
+   REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT
+);
+CREATE OR REPLACE FUNCTION app.fn_payroll_run_decision_immutable() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN RAISE EXCEPTION 'PAYROLL_DECISION_IMMUTABLE: Payroll approval outcomes are append-only.' USING ERRCODE='23514'; END $;
+CREATE TRIGGER trg_payroll_run_decision_immutable BEFORE UPDATE OR DELETE ON app.payroll_run_decision
+ FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_run_decision_immutable();
+
 
 CREATE TABLE app.payroll_unlock_request (
  tenant_id uuid NOT NULL, payroll_unlock_request_id uuid NOT NULL, payroll_run_id uuid NOT NULL,
@@ -87,6 +108,9 @@ BEGIN
  IF NEW.status<>OLD.status AND NOT (
    (OLD.status='DRAFT' AND NEW.status='SUBMITTED') OR
    (OLD.status='SUBMITTED' AND NEW.status='APPROVED') OR
+   (OLD.status='SUBMITTED' AND NEW.status='DRAFT'
+      AND EXISTS (SELECT 1 FROM app.payroll_run_decision d
+                   WHERE d.tenant_id=OLD.tenant_id AND d.payroll_run_id=OLD.payroll_run_id AND d.decision='REJECTED')) OR
    (OLD.status='APPROVED' AND NEW.status='LOCKED') OR
    (OLD.status='LOCKED' AND NEW.status='PAID') OR
    (OLD.status IN ('LOCKED','PAID') AND NEW.status='DRAFT'
@@ -104,7 +128,7 @@ END $$;
 CREATE TRIGGER trg_payroll_state_guard BEFORE UPDATE ON app.payroll_run FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_state_guard();
 
 DO $$ DECLARE t text; BEGIN
- FOREACH t IN ARRAY ARRAY['payroll_unlock_request','payroll_payslip','payroll_salary_view_audit'] LOOP
+ FOREACH t IN ARRAY ARRAY['payroll_unlock_request','payroll_payslip','payroll_salary_view_audit','payroll_run_decision'] LOOP
   EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
   EXECUTE format('CREATE POLICY p_tenant ON app.%I USING (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting(''app.tenant_id'',true),'''')::uuid)',t);
   EXECUTE format('CREATE POLICY p_institution ON app.%I AS RESTRICTIVE USING (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[])) WITH CHECK (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[]))',t);
