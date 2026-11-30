@@ -19,14 +19,14 @@ public final class PayrollCalculationService {
                 || input.eligibleWorkingDays() > input.workingDays()) {
             throw new IllegalArgumentException("Working days must be positive and eligible days must fit the month.");
         }
-        if (input.presentDays() < 0 || input.halfDays() < 0 || input.paidLeaveDays() < 0) {
+        if (input.presentDays() < 0 || input.halfDays() < 0 || input.paidLeaveDays().signum() < 0) {
             throw new IllegalArgumentException("Attendance day counts cannot be negative.");
         }
 
         BigDecimal eligible = BigDecimal.valueOf(input.eligibleWorkingDays());
         BigDecimal paid = BigDecimal.valueOf(input.presentDays())
                 .add(BigDecimal.valueOf(input.halfDays()).multiply(HALF))
-                .add(BigDecimal.valueOf(input.paidLeaveDays()));
+                .add(input.paidLeaveDays());
         if (paid.compareTo(eligible) > 0) {
             throw new IllegalArgumentException("Present, half-day and paid-leave days exceed eligible working days.");
         }
@@ -47,7 +47,7 @@ public final class PayrollCalculationService {
         BigDecimal net = money(gross.add(totalEarnings).subtract(totalDeductions));
 
         return new PayrollResult(input.workingDays(), input.eligibleWorkingDays(), paid,
-                lossDays, dailyLossRate, gross, deductions, lossOfPay, totalDeductions, totalEarnings, net);
+                lossDays, dailyLossRate, basic, gross, deductions, lossOfPay, totalDeductions, totalEarnings, net);
     }
 
     private static BigDecimal componentTotal(List<SalaryComponent> components, BigDecimal basic, BigDecimal proration) {
@@ -74,10 +74,10 @@ public final class PayrollCalculationService {
 
     public record PayrollInput(BigDecimal monthlyBasic, List<SalaryComponent> earnings,
             List<SalaryComponent> deductions, int workingDays, int eligibleWorkingDays,
-            int presentDays, int halfDays, int paidLeaveDays,
+            int presentDays, int halfDays, BigDecimal paidLeaveDays,
             BigDecimal adjustmentEarnings, BigDecimal adjustmentDeductions) {
         public PayrollInput {
-            if (monthlyBasic == null || monthlyBasic.signum() < 0 || adjustmentEarnings == null
+            if (monthlyBasic == null || monthlyBasic.signum() < 0 || paidLeaveDays == null || adjustmentEarnings == null
                     || adjustmentDeductions == null || adjustmentEarnings.signum() < 0
                     || adjustmentDeductions.signum() < 0) {
                 throw new IllegalArgumentException("Salary and adjustment amounts must be zero or greater.");
@@ -85,10 +85,19 @@ public final class PayrollCalculationService {
             earnings = List.copyOf(earnings);
             deductions = List.copyOf(deductions);
         }
+
+        public PayrollInput(BigDecimal monthlyBasic, List<SalaryComponent> earnings,
+                List<SalaryComponent> deductions, int workingDays, int eligibleWorkingDays,
+                int presentDays, int halfDays, int paidLeaveDays,
+                BigDecimal adjustmentEarnings, BigDecimal adjustmentDeductions) {
+            this(monthlyBasic, earnings, deductions, workingDays, eligibleWorkingDays,
+                    presentDays, halfDays, BigDecimal.valueOf(paidLeaveDays),
+                    adjustmentEarnings, adjustmentDeductions);
+        }
     }
 
     public record PayrollResult(int workingDays, int eligibleWorkingDays, BigDecimal paidDays,
-            BigDecimal lossOfPayDays, BigDecimal roundedDailyLossRate, BigDecimal gross,
+            BigDecimal lossOfPayDays, BigDecimal roundedDailyLossRate, BigDecimal basicAmount, BigDecimal gross,
             BigDecimal componentDeductions, BigDecimal lossOfPayAmount, BigDecimal deductions,
             BigDecimal adjustmentEarnings, BigDecimal net) {}
 }
