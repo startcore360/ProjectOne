@@ -760,6 +760,81 @@ public class T10DomainService {
         return Map.of("memberType",r.memberType(),"gracePeriodDays",r.gracePeriodDays(),"dailyAmount",r.dailyAmount(),"maximumAmount",r.maximumAmount(),"maxRenewals",r.maxRenewals());
     }
     @Transactional
+    public Map<String,Object> requestLibraryFineWaiver(UUID tenant,TenantPrincipal p,UUID institution,UUID fineId,String reason) {
+        allow(tenant,p.userAccountId(),"CONCESSION_REQUEST",institution);
+        if(reason==null||reason.isBlank()||reason.length()>1000)
+            throw new BusinessRuleViolationException("LIBRARY_FINE_WAIVER_REASON_REQUIRED","A reason of 1–1,000 characters is required for a fine waiver.");
+        Map<String,Object> fine=jdbc.query("""
+            SELECT id,amount,amount_paid,waived_amount,status
+              FROM app.library_fine
+             WHERE id=? AND tenant_id=? AND institution_id=?
+             FOR UPDATE
+            """,rs->rs.next()?Map.of("amount",rs.getBigDecimal("amount"),"amountPaid",rs.getBigDecimal("amount_paid"),
+                "waivedAmount",rs.getBigDecimal("waived_amount"),"status",rs.getString("status")):null,
+            fineId,tenant,institution);
+        if(fine==null) throw new com.edu360.api.exception.ResourceNotFoundException("Library fine not found.");
+        BigDecimal outstanding=((BigDecimal)fine.get("amount")).subtract((BigDecimal)fine.get("amountPaid"))
+            .subtract((BigDecimal)fine.get("waivedAmount"));
+        if(outstanding.signum()<=0||!"OUTSTANDING".equals(fine.get("status")))
+            throw new BusinessRuleViolationException("LIBRARY_FINE_NOT_OUTSTANDING","This library fine has no outstanding balance to waive.");
+        Integer pending=jdbc.queryForObject("""
+            SELECT count(*) FROM app.library_fine_waiver
+             WHERE tenant_id=? AND institution_id=? AND fine_id=? AND status='PENDING'
+            """,Integer.class,tenant,institution,fineId);
+        if(pending!=null&&pending>0)
+            throw new BusinessRuleViolationException("LIBRARY_FINE_WAIVER_PENDING","A waiver request is already awaiting approval for this fine.");
+        String activeRole=com.edu360.api.tenant.TenantContext.currentActiveRoleCode();
+        if(activeRole==null||activeRole.isBlank())
+            throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select an active institution role before requesting a fine waiver.");
+        UUID waiverId=UUID.randomUUID(),approvalId=UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
+              subject_id,requested_by_user_id,requester_active_role,status,current_step_no,created_by,updated_by)
+            VALUES (?,?,?,'LIBRARY_FINE_WAIVER','LIBRARY_FINE_WAIVER',?,?,?,'PENDING',1,?,?)
+            """,tenant,approvalId,institution,waiverId,p.userAccountId(),activeRole,p.userAccountId(),p.userAccountId());
+        jdbc.update("""
+            INSERT INTO app.library_fine_waiver(id,tenant_id,institution_id,fine_id,approval_request_id,
+              requested_by_user_id,reason,status)
+            VALUES (?,?,?,?,?,?,?,'PENDING')
+            """,waiverId,tenant,institution,fineId,approvalId,p.userAccountId(),reason.trim());
+        String approverRole=jdbc.query("""
+            SELECT rd.role_code FROM app.user_role_assignment ura
+              JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+             WHERE ura.tenant_id=? AND ura.scope_type='TENANT' AND ura.status='ACTIVE' AND rd.status='ACTIVE'
+               AND rd.role_code IN ('MANAGEMENT','GOVERNING_BODY_APPROVER')
+               AND (ura.effective_from IS NULL OR ura.effective_from<=now())
+               AND (ura.effective_to IS NULL OR ura.effective_to>now())
+             ORDER BY CASE rd.role_code WHEN 'MANAGEMENT' THEN 1 ELSE 2 END LIMIT 1
+            """,rs->rs.next()?rs.getString(1):null,tenant);
+        if(approverRole==null) approverRole="MANAGEMENT";
+        jdbc.update("""
+            INSERT INTO app.approval_step(tenant_id,approval_step_id,approval_request_id,step_no,
+              approver_role_code,decision,created_by,updated_by)
+            VALUES (?,?,?,1,?,'PENDING',?,?)
+            """,tenant,UUID.randomUUID(),approvalId,approverRole,p.userAccountId(),p.userAccountId());
+        audit.record(AuditEventType.CREATE,null,p.userAccountId().toString(),tenant.toString(),
+            "Library fine waiver request submitted with a reason for independent approval.");
+        return Map.of("status","PENDING","approvalRequestId",approvalId,"message","The waiver request was saved and sent to the existing approval inbox.");
+    }
+
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> libraryFineWaivers(UUID tenant,TenantPrincipal p,UUID institution) {
+        allowAny(tenant,p.userAccountId(),institution,"CONCESSION_REQUEST","CONCESSION_APPROVE","BOOK_ISSUE_RETURN");
+        return jdbc.queryForList("""
+            SELECT w.reason,w.status,w.requested_at,w.decided_at,
+                   b.title,c.borrower_role,f.amount,f.amount_paid,f.waived_amount,
+                   (f.amount-f.amount_paid-f.waived_amount) AS outstanding_balance,
+                   w.requested_by_user_id,w.decided_by_user_id
+              FROM app.library_fine_waiver w
+              JOIN app.library_fine f ON f.id=w.fine_id AND f.tenant_id=w.tenant_id AND f.institution_id=w.institution_id
+              JOIN app.book_circulation c ON c.id=f.circulation_id AND c.tenant_id=f.tenant_id
+              JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
+             WHERE w.tenant_id=? AND w.institution_id=?
+             ORDER BY w.requested_at DESC
+            """,tenant,institution);
+    }
+
+    @Transactional
     public Map<String,Object> reserveBook(UUID tenant,TenantPrincipal p,LibraryController.ReservationRequest r) {
         allow(tenant,p.userAccountId(),"RESERVATION_MANAGE",r.institutionId());
         Integer eligible=jdbc.queryForObject("""
@@ -921,5 +996,54 @@ public class T10DomainService {
     private String json(Object value) {
         try{return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(value);}
         catch(Exception e){throw new IllegalArgumentException("Unable to encode JSON",e);}
+    }
+}
+
+@Component
+class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval.ApprovalOutcomeHandler {
+    private final JdbcTemplate jdbc;
+    private final AuditLogService audit;
+    LibraryFineWaiverApprovalOutcomeHandler(JdbcTemplate jdbc,AuditLogService audit) {
+        this.jdbc=jdbc; this.audit=audit;
+    }
+    @Override
+    public boolean supports(com.edu360.api.approval.ApprovalRequest request) {
+        return "LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getProcessCode())
+            && "LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType());
+    }
+    @Override
+    @Transactional
+    public void apply(UUID tenant,com.edu360.api.approval.ApprovalRequest request,boolean approved,UUID actor) {
+        UUID waiverId=request.getSubjectId();
+        Map<String,Object> waiver=jdbc.query("""
+            SELECT institution_id,fine_id,requested_by_user_id,status
+              FROM app.library_fine_waiver WHERE tenant_id=? AND approval_request_id=? AND id=? FOR UPDATE
+            """,rs->rs.next()?Map.of("institutionId",rs.getObject("institution_id",UUID.class),
+                "fineId",rs.getObject("fine_id",UUID.class),"requestedBy",rs.getObject("requested_by_user_id",UUID.class),
+                "status",rs.getString("status")):null,tenant,request.getId().getApprovalRequestId(),waiverId);
+        if(waiver==null||!"PENDING".equals(waiver.get("status")))
+            throw new BusinessRuleViolationException("LIBRARY_FINE_WAIVER_NOT_PENDING","This fine waiver is no longer awaiting approval.");
+        if(actor.equals(waiver.get("requestedBy")))
+            throw new BusinessRuleViolationException("LIBRARY_FINE_WAIVER_SELF_APPROVAL","The requester cannot approve their own library fine waiver.");
+        UUID institution=(UUID)waiver.get("institutionId"),fineId=(UUID)waiver.get("fineId");
+        String decisionReason=approved?"Approved through the PO-T04 fee concession approval action.":"Rejected through the approval inbox.";
+        if(approved) {
+            Map<String,Object> fine=jdbc.query("""
+                SELECT amount,amount_paid,waived_amount FROM app.library_fine
+                 WHERE id=? AND tenant_id=? AND institution_id=? FOR UPDATE
+                """,rs->rs.next()?Map.of("amount",rs.getBigDecimal(1),"paid",rs.getBigDecimal(2),"waived",rs.getBigDecimal(3)):null,
+                fineId,tenant,institution);
+            if(fine==null) throw new com.edu360.api.exception.ResourceNotFoundException("Library fine not found.");
+            BigDecimal balance=((BigDecimal)fine.get("amount")).subtract((BigDecimal)fine.get("paid")).subtract((BigDecimal)fine.get("waived"));
+            if(balance.signum()<=0) throw new BusinessRuleViolationException("LIBRARY_FINE_NOT_OUTSTANDING","The library fine no longer has an outstanding balance.");
+            jdbc.update("UPDATE app.library_fine SET waived_amount=waived_amount+? WHERE id=? AND tenant_id=? AND institution_id=?",
+                balance,fineId,tenant,institution);
+        }
+        jdbc.update("""
+            UPDATE app.library_fine_waiver SET status=?,decided_by_user_id=?,decided_at=now(),decision_reason=?
+             WHERE id=? AND tenant_id=? AND institution_id=? AND status='PENDING'
+            """,approved?"APPROVED":"REJECTED",actor,decisionReason,waiverId,tenant,institution);
+        audit.record(AuditEventType.APPROVAL,null,actor.toString(),tenant.toString(),
+            approved?"Library fine waiver approved and balance waived.":"Library fine waiver request rejected.");
     }
 }
