@@ -8,12 +8,14 @@ DO $$ DECLARE n integer; BEGIN
    RAISE EXCEPTION 'DB-C6-89-11: approval, payslip and audit tables need tenant and institution policies';
  END IF;
  IF has_table_privilege('edu_app','app.payroll_salary_view_audit','UPDATE')
-    OR has_table_privilege('edu_app','app.payroll_salary_view_audit','DELETE') THEN
+    OR has_table_privilege('edu_app','app.payroll_salary_view_audit','DELETE') OR has_table_privilege('edu_app','app.payroll_run_decision','UPDATE')
+    OR has_table_privilege('edu_app','app.payroll_run_decision','DELETE') THEN
    RAISE EXCEPTION 'DB-C6-89-12: application role must not update or delete salary-view audit entries';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_state_guard') THEN RAISE EXCEPTION 'DB-C6-89-02: self approval and locked-month guard required'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_line_lock_guard') OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_adjustment_lock_guard') THEN RAISE EXCEPTION 'DB-C6-89-05: submitted payroll lines and adjustments must be protected'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_unlock_request_guard') THEN RAISE EXCEPTION 'DB-C6-89-10: unlock reasons and decisions must be immutable and single-use'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_run_decision_immutable') THEN RAISE EXCEPTION 'DB-C6-89-14: payroll approval decision journal must be append-only'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_salary_view_audit_immutable') THEN RAISE EXCEPTION 'DB-C6-89-03: salary-view audit must be append-only'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_payroll_run_decision_immutable') THEN RAISE EXCEPTION 'DB-C6-89-08: payroll approval decisions must be append-only'; END IF;
  IF position('PAYROLL_OWN_SALARY_APPROVAL' in pg_get_functiondef('app.fn_payroll_state_guard()'::regprocedure))=0 OR position('s.user_account_id=NEW.approved_by' in pg_get_functiondef('app.fn_payroll_state_guard()'::regprocedure))=0 OR position('PAYROLL_RUN_IDENTITY_IMMUTABLE' in pg_get_functiondef('app.fn_payroll_state_guard()'::regprocedure))=0 OR position('PAYROLL_MONTH_LOCKED' in pg_get_functiondef('app.fn_payroll_state_guard()'::regprocedure))=0 THEN RAISE EXCEPTION 'DB-C6-89-06: an approver cannot approve their own salary line'; END IF;
