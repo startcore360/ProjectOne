@@ -21,6 +21,7 @@ BEGIN
  IF to_regclass('app.room') IS NOT NULL THEN
   IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number') THEN
    ALTER TABLE app.room DROP CONSTRAINT IF EXISTS uq_room_name;
+   ALTER TABLE app.room DROP CONSTRAINT IF EXISTS uq_room_tiid;
    ALTER TABLE app.room DROP CONSTRAINT IF EXISTS ck_room_name;
    ALTER TABLE app.room DROP CONSTRAINT IF EXISTS ck_room_kind;
    ALTER TABLE app.room DROP COLUMN IF EXISTS name;
