@@ -49,7 +49,7 @@ public class AttendanceCorrectionService {
             throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_REASON_TOO_LONG",
                     "Keep the correction reason within 500 characters.");
         }
-        if (!List.of("PRESENT", "ABSENT", "ON_APPROVED_LEAVE", "NOT_HELD").contains(newStatus)) {
+        if (newStatus == null || !List.of("PRESENT", "ABSENT", "ON_APPROVED_LEAVE", "NOT_HELD").contains(newStatus)) {
             throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STATUS_INVALID",
                     "Choose a valid attendance status.");
         }
