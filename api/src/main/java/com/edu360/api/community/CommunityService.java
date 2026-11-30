@@ -253,6 +253,7 @@ public class CommunityService {
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> comments(RbacPrincipal p,UUID institution,UUID post){
+        authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
         if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
         return jdbc.queryForList("select community_comment_id,comment_text,created_at from app.community_comment where tenant_id=? and institution_id=? and community_post_id=? and status='VISIBLE' order by created_at",
                 p.tenantId(),institution,post);
