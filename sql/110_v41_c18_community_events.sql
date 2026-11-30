@@ -180,6 +180,7 @@ CREATE OR REPLACE FUNCTION app.fn_community_event_rsvp_capacity()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_capacity integer; v_status text; v_audience_kind text; v_count integer; v_position bigint;
 BEGIN
+ IF NEW.community_event_id IS NULL THEN RETURN NEW; END IF;
  SELECT capacity,status,audience_kind INTO v_capacity,v_status,v_audience_kind FROM app.event
   WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'COMMUNITY_EVENT_NOT_FOUND: the event is unavailable in this institution. Next: refresh the event list. Contact your institution Admin if the event should be visible' USING ERRCODE='23503'; END IF;
