@@ -69,6 +69,22 @@ class DashboardSummaryControllerTest {
     }
 
     @Test
+    void summaryWithoutExplicitTenantOrInstitutionScopeOmitsCounts() {
+        TenantContext.clear();
+        UserAccountService userAccountService = mock(UserAccountService.class);
+        SectionRepository sectionRepository = mock(SectionRepository.class);
+        DashboardSummaryController controller = new DashboardSummaryController(userAccountService, sectionRepository);
+
+        ResponseEntity<DashboardSummaryController.DashboardSummary> response =
+                controller.summary(TENANT_ID, authenticatedTenantUser(TENANT_ID));
+
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().activeUsers()).isNull();
+        assertThat(response.getBody().activeSections()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(userAccountService, sectionRepository);
+    }
+
+    @Test
     void summary_crossTenantRequestIsRejected() {
         DashboardSummaryController controller =
                 new DashboardSummaryController(mock(UserAccountService.class), mock(SectionRepository.class));
