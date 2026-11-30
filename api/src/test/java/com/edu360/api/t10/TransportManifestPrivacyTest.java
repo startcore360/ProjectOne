@@ -37,8 +37,10 @@ class TransportManifestPrivacyTest {
                 institution, UUID.randomUUID());
 
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).queryForList(anyString(), args.capture());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), args.capture());
         org.assertj.core.api.Assertions.assertThat(args.getValue()[0]).isEqualTo(false);
+        org.assertj.core.api.Assertions.assertThat(sql.getValue()).contains("gp.mobile_verified_at IS NOT NULL");
     }
 
     @Test
@@ -58,7 +60,9 @@ class TransportManifestPrivacyTest {
                 institution, UUID.randomUUID());
 
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).queryForList(anyString(), args.capture());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), args.capture());
         org.assertj.core.api.Assertions.assertThat(args.getValue()[0]).isEqualTo(true);
+        org.assertj.core.api.Assertions.assertThat(sql.getValue()).contains("gp.mobile_verified_at IS NOT NULL");
     }
 }
