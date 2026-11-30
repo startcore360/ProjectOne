@@ -5,9 +5,8 @@ BEGIN
     AND NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number') THEN
   RAISE EXCEPTION 'ROLLBACK_80_REFUSED: timetable slots reference C2 rooms; reassign them before rollback';
  END IF;
- IF EXISTS(SELECT 1 FROM app.room WHERE name IS NOT NULL)
-    AND NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number') THEN
-  RAISE EXCEPTION 'ROLLBACK_80_REFUSED: C2 room records exist; export/remove them before rollback';
+ IF EXISTS(SELECT 1 FROM app.room WHERE name IS NOT NULL OR kind IS NOT NULL) THEN
+  RAISE EXCEPTION 'ROLLBACK_80_REFUSED: C2 room names or kinds exist; export/remove them before rollback';
  END IF;
  IF EXISTS(SELECT 1 FROM app.subject WHERE category='LANGUAGE') THEN
   RAISE EXCEPTION 'ROLLBACK_80_REFUSED: LANGUAGE classifications cannot be reconstructed from is_elective';
@@ -21,7 +20,6 @@ DO $room_rollback$
 BEGIN
  IF to_regclass('app.room') IS NOT NULL THEN
   IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number') THEN
-   DROP TRIGGER IF EXISTS trg_touch ON app.room;
    ALTER TABLE app.room DROP CONSTRAINT IF EXISTS uq_room_name;
    ALTER TABLE app.room DROP CONSTRAINT IF EXISTS ck_room_name;
    ALTER TABLE app.room DROP CONSTRAINT IF EXISTS ck_room_kind;
