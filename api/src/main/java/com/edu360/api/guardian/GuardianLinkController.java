@@ -346,12 +346,14 @@ public class GuardianLinkController {
                    sec.section_name,coalesce(sc.class_name,pr.program_name) AS class_or_program,
                    su.subject_name,CASE WHEN suba.substitute_assignment_id IS NULL THEN false ELSE true END AS substituted_today
               FROM app.timetable_slot ts
-              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.subject_allocation_id=ts.subject_allocation_id
+              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.subject_allocation_id=ts.subject_allocation_id AND sa.status='ACTIVE'
               JOIN app.staff_assignment orig ON orig.tenant_id=sa.tenant_id AND orig.staff_assignment_id=sa.staff_assignment_id
+               AND orig.status='ACTIVE' AND orig.effective_from<=current_date AND (orig.effective_to IS NULL OR orig.effective_to>=current_date)
               JOIN app.staff_profile osp ON osp.tenant_id=orig.tenant_id AND osp.staff_profile_id=orig.staff_profile_id
               LEFT JOIN app.substitute_assignment suba ON suba.tenant_id=sa.tenant_id
                 AND suba.subject_allocation_id=sa.subject_allocation_id AND current_date BETWEEN suba.start_date AND suba.end_date
-              LEFT JOIN app.staff_assignment subas ON subas.tenant_id=suba.tenant_id AND subas.staff_assignment_id=suba.substitute_staff_assignment_id
+              LEFT JOIN app.staff_assignment subas ON subas.tenant_id=suba.tenant_id AND subas.staff_assignment_id=suba.substitute_staff_assignment_id AND subas.status='ACTIVE'
+               AND subas.effective_from<=current_date AND (subas.effective_to IS NULL OR subas.effective_to>=current_date)
               LEFT JOIN app.staff_profile ssp ON ssp.tenant_id=subas.tenant_id AND ssp.staff_profile_id=subas.staff_profile_id
               JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
@@ -411,10 +413,11 @@ public class GuardianLinkController {
             SELECT a.assignment_id AS assignment_key,a.title,a.due_at,sec.section_name,
                    count(aps.submission_id) AS submissions_to_check
               FROM app.assignment a
-              JOIN app.subject_allocation sa ON sa.tenant_id=a.tenant_id AND sa.course_offering_id=a.course_offering_id
+              JOIN app.subject_allocation sa ON sa.tenant_id=a.tenant_id AND sa.course_offering_id=a.course_offering_id AND sa.status='ACTIVE'
                AND ((a.section_id IS NOT NULL AND sa.section_id=a.section_id)
                  OR (a.subject_group_id IS NOT NULL AND sa.subject_group_id=a.subject_group_id))
-              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id AND st.status='ACTIVE'
+               AND st.effective_from<=current_date AND (st.effective_to IS NULL OR st.effective_to>=current_date)
               JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
               LEFT JOIN app.assignment_submission aps ON aps.tenant_id=a.tenant_id AND aps.assignment_id=a.assignment_id
                 AND aps.status='SUBMITTED'
@@ -427,7 +430,7 @@ public class GuardianLinkController {
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT ms.marks_submission_id AS submission_key,ex.exam_name,sec.section_name,ms.status,ms.created_at
               FROM app.marks_submission ms
-              JOIN app.subject_allocation sa ON sa.tenant_id=ms.tenant_id AND sa.course_offering_id=ms.course_offering_id
+              JOIN app.subject_allocation sa ON sa.tenant_id=ms.tenant_id AND sa.course_offering_id=ms.course_offering_id AND sa.status='ACTIVE'
                AND ((ms.section_id IS NOT NULL AND sa.section_id=ms.section_id)
                  OR (ms.subject_group_id IS NOT NULL AND sa.subject_group_id=ms.subject_group_id))
               JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
