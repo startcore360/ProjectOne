@@ -37,6 +37,10 @@ BEGIN
    AND tgname='trg_community_photo_consent_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_GUARDIAN_GRANT_WITHDRAWAL_GUARD_MISSING';
  END IF;
+ SELECT pg_get_functiondef('app.fn_community_has_photo_consent(uuid,uuid,uuid,text)'::regprocedure) INTO v_definition;
+ IF position('consent_scope=p_scope' IN v_definition)=0 OR position('consent_scope=''ALL_PHOTOS''' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_109_SPECIFIC_CONSENT_WITHDRAWAL_MUST_OVERRIDE_BROAD_GRANT';
+ END IF;
  IF to_regprocedure('app.fn_community_has_photo_consent(uuid,uuid,uuid,text)') IS NULL THEN
   RAISE EXCEPTION 'C18_109_INSTITUTION_SCOPED_CONSENT_LOOKUP_MISSING';
  END IF;
