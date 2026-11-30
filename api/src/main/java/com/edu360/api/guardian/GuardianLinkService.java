@@ -142,6 +142,8 @@ public class GuardianLinkService implements GuardianChildReadGuard {
         return studentProfileRepository.findActiveChildrenByGuardianUser(tenantId, principal.userAccountId())
                 .stream()
                 .map(s -> new GuardianChildResponse(s.getStudentProfileId(), s.getInstitutionId(),
+                        institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, s.getInstitutionId())
+                                .map(institution -> institution.getInstitutionType()).orElse("SCHOOL"),
                         s.getStudentCode(), s.getFullName(), s.getStatus()))
                 .toList();
     }
