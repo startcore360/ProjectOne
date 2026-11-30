@@ -20,9 +20,9 @@ describe("GuardianChildSwitcher", () => {
 
   it("displays active linked children and keeps the selected child read-only", async () => {
     get.mockResolvedValue({ data: [
-      { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
-      { studentProfileId: "second-active-child", institutionId: "i2", studentCode: "STU-2", fullName: "Mira Rao", status: "ACTIVE" },
-      { studentProfileId: "blocked-child", institutionId: "i3", studentCode: "STU-3", fullName: "Blocked Child", status: "BLOCKED" },
+      { studentProfileId: "active-child", institutionId: "i1", institutionType: "SCHOOL", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
+      { studentProfileId: "second-active-child", institutionId: "i2", institutionType: "COLLEGE", studentCode: "STU-2", fullName: "Mira Rao", status: "ACTIVE" },
+      { studentProfileId: "blocked-child", institutionId: "i3", institutionType: "SCHOOL", studentCode: "STU-3", fullName: "Blocked Child", status: "BLOCKED" },
     ] });
     const onChange = vi.fn();
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={onChange} />);
@@ -63,6 +63,16 @@ describe("GuardianChildSwitcher", () => {
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="" onChange={vi.fn()} />);
     expect(await screen.findByText("No active linked children")).toBeInTheDocument();
     expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
+  });
+
+  it("uses Program and Semester and Faculty wording for a college child", async () => {
+    get.mockResolvedValue({ data: [
+      { studentProfileId: "college-child", institutionId: "i2", institutionType: "COLLEGE", studentCode: "COL-1", fullName: "Mira Rao", status: "ACTIVE" },
+    ] });
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="college-child" onChange={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Mira Rao" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Program notices" })).toBeInTheDocument();
+    expect(screen.getByText(/PUBLISHED TO PARENTS OF THIS PROGRAM AND SEMESTER/i)).toBeInTheDocument();
   });
 
 });
