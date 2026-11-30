@@ -71,7 +71,11 @@ export default function LibraryCatalogPage() {
   const [workingDays, setWorkingDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
 
   const load = useCallback(async () => {
-    if (!tenant || !institution || !canView) { setLoading(false); return; }
+    if (!tenant || !institution || !canView) {
+      setLoading(false); setBooks([]); setCopies([]); setManagedCopies([]); setCirculations([]);
+      setReservations([]); setFines([]); setFineWaivers([]); setOverdue([]); setPolicy(null); setMemberPolicies([]);
+      return;
+    }
     setLoading(true); setError(""); setBooks([]); setCirculations([]); setReservations([]); setFines([]); setPolicy(null); setCopies([]); setManagedCopies([]);
     try {
       if (can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE")) {
@@ -112,7 +116,7 @@ export default function LibraryCatalogPage() {
   const borrowerName = (userId: string) => borrowers.find((person) => person.userAccountId === userId)?.displayName ?? "Assigned member";
 
   const loadCopies = useCallback(async (bookId: string) => {
-    if (!tenant || !institution || !bookId) { setCopies([]); return; }
+    if (!tenant || !institution || !bookId || !(can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE"))) { setCopies([]); return; }
     setCopies([]);
     try {
       const result = await t10Api.copies(tenant, institution, bookId);
@@ -123,16 +127,16 @@ export default function LibraryCatalogPage() {
       setCopies([]);
       setIssueCopyId("");
     }
-  }, [tenant, institution]);
+  }, [tenant, institution, can]);
 
   useEffect(() => { void loadCopies(issueBookId); }, [issueBookId, loadCopies]);
 
   const loadManagedCopies = useCallback(async () => {
-    if (!tenant || !institution || !manageBookId) { setManagedCopies([]); return; }
+    if (!tenant || !institution || !manageBookId || !can("CATALOG_MANAGE")) { setManagedCopies([]); return; }
     setManagedCopies([]);
     try { setManagedCopies(await t10Api.copies(tenant, institution, manageBookId)); }
     catch { setManagedCopies([]); setError("Book copies could not be loaded. Check the selected catalogue title and institution access, then contact your Library Admin."); }
-  }, [tenant, institution, manageBookId]);
+  }, [tenant, institution, manageBookId, can]);
   useEffect(() => { void loadManagedCopies(); }, [loadManagedCopies]);
 
   async function submit(event: FormEvent, task: () => Promise<unknown>, success: string) {
