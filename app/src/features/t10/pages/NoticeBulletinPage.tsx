@@ -69,6 +69,18 @@ export default function NoticeBulletinPage() {
   }, [tenant, activeInstitution, selectedInstitution]);
 
   const effectiveInstitution = selectedInstitution || activeInstitution;
+  const isCollege = institutions.find((item) => item.institutionId === effectiveInstitution)?.institutionType === "COLLEGE";
+  const noticeAudienceOptions = [
+    { value: "INSTITUTION", label: "Whole institution" },
+    ...(!isCollege ? [{ value: "CLASS", label: "A class" }, { value: "SECTION", label: "A section" }] : []),
+    { value: "DEPARTMENT", label: "A department" },
+    ...(isCollege ? [{ value: "PROGRAM", label: "A program" }, { value: "SEMESTER", label: "A semester" }] : []),
+    { value: "STAFF", label: "Staff only" }, { value: "PARENTS", label: "Parents only" },
+  ];
+  useEffect(() => {
+    if (isCollege && ["CLASS", "SECTION"].includes(audienceKind)) setAudienceKind("INSTITUTION");
+    if (!isCollege && ["PROGRAM", "SEMESTER"].includes(audienceKind)) setAudienceKind("INSTITUTION");
+  }, [isCollege, audienceKind]);
 
   const load = useCallback(async () => {
     if (!tenant || !effectiveInstitution) {
@@ -211,12 +223,7 @@ export default function NoticeBulletinPage() {
             <div className="app-form-grid">
               <SelectField id="notice-audience-kind" label="Audience" value={audienceKind}
                 onChange={(event) => setAudienceKind(event.target.value)}
-                options={[
-                  { value: "INSTITUTION", label: "Whole institution" }, { value: "CLASS", label: "A class" },
-                  { value: "SECTION", label: "A section" }, { value: "DEPARTMENT", label: "A department" },
-                  { value: "PROGRAM", label: "A program" }, { value: "SEMESTER", label: "A semester" },
-                  { value: "STAFF", label: "Staff only" }, { value: "PARENTS", label: "Parents only" },
-                ]} />
+                options={noticeAudienceOptions} />
               {["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) &&
                 <SelectField id="notice-audience-record" label="Choose audience" value={audienceId}
                   onChange={(event) => setAudienceId(event.target.value)}
