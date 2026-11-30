@@ -7,7 +7,7 @@ ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS fk_allocation_dro
 ALTER TABLE app.transport_allocation DROP CONSTRAINT IF EXISTS fk_allocation_pickup_stop_scope;
 ALTER TABLE app.transport_allocation DROP COLUMN IF EXISTS drop_stop_id;
 ALTER TABLE app.transport_allocation DROP COLUMN IF EXISTS pickup_stop_id;
-ALTER TABLE app.transport_route DROP COLUMN IF EXISTS fee_structure_reference;
+ALTER TABLE app.route_stop DROP COLUMN IF EXISTS fee_structure_reference;
 ALTER TABLE app.transport_route DROP COLUMN IF EXISTS driver_user_id;
 ALTER TABLE app.vehicle DROP COLUMN IF EXISTS driver_user_id;
 
