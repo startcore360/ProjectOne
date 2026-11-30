@@ -109,7 +109,7 @@ public class StaffAttendancePolicyService {
                    half_day_minutes,minimum_full_day_minutes,weekly_off_days,alternate_saturday_off,
                    alternate_saturday_anchor,shift_start_time,shift_end_time,timezone,effective_from,
                    created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_DATE,?,?)
+                VALUES (?,?,?,?,?,?,?,?::smallint[],?,?,?,?,?,CURRENT_DATE,?,?)
                 """, tenantId, UUID.randomUUID(), institutionId, request.graceMinutes(), request.lateAfterMinutes(),
                     request.halfDayMinutes(), request.minimumFullDayMinutes(),
                     toPgArray(request.weeklyOffDays()),
