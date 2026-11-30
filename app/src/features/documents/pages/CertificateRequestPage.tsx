@@ -108,7 +108,7 @@ export default function CertificateRequestPage() {
 
   async function approve(r:CertificateRequest){
     if(!tenantId)return;setBusy(true);setError("");setNotice("");
-    try{const result=await documentsApi.approveCertificate(tenantId,r.certificateRequestId);setNotice(result.status==="NO_DUES_PENDING"?"Approval was not completed because one or more fee, library, transport or departmental clearance items remain unresolved. Resolve them and try again, or contact the authorised Principal.":"Certificate request approved.");await load();}
+    try{const result=await documentsApi.approveCertificate(tenantId,r.certificateRequestId);setNotice(result.status==="NO_DUES_PENDING"?"Approval was not completed because one or more fee, library, transport or departmental clearance items remain unresolved. Resolve them and try again, or contact the authorised " + clearanceAuthority + ".":"Certificate request approved.");await load();}
     catch(e){setError(messageOf(e,"Unable to approve request."));}finally{setBusy(false);}
   }
   async function reject(r:CertificateRequest){
@@ -125,7 +125,7 @@ export default function CertificateRequestPage() {
   async function override(r:CertificateRequest){
     if(!tenantId)return;const why=window.prompt("Reason for overriding the No-Dues blocker:");if(!why?.trim())return;
     setBusy(true);setError("");setNotice("");
-    try{await documentsApi.overrideNoDues(tenantId,r.certificateRequestId,why.trim());setNotice("The reasoned No-Dues override was recorded in the audit trail. Recheck clearance and prepare the certificate; contact the authorised Principal or EDU 360 support if the request remains blocked.");await load();}
+    try{await documentsApi.overrideNoDues(tenantId,r.certificateRequestId,why.trim());setNotice("The reasoned No-Dues override was recorded in the audit trail. Recheck clearance and prepare the certificate; contact the authorised " + clearanceAuthority + " or EDU 360 support from the Support page if the request remains blocked.");await load();}
     catch(e){setError(messageOf(e,"Unable to record No-Dues override."));}finally{setBusy(false);}
   }
   async function revoke(i:CertificateIssuance){
