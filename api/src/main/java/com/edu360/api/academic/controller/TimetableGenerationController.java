@@ -53,6 +53,12 @@ public class TimetableGenerationController {
                         body.needsDoublePeriod(), body.preferredPartOfDay(), body.requiredRoomKind()));
     }
 
+    @GetMapping("/teachers")
+    public List<Map<String, Object>> teachers(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, @RequestParam UUID academicSessionId, Authentication auth) {
+        return service.teachers(tenantId, principal(auth, tenantId), institutionId, academicSessionId);
+    }
+
     @GetMapping("/teacher-availability")
     public List<Map<String, Object>> teacherAvailability(@PathVariable UUID tenantId,
             @RequestParam UUID institutionId, @RequestParam UUID academicSessionId, Authentication auth) {
