@@ -29,7 +29,6 @@ CREATE TABLE IF NOT EXISTS app.staff_attendance_rule (
 );
 ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS shift_start_time time;
 ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS shift_end_time time;
-ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS timezone text;
 ALTER TABLE app.staff_attendance_rule DROP CONSTRAINT IF EXISTS ck_staff_attendance_rule_saturday;
 ALTER TABLE app.staff_attendance_rule ADD CONSTRAINT ck_staff_attendance_rule_saturday
  CHECK (NOT alternate_saturday_off OR
