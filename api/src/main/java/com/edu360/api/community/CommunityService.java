@@ -360,6 +360,9 @@ public class CommunityService {
     public String rsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience.");
+        String eventStatus=jdbc.queryForObject("select status from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+                String.class,p.tenantId(),institution,event);
+        if(!"APPROVED".equals(eventStatus)) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_OPEN","RSVP is available only for approved upcoming events. Next: choose an approved event in the calendar. Contact your institution Admin if the event status looks incorrect.");
         List<String> existing=jdbc.query("select status from app.community_event_rsvp where tenant_id=? and community_event_id=? and user_id=?",
                 rs->{List<String> values=new ArrayList<>();while(rs.next())values.add(rs.getString(1));return values;},p.tenantId(),event,p.userAccountId());
         if(!existing.isEmpty()&&!"CANCELLED".equals(existing.get(0))) return existing.get(0);
@@ -370,7 +373,7 @@ public class CommunityService {
     }
 
     private boolean canSeeEvent(RbacPrincipal p,UUID institution,UUID event){
-        Map<String,Object> row=jdbc.queryForMap("select audience_kind,audience_target_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=? and status='APPROVED'",p.tenantId(),institution,event);
+        Map<String,Object> row=jdbc.queryForMap("select audience_kind,audience_target_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=? and status in('APPROVED','COMPLETED')",p.tenantId(),institution,event);
         return audiences.resolve(p,institution).stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")));
     }
 
