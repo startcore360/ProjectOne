@@ -2,6 +2,7 @@ package com.edu360.api.t10;
 
 import com.edu360.api.config.TenantPrincipal;
 import java.util.List;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,20 @@ public class NoticeBulletinController {
     @PostMapping public Map<String,Object> publish(@PathVariable UUID tenantId,@RequestBody NoticeRequest request,Authentication auth) {
         return service.publishNotice(tenantId, principal(auth,tenantId), request);
     }
+    @PostMapping("/drafts") @ResponseStatus(HttpStatus.CREATED)
+    public Map<String,Object> draft(@PathVariable UUID tenantId,@RequestBody NoticeRequest request,Authentication auth) {
+        return service.saveNoticeDraft(tenantId,principal(auth,tenantId),request);
+    }
+    @PostMapping("/{noticeId}/publish")
+    public Map<String,Object> publishDraft(@PathVariable UUID tenantId,@PathVariable UUID noticeId,
+            @RequestParam UUID institutionId,Authentication auth) {
+        return service.publishNoticeDraft(tenantId,principal(auth,tenantId),institutionId,noticeId);
+    }
+    @PostMapping("/{noticeId}/approve")
+    public Map<String,Object> approve(@PathVariable UUID tenantId,@PathVariable UUID noticeId,
+            @RequestParam UUID institutionId,@RequestBody NoticeApprovalRequest request,Authentication auth) {
+        return service.approveNotice(tenantId,principal(auth,tenantId),institutionId,noticeId,request.reason());
+    }
     @PostMapping("/{noticeId}/acknowledgment") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void acknowledge(@PathVariable UUID tenantId,@PathVariable UUID noticeId,@RequestParam UUID institutionId,Authentication auth) {
         service.acknowledgeNotice(tenantId,principal(auth,tenantId),institutionId,noticeId);
@@ -33,5 +48,14 @@ public class NoticeBulletinController {
         if(!t.equals(p.tenantId())) throw new AccessDeniedException("Cross-tenant access forbidden");
         return p;
     }
-    public record NoticeRequest(UUID institutionId,String title,String body,List<String> targetRoles,String targetKind,UUID targetId,boolean urgent,boolean requiresAcknowledgment) {}
+    public record NoticeRequest(UUID institutionId,String title,String body,List<String> targetRoles,String targetKind,UUID targetId,
+            boolean urgent,boolean requiresAcknowledgment,String audienceKind,UUID audienceId,
+            LocalDateTime expiresAt,boolean approvalRequired) {
+        public NoticeRequest(UUID institutionId,String title,String body,List<String> targetRoles,String targetKind,
+                UUID targetId,boolean urgent,boolean requiresAcknowledgment) {
+            this(institutionId,title,body,targetRoles,targetKind,targetId,urgent,requiresAcknowledgment,
+                    "INSTITUTION",null,null,false);
+        }
+    }
+    public record NoticeApprovalRequest(String reason) {}
 }
