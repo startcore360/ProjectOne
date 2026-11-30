@@ -17,6 +17,7 @@ ALTER TABLE app.book_circulation DROP CONSTRAINT IF EXISTS ck_book_circulation_r
 ALTER TABLE app.book_circulation DROP COLUMN IF EXISTS renewal_count;
 DROP FUNCTION IF EXISTS app.fn_library_fine_amount(uuid,uuid,date,text);
 DROP TABLE IF EXISTS app.library_fine_waiver;
+DROP INDEX IF EXISTS app.uq_library_fine_scope_c16;
 DROP TABLE IF EXISTS app.library_member_fine_policy;
 
 ALTER TABLE app.message_template DROP CONSTRAINT IF EXISTS ck_message_template_variables;
