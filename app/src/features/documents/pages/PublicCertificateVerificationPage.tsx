@@ -29,7 +29,7 @@ export default function PublicCertificateVerificationPage(){
   <Panel title="Verify certificate"><div className="space-y-3"><label className="block text-sm font-medium text-slate-700">Verification code<input className={field+" mt-1"} value={code} onChange={e=>setCode(e.target.value)} placeholder="Paste the certificate verification code"/></label><Button onClick={()=>void verify()} busy={busy} disabled={!code.trim()}>Verify certificate</Button></div></Panel>
   {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {result&&<Panel title="Verification result"><p className={result.status==="VALID"?"text-lg font-semibold text-emerald-700":"text-lg font-semibold text-red-700"}>{result.status}</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">
-    <div><dt className="text-slate-500">Certificate type</dt><dd>{result.certificateType}</dd></div>
+    <div><dt className="text-slate-500 dark:text-slate-400">Certificate type</dt><dd>{result.certificateType}</dd></div>
     <div><dt className="text-slate-500">Student</dt><dd>{result.studentName}</dd></div>
     <div><dt className="text-slate-500">Academic group</dt><dd>{result.programName}</dd></div>
     <div><dt className="text-slate-500">Institution</dt><dd>{result.institutionName}</dd></div>
