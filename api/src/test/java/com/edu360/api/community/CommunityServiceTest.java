@@ -91,6 +91,23 @@ class CommunityServiceTest {
     }
 
     @Test
+    void eventAttendanceUsesTheOrganiserIdentityAsTheApprovalTarget(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),organiser=UUID.randomUUID(),institution=UUID.randomUUID(),event=UUID.randomUUID(),attendee=UUID.randomUUID();
+        doReturn(List.of(organiser)).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+        when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_PROPOSE"),eq(RbacScope.institution(institution)),eq(RbacTarget.NONE)))
+                .thenReturn(com.edu360.api.rbac.PermissionDecision.allow());
+        when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_APPROVE"),eq(RbacScope.institution(institution)),eq(RbacTarget.of(organiser))))
+                .thenReturn(com.edu360.api.rbac.PermissionDecision.allow());
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any(),any())).thenReturn(1);
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+
+        service().markAttendance(new RbacPrincipal(tenant,user),institution,event,attendee,"PRESENT");
+
+        verify(permissions).can(new RbacPrincipal(tenant,user),"EVENT_APPROVE",
+                RbacScope.institution(institution),RbacTarget.of(organiser));
+    }
+
+    @Test
     void photoConsentUsesTheAuthenticatedGuardianAsGiverAndRecorder(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),student=UUID.randomUUID();
         com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
