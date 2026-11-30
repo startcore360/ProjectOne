@@ -108,6 +108,7 @@ public final class TimetableConstraintSolver {
                 List<Cell> cells = cellsByAllocation.getOrDefault(demand.allocationId(), List.of()).stream()
                         .sorted(Comparator.comparingInt(Cell::dayOfWeek).thenComparingInt(Cell::periodNo)).toList();
                 for (Cell cell : cells) {
+                    if (System.nanoTime() >= deadlineNanos) return List.copyOf(current);
                     if (cell.dayOfWeek() == original.dayOfWeek() && cell.periodNo() == original.periodNo()) continue;
                     Placement candidate = new Placement(original.allocationId(), original.sectionId(), original.subjectGroupId(),
                             original.teacherId(), original.roomId(), cell.dayOfWeek(), cell.periodNo(), cell.startTime(), cell.endTime());
