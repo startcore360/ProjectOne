@@ -171,10 +171,8 @@ public class PayrollOrchestrationService {
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """, tenantId, UUID.randomUUID(), runId, institutionId, member.id(),
                     present, half, paidLeave, result.lossOfPayDays(), workingCount,
-                    result.basicAmount().multiply(BigDecimal.valueOf(eligible))
-                            .divide(BigDecimal.valueOf(workingCount), MONEY_SCALE, RoundingMode.HALF_UP),
-                    result.gross().subtract(result.basicAmount().multiply(BigDecimal.valueOf(eligible))
-                            .divide(BigDecimal.valueOf(workingCount), MONEY_SCALE, RoundingMode.HALF_UP)),
+                    result.basicAmount(),
+                    result.gross().subtract(result.basicAmount()),
                     result.componentDeductions(), result.lossOfPayAmount(), result.gross(), result.net(), note);
         }
     }
