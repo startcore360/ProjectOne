@@ -432,7 +432,7 @@ public class GuardianLinkController {
                 AND aps.status='SUBMITTED'
               LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.section_id=a.section_id
              WHERE a.tenant_id=? AND a.institution_id=ANY(?) AND sp.user_account_id=?
-               AND a.status='PUBLISHED' AND a.due_at<=now()
+               AND a.status='PUBLISHED'
              GROUP BY a.assignment_id,a.title,a.due_at,sec.section_name
             HAVING count(aps.submission_id)>0 ORDER BY a.due_at
             """,tenantId,scope,actor.userAccountId()));
