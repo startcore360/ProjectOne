@@ -215,7 +215,11 @@ export default function LibraryCatalogPage() {
       <div className="app-table-wrap"><table><thead><tr><th>Book / Copy</th><th>Borrower</th><th>Due</th><th>Status</th><th>Accrued fine</th><th>Action</th></tr></thead>
         <tbody>{circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td><td>{item.status.replaceAll("_", " ").toLowerCase()}</td><td>{Number(item.current_fine).toFixed(2)}</td><td>{!item.returned_at && <button type="button" disabled={busy} onClick={() => {
           setBusy(true); setError(""); setNotice("");
-          void t10Api.returnBook(tenant, institution, item.id).then(async () => { setNotice("The book was returned and any applicable overdue fine was assessed. Review the outstanding fines register; contact your Library Admin if the amount looks incorrect."); await load(); })
+          void t10Api.returnBook(tenant, institution, item.id).then(async (result) => {
+            const message=result && typeof result==="object" && "message" in result ? String((result as {message?:unknown}).message ?? "") : "";
+            setNotice(message || "The book was returned and any applicable overdue fine was assessed. Review the outstanding fines register; contact your Library Admin if the amount looks incorrect.");
+            await load();
+          })
             .catch(() => setError("The book was not returned. Check that its circulation is still open and the copy belongs to this institution, then contact your Library Admin.")).finally(() => setBusy(false));
         }}>Return</button>}</td></tr>)}</tbody>
       </table></div>
