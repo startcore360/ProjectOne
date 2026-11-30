@@ -6,7 +6,7 @@ CREATE TABLE app.payroll_run (
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  submitted_at timestamptz, approved_at timestamptz, approved_by uuid,
  locked_at timestamptz, paid_at timestamptz, row_version integer NOT NULL DEFAULT 1,
- PRIMARY KEY(tenant_id,payroll_run_id), UNIQUE(tenant_id,institution_id,payroll_month),
+ PRIMARY KEY(tenant_id,payroll_run_id), UNIQUE(tenant_id,institution_id,payroll_run_id), UNIQUE(tenant_id,institution_id,payroll_month),
  FOREIGN KEY(tenant_id) REFERENCES app.tenant_local(tenant_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  CHECK (row_version>0), CHECK (approved_by IS NULL OR approved_by<>created_by)
@@ -21,8 +21,8 @@ CREATE TABLE app.payroll_line (
  deductions numeric(14,2) NOT NULL, loss_of_pay_amount numeric(14,2) NOT NULL,
  gross_amount numeric(14,2) NOT NULL, net_amount numeric(14,2) NOT NULL,
  calculation_note text NOT NULL,
- PRIMARY KEY(tenant_id,payroll_line_id), UNIQUE(tenant_id,payroll_run_id,staff_profile_id),
- FOREIGN KEY(tenant_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,payroll_run_id) ON DELETE RESTRICT,
+ PRIMARY KEY(tenant_id,payroll_line_id), UNIQUE(tenant_id,institution_id,payroll_line_id), UNIQUE(tenant_id,payroll_run_id,staff_profile_id),
+ FOREIGN KEY(tenant_id,institution_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,institution_id,payroll_run_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT,
  CHECK (present_days>=0 AND half_days>=0 AND paid_leave_days>=0 AND loss_of_pay_days>=0),
@@ -34,7 +34,7 @@ CREATE TABLE app.payroll_adjustment (
  amount numeric(14,2) NOT NULL CHECK (amount>0), reason text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,payroll_adjustment_id),
- FOREIGN KEY(tenant_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,payroll_line_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,institution_id,payroll_line_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT
 );
 CREATE TABLE app.payroll_ledger_entry (
@@ -43,8 +43,8 @@ CREATE TABLE app.payroll_ledger_entry (
  entry_kind text NOT NULL, amount numeric(14,2) NOT NULL, entry_reference text NOT NULL,
  recorded_at timestamptz NOT NULL DEFAULT now(), recorded_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,payroll_ledger_entry_id),
- FOREIGN KEY(tenant_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,payroll_run_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,payroll_line_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,institution_id,payroll_run_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,institution_id,payroll_line_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT
 );
