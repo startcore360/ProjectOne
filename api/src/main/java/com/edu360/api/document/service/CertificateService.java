@@ -342,20 +342,20 @@ public class CertificateService {
                   LEFT JOIN app.program p ON p.tenant_id=sp.tenant_id AND p.institution_id=sp.institution_id
                    AND p.program_id=COALESCE(sp.program_id,py.program_id)
                  WHERE ci.tenant_id=? AND ci.certificate_issuance_id=?
-                """, rs -> rs.next() ? Map.of(
-                "institutionId", rs.getObject(1, UUID.class),
-                "certificateNumber", rs.getString(2),
-                "issuedAt", rs.getObject(3, OffsetDateTime.class),
-                "revoked", rs.getObject(4) != null,
-                "studentId", rs.getObject(5, UUID.class),
-                "templateHtml", rs.getString(6),
-                "type", rs.getString(7),
-                "studentName", rs.getString(8),
-                "institutionName", rs.getString(9),
-                "institutionType", rs.getString(10),
-                "programName", rs.getString(11),
-                "academicGroup", rs.getString(11),
-                "academicGroupLabel", rs.getString(12)) : null,
+                """, rs -> rs.next() ? Map.ofEntries(
+                Map.entry("institutionId", rs.getObject(1, UUID.class)),
+                Map.entry("certificateNumber", rs.getString(2)),
+                Map.entry("issuedAt", rs.getObject(3, OffsetDateTime.class)),
+                Map.entry("revoked", rs.getObject(4) != null),
+                Map.entry("studentId", rs.getObject(5, UUID.class)),
+                Map.entry("templateHtml", rs.getString(6)),
+                Map.entry("type", rs.getString(7)),
+                Map.entry("studentName", rs.getString(8)),
+                Map.entry("institutionName", rs.getString(9)),
+                Map.entry("institutionType", rs.getString(10)),
+                Map.entry("programName", rs.getString(11)),
+                Map.entry("academicGroup", rs.getString(11)),
+                Map.entry("academicGroupLabel", rs.getString(12))) : null,
                 principal.tenantId(), issuanceId);
         if (row == null) throw new ResourceNotFoundException("Certificate issuance not found.");
         authorize(principal, (UUID) row.get("institutionId"), "CERTIFICATE_PREPARE", RbacTarget.NONE);
