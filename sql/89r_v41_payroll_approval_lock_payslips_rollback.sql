@@ -11,8 +11,5 @@ DROP TABLE app.payroll_salary_view_audit;
 DROP TABLE app.payroll_payslip;
 DROP TABLE app.payroll_unlock_request;
 ALTER TABLE app.payroll_line DROP COLUMN is_run_creator_payee;
-ALTER TABLE app.payroll_adjustment DROP CONSTRAINT fk_payroll_adjustment_line_institution;
-ALTER TABLE app.payroll_adjustment DROP CONSTRAINT fk_payroll_adjustment_institution;
-ALTER TABLE app.payroll_adjustment DROP COLUMN institution_id;
 ALTER TABLE app.payroll_run DROP COLUMN finalised_by, DROP COLUMN payment_date, DROP COLUMN payment_reference;
 COMMIT;
