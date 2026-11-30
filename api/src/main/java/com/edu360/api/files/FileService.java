@@ -93,11 +93,18 @@ public class FileService {
         RbacScope scope = requestedInstitutionId == null
                 ? PermissionEvaluatorService.scopeOf(active)
                 : permissions.targetScope(caller, institutionId, active.getDepartmentId());
+        String uploadAction = purpose.actionCode();
         if (purpose == FilePurpose.PAYSLIP) {
             if (payrollOwnerAccess == null) throw new UnauthorizedException(
                     "Payslip storage is unavailable until payroll access controls are configured.");
             payrollOwnerAccess.authorize(caller, institutionId, "STAFF_RECORD_MANAGE",
                     "PAYROLL_GENERATE", RbacTarget.NONE);
+        } else if (purpose == FilePurpose.COMMUNITY_MEDIA) {
+            boolean direct = permissions.can(caller, "COMMUNITY_POST_DIRECT", scope, RbacTarget.NONE).allowed();
+            boolean submit = permissions.can(caller, "COMMUNITY_POST_SUBMIT", scope, RbacTarget.NONE).allowed();
+            if (!direct && !submit) throw new UnauthorizedException(
+                    "Your current role cannot upload Community media. Contact your Admin if you need access.");
+            uploadAction = direct ? "COMMUNITY_POST_DIRECT" : "COMMUNITY_POST_SUBMIT";
         } else {
             permissions.authorize(caller, purpose.actionCode(), scope, RbacTarget.NONE);
         }
@@ -146,7 +153,7 @@ public class FileService {
         FileObject saved = repository.save(candidate);
 
         // Audit persisted metadata only. Never write the original filename or file bytes to audit.
-        auditLog.record(new AuditEntry(AuditEventType.FILE_UPLOADED, purpose.actionCode(), "FILE_OBJECT",
+        auditLog.record(new AuditEntry(AuditEventType.FILE_UPLOADED, uploadAction, "FILE_OBJECT",
                 fileId, institutionId, null,
                 Map.of("purpose", purpose.name(), "size", content.length,
                         "sha256", checksum, "scan_status", scan.name(), "file_status", scan == FileScanner.ScanResult.INFECTED ? "QUARANTINED" : "ACTIVE"),
