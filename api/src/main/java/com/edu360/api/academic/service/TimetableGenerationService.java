@@ -296,7 +296,7 @@ public class TimetableGenerationService {
         if (unavailable.stream().anyMatch(p -> p.dayOfWeek() < 1 || p.dayOfWeek() > 7 || p.periodNo() < 1 || p.periodNo() > 20)) {
             throw rule("TEACHER_AVAILABILITY_INVALID", "Unavailable periods must use a valid day and period.");
         }
-        UUID departmentId = teacherDepartment(input.academicSessionId(), tenantId, input.institutionId(), input.staffProfileId());
+        UUID departmentId = teacherDepartment(tenantId, input.institutionId(), input.staffProfileId());
         authorize(tenantId, actor, input.institutionId(), "TIMETABLE_BUILD", departmentId);
         String json;
         try { json = mapper.writeValueAsString(unavailable); }
@@ -319,7 +319,7 @@ public class TimetableGenerationService {
             """, tenantId, UUID.randomUUID(), input.institutionId(), input.academicSessionId(),
                 input.staffProfileId(), smallintArray(input.workingDays()), json,
                 input.maxPeriodsPerDay(), input.maxPeriodsPerWeek(), actor.userAccountId(), actor.userAccountId(),
-                tenantId, input.institutionId(), input.staffProfileId());
+                input.academicSessionId(), tenantId, input.institutionId(), input.staffProfileId());
         if (changed == 0) throw new ResourceNotFoundException("The selected teacher does not have an active assignment in this institution. Choose an assigned teacher and try again.");
         return Map.of("saved", true);
     }
