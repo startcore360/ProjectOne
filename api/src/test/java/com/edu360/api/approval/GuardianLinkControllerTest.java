@@ -178,6 +178,34 @@ class GuardianLinkControllerTest {
     }
 
     @Test
+    @DisplayName("C17: student results query requires both result and publication records to be PUBLISHED")
+    void c17_studentResultsRequirePublication() {
+        UUID studentUser=UUID.randomUUID();
+        StudentProfile own=new StudentProfile(UUID.randomUUID(),t.tenantId,inst,studentUser,"STU-OWN","ACTIVE");
+        when(portalStudents.findByTenantIdAndUserAccountId(t.tenantId,studentUser)).thenReturn(Optional.of(own));
+        when(portalJdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
+                "enrollment_id",UUID.randomUUID(),"section_id",UUID.randomUUID(),"institution_id",inst,
+                "institution_type","COLLEGE","student_login_enabled",false));
+        when(portalJdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of());
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,studentUser,UserType.STUDENT,"Student",false);
+
+        portalController.studentFeed(t.tenantId,"results",t.auth(signedIn));
+
+        verify(portalJdbc).queryForList(contains("r.status='PUBLISHED' AND rp.status='PUBLISHED'"),any(Object[].class));
+        verify(portalStudents).findByTenantIdAndUserAccountId(t.tenantId,studentUser);
+    }
+
+    @Test
+    @DisplayName("C17: portal routes reject a tenant mismatch before resolving student data")
+    void c17_portalTenantMismatchIsDenied() {
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,UUID.randomUUID(),UserType.STUDENT,"Student",false);
+        assertThatThrownBy(() -> portalController.studentFeed(UUID.randomUUID(),"timetable",t.auth(signedIn)))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("Tenant mismatch");
+        verify(portalStudents,org.mockito.Mockito.never()).findByTenantIdAndUserAccountId(any(),any());
+    }
+
+    @Test
     @DisplayName("C17: school student portal is denied when the existing class login switch is off")
     void c17_schoolStudentLoginSwitchOffIsDenied() {
         UUID studentUser=UUID.randomUUID();
