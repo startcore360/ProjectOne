@@ -311,7 +311,7 @@ export function StaffAttendanceRulesPage() {
     const requestVersion = ++requestVersionRef.current;
     const isCurrent = () => requestVersionRef.current === requestVersion;
     setLoading(true); setError(null); setPolicy(null); setFeedback(""); setLocationError(null);
-    setLocationAccessDenied(false); setLocation(null); setLocationConfigured(false); setLocationFeedback("");
+    setLocationAccessDenied(false); setLocation(null); setLocationConfigured(false); setLocationFeedback(""); setLocationSaving(false); setSaving(false);
     try {
       const policyRes = await api.get<Policy>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-policy");
       if (!isCurrent()) return;
@@ -340,26 +340,33 @@ export function StaffAttendanceRulesPage() {
   const saveLocation = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !institutionId || !location) return;
+    const requestVersion = requestVersionRef.current;
+    const isCurrent = () => requestVersionRef.current === requestVersion;
     setLocationSaving(true); setLocationError(null); setLocationFeedback("");
     try {
-      const res = await api.put<AttendanceLocation>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-location`, location);
+      const res = await api.put<AttendanceLocation>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-location", location);
+      if (!isCurrent()) return;
       setLocation(res.data); setLocationConfigured(true); setLocationAccessDenied(false);
       setLocationFeedback("Attendance location saved. Staff check-in now uses this GPS area.");
     } catch (e) {
+      if (!isCurrent()) return;
       const status = (e as { response?: { status?: number } })?.response?.status;
       setLocationAccessDenied(status === 403);
       setLocationError(status === 403 ? "You don't have access to save this attendance location. Contact your Admin." : "Could not save this. Try again, or contact your Admin.");
-    } finally { setLocationSaving(false); }
+    } finally { if (isCurrent()) setLocationSaving(false); }
   };
   const save = async (event: FormEvent) => {
     event.preventDefault(); if (!tenantId || !institutionId || !policy) return;
+    const requestVersion = requestVersionRef.current;
+    const isCurrent = () => requestVersionRef.current === requestVersion;
     setSaving(true); setError(null); setFeedback("");
     try {
       const weeklyOffDays = weeklyDays.split(",").map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v >= 1 && v <= 7);
       const { timezone, ...policyRequest } = policy;
-      const res = await api.put<Policy>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-policy`, { ...policyRequest, weeklyOffDays });
+      const res = await api.put<Policy>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-policy", { ...policyRequest, weeklyOffDays });
+      if (!isCurrent()) return;
       setPolicy(res.data); setWeeklyDays(res.data.weeklyOffDays.join(",")); setFeedback("Attendance rules saved.");
-    } catch (e) { setError(e); } finally { setSaving(false); }
+    } catch (e) { if (isCurrent()) setError(e); } finally { if (isCurrent()) setSaving(false); }
   };
   return (
     <div className="page-container staff-attendance-page">
