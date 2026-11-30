@@ -20,7 +20,7 @@ import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import org.springframework.stereotype.Component;
 
-import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.config.TenantPrincipal;\nimport com.edu360.api.community.CommunityAudienceResolver;
 import com.edu360.api.payroll.PayrollOwnerAccessGuard;
 
 /**
@@ -245,7 +245,7 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
                       WHERE de.tenant_id=? AND de.file_id=? AND di.institution_id=?
                     )
                     """, tenantId, fileId, file.getInstitutionId());
-            case STAFF_ATTENDANCE_SELFIE -> canViewAttendanceSelfie(file, principal);
+            case STAFF_ATTENDANCE_SELFIE -> canViewAttendanceSelfie(file, principal);\n            case COMMUNITY_MEDIA -> canAccessCommunityMedia(file, principal);
         };
     }
 
@@ -260,6 +260,42 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
      * never matches that). A selfie not linked to any check-in is the owner's alone.
      * Everything else, including the requester's peers, is denied.
      */
+    private boolean canAccessCommunityMedia(FileObject file,TenantPrincipal principal) {
+        if (communityAudiences==null || file.getInstitutionId()==null) return false;
+        java.util.List<CommunityFileLink> links;
+        try {
+            links=jdbc.query("""
+                SELECT p.institution_id,p.author_user_id AS owner_user_id,p.status,p.audience_kind,p.audience_target_id
+                  FROM app.community_post_attachment a
+                  JOIN app.community_post p ON p.tenant_id=a.tenant_id AND p.community_post_id=a.community_post_id
+                 WHERE a.tenant_id=? AND a.file_id=? AND p.institution_id=?
+                UNION ALL
+                SELECT e.institution_id,e.proposed_by_user_id AS owner_user_id,e.status,e.audience_kind,e.audience_target_id
+                  FROM app.community_event_gallery_item g
+                  JOIN app.community_event e ON e.tenant_id=g.tenant_id AND e.community_event_id=g.community_event_id
+                 WHERE g.tenant_id=? AND g.file_id=? AND e.institution_id=?
+                """,rs->{
+                    java.util.List<CommunityFileLink> rows=new java.util.ArrayList<>();
+                    while(rs.next()) rows.add(new CommunityFileLink(rs.getObject("institution_id",UUID.class),
+                            rs.getObject("owner_user_id",UUID.class),rs.getString("status"),rs.getString("audience_kind"),
+                            rs.getObject("audience_target_id",UUID.class)));
+                    return rows;
+                },principal.tenantId(),file.getId().getFileId(),file.getInstitutionId(),
+                        principal.tenantId(),file.getId().getFileId(),file.getInstitutionId());
+        } catch(org.springframework.dao.DataAccessException ex) { return false; }
+        for(CommunityFileLink link:links) {
+            if(principal.userAccountId().equals(link.ownerUserId())
+                    && java.util.Set.of("DRAFT","PENDING_APPROVAL","PUBLISHED","APPROVED","COMPLETED").contains(link.status())) return true;
+            boolean visible=("PUBLISHED".equals(link.status())||"COMPLETED".equals(link.status()))
+                    && communityAudiences.canSee(new RbacPrincipal(principal.tenantId(),principal.userAccountId()),
+                        link.institutionId(),link.audienceKind(),link.audienceTargetId());
+            if(visible) return true;
+        }
+        return false;
+    }
+
+    private record CommunityFileLink(UUID institutionId,UUID ownerUserId,String status,String audienceKind,UUID audienceTargetId) {}
+
     private boolean canViewPayslip(FileObject file, TenantPrincipal principal) {
         PayslipOwner owner;
         try {
