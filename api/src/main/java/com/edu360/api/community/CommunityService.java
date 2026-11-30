@@ -357,6 +357,10 @@ public class CommunityService {
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> upcoming(RbacPrincipal p,UUID institution,int limit){
-        return events(p,institution).stream().filter(e->((Instant)e.get("starts_at")).isAfter(Instant.now())).limit(Math.max(1,Math.min(limit,10))).toList();
+        return events(p,institution).stream().filter(e->{
+            Object value=e.get("starts_at");
+            Instant start=value instanceof java.sql.Timestamp ts?ts.toInstant():value instanceof Instant instant?instant:Instant.MIN;
+            return start.isAfter(Instant.now());
+        }).limit(Math.max(1,Math.min(limit,10))).toList();
     }
 }
