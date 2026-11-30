@@ -39,7 +39,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
         doAnswer(invocation -> {
             String sql=invocation.getArgument(0);
             if(sql.contains("approval_step")) return "Approved with supporting evidence.";
-            if(sql.contains("app.library_fine")) return Map.of("amount",new BigDecimal("100.00"),
+            if(sql.contains("FROM app.library_fine ")) return Map.of("amount",new BigDecimal("100.00"),
                     "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"));
             return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
         }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
@@ -47,7 +47,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
         handler.apply(tenant,request,true,approver);
 
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET waived_amount=waived_amount+?"),
-                org.mockito.ArgumentMatchers.argThat(args -> args.length==4
+                org.mockito.ArgumentMatchers.argThat(args -> args.length==5
                         && new BigDecimal("70.00").equals(args[0])));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET status=?,decided_by_user_id=?"),
                 any(Object[].class));
@@ -67,7 +67,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
 
         assertThatThrownBy(()->handler.apply(tenant,request,true,requester))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("cannot approve their own");
+                .hasMessageContaining("cannot approve or reject");
         org.mockito.Mockito.verify(jdbc,org.mockito.Mockito.never()).update(anyString(),any(Object[].class));
     }
 
