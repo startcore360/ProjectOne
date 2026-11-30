@@ -7,6 +7,8 @@ DROP INDEX IF EXISTS app.uq_disciplinary_incident_number;
 ALTER TABLE app.disciplinary_incident DROP COLUMN IF EXISTS parent_view_enabled;
 ALTER TABLE app.disciplinary_incident DROP COLUMN IF EXISTS incident_number;
 
+DROP TRIGGER IF EXISTS trg_guard_certificate_self_approval ON app.certificate_request;
+DROP FUNCTION IF EXISTS app.fn_guard_certificate_self_approval();
 DROP FUNCTION IF EXISTS app.fn_public_id_card_verify(char(64));
 DROP VIEW IF EXISTS app.v_grievance_escalation_due;
 DROP TRIGGER IF EXISTS trg_grievance_escalation_deadline ON app.grievance_case;
