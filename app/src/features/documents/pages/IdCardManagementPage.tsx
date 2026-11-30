@@ -41,10 +41,6 @@ export default function IdCardManagementPage() {
     return () => { active = false; };
   }, [tenantId]);
   const isCollege = institutions.find((item) => item.institutionId === institutionId)?.institutionType === "COLLEGE";
-  useEffect(() => {
-    if (isCollege && ["CLASS", "SECTION"].includes(batchScopeType)) setBatchScopeType("PROGRAM");
-    if (!isCollege && ["PROGRAM", "SEMESTER"].includes(batchScopeType)) setBatchScopeType("CLASS");
-  }, [isCollege, batchScopeType]);
   const [templates, setTemplates] = useState<IdCardTemplate[]>([]);
   const [cards, setCards] = useState<IdCard[]>([]);
   const [replacements, setReplacements] = useState<IdCardReplacement[]>([]);
@@ -59,6 +55,10 @@ export default function IdCardManagementPage() {
   const [batchScopeType, setBatchScopeType] = useState<"CLASS" | "SECTION" | "PROGRAM" | "SEMESTER">("CLASS");
   const [batchScopeId, setBatchScopeId] = useState("");
   const [batchScopeOptions, setBatchScopeOptions] = useState<Array<{ value: string; label: string }>>([]);
+  useEffect(() => {
+    if (isCollege && ["CLASS", "SECTION"].includes(batchScopeType)) setBatchScopeType("PROGRAM");
+    if (!isCollege && ["PROGRAM", "SEMESTER"].includes(batchScopeType)) setBatchScopeType("CLASS");
+  }, [isCollege, batchScopeType]);
   const [previewSvg, setPreviewSvg] = useState("");
   const [previewTitle, setPreviewTitle] = useState("");
   const [error, setError] = useState("");
