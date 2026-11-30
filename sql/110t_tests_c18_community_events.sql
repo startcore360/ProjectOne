@@ -33,6 +33,9 @@ BEGIN
   AND tgname='trg_community_event_photo_consent_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_GALLERY_SCAN_OR_CONSENT_GUARD_MISSING';
  END IF;
+ IF to_regprocedure('app.fn_community_has_photo_consent(uuid,uuid,uuid,text)') IS NULL THEN
+  RAISE EXCEPTION 'C18_110_INSTITUTION_SCOPED_GALLERY_CONSENT_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
   AND tgname='trg_community_event_calendar_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_CALENDAR_APPROVAL_GUARD_MISSING';
