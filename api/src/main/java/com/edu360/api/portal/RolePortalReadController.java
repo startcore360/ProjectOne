@@ -1,5 +1,6 @@
 package com.edu360.api.portal;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -369,10 +370,15 @@ public class RolePortalReadController {
             """,UUID.class,tenantId,p.userAccountId());
         if(institutions.isEmpty()) throw new ResourceNotFoundException("No active staff allocation was found for this account.");
         RbacPrincipal rbac = new RbacPrincipal(tenantId,p.userAccountId());
-        List<UUID> allowed = institutions.stream().filter(institution ->
-                permissions.can(rbac,action,RbacScope.institution(institution),RbacTarget.NONE).allowed()).toList();
+        List<UUID> allowed = new ArrayList<>();
+        for (UUID institution : institutions) {
+            if (permissions.can(rbac,action,RbacScope.institution(institution),RbacTarget.NONE).allowed()) {
+                permissions.authorize(rbac,action,RbacScope.institution(institution),RbacTarget.NONE);
+                allowed.add(institution);
+            }
+        }
         if (allowed.isEmpty()) permissions.authorize(rbac,action,RbacScope.institution(institutions.get(0)),RbacTarget.NONE);
-        return allowed;
+        return List.copyOf(allowed);
     }
 
     private List<Map<String,Object>> filterTeacherInstitutions(List<Map<String,Object>> rows,List<UUID> allowed) {
