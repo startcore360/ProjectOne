@@ -46,6 +46,14 @@ BEGIN
  IF NEW.status='APPROVED' AND (NEW.approved_by IS NULL OR NEW.approved_by=NEW.created_by) THEN
    RAISE EXCEPTION 'PAYROLL_SELF_APPROVAL: A different authorised approver must approve this run.' USING ERRCODE='23514';
  END IF;
+ IF NEW.status='APPROVED' AND EXISTS (
+   SELECT 1 FROM app.payroll_line l JOIN app.staff_profile s
+     ON s.tenant_id=l.tenant_id AND s.staff_profile_id=l.staff_profile_id
+    WHERE l.tenant_id=NEW.tenant_id AND l.payroll_run_id=NEW.payroll_run_id
+      AND s.user_account_id=NEW.approved_by
+ ) THEN
+   RAISE EXCEPTION 'PAYROLL_OWN_SALARY_APPROVAL: An approver cannot approve a payroll run containing their own pay.' USING ERRCODE='23514';
+ END IF;
  IF NEW.status='PAID' AND (NULLIF(btrim(NEW.payment_reference),'') IS NULL OR NEW.payment_date IS NULL) THEN
    RAISE EXCEPTION 'PAYROLL_PAYMENT_REFERENCE_REQUIRED: Enter the payment reference and date.' USING ERRCODE='23514';
  END IF;
