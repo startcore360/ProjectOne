@@ -40,7 +40,7 @@ CREATE TABLE app.community_event (
  CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL)),
  CHECK(approved_by_user_id IS NULL OR approved_by_user_id<>proposed_by_user_id),
  CHECK(approval_reason IS NULL OR char_length(approval_reason) BETWEEN 1 AND 1000),
- CHECK((status='APPROVED')=(calendar_event_id IS NOT NULL)),
+ CHECK((status IN('APPROVED','COMPLETED'))=(calendar_event_id IS NOT NULL)),
  CHECK(row_version>=1)
 );
 CREATE INDEX ix_community_event_list ON app.community_event(tenant_id,institution_id,status,starts_at);
