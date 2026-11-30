@@ -137,6 +137,29 @@ describe("RoleWorkspace", () => {
     expect(screen.queryByText("Six-month revenue")).not.toBeInTheDocument();
   });
 
+  it("shows a loading skeleton while the dashboard request is pending", () => {
+    vi.mocked(dashboardService.getSummary).mockReturnValueOnce(new Promise(() => {}) as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    expect(screen.getByLabelText("Loading dashboard metrics")).toBeInTheDocument();
+  });
+
+  it("shows denied metric state without offering a retry", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 2, totalStaff: 1,
+      metrics: {
+        pendingAdmissions: { status: "DENIED", message: "You don't have access to this information. Contact your Admin if you need access." },
+        documentsPending: { status: "SUCCESS", value: 0 },
+        staffAttendanceToday: { status: "SUCCESS", value: { present: 1, late: 0, absent: 0, onLeave: 0, notYetIn: 0 } },
+        studentAttendanceToday: { status: "SUCCESS", value: { present: 2, absent: 0, onLeave: 0, marked: 2 } },
+        pendingApprovals: { status: "SUCCESS", value: 0 },
+      },
+    } } as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    expect(await screen.findByText(/You don't have access to this information/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Documents pending: 0/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
   it("shows a plain page error and retries the dashboard request", async () => {
     vi.mocked(dashboardService.getSummary)
       .mockRejectedValueOnce({ response: { status: 503 } })
@@ -194,6 +217,8 @@ describe("RoleWorkspace", () => {
     await waitFor(() => { expect(screen.getByText("3")).toBeInTheDocument(); expect(screen.getByText("2")).toBeInTheDocument(); });
     expect(screen.getByText("Institution setup")).toBeInTheDocument();
     expect(screen.getByText("Users and roles")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /All colleges: 3/ })).toHaveAttribute("href", "/university/institutions");
+    expect(screen.getByText(/These are tenant-wide totals for all colleges, not per-college figures/)).toBeInTheDocument();
   });
 
   it("leaves roles without a scoped dashboard API on explicit placeholders", async () => {
