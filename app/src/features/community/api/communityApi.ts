@@ -47,6 +47,8 @@ export const communityApi = {
   moderation: async (tenant: string, institution: string) =>
     (await api.get<Array<{ object_type: string; object_id: string; flag_reason: string; status: string; created_at: string }>>(
       `${base(tenant)}/moderation`, { params: { institutionId: institution } })).data,
+  hiddenComments: async (tenant: string, institution: string) =>
+    (await api.get<Array<{community_comment_id:string;comment_text:string;hidden_at:string;hide_reason:string}>>(`${base(tenant)}/moderation/hidden-comments`,{params:{institutionId:institution}})).data,
   hideComment: async (tenant: string, institution: string, comment: string, reason: string, hidden = true) =>
     api.post(`${base(tenant)}/comments/${comment}/visibility`, { reason }, { params: { institutionId: institution, hidden } }),
   resolveReport: async (tenant: string, institution: string, report: string, decision: "ACTIONED" | "DISMISSED", reason: string) =>
