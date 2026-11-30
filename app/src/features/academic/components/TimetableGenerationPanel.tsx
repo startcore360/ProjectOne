@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
@@ -16,6 +16,7 @@ type Report = {feasible?:boolean;summary?:string;feasibilityIssues?:Array<{messa
 type Unavailable = {dayOfWeek:number;periodNo:number};
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const PERIODS=Array.from({length:20},(_,i)=>i+1);
+const localDate=()=>{const date=new Date();return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const apiPath=(tenantId:string)=>"/api/tenants/"+tenantId+"/academic/timetable/generation";
 const err=(e:unknown,fallback:string)=>{const x=e as {response?:{data?:{message?:string}}};return x.response?.data?.message??(e instanceof Error?e.message:fallback);};
 function arrayValue<T>(value:T[]|string|null|undefined):T[]{if(Array.isArray(value))return value;if(!value)return[];if(typeof value==="string"&&value.startsWith("{")&&value.endsWith("}"))return value.slice(1,-1).split(",").filter(Boolean).map(x=>Number(x)) as T[];try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[];}catch{return[];}}
@@ -28,15 +29,15 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [allocationId,setAllocationId]=useState(""),[periods,setPeriods]=useState("4"),[maxPerDay,setMaxPerDay]=useState("2"),[doublePeriod,setDoublePeriod]=useState(false),[preferred,setPreferred]=useState("ANY"),[roomKind,setRoomKind]=useState("");
  const [teacherId,setTeacherId]=useState(""),[workingDays,setWorkingDays]=useState<number[]>([1,2,3,4,5]),[maxDaily,setMaxDaily]=useState("6"),[maxWeekly,setMaxWeekly]=useState("30"),[unavailable,setUnavailable]=useState<Unavailable[]>([]),[unavailableDay,setUnavailableDay]=useState("1"),[unavailablePeriod,setUnavailablePeriod]=useState("1");
  const [pinSection,setPinSection]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
- const [validFrom,setValidFrom]=useState(new Date().toISOString().slice(0,10)),[validTo,setValidTo]=useState(""),[seed,setSeed]=useState("41027"),[scopeType,setScopeType]=useState("ALL"),[scopeId,setScopeId]=useState("");
+ const [validFrom,setValidFrom]=useState(localDate()),[validTo,setValidTo]=useState(""),[seed,setSeed]=useState("41027"),[scopeType,setScopeType]=useState("ALL"),[scopeId,setScopeId]=useState("");
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
- const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(new Date().toISOString().slice(0,10));
+ const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(localDate());
  const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false);
  const activeAllocations=useMemo(()=>allocations.filter(a=>a.status==="ACTIVE"),[allocations]);
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
 
- async function reload(){
+ const reload=useCallback(async()=>{
   const [r,a,p,t]=await Promise.all([
    api.get<Requirement[]>(apiPath(tenantId)+"/requirements",{params:{institutionId,academicSessionId}}),
    api.get<Availability[]>(apiPath(tenantId)+"/teacher-availability",{params:{institutionId,academicSessionId}}),
@@ -44,15 +45,13 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
    api.get<TeacherOption[]>(apiPath(tenantId)+"/teachers",{params:{institutionId,academicSessionId}}),
   ]);
   setRequirements(r.data);setAvailability(a.data);setPins(p.data);setTeachers(t.data);
- }
+ },[tenantId,institutionId,academicSessionId]);
  useEffect(()=>{
-  let active=true;setLoading(true);setError("");setRun(null);
-  Promise.all([reload()])
-   .then(()=>{})
-   .catch(e=>{if(active)setError(err(e,"Unable to load timetable generation setup."));})
+  let active=true;setLoading(true);setError("");
+  reload().catch(e=>{if(active)setError(err(e,"Unable to load timetable generation setup."));})
    .finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
- },[tenantId,institutionId,academicSessionId]);
+ },[reload]);
  useEffect(()=>{
   const row=availability.find(item=>item.staff_profile_id===teacherId);
   if(!row){setWorkingDays([1,2,3,4,5]);setUnavailable([]);setMaxDaily("6");setMaxWeekly("30");return;}
