@@ -42,7 +42,7 @@ class AttendanceBulkUploadServiceTest {
         assertThat(template.get("headers")).isEqualTo(List.of(
                 "class","section","date","student_admission_number","status"));
         assertThat(template.get("csv").toString()).startsWith(
-                "class,section,date,student_admission_number,status\\nClass 8,A,");
+                "class,section,date,student_admission_number,status\nClass 8,A,");
     }
 
     @Test
