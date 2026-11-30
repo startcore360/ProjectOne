@@ -69,7 +69,7 @@ public class PayrollSensitiveAccessService {
                 """,(rs,row)->new PayslipView(rs.getObject("payroll_payslip_id",UUID.class),
                     rs.getObject("file_object_id",UUID.class),rs.getObject("staff_profile_id",UUID.class),
                     rs.getString("staff_code"),rs.getString("full_name"),
-                    YearMonth.from(rs.getDate("payroll_month").toLocalDate())),
+                    YearMonth.from(rs.getDate("payroll_month").toLocalDate()),institutionId),
                 tenantId,institutionId,runId);
         for(PayslipView row:rows) {
             access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
@@ -108,6 +108,31 @@ public class PayrollSensitiveAccessService {
                 "Your payslip is not available for this month yet. Contact your institution Admin.");
         audit.record(tenantId,institutionId,staffProfileId,principal.userAccountId(),"PAYSLIP");
         return row;
+    }
+
+    @Transactional
+    public List<PayslipView> ownPayslips(UUID tenantId,TenantPrincipal principal) {
+        List<PayslipView> rows=jdbc.query("""
+                SELECT p.payroll_payslip_id,p.file_object_id,p.staff_profile_id,sp.staff_code,sp.full_name,
+                       r.payroll_month,p.institution_id
+                  FROM app.payroll_payslip p
+                  JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id AND sp.staff_profile_id=p.staff_profile_id
+                  JOIN app.payroll_run r ON r.tenant_id=p.tenant_id AND r.payroll_run_id=p.payroll_run_id
+                 WHERE p.tenant_id=? AND sp.user_account_id=?
+                 ORDER BY r.payroll_month DESC
+                """,(rs,row)->new PayslipView(rs.getObject("payroll_payslip_id",UUID.class),
+                    rs.getObject("file_object_id",UUID.class),rs.getObject("staff_profile_id",UUID.class),
+                    rs.getString("staff_code"),rs.getString("full_name"),
+                    YearMonth.from(rs.getDate("payroll_month").toLocalDate()),
+                    rs.getObject("institution_id",UUID.class)),
+                tenantId,principal.userAccountId());
+        for(PayslipView row:rows) {
+            permissions.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),
+                    "SELF_SERVICE_VIEW",RbacScope.institution(row.institutionId()),
+                    RbacTarget.of(principal.userAccountId()));
+            audit.record(tenantId,row.institutionId(),row.staffProfileId(),principal.userAccountId(),"PAYSLIP");
+        }
+        return rows;
     }
 
     @Transactional
@@ -158,7 +183,7 @@ public class PayrollSensitiveAccessService {
     public record SalaryAssignmentView(UUID revisionId,java.time.LocalDate effectiveFrom,
             java.math.BigDecimal basicAmount,String approvalStatus,String changeReason) {}
     public record PayslipView(UUID payslipId,UUID fileId,UUID staffProfileId,String staffCode,
-            String staffName,YearMonth month) {}
+            String staffName,YearMonth month,UUID institutionId) {}
     public record BankExport(String filename,String csv) {}
     private record BankLine(UUID staffProfileId,String staffCode,String staffName,java.math.BigDecimal netAmount) {}
 }
