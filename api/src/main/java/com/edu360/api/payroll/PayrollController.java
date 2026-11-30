@@ -32,11 +32,12 @@ public class PayrollController {
     private final StatutoryComponentService components;
     private final SalaryTemplateService templates;
     private final FileService files;
+    private final SalaryAssignmentService salaryAssignments;
 
     public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow,
             PayrollPayslipService payslips, PayrollSensitiveAccessService sensitiveAccess,
             PayrollAdjustmentService adjustments, StatutoryComponentService components, SalaryTemplateService templates,
-            FileService files) {
+            FileService files, SalaryAssignmentService salaryAssignments) {
         this.payroll = payroll;
         this.workflow = workflow;
         this.payslips = payslips;
@@ -45,6 +46,7 @@ public class PayrollController {
         this.components = components;
         this.templates = templates;
         this.files = files;
+        this.salaryAssignments = salaryAssignments;
     }
 
     @PostMapping("/drafts")
@@ -94,6 +96,15 @@ public class PayrollController {
             Authentication authentication) {
         return ResponseEntity.status(201).body(workflow.requestUnlock(tenantId,
                 principal(tenantId, authentication), institutionId, runId, request));
+    }
+
+    @PostMapping("/salary-assignments")
+    public ResponseEntity<SalaryAssignmentService.SalaryRevisionSubmitted> submitSalaryAssignment(
+            @PathVariable UUID tenantId,@PathVariable UUID institutionId,
+            @Valid @RequestBody SalaryAssignmentService.SalaryAssignmentCommand request,
+            Authentication authentication) {
+        return ResponseEntity.status(201).body(salaryAssignments.submit(tenantId,
+                principal(tenantId,authentication),institutionId,request));
     }
 
     @GetMapping("/salary-assignments/{staffProfileId}")
