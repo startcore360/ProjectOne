@@ -72,7 +72,7 @@ public class RolePortalReadController {
     @GetMapping("/student/homework")
     public ResponseEntity<List<Map<String,Object>>> studentHomework(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
-        authorizeOwn(tenantId,p,"ASSIGNMENT_VIEW_OWN"); assertStudentLoginAllowed(tenantId,s);
+        authorizeOwn(tenantId,p,"ASSIGNMENT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT a.assignment_id AS item_key,a.title,a.assignment_kind,a.due_at,a.status
               FROM app.student_enrollment e
@@ -87,7 +87,7 @@ public class RolePortalReadController {
     @GetMapping("/student/attendance")
     public ResponseEntity<Map<String,Object>> studentAttendance(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
-        authorizeOwn(tenantId,p,"ATTENDANCE_VIEW_OWN"); assertStudentLoginAllowed(tenantId,s);
+        authorizeOwn(tenantId,p,"ATTENDANCE_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
         return ResponseEntity.ok(jdbc.queryForMap("""
             SELECT COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS marked_sessions,
                    COUNT(*) FILTER (WHERE ae.status='PRESENT') AS present_sessions,
@@ -106,14 +106,14 @@ public class RolePortalReadController {
     @GetMapping("/student/results")
     public ResponseEntity<List<Map<String,Object>>> studentResults(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
-        authorizeOwn(tenantId,p,"RESULT_VIEW_OWN"); assertStudentLoginAllowed(tenantId,s);
+        authorizeOwn(tenantId,p,"RESULT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
         return ResponseEntity.ok(publishedResults(tenantId,s));
     }
 
     @GetMapping("/student/fees")
     public ResponseEntity<List<Map<String,Object>>> studentFees(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
-        authorizeOwn(tenantId,p,"FEE_VIEW_OWN"); assertStudentLoginAllowed(tenantId,s);
+        authorizeOwn(tenantId,p,"FEE_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
         return ResponseEntity.ok(feeDues(tenantId,s));
     }
 
@@ -261,7 +261,7 @@ public class RolePortalReadController {
 
     @GetMapping("/guardian/children/{studentId}/attendance")
     public ResponseEntity<Map<String,Object>> guardianAttendance(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
-        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"ATTENDANCE_VIEW_OWN");
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"ATTENDANCE_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(jdbc.queryForMap("""
             SELECT COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')) AS marked_sessions,
                    COUNT(*) FILTER (WHERE ae.status='PRESENT') AS present_sessions,
@@ -276,7 +276,7 @@ public class RolePortalReadController {
 
     @GetMapping("/guardian/children/{studentId}/results")
     public ResponseEntity<List<Map<String,Object>>> guardianResults(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
-        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"RESULT_VIEW_OWN");
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"RESULT_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(publishedResults(tenantId,s));
     }
 
@@ -404,11 +404,15 @@ public class RolePortalReadController {
         return rows.stream().filter(row -> allowed.contains(row.get("institution_id"))).toList();
     }
 
-    private void authorizeOwn(UUID tenantId,TenantPrincipal p,String action) {
+    private void authorizeOwn(UUID tenantId,TenantPrincipal p,String action,UUID institutionId) {
         RbacPrincipal principal = new RbacPrincipal(tenantId,p.userAccountId());
-        // Personal actions use the authenticated actor's own active scope. The SQL read remains
-        // restricted to the resolved student's institution and enrollment below.
-        permissions.authorize(principal,action,permissions.ownScope(principal),RbacTarget.NONE);
+        // Personal actions use the authenticated actor's own active scope, and the resolved
+        // student's institution must match when the actor's role is institution-scoped.
+        RbacScope ownScope = permissions.ownScope(principal);
+        if (ownScope.institutionId() != null && !ownScope.institutionId().equals(institutionId)) {
+            throw new UnauthorizedException("This personal record is outside your active role's institution.");
+        }
+        permissions.authorize(principal,action,ownScope,RbacTarget.NONE);
     }
 
     private void authorize(UUID tenantId,TenantPrincipal p,String action,UUID institutionId) {
