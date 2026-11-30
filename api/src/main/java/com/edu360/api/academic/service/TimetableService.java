@@ -11,6 +11,7 @@ import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -256,8 +257,22 @@ public class TimetableService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> listFiltered(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID sectionId,
             UUID subjectGroupId,UUID academicSessionId,UUID teacherId,UUID roomId,LocalDate date,Integer dayOfWeek) {
+        // Staff portal ownership is resolved from the authenticated user in list(...). A teacherId
+        // query parameter is only a presentation filter for administrative timetable views; it
+        // must never narrow or impersonate the signed-in teacher's own portal read.
+        UUID effectiveTeacherFilter = teacherId;
+        UserRoleAssignment active = permissions.activeAssignment(rbac(tenantId, actor))
+                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable access."));
+        String roleCode = jdbc.queryForObject(
+                "SELECT role_code FROM app.role_definition WHERE tenant_id=? AND role_definition_id=?",
+                String.class, tenantId, active.getRoleDefinitionId());
+        if (Set.of("CLASS_TEACHER", "SUBJECT_TEACHER", "PROFESSOR",
+                "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR").contains(roleCode)) {
+            effectiveTeacherFilter = null;
+        }
+        final UUID teacherFilter = effectiveTeacherFilter;
         return list(tenantId,actor,institutionId,sectionId,subjectGroupId,academicSessionId).stream()
-            .filter(row -> teacherId==null || teacherId.equals(row.get("teacher_id")))
+            .filter(row -> teacherFilter==null || teacherFilter.equals(row.get("teacher_id")))
             .filter(row -> roomId==null || roomId.equals(row.get("room_id")))
             .filter(row -> dayOfWeek==null || dayOfWeek.equals(((Number)row.get("day_of_week")).intValue()))
             .filter(row -> date==null || (!date.isBefore(asLocalDate(row.get("valid_from")))
