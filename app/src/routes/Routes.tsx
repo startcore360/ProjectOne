@@ -187,7 +187,7 @@ function RootEntry() {
 function UniversityAdminRoute() {
   const userType = useAppSelector((s) => s.auth.user?.userType);
   const location = useLocation();
-  if ((userType === "STUDENT" || userType === "GUARDIAN") && !["/student/medical-exemptions", "/academic/timetable", "/student/portal", "/guardian/portal"].includes(location.pathname)) {
+  if ((userType === "STUDENT" || userType === "GUARDIAN") && !["/student/medical-exemptions", "/academic/timetable", "/student/portal", "/guardian/portal", "/finance/payments"].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
   return <Outlet />;
