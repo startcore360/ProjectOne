@@ -342,7 +342,7 @@ public class OwnerSummaryService {
         boolean subjects = flag("subjects", "SELECT count(*) FROM app.subject WHERE tenant_id=:tenantId AND status='ACTIVE'", p);
         boolean timetable = flag("timetable", "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=:tenantId", p);
         boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')" + institutionFilter("institution_id", institutionId), p);
-        boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED'", p);
+        boolean notice = flag("notice", "SELECT count(*) FROM app.notice_bulletin WHERE tenant_id=:tenantId AND status='PUBLISHED'", p);
         Long uncategorised = safe("staffCategoryMissing", () -> count(
                 "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE' AND staff_category IS NULL", p));
         boolean category = flag("staffCategory", "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE' AND staff_category IS NOT NULL", p)
