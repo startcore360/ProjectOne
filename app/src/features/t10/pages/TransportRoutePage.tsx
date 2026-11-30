@@ -54,7 +54,7 @@ export default function TransportRoutePage() {
       const result = await t10Api.routeStops(tenant, institution, routeId);
       setStops(result);
       setSelectedStop(result[0]?.id ?? "");
-      setSelectedDropStop(result.at(-1)?.id ?? "");
+      setSelectedDropStop(result[result.length - 1]?.id ?? "");
     } catch {
       setStops([]);
       setSelectedStop("");
