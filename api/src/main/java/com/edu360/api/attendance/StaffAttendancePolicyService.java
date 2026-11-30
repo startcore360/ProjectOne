@@ -97,6 +97,13 @@ public class StaffAttendancePolicyService {
     @Transactional
     public Policy save(UUID tenantId, UUID institutionId, UUID actorId, PolicyRequest request) {
         validate(request);
+        String zone = jdbc.query("""
+            SELECT timezone FROM app.institution_attendance_location
+             WHERE tenant_id=? AND institution_id=?
+            """,rs -> rs.next() ? rs.getString(1) : null,tenantId,institutionId);
+        if (zone == null || zone.isBlank()) throw new BusinessRuleViolationException(
+                "INSTITUTION_TIMEZONE_REQUIRED","Configure the institution time zone before saving attendance rules.");
+        LocalDate effectiveDate = LocalDate.now(ZoneId.of(zone));
         Integer count = jdbc.queryForObject("""
             SELECT count(*) FROM app.staff_attendance_rule
              WHERE tenant_id=? AND institution_id=? AND effective_to IS NULL
@@ -119,12 +126,12 @@ public class StaffAttendancePolicyService {
                    half_day_minutes,minimum_full_day_minutes,weekly_off_days,alternate_saturday_off,
                    alternate_saturday_anchor,shift_start_time,shift_end_time,effective_from,
                    created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?,?::smallint[],?,?,?,?,CURRENT_DATE,?,?)
+                VALUES (?,?,?,?,?,?,?,?::smallint[],?,?,?,?,?,?,?)
                 """, tenantId, UUID.randomUUID(), institutionId, request.graceMinutes(), request.lateAfterMinutes(),
                     request.halfDayMinutes(), request.minimumFullDayMinutes(),
                     toPgArray(request.weeklyOffDays()),
                     request.alternateSaturdayOff(), request.alternateSaturdayAnchor(), request.shiftStart(),
-                    request.shiftEnd(), actorId, actorId);
+                    request.shiftEnd(), effectiveDate, actorId, actorId);
         }
         return getCurrent(tenantId,institutionId,null);
     }
