@@ -200,7 +200,7 @@ export default function CertificateRequestPage() {
       <div className="space-y-3">{requests.map(r=>{
         let blockers:Array<{source?:string;code?:string;description?:string}>=[];
         try{blockers=JSON.parse(r.duesJson) as typeof blockers;}catch{/* show request status only */}
-        return <article key={r.certificateRequestId} className="rounded-lg border border-[var(--color-border-subtle)] p-3"><div className="flex flex-wrap items-start justify-between gap-3">
+        return <article key={r.certificateRequestId} className="rounded-lg border border-[var(--color-border-divider)] p-3"><div className="flex flex-wrap items-start justify-between gap-3">
           <div><p className="font-semibold">{templates.find(t=>t.certificateTemplateId===r.templateId)?.name??"Certificate request"}</p><p className="text-sm text-[var(--color-text-muted)]">{r.reason}</p><p className="mt-1 text-xs font-semibold capitalize">{r.status.replaceAll("_"," ").toLowerCase()}</p>{r.rejectionReason&&<p className="mt-1 text-sm text-[var(--color-status-danger-fg)]">Rejection reason: {r.rejectionReason}</p>}</div>
           <div className="flex flex-wrap gap-2">{canApprove&&["REQUESTED","NO_DUES_PENDING"].includes(r.status)&&<Button size="sm" onClick={()=>void approve(r)} busy={busy}>Approve</Button>}
             {canApprove&&["REQUESTED","NO_DUES_PENDING","APPROVED"].includes(r.status)&&<Button size="sm" variant="danger" onClick={()=>void reject(r)} busy={busy}>Reject</Button>}
@@ -211,7 +211,7 @@ export default function CertificateRequestPage() {
         </article>;
       })}{requests.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No requests loaded.</p>}</div>
     </Panel>}
-    {(canPrepare||canRevoke)&&<Panel title="Issued certificates"><div className="space-y-2">{issuances.map(i=><div key={i.issuanceId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-subtle)] p-3">
+    {(canPrepare||canRevoke)&&<Panel title="Issued certificates"><div className="space-y-2">{issuances.map(i=><div key={i.issuanceId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] p-3">
       <div><p className="font-medium">{i.certificateNumber}</p><p className="text-sm text-[var(--color-text-muted)]">Issued {i.issuedAt} · {i.revokedAt?"REVOKED":"VALID"}</p></div>
       <div className="flex gap-2">{canPrepare&&<Button size="sm" variant="secondary" onClick={()=>void print(i)} busy={busy}>Print</Button>}{canRevoke&&!i.revokedAt&&<Button size="sm" variant="danger" onClick={()=>void revoke(i)} busy={busy}>Revoke</Button>}</div>
     </div>)}{issuances.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No issued certificates loaded.</p>}</div></Panel>}
@@ -220,7 +220,7 @@ export default function CertificateRequestPage() {
     <Panel title="Public certificate verification" description="Code possession returns only certificate status and minimal public metadata."><div className="flex flex-wrap items-end gap-3">
       <label className="min-w-[280px] flex-1"><span className={labelClass}>Verification code</span><input className={inputClass} value={verificationCode} onChange={e=>setVerificationCode(e.target.value)}/></label>
       <Button variant="secondary" onClick={()=>void verify()} busy={busy} disabled={!verificationCode.trim()}>Verify</Button></div>
-      {verification&&<dl className="mt-4 grid gap-2 rounded-lg border border-[var(--color-border-subtle)] p-3 text-sm md:grid-cols-2">
+      {verification&&<dl className="mt-4 grid gap-2 rounded-lg border border-[var(--color-border-divider)] p-3 text-sm md:grid-cols-2">
         <div><dt className="text-[var(--color-text-muted)]">Status</dt><dd className="font-semibold capitalize">{verification.status.replaceAll("_"," ").toLowerCase()}</dd></div><div><dt className="text-[var(--color-text-muted)]">Type</dt><dd>{verification.certificateType}</dd></div>
         <div><dt className="text-[var(--color-text-muted)]">Student</dt><dd>{verification.studentName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Programme</dt><dd>{verification.programName}</dd></div>
         <div><dt className="text-[var(--color-text-muted)]">Institution</dt><dd>{verification.institutionName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Issued</dt><dd>{verification.issuedAt}</dd></div>
