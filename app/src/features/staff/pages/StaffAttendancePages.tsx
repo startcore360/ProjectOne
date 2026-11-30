@@ -352,7 +352,7 @@ export function StaffAttendanceRulesPage() {
       if (!isCurrent()) return;
       const status = (e as { response?: { status?: number } })?.response?.status;
       setLocationAccessDenied(status === 403);
-      setLocationError(status === 403 ? "You don't have access to save this attendance location. Contact your Admin." : "Could not save this. Try again, or contact your Admin.");
+      setLocationError(status === 403 ? "You don't have access to save this attendance location. Contact your Admin." : getApiErrorMessage(e) || "Could not save this. Try again, or contact your Admin.");
     } finally { if (isCurrent()) setLocationSaving(false); }
   };
   const save = async (event: FormEvent) => {
