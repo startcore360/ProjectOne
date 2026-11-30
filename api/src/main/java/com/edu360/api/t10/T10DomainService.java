@@ -52,63 +52,174 @@ public class T10DomainService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> listNotices(UUID tenant,TenantPrincipal p,UUID institution) {
         allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY");
-        return jdbc.queryForList("""
+        boolean guardian=p.userType()!=null && "GUARDIAN".equals(p.userType().name());
+        String audienceSql=guardian ? """
+            AND (
+              n.audience_kind IN ('INSTITUTION','PARENTS')
+              OR (n.audience_kind IN ('CLASS','SECTION') AND EXISTS(
+                SELECT 1 FROM app.student_guardian_link gl
+                JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
+                JOIN app.student_profile sp ON sp.tenant_id=gl.tenant_id AND sp.student_profile_id=gl.student_profile_id
+                JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id
+                  AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
+                JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                WHERE gl.tenant_id=n.tenant_id AND gp.user_account_id=?
+                  AND gl.status='ACTIVE' AND sp.institution_id=n.institution_id
+                  AND ((n.audience_kind='CLASS' AND sec.class_id=n.audience_id)
+                    OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id))
+              ))
+            )
+            """ : """
+            AND n.audience_kind<>'PARENTS'
+            AND (n.audience_kind<>'STAFF' OR ?='STAFF')
+            """;
+        String sql="""
             SELECT n.id AS notice_id,n.title,n.body,n.is_urgent,n.requires_acknowledgment,n.published_at,
-                   EXISTS(SELECT 1 FROM app.notice_acknowledgment a WHERE a.tenant_id=n.tenant_id AND a.notice_id=n.id AND a.user_id=?) AS acknowledged
-              FROM app.notice_bulletin n WHERE n.tenant_id=? AND n.institution_id=? AND n.status='PUBLISHED'
+                   n.expires_at,n.status,n.audience_kind,
+                   (SELECT count(*) FROM app.notice_acknowledgment a
+                     WHERE a.tenant_id=n.tenant_id AND a.institution_id=n.institution_id
+                       AND a.notice_id=n.id) AS read_receipt_count,
+                   EXISTS(SELECT 1 FROM app.notice_acknowledgment a WHERE a.tenant_id=n.tenant_id
+                     AND a.notice_id=n.id AND a.user_id=?) AS acknowledged
+              FROM app.notice_bulletin n
+             WHERE n.tenant_id=? AND n.institution_id=?
+               AND (n.status='PUBLISHED' OR (n.created_by=? AND n.status IN ('DRAFT','PENDING_APPROVAL')))
                AND (n.expires_at IS NULL OR n.expires_at>now())
                AND (n.target_roles_json='[]'::jsonb OR jsonb_exists(n.target_roles_json, ?))
-             ORDER BY n.is_urgent DESC,n.published_at DESC
-            """,p.userAccountId(),tenant,institution,Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),""));
-    }
-    @Transactional
-    public Map<String,Object> publishNotice(UUID tenant,TenantPrincipal p,NoticeBulletinController.NoticeRequest r) {
-        if(r.institutionId()==null || r.title()==null || r.title().isBlank() || r.title().length()>160 || r.body()==null || r.body().isBlank())
-            throw new BusinessRuleViolationException("VALIDATION_FAILED","Institution, title and body are required.");
-        if(r.targetKind()!=null && !Set.of("ROLE","INSTITUTION").contains(r.targetKind()))
-            throw new BusinessRuleViolationException("UNSUPPORTED_NOTICE_TARGET","Notice targets are role- or institution-scoped in this release.");
-        if("INSTITUTION".equals(r.targetKind()) && !r.institutionId().equals(r.targetId()))
-            throw new BusinessRuleViolationException("INVALID_NOTICE_TARGET","Institution target must match the notice institution.");
+            """+audienceSql+"""
+             ORDER BY n.is_urgent DESC,n.published_at DESC NULLS LAST,n.created_at DESC
+            """;
         String role=Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),"");
-        String action=role.equals("UNIVERSITY_ADMIN")?"NOTICE_PUBLISH_UNIVERSITY":
+        if(guardian) return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),role,p.userAccountId());
+        return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),role,role);
+    }
+
+    private String noticePublishAction() {
+        String role=Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),"");
+        return role.equals("UNIVERSITY_ADMIN")?"NOTICE_PUBLISH_UNIVERSITY":
             Set.of("PROFESSOR","ASSOCIATE_PROFESSOR","ASSISTANT_PROFESSOR","HEAD_OF_DEPARTMENT","CLASS_TEACHER","SUBJECT_TEACHER","DEPARTMENT_COORDINATOR").contains(role)
                 ?"NOTICE_PUBLISH_CLASS_DEPT":"NOTICE_PUBLISH_INSTITUTION";
-        allow(tenant,p.userAccountId(),action,r.institutionId());
+    }
+
+    private void validateNoticeAudience(UUID tenant,UUID institution,String kind,UUID audienceId) {
+        if(kind==null || !Set.of("INSTITUTION","CLASS","SECTION","DEPARTMENT","PROGRAM","STAFF","PARENTS").contains(kind))
+            throw new BusinessRuleViolationException("NOTICE_AUDIENCE_INVALID","Choose a supported institution, class, section, department, program, staff or parent audience.");
+        if(Set.of("INSTITUTION","STAFF","PARENTS").contains(kind)) {
+            if(audienceId!=null && !"INSTITUTION".equals(kind))
+                throw new BusinessRuleViolationException("NOTICE_AUDIENCE_INVALID","This audience does not require an additional scope.");
+            if("INSTITUTION".equals(kind) && audienceId!=null && !institution.equals(audienceId))
+                throw new BusinessRuleViolationException("NOTICE_AUDIENCE_INVALID","The institution audience must match the selected institution.");
+            return;
+        }
+        if(audienceId==null) throw new BusinessRuleViolationException("NOTICE_AUDIENCE_REQUIRED","Choose the class, section, department or program for this notice.");
+        String table=switch(kind) {
+            case "CLASS" -> "school_class";
+            case "SECTION" -> "section";
+            case "DEPARTMENT" -> "department";
+            case "PROGRAM" -> "program";
+            default -> throw new BusinessRuleViolationException("NOTICE_AUDIENCE_INVALID","Unsupported notice audience.");
+        };
+        String idColumn=switch(kind) {
+            case "CLASS" -> "class_id";
+            case "SECTION" -> "section_id";
+            case "DEPARTMENT" -> "department_id";
+            case "PROGRAM" -> "program_id";
+            default -> throw new IllegalStateException("Unsupported notice audience.");
+        };
+        Integer exists=jdbc.queryForObject("SELECT count(*) FROM app."+table+" WHERE tenant_id=? AND institution_id=? AND "+idColumn+"=?",
+            Integer.class,tenant,institution,audienceId);
+        if(exists==null||exists==0) throw new BusinessRuleViolationException("NOTICE_AUDIENCE_OUT_OF_SCOPE","The selected audience does not belong to this institution.");
+    }
+
+    @Transactional
+    public Map<String,Object> saveNoticeDraft(UUID tenant,TenantPrincipal p,NoticeBulletinController.NoticeRequest r) {
+        if(r.institutionId()==null || r.title()==null || r.title().isBlank() || r.title().length()>160
+                || r.body()==null || r.body().isBlank() || r.body().length()>4000)
+            throw new BusinessRuleViolationException("VALIDATION_FAILED","Institution, title and message up to 4,000 characters are required.");
+        String kind=r.audienceKind()==null?"INSTITUTION":r.audienceKind();
+        UUID audienceId=r.audienceId();
+        if("ROLE".equals(r.targetKind())) { kind="INSTITUTION"; audienceId=null; }
+        validateNoticeAudience(tenant,r.institutionId(),kind,audienceId);
+        allow(tenant,p.userAccountId(),noticePublishAction(),r.institutionId());
         if(r.urgent()) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",r.institutionId());
+        if(r.expiresAt()!=null && !r.expiresAt().isAfter(java.time.LocalDateTime.now()))
+            throw new BusinessRuleViolationException("NOTICE_EXPIRY_INVALID","Expiry must be in the future.");
         UUID id=UUID.randomUUID();
         String targetRolesJson;
-        try {
-            targetRolesJson=new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(r.targetRoles()==null?List.of():r.targetRoles());
-        } catch(Exception e) {
-            throw new IllegalArgumentException(e);
-        }
+        try { targetRolesJson=new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(r.targetRoles()==null?List.of():r.targetRoles()); }
+        catch(Exception ex) { throw new IllegalArgumentException("Notice audience roles could not be read.",ex); }
         jdbc.update("""
-          INSERT INTO app.notice_bulletin(id,tenant_id,institution_id,title,body,target_roles_json,is_urgent,requires_acknowledgment,
-             published_at,status,created_by) VALUES (?,?,?,?,?,?::jsonb,?,?,now(),'PUBLISHED',?)
-          """,id,tenant,r.institutionId(),r.title().trim(),r.body().trim(),
-          targetRolesJson,
-          r.urgent(),r.requiresAcknowledgment(),p.userAccountId());
-        if(r.targetKind()!=null && !r.targetKind().equals("ROLE")) {
-            jdbc.update("INSERT INTO app.notice_target(id,tenant_id,institution_id,notice_id,target_kind,target_id) VALUES (?,?,?,?,?,?)",
-                UUID.randomUUID(),tenant,r.institutionId(),id,r.targetKind(),r.targetId());
-        }
-        if(r.targetRoles()!=null) for(String targetRole:r.targetRoles()) {
+          INSERT INTO app.notice_bulletin(id,tenant_id,institution_id,title,body,target_roles_json,is_urgent,
+            requires_acknowledgment,status,created_by,audience_kind,audience_id,approval_required,expires_at)
+          VALUES (?,?,?,?,?,?,?,?,'DRAFT',?,?,?, ?,?)
+          """,id,tenant,r.institutionId(),r.title().trim(),r.body().trim(),targetRolesJson,
+          r.urgent(),r.requiresAcknowledgment(),p.userAccountId(),kind,audienceId,r.approvalRequired(),
+          r.expiresAt()==null?null:r.expiresAt());
+        if(r.targetRoles()!=null) for(String targetRole:r.targetRoles())
             jdbc.update("INSERT INTO app.notice_target(id,tenant_id,institution_id,notice_id,target_kind,role_code) VALUES (?,?,?,?,'ROLE',?)",
                 UUID.randomUUID(),tenant,r.institutionId(),id,targetRole);
-        }
-        audit.record(AuditEventType.CREATE,null,null,null,"Notice bulletin "+id+" published");
-        return Map.of("noticeId",id,"status","PUBLISHED");
+        audit.record(AuditEventType.CREATE,null,p.userAccountId().toString(),tenant.toString(),"Notice draft saved for "+kind+" audience.");
+        return Map.of("noticeId",id,"status","DRAFT");
     }
+
+    @Transactional
+    public Map<String,Object> publishNoticeDraft(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
+        allow(tenant,p.userAccountId(),noticePublishAction(),institution);
+        Map<String,Object> row=jdbc.query("""
+          SELECT created_by,approval_required,status,is_urgent FROM app.notice_bulletin
+           WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
+          """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"approvalRequired",rs.getBoolean(2),
+             "status",rs.getString(3),"urgent",rs.getBoolean(4)):null,tenant,institution,notice);
+        if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
+        if(!p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_DRAFT_OWNER_REQUIRED","Only the person who prepared this draft can submit it for publication.");
+        if(!"DRAFT".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_DRAFT","Only a saved draft can be submitted.");
+        if(Boolean.TRUE.equals(row.get("urgent"))) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",institution);
+        String status=Boolean.TRUE.equals(row.get("approvalRequired"))?"PENDING_APPROVAL":"PUBLISHED";
+        jdbc.update("UPDATE app.notice_bulletin SET status=?,published_at=CASE WHEN ?='PUBLISHED' THEN now() ELSE NULL END WHERE tenant_id=? AND institution_id=? AND id=?",
+            status,status,tenant,institution,notice);
+        audit.record(AuditEventType.EDIT,null,p.userAccountId().toString(),tenant.toString(),"Notice submitted for publication; status "+status+".");
+        return Map.of("noticeId",notice,"status",status);
+    }
+
+    @Transactional
+    public Map<String,Object> approveNotice(UUID tenant,TenantPrincipal p,UUID institution,UUID notice,String reason) {
+        allow(tenant,p.userAccountId(),noticePublishAction(),institution);
+        if(reason==null||reason.isBlank()||reason.length()>1000)
+            throw new BusinessRuleViolationException("NOTICE_APPROVAL_REASON_REQUIRED","A reason is required to approve publication.");
+        Map<String,Object> row=jdbc.query("""
+          SELECT created_by,status FROM app.notice_bulletin
+           WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
+          """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"status",rs.getString(2)):null,tenant,institution,notice);
+        if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
+        if(p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_SELF_APPROVAL_FORBIDDEN","The person who prepared a notice cannot approve its publication.");
+        if(!"PENDING_APPROVAL".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_PENDING_APPROVAL","This notice is not awaiting approval.");
+        jdbc.update("UPDATE app.notice_bulletin SET status='PUBLISHED',published_at=now(),approved_by_user_id=?,approved_at=now(),approved_reason=? WHERE tenant_id=? AND institution_id=? AND id=?",
+            p.userAccountId(),reason.trim(),tenant,institution,notice);
+        audit.record(AuditEventType.APPROVAL,"NOTICE_PUBLISH_INSTITUTION","NOTICE_BULLETIN",notice,institution,
+            Map.of("status","PENDING_APPROVAL"),Map.of("status","PUBLISHED","reason",reason.trim()),1,"P","SUCCESS");
+        return Map.of("noticeId",notice,"status","PUBLISHED");
+    }
+
+    @Transactional
+    public Map<String,Object> publishNotice(UUID tenant,TenantPrincipal p,NoticeBulletinController.NoticeRequest r) {
+        Map<String,Object> draft=saveNoticeDraft(tenant,p,r);
+        return publishNoticeDraft(tenant,p,r.institutionId(),(UUID)draft.get("noticeId"));
+    }
+
     @Transactional
     public void acknowledgeNotice(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
         allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY");
+        Integer visible=jdbc.queryForObject("""
+          SELECT count(*) FROM app.notice_bulletin n
+           WHERE n.id=? AND n.tenant_id=? AND n.institution_id=? AND n.status='PUBLISHED'
+             AND n.requires_acknowledgment=true AND (n.expires_at IS NULL OR n.expires_at>now())
+             AND (n.target_roles_json='[]'::jsonb OR n.target_roles_json ? ?)
+          """,Integer.class,notice,tenant,institution,Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),""));
+        if(visible==null||visible==0) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
         jdbc.update("""
           INSERT INTO app.notice_acknowledgment(id,tenant_id,institution_id,notice_id,user_id)
-          SELECT ?,?,?,n.id,? FROM app.notice_bulletin n WHERE n.id=? AND n.tenant_id=? AND n.institution_id=?
-             AND n.status='PUBLISHED' AND n.requires_acknowledgment=true
-             AND (n.target_roles_json='[]'::jsonb OR n.target_roles_json ? ?)
-          ON CONFLICT(tenant_id,notice_id,user_id) DO NOTHING
-          """,UUID.randomUUID(),tenant,institution,p.userAccountId(),notice,tenant,institution,Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),""));
+          VALUES (?,?,?,?,?) ON CONFLICT(tenant_id,notice_id,user_id) DO NOTHING
+          """,UUID.randomUUID(),tenant,institution,notice,p.userAccountId());
     }
     @Transactional
     public Map<String,Object> dispatch(UUID tenant,TenantPrincipal p,CommunicationDispatchController.DispatchRequest r) {
