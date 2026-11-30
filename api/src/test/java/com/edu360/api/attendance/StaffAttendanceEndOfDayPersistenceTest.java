@@ -42,8 +42,9 @@ class StaffAttendanceEndOfDayPersistenceTest {
         var job=new StaffAttendanceEndOfDayJob(jdbc,policies);
         var institutionZone=new StaffAttendanceEndOfDayJob.InstitutionZone(tenant,institution,zone.getId());
         Instant afterShift=day.atTime(18,0).atZone(zone).toInstant();
-        int[] first=job.materializeInstitutionDay(institutionZone,day,afterShift,zone);
-        int[] retry=job.materializeInstitutionDay(institutionZone,day,afterShift,zone);
+        UUID systemActor=UUID.randomUUID();
+        int[] first=job.materializeInstitutionDay(institutionZone,day,afterShift,zone,systemActor);
+        int[] retry=job.materializeInstitutionDay(institutionZone,day,afterShift,zone,systemActor);
 
         assertThat(first).containsExactly(1,0,0);
         assertThat(retry).containsExactly(0,0,1);
