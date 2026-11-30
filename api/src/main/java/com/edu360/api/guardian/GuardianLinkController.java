@@ -201,7 +201,7 @@ public class GuardianLinkController {
                   FROM app.assignment a
                   JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
                   JOIN app.subject su ON su.tenant_id=co.tenant_id AND su.subject_id=co.subject_id
-                 WHERE a.tenant_id=? AND a.institution_id=? AND a.status='PUBLISHED' AND a.due_at::date<=current_date
+                 WHERE a.tenant_id=? AND a.institution_id=? AND a.status='PUBLISHED' AND a.due_at::date=current_date
                    AND (a.section_id=? OR (a.subject_group_id IS NOT NULL AND EXISTS (
                      SELECT 1 FROM app.subject_group_member m WHERE m.tenant_id=a.tenant_id
                        AND m.subject_group_id=a.subject_group_id AND m.enrollment_id=?)))
