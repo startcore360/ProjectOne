@@ -66,29 +66,25 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                     "HR must confirm the loss-of-pay leave before final approval.");
         } else if (Boolean.TRUE.equals(type.get("tracks_balance"))) {
             LocalDate startDate = ((java.sql.Date) leave.get("start_date")).toLocalDate();
+            String staffCategory = jdbc.queryForObject("""
+                    SELECT staff_category FROM app.staff_profile
+                     WHERE tenant_id=? AND staff_profile_id=?
+                    """, String.class, tenantId, leave.get("for_staff_profile_id"));
+            if (staffCategory == null || staffCategory.isBlank()) {
+                throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
+                        "Set the staff category first on the staff profile before approving this leave. Ask your institution Admin to update it.");
+            }
             Map<String, Object> policy;
             try {
                 policy = jdbc.queryForMap("""
-                        SELECT p.can_go_negative,p.leave_year_start_month
-                          FROM app.staff_leave_policy p
-                          JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
-                           AND sp.staff_profile_id=?
-                          JOIN LATERAL (
-                              SELECT sa.designation FROM app.staff_assignment sa
-                               WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
-                                 AND sa.institution_id=p.institution_id AND sa.status='ACTIVE'
-                               ORDER BY sa.effective_from DESC LIMIT 1
-                          ) sa ON true
-                         WHERE p.tenant_id=? AND p.institution_id=? AND p.leave_type_id=? AND p.is_active
-                           AND p.staff_category=
-                             CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                                  WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
-                                  ELSE 'NON_TEACHING' END
-                        """, leave.get("for_staff_profile_id"), tenantId, leave.get("institution_id"),
-                        leave.get("leave_type_id"));
+                        SELECT can_go_negative,leave_year_start_month
+                          FROM app.staff_leave_policy
+                         WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                           AND staff_category=? AND is_active
+                        """, tenantId, leave.get("institution_id"), leave.get("leave_type_id"), staffCategory);
             } catch (EmptyResultDataAccessException ex) {
                 throw new BusinessRuleViolationException("LEAVE_POLICY_MISSING",
-                        "The leave policy is no longer available. Ask your Admin to review it, or contact EDU 360 support.");
+                        "The leave policy is no longer available for this staff category. Ask your Admin to review it, or contact EDU 360 support.");
             }
             int startMonth = ((Number) policy.get("leave_year_start_month")).intValue();
             int leaveYear = startDate.getMonthValue() >= startMonth ? startDate.getYear() : startDate.getYear() - 1;
