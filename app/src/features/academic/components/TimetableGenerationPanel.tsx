@@ -173,6 +173,25 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
     {pins.map(p=><tr key={p.timetable_pin_id}><td>{p.target_name}</td><td>{DAYS[p.day_of_week-1]}</td><td>{p.period_no}</td><td>{p.pin_label}</td><td><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void removePin(p.timetable_pin_id)}>Remove</Button></td></tr>)}
    </DataTable>
   </Panel>
+  <Panel title="4. Substitute planning" description="Suggestions use existing same-subject allocations, C5 approved leave, C13 daily attendance, teacher availability and current timetable load.">
+   <form onSubmit={findSubstitutes} className="app-form">
+    <div className="app-form-grid">
+     <SelectField id="c7-subject-allocation" label="Absent teacher's subject allocation" required value={substituteAllocation} onChange={e=>setSubstituteAllocation(e.target.value)}>
+      <option value="">Choose an active allocation</option>{activeAllocations.map(a=><option key={a.subjectAllocationId} value={a.subjectAllocationId}>{a.label}</option>)}
+     </SelectField>
+     <TextField id="c7-substitute-date" label="Date" type="date" required value={substituteDate} onChange={e=>setSubstituteDate(e.target.value)}/>
+     <SelectField id="c7-substitute-period" label="Period" value={substitutePeriod} onChange={e=>setSubstitutePeriod(e.target.value)}>
+      {PERIODS.map(p=><option key={p} value={p}>Period {p}</option>)}
+     </SelectField>
+    </div>
+    <div className="app-inline-actions"><Button type="submit" busy={substituteLoading} disabled={substituteLoading||!substituteAllocation||!substituteDate}>Find available substitutes</Button></div>
+   </form>
+   {substituteResults.length>0&&<DataTable headers={["Teacher","Role","Availability"]}>
+    {substituteResults.map(t=><tr key={t.staffProfileId}><td>{t.fullName}</td><td>{t.designation}</td><td>{t.availability}</td></tr>)}
+   </DataTable>}
+   {!substituteLoading&&substituteResults.length===0&&<EmptyState title="No substitute search yet" icon="users" description="Choose an allocated subject and period to check available teachers."/>}
+  </Panel>
+
   <Panel title="5. Generate and review" description="The same seed and the same saved inputs produce the same weekly arrangement. Generated periods remain DRAFT.">
    <form onSubmit={generate} className="app-form">
     <div className="app-form-grid">
