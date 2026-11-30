@@ -11,6 +11,23 @@ import org.junit.jupiter.api.Test;
 
 class TimetableGenerationDeterminismTest {
     @Test
+    void missingDurationUsesTheTwentySecondDefault() {
+        var solver = new TimetableConstraintSolver();
+        UUID section = UUID.fromString("10000000-0000-0000-0000-000000000011");
+        UUID teacher = UUID.fromString("20000000-0000-0000-0000-000000000011");
+        UUID allocation = UUID.fromString("30000000-0000-0000-0000-000000000011");
+        var demand = new TimetableConstraintSolver.Demand(allocation, section, null, teacher,
+                "English", 1, 1, false, "ANY", null);
+        var result = solver.solve(List.of(demand),
+                Map.of(allocation, List.of(new TimetableConstraintSolver.Cell(1, 1, "09:00", "10:00"))),
+                Map.of(teacher, new TimetableConstraintSolver.TeacherLimit(Set.of(1), Set.of(), 4, 20)),
+                List.of(), List.of(), List.of(), 17L, Duration.ZERO);
+
+        assertThat(result.timedOut()).isFalse();
+        assertThat(result.placements()).hasSize(1);
+    }
+
+    @Test
     void sameCanonicalInputsAndSeedProduceTheSamePlacementsAndReport() {
         var solver = new TimetableConstraintSolver();
         UUID section = UUID.fromString("10000000-0000-0000-0000-000000000001");
