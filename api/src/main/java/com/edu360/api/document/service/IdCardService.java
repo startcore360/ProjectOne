@@ -270,9 +270,10 @@ public class IdCardService {
                AND NOT EXISTS(SELECT 1 FROM app.id_card_issuance i
                  WHERE i.tenant_id=sp.tenant_id AND i.institution_id=sp.institution_id
                    AND i.user_id=sp.user_account_id AND i.status='ACTIVE')
-             ORDER BY sp.student_profile_id LIMIT 100
+             ORDER BY sp.student_profile_id LIMIT 101
             """,(rs,n)->rs.getObject(1,UUID.class),principal.tenantId(),institutionId,scopeId);
         if(profileIds.isEmpty()) throw new BusinessRuleViolationException("ID_CARD_BATCH_EMPTY","No eligible students without an active card were found in this academic group.");
+        if(profileIds.size()>100) throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT","This batch contains more than 100 eligible students. Choose a smaller Class, Section, Program or Semester group and submit the remaining group separately.");
         List<Card> issued=profileIds.stream().map(id->{
             Profile person=profile(principal.tenantId(),institutionId,"STUDENT",id);
             return createIssuance(principal,institutionId,person,templateId,expiryDate,"ID_CARD_ISSUE");
