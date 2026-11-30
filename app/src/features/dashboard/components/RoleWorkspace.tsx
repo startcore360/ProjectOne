@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon, type IconName } from "../../../components/ui/Icon";
-import { PageHeader, Kpi, Panel } from "../../../design-system/components";
+import { Button, EmptyState, PageHeader, Kpi, Panel, SkeletonCard } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { selectPendingApprovalCount } from "../../notifications/hooks/useNotifications";
-import { dashboardService, type DashboardSummary } from "../api/dashboardService";
+import { dashboardService, type DashboardMetricResult, type DashboardSummary } from "../api/dashboardService";
 import { SetupGuideCard } from "./SetupGuideCard";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import {
@@ -23,7 +23,7 @@ export interface RoleWorkspaceProps {
 }
 
 type InstitutionSummary = { total: number; active: number };
-type LiveMetric = { label: string; value: string; context: string; icon: IconName; href: string };
+type LiveMetric = { key: string; label: string; value: string; context: string; icon: IconName; href: string; status: DashboardMetricResult["status"] };
 
 // The dashboard summary endpoint is explicitly tenant-wide. It is accurate for the
 // single-institution School and College tenants, but must not be used for a university
@@ -56,6 +56,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [metricOverrides, setMetricOverrides] = useState<Record<string, DashboardMetricResult>>({});
 
   const role = roleDashboardByCode(roleCode);
 
@@ -64,13 +65,16 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   useEffect(() => {
     if (!role || !tenantId) return undefined;
     const shouldLoadTenantSummary = SINGLE_INSTITUTION_SUMMARY_ROLES.has(role.code)
-        && activeRoleScopeType === "TENANT";
+        || role.code === "MANAGEMENT";
     const shouldLoadInstitutions = role.code === "UNIVERSITY_ADMIN";
     if (!shouldLoadTenantSummary && !shouldLoadInstitutions) return undefined;
 
     let active = true;
     setLoading(true);
     setLoadError(null);
+    setSummary(null);
+    setInstitutionSummary(null);
+    setMetricOverrides({});
 
     const load = async () => {
       try {
@@ -142,44 +146,80 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     : quickActions;
   const showHero = !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
 
-  const liveMetrics: LiveMetric[] = (() => {
-    if (summary && SINGLE_INSTITUTION_SUMMARY_ROLES.has(role.code)) {
-      const tiles: LiveMetric[] = [];
-      if (summary.totalStudents != null) {
-        tiles.push({ label: "Students", value: String(summary.totalStudents), context: "Active students on roll", icon: "users", href: "/tenants/students" });
-      }
-      if (summary.totalStaff != null) {
-        tiles.push({ label: "Teachers and staff", value: String(summary.totalStaff), context: "Active staff records", icon: "users", href: "/university/staff" });
-      }
-      if (summary.money) {
-        tiles.push(
-          { label: "Fees collected this month", value: rupees(summary.money.collectedThisMonth), context: `${rupees(summary.money.collectedTotal)} collected so far`, icon: "chart", href: "/finance/invoices" },
-          { label: "Fees waiting", value: rupees(summary.money.pending), context: "Issued, not yet due", icon: "clock", href: "/finance/invoices" },
-          { label: "Fees overdue", value: rupees(summary.money.overdue), context: summary.money.overdue > 0 ? "Past the due date. Send reminders from Fees." : "Nothing is overdue", icon: "clock", href: "/finance/invoices" },
-        );
-      }
-      tiles.push(
-        { label: "Active users", value: String(summary.activeUsers), context: "Active accounts in this institution", icon: "users", href: "/university/users" },
-        { label: "Active sections", value: String(summary.activeSections), context: "Configured active sections", icon: "layers", href: "/university/setup/structure" },
-        { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text", href: "/approvals" },
-      );
-      return tiles;
+  const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
+    PRINCIPAL_ROLES.has(role.code) || role.code === "MANAGEMENT" ? [
+      { key: "studentAttendanceToday", label: "Attendance today", icon: "users" as IconName, href: "/academic/attendance" },
+      { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text" as IconName, href: "/academic/report-cards" },
+      { key: "overdueFees", label: "Overdue fees", icon: "clock" as IconName, href: "/finance/invoices" },
+      { key: "staffOnLeave", label: "Staff on leave", icon: "users" as IconName, href: "/university/institutions" },
+      { key: "pendingApprovals", label: "Pending approvals", icon: "file-text" as IconName, href: "/approvals" },
+      { key: "substitutesNeededToday", label: "Substitutes needed today", icon: "calendar" as IconName, href: "/university/institutions" },
+    ] : ADMIN_ROLES.has(role.code) ? [
+      { key: "students", label: "Students", icon: "users" as IconName, href: "/tenants/students" },
+      { key: "staff", label: role.code === "COLLEGE_ADMIN" ? "Faculty and staff" : "Staff", icon: "users" as IconName, href: "/university/staff" },
+      { key: "pendingAdmissions", label: "Pending admissions", icon: "file-text" as IconName, href: "/admissions/scrutiny" },
+      { key: "documentsPending", label: "Documents pending", icon: "file-text" as IconName, href: "/admissions/scrutiny" },
+      { key: "staffAttendanceToday", label: "Staff attendance today", icon: "calendar" as IconName, href: "/university/institutions" },
+      { key: "studentAttendanceToday", label: "Student attendance today", icon: "users" as IconName, href: "/academic/attendance" },
+      { key: "feesCollectedThisMonth", label: "Fees collected this month", icon: "chart" as IconName, href: "/finance/invoices" },
+      { key: "feesDueToday", label: "Fees due today", icon: "clock" as IconName, href: "/finance/invoices" },
+      { key: "overdueFees", label: "Overdue fees", icon: "clock" as IconName, href: "/finance/invoices" },
+      { key: "pendingApprovals", label: "Pending approvals", icon: "file-text" as IconName, href: "/approvals" },
+      { key: "revenueTrend", label: "Six-month revenue", icon: "chart" as IconName, href: "/finance/invoices" },
+    ] : [];
+
+  const formatMetric = (key: string, value: unknown): { value: string; context: string } => {
+    if (key === "staffAttendanceToday" || key === "studentAttendanceToday") {
+      const v = (value ?? {}) as Record<string, number>;
+      const present = Number(v.present ?? 0);
+      const absent = Number(v.absent ?? 0);
+      const onLeave = Number(v.onLeave ?? 0);
+      const extra = key === "staffAttendanceToday"
+        ? Number(v.late ?? 0) + " late · " + Number(v.notYetIn ?? 0) + " not yet in"
+        : Number(v.marked ?? 0) + " attendance marks";
+      return { value: String(present) + " present", context: String(absent) + " absent · " + String(onLeave) + " on leave · " + extra };
     }
-    if (institutionSummary && role.code === "UNIVERSITY_ADMIN") {
-      return [
-        { label: "All colleges", value: String(institutionSummary.total), context: "Tenant-wide institution total", icon: "building", href: "/university/institutions" },
-        { label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions" },
-        { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text", href: "/approvals" },
-      ];
+    if (key === "feesDueToday" || key === "overdueFees") {
+      const v = (value ?? {}) as { amount?: number; invoices?: number };
+      return { value: rupees(Number(v.amount ?? 0)), context: String(v.invoices ?? 0) + " invoices" };
     }
-    return content.metrics.map((label, index) => ({
-      label,
-      value: "—",
-      context: loading ? "Loading from the dashboard API…" : loadError ? "Could not load this. Try again, or contact your Admin." : index === 0 ? "Live data not connected for this metric" : "Awaiting an implemented, permission-scoped API",
-      icon: index === 1 ? "clock" : index === 2 ? "chart" : "home",
-      href: "/dashboard",
-    }));
-  })();
+    if (key === "revenueTrend" && Array.isArray(value)) {
+      const rows = value as Array<{ month?: string; amount?: number }>;
+      const total = rows.reduce((sum, item) => sum + Number(item.amount ?? 0), 0);
+      const latest = rows[rows.length - 1];
+      return { value: rupees(total), context: "Six months · latest " + (latest?.month ?? "month") + ": " + rupees(Number(latest?.amount ?? 0)) };
+    }
+    if (key === "feesCollectedThisMonth") return { value: rupees(Number(value ?? 0)), context: "Collected in the current month" };
+    return { value: String(value ?? 0), context: "Current institution total" };
+  };
+
+  const liveMetrics: LiveMetric[] = metricSpecs.flatMap((spec) => {
+    const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ??
+      (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
+        : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
+          : summary?.metrics?.[spec.key]);
+    if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
+    if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
+    const formatted = formatMetric(spec.key, base.value);
+    return [{ ...spec, ...formatted, status: "SUCCESS" }];
+  });
+
+  const retryMetric = async (key: string) => {
+    if (!tenantId) return;
+    setMetricOverrides((current) => ({ ...current, [key]: { status: "LOADING" } }));
+    try {
+      const response = await dashboardService.getMetric(tenantId, key);
+      setMetricOverrides((current) => ({ ...current, [key]: response.data }));
+    } catch (error) {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      setMetricOverrides((current) => ({ ...current, [key]: {
+        status: status === 403 ? "DENIED" : "ERROR",
+        message: status === 403
+          ? "You don't have access to this information. Contact your Admin if you need access."
+          : "Could not load this. Try again, or contact your Admin.",
+      } }));
+    }
+  };
 
   const isLeadershipDashboard = ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code);
 
