@@ -97,6 +97,22 @@ REVOKE ALL ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) FROM PUBL
 GRANT EXECUTE ON FUNCTION app.fn_library_fine_amount(uuid,uuid,date,text) TO edu_app,edu_report;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_library_fine_scope_c16 ON app.library_fine(tenant_id,institution_id,id);
+CREATE OR REPLACE VIEW app.v_student_library_dues_flag WITH (security_invoker=true) AS
+ SELECT c.tenant_id,c.institution_id,c.borrower_user_id AS student_id,
+        bool_or(c.returned_at IS NULL OR c.status IN ('ISSUED','OVERDUE','LOST')
+          OR COALESCE(f.outstanding,0)>0) AS has_library_dues,
+        COALESCE(sum(COALESCE(f.outstanding,0) +
+          CASE WHEN c.returned_at IS NULL
+               THEN app.fn_library_fine_amount(c.tenant_id,c.institution_id,c.due_date,
+                    CASE WHEN c.borrower_role='STUDENT' THEN 'STUDENT' ELSE 'STAFF' END)
+               ELSE 0 END),0)::numeric(12,2) AS outstanding_fine_balance
+ FROM app.book_circulation c
+ LEFT JOIN (SELECT circulation_id,sum(amount-amount_paid) AS outstanding
+            FROM app.library_fine WHERE status='OUTSTANDING' GROUP BY circulation_id) f
+   ON f.circulation_id=c.id
+ GROUP BY c.tenant_id,c.institution_id,c.borrower_user_id;
+GRANT SELECT ON app.v_student_library_dues_flag TO edu_app,edu_report;
+
 CREATE TABLE app.library_fine_waiver (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  fine_id uuid NOT NULL, requested_by_user_id uuid NOT NULL, reason text NOT NULL,
