@@ -38,6 +38,7 @@ DROP FUNCTION IF EXISTS app.fn_community_event_rsvp_capacity();
 DROP INDEX IF EXISTS app.ix_community_event_waitlist;
 DROP INDEX IF EXISTS app.ix_community_event_confirmed;
 ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS ck_community_event_rsvp_waitlist_position;
+ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS ck_community_event_rsvp_alias_pair;
 ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS fk_community_event_rsvp_event;
 ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS uq_community_event_rsvp_user;
 ALTER TABLE app.event_rsvp DROP CONSTRAINT IF EXISTS ck_event_rsvp_status;
