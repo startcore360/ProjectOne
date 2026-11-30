@@ -92,6 +92,35 @@ class PayrollSensitiveAccessServiceTest {
     }
 
     @Test
+    @DisplayName("Staff with missing approved bank details are omitted from CSV rather than exported with blanks")
+    void bankCsvOmitsMissingBankAccounts() throws Exception {
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),user=UUID.randomUUID();
+        UUID staff=UUID.randomUUID(),run=UUID.randomUUID();
+        TenantPrincipal principal=new TenantPrincipal(tenant,user,null,null,false);
+        service.setBankDetailsReadPort(bankDetails);
+        when(jdbc.query(anyString(),any(org.springframework.jdbc.core.ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
+                .thenReturn("LOCKED");
+        when(jdbc.query(anyString(),any(RowMapper.class),eq(tenant),eq(institution),eq(run)))
+                .thenAnswer(invocation->{
+                    @SuppressWarnings("unchecked") RowMapper<Object> mapper=invocation.getArgument(1);
+                    ResultSet rs=mock(ResultSet.class);
+                    when(rs.getObject("staff_profile_id",UUID.class)).thenReturn(staff);
+                    when(rs.getString("staff_code")).thenReturn("ST-MISSING");
+                    when(rs.getString("full_name")).thenReturn("Staff member");
+                    when(rs.getBigDecimal("net_amount")).thenReturn(new BigDecimal("5000"));
+                    return List.of(mapper.mapRow(rs,0));
+                });
+        when(bankDetails.findForStaff(tenant,institution,staff)).thenReturn(Optional.empty());
+
+        var export=service.bankCsv(tenant,principal,institution,run);
+
+        assertTrue(export.csv().startsWith("Staff code,Staff name,Account holder"));
+        org.junit.jupiter.api.Assertions.assertFalse(export.csv().contains("ST-MISSING"));
+        org.mockito.Mockito.verify(audit,org.mockito.Mockito.never()).record(
+                tenant,institution,staff,user,"BANK_EXPORT");
+    }
+
+    @Test
     @DisplayName("Bank CSV contains quoted staff and bank columns with whole-rupee INR formatting")
     void bankCsvUsesWholeRupeesAndAuditsEachStaffRow() throws Exception {
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),user=UUID.randomUUID();
