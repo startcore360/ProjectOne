@@ -58,10 +58,10 @@ class GuardianLinkControllerTest {
         controller = new GuardianLinkController(t.guardian);
         portalJdbc = mock(JdbcTemplate.class);
         portalPermissions = mock(PermissionEvaluatorService.class);
-        when(portalPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
         portalStudents = mock(StudentProfileRepository.class);
         portalController = new GuardianLinkController(t.guardian, portalJdbc, portalPermissions, portalStudents);
         inst = t.institution("COLLEGE", "ACTIVE");
+        when(portalPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
         admin = t.staff("College Admin", "COLLEGE_ADMIN", ScopeType.INSTITUTION, inst);
         student = t.student(inst);
     }
