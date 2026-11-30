@@ -83,7 +83,7 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> linkedChildrenPhotoConsent(RbacPrincipal p,UUID institution){
         String role=TenantContext.currentActiveRoleCode();
-        if(!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
+        if(role==null||!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
             throw new UnauthorizedException("Only a verified parent or guardian can manage photo consent for linked children. Contact your institution Admin if your role is incorrect.");
         requireInstitution(p,institution);
         return jdbc.queryForList("select sp.student_profile_id,sp.full_name,"+
@@ -98,7 +98,7 @@ public class CommunityService {
     @Transactional
     public void recordPhotoConsent(RbacPrincipal p,UUID institution,UUID student,String scope,String status,String reason){
         String role=TenantContext.currentActiveRoleCode();
-        if(!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
+        if(role==null||!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
             throw new UnauthorizedException("Only a verified parent or guardian can grant or withdraw photo consent. Contact your institution Admin if your role is incorrect.");
         requireInstitution(p,institution);
         if(!Set.of("COMMUNITY","EVENT_GALLERY").contains(scope)||!Set.of("GRANTED","WITHDRAWN").contains(status))
