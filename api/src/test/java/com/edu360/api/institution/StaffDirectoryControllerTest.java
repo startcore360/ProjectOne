@@ -87,10 +87,10 @@ class StaffDirectoryControllerTest {
     @Test
     void updateForwardsIfMatchAndReturnsUpdatedVersionEtag() {
         StaffProfileUpdateRequest request = new StaffProfileUpdateRequest(
-                null, "Updated name", null, null, null, null, null, null, null, null);
+                null, "Updated name", null, null, null, null, null, null, null, null, null);
         StaffProfileResponse response = new StaffProfileResponse(
                 staffId, null, "SCH-001", "Updated name", null, null, null, null, null,
-                "ACTIVE", null, null, null, userId, null, userId, 4);
+                "ACTIVE", null, null, null, null, null, null, userId, null, userId, 4);
         when(service.update(any(RbacPrincipal.class), eq(staffId), eq("\"3\""), eq(request)))
                 .thenReturn(response);
 
