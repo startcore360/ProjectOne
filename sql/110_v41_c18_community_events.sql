@@ -99,7 +99,8 @@ CREATE TABLE app.community_event_gallery_item (
  community_event_id uuid NOT NULL, file_id uuid NOT NULL, caption text,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,gallery_item_id),
- UNIQUE(tenant_id,community_event_id,file_id),\n UNIQUE(tenant_id,institution_id,gallery_item_id),
+ UNIQUE(tenant_id,community_event_id,file_id),
+ UNIQUE(tenant_id,institution_id,gallery_item_id),
  FOREIGN KEY(tenant_id,institution_id,community_event_id)
   REFERENCES app.community_event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,file_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT,
