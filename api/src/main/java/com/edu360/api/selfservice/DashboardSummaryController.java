@@ -36,13 +36,13 @@ public class DashboardSummaryController {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DashboardSummary(Long activeUsers, Long activeSections, Long totalStudents, Long totalStaff,
             OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup,
-            Map<String, OwnerSummaryService.MetricResult> metrics) {
+            Map<String, OwnerSummaryService.MetricResult> metrics, UUID institutionId) {
         public DashboardSummary(long activeUsers, long activeSections) {
-            this(activeUsers, activeSections, null, null, null, null, null);
+            this(activeUsers, activeSections, null, null, null, null, null, null);
         }
         public DashboardSummary(long activeUsers, long activeSections, Long totalStudents, Long totalStaff,
                 OwnerSummaryService.Money money, java.util.List<OwnerSummaryService.SetupStep> setup) {
-            this(activeUsers, activeSections, totalStudents, totalStaff, money, setup, null);
+            this(activeUsers, activeSections, totalStudents, totalStaff, money, setup, null, null);
         }
     }
 
@@ -82,8 +82,9 @@ public class DashboardSummaryController {
             return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections));
         }
         OwnerSummaryService.Extras extras = ownerSummary.compute(tenantId, principal, activeSections);
+        UUID institutionId = ownerSummary == null ? null : ownerSummary.scopedInstitutionId(tenantId);
         return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections,
-                extras.totalStudents(), extras.totalStaff(), extras.money(), extras.setup(), extras.metrics()));
+                extras.totalStudents(), extras.totalStaff(), extras.money(), extras.setup(), extras.metrics(), institutionId));
     }
 
     @GetMapping("/metrics/{metricKey}")
