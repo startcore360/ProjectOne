@@ -33,6 +33,9 @@ BEGIN
  THEN
   RAISE EXCEPTION 'C16-107 grievance escalation timestamp missing';
  END IF;
+ IF to_regprocedure('app.fn_public_id_card_verify(character)') IS NULL THEN
+  RAISE EXCEPTION 'C16-107 public ID-card verification function missing';
+ END IF;
  IF to_regclass('app.v_grievance_escalation_due') IS NULL
  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.grievance_case'::regclass
   AND tgname='trg_grievance_escalation_deadline' AND NOT tgisinternal) THEN
