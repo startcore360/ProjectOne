@@ -41,8 +41,9 @@ public class StaffAttendancePolicyService {
             """, rs -> {
                 if (!rs.next()) return null;
                 Array days = rs.getArray("weekly_off_days");
-                List<Integer> weeklyOff = days == null ? List.of(7)
-                        : Arrays.stream((Integer[]) days.getArray()).toList();
+                Object rawDays = days == null ? null : days.getArray();
+                List<Integer> weeklyOff = rawDays == null ? List.of(7)
+                        : Arrays.stream((Object[]) rawDays).map(value -> ((Number) value).intValue()).toList();
                 Time start = rs.getTime("shift_start_time"), end = rs.getTime("shift_end_time");
                 return new Policy(rs.getInt("grace_minutes"), rs.getInt("late_after_minutes"),
                         rs.getInt("half_day_minutes"), rs.getInt("minimum_full_day_minutes"), weeklyOff,
@@ -82,12 +83,11 @@ public class StaffAttendancePolicyService {
             jdbc.update("""
                 UPDATE app.staff_attendance_rule
                    SET grace_minutes=?,late_after_minutes=?,half_day_minutes=?,minimum_full_day_minutes=?,
-                       weekly_off_days=?,alternate_saturday_off=?,alternate_saturday_anchor=?,
+                       weekly_off_days=?::smallint[],alternate_saturday_off=?,alternate_saturday_anchor=?,
                        shift_start_time=?,shift_end_time=?,timezone=?,updated_at=now(),updated_by=?,row_version=row_version+1
                  WHERE tenant_id=? AND institution_id=? AND effective_to IS NULL
                 """, request.graceMinutes(), request.lateAfterMinutes(), request.halfDayMinutes(),
-                    request.minimumFullDayMinutes(), jdbc.getDataSource().getConnection().createArrayOf("int2",
-                        request.weeklyOffDays().toArray()), request.alternateSaturdayOff(),
+                    request.minimumFullDayMinutes(), toPgArray(request.weeklyOffDays()), request.alternateSaturdayOff(),
                     request.alternateSaturdayAnchor(), request.shiftStart(), request.shiftEnd(),
                     request.timezone(), actorId, tenantId, institutionId);
         } else {
@@ -100,7 +100,7 @@ public class StaffAttendancePolicyService {
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_DATE,?,?)
                 """, tenantId, UUID.randomUUID(), institutionId, request.graceMinutes(), request.lateAfterMinutes(),
                     request.halfDayMinutes(), request.minimumFullDayMinutes(),
-                    jdbc.getDataSource().getConnection().createArrayOf("int2", request.weeklyOffDays().toArray()),
+                    toPgArray(request.weeklyOffDays()),
                     request.alternateSaturdayOff(), request.alternateSaturdayAnchor(), request.shiftStart(),
                     request.shiftEnd(), request.timezone(), actorId, actorId);
         }
@@ -113,6 +113,10 @@ public class StaffAttendancePolicyService {
 
     public boolean hasApprovedLeave(UUID tenantId, UUID institutionId, UUID staffUserId, LocalDate date) {
         return leave.hasApprovedLeave(tenantId, institutionId, staffUserId, date);
+    }
+
+    private String toPgArray(List<Integer> values) {
+        return "{" + String.join(",", values.stream().map(String::valueOf).toList()) + "}";
     }
 
     private void validate(PolicyRequest r) {
