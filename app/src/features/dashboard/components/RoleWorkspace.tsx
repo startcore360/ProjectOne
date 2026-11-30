@@ -154,7 +154,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const workspaceQuickActions = pendingApprovalCount > 0
     ? [...quickActions, { label: "Approval inbox", href: "/approvals", description: "Review approval requests assigned to your active role" }]
     : quickActions;
-  const showHero = !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
+  const showHero = !TEACHING_ROLES.has(role.code) && !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
 
   const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
     PRINCIPAL_ROLES.has(role.code) || role.code === "MANAGEMENT" ? [
