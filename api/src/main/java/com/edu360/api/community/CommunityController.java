@@ -145,6 +145,11 @@ public class CommunityController {
         service.cancelRsvp(principal(tenantId,auth),institutionId,eventId);return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/events/{eventId}/complete")
+    public ResponseEntity<Void> completeEvent(@PathVariable UUID tenantId,@PathVariable UUID eventId,@RequestParam UUID institutionId,Authentication auth){
+        service.completeEvent(principal(tenantId,auth),institutionId,eventId);return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/events/{eventId}/attendance")
     public ResponseEntity<Void> attendance(@PathVariable UUID tenantId,@PathVariable UUID eventId,@RequestParam UUID institutionId,@Valid @RequestBody AttendanceBody body,Authentication auth){
         service.markAttendance(principal(tenantId,auth),institutionId,eventId,body.attendeeUserId(),body.status());return ResponseEntity.noContent().build();
