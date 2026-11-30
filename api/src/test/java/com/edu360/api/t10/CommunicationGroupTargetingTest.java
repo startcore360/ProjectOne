@@ -35,6 +35,8 @@ class CommunicationGroupTargetingTest {
         TenantPrincipal principal = new TenantPrincipal(tenant, sender, UserType.STAFF, "Coordinator", false);
         doNothing().when(permissions).authorize(any(RbacPrincipal.class), eq("MESSAGE_SEND"),
                 any(RbacScope.class), any(RbacTarget.class));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(tenant), eq(institution), eq(audience)))
+                .thenReturn(1);
         when(jdbc.query(anyString(), any(ResultSetExtractor.class), any(Object[].class)))
                 .thenReturn(Map.of("templateCode", "PARENT_UPDATE", "channel", "IN_APP",
                         "subject", "", "body", "Hello {{child_name}} in {{class_name}}"));
@@ -69,6 +71,8 @@ class CommunicationGroupTargetingTest {
         TenantPrincipal principal = new TenantPrincipal(tenant, sender, UserType.STAFF, "Coordinator", false);
         doNothing().when(permissions).authorize(any(RbacPrincipal.class), eq("MESSAGE_SEND"),
                 any(RbacScope.class), any(RbacTarget.class));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(tenant), eq(institution), eq(audience)))
+                .thenReturn(1);
         when(jdbc.query(anyString(), any(ResultSetExtractor.class), any(Object[].class)))
                 .thenReturn(Map.of("templateCode", "PARENT_UPDATE", "channel", "IN_APP",
                         "subject", "", "body", "Hello {{child_name}} in {{class_name}}"));
