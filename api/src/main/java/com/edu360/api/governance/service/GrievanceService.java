@@ -84,6 +84,8 @@ public class GrievanceService {
     @Transactional
     public List<CaseView> list(TenantPrincipal principal, UUID institutionId) {
         if (!can(principal, institutionId, "GRIEVANCE_CASE_VIEW")) return List.of();
+        // Queue access by an authorised assignment role records each overdue escalation once.
+        if (can(principal, institutionId, "GRIEVANCE_CASE_ASSIGN")) escalateOverdue(principal, institutionId);
         List<CaseView> rows = jdbc.query("""
                 SELECT grievance_case_id,case_number,institution_id,category,details,accused_user_id,
                        anonymous_submission,status,assigned_to_user_id,next_hearing_at,resolution_notes,submitted_at
