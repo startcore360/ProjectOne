@@ -1,5 +1,5 @@
 import { Icon } from "../../../components/ui/Icon";
-import { PageHeader } from "../../../design-system/components";
+import { PageHeader, Panel } from "../../../design-system/components";
 import { renderGreeting } from "../../../utils/greeting";
 import { RolePortalFeed } from "./RolePortalFeed";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
@@ -31,7 +31,12 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
       <div className="app-content-grid">
         <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="PUBLISHED SLOTS · YOUR CURRENT ENROLLMENT" />
         <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description="PUBLISHED ASSIGNMENTS · YOUR SECTION ONLY" />
-        <RolePortalFeed title="Class notices" endpoint={base + "/notices"} emptyTitle="No class notices" emptyMessage={`There are no published notices for your ${classLabel}. Contact your ${teacherLabel} for urgent information.`} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`} />
+        <Panel title="Class notices" description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`}>
+          <div className="app-dashboard__data-status" role="status">
+            <strong>Class notices are not available yet</strong>
+            <p>The action catalogue has no student or parent notice-read permission. No notices are exposed until an authorised read action is defined. Contact your institution Admin for urgent information.</p>
+          </div>
+        </Panel>
       </div>
 
       <div className="app-content-grid">
