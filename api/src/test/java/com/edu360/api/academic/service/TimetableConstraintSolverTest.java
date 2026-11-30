@@ -82,6 +82,21 @@ class TimetableConstraintSolverTest {
     }
 
     @Test
+    void teacherTimeOverlapIsBlockedEvenWhenPeriodNumbersDiffer() {
+        var demand = demand(ALLOCATION_A, TEACHER_A, 1, false);
+        var existing = new TimetableConstraintSolver.Existing(null, null, TEACHER_A, null,
+                1, 1, "09:00", "10:00");
+        var result = solver.solve(List.of(demand),
+                Map.of(ALLOCATION_A, List.of(cell(1, 2, "09:30", "10:30"))),
+                Map.of(TEACHER_A, limit()), List.of(), List.of(), List.of(existing),
+                31L, Duration.ofSeconds(2));
+
+        assertThat(result.placements()).isEmpty();
+        assertThat(result.unplaced()).hasSize(1);
+        assertThat(result.unplaced().get(0).reason()).isNotBlank();
+    }
+
+    @Test
     void everyUnplacedPeriodHasAPlainLanguageReason() {
         var demand = demand(ALLOCATION_A, TEACHER_A, 2, false);
         var result = solver.solve(List.of(demand),
