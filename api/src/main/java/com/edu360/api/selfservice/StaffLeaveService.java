@@ -287,9 +287,41 @@ public class StaffLeaveService {
             throw new BusinessRuleViolationException("NO_WORKING_DAYS", "The selected date range contains no working days.");
         }
         BigDecimal documentThreshold = (BigDecimal) policy.get("document_required_after_days");
-        if (documentThreshold != null && days.compareTo(documentThreshold) >= 0 && request.documentFileId() == null) {
+        if (documentThreshold != null && days.compareTo(documentThreshold) > 0 && request.documentFileId() == null) {
             throw new BusinessRuleViolationException("LEAVE_DOCUMENT_REQUIRED",
-                    "This leave duration requires a supporting document. Attach it before submitting, or ask your Admin for help.");
+                    "This leave duration is more than the policy threshold and requires a supporting document. Attach it before submitting, or ask your Admin for help.");
+        }
+        if (request.documentFileId() != null) {
+            Map<String, Object> uploadedDocument;
+            try {
+                uploadedDocument = jdbc.queryForMap("""
+                        SELECT institution_id,purpose,uploaded_by,scan_status,status
+                          FROM app.file_object
+                         WHERE tenant_id=? AND file_id=?
+                        """, tenantId, request.documentFileId());
+            } catch (EmptyResultDataAccessException ex) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_NOT_FOUND",
+                        "The supporting document could not be found. Upload it again or contact your Admin.");
+            }
+            if (!institutionId.equals(uploadedDocument.get("institution_id"))
+                    || !"LEAVE_DOCUMENT".equals(uploadedDocument.get("purpose"))
+                    || !userId.equals(uploadedDocument.get("uploaded_by"))) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_SCOPE_INVALID",
+                        "Choose a supporting document uploaded by you for this institution. Upload it again or contact your Admin.");
+            }
+            if (!"ACTIVE".equals(uploadedDocument.get("status"))
+                    || !List.of("CLEAN", "PENDING").contains(uploadedDocument.get("scan_status"))) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_SCAN_UNAVAILABLE",
+                        "The supporting document did not pass security checks. Upload another file or contact your Admin or EDU 360 support.");
+            }
+            Boolean alreadyAttached = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM app.leave_request
+                                    WHERE tenant_id=? AND document_file_id=?)
+                    """, Boolean.class, tenantId, request.documentFileId());
+            if (Boolean.TRUE.equals(alreadyAttached)) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_ALREADY_ATTACHED",
+                        "This supporting document is already attached to another leave request. Upload a new copy or contact your Admin.");
+            }
         }
 
         if (unit.equals("HALF_DAY") && !request.startDate().equals(request.endDate())) {
