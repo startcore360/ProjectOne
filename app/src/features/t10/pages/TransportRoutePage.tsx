@@ -40,7 +40,7 @@ export default function TransportRoutePage() {
   const load = useCallback(async () => {
     if (!tenant || !institution || !canView) {
       setLoading(false); setRoutes([]); setAllocations([]); setStops([]); setManifest([]);
-      setManifestRoute(""); setSelectedRoute(""); setSelectedStop(""); setSelectedDropStop([]);
+      setManifestRoute(""); setSelectedRoute(""); setSelectedStop(""); setSelectedDropStop("");
       return;
     }
     setLoading(true); setError(""); setRoutes([]); setAllocations([]); setStops([]);
