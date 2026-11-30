@@ -35,7 +35,8 @@ public class JdbcPrincipalAttendanceDashboardReadAdapter implements PrincipalAtt
                  AND (p.joined_on IS NULL OR p.joined_on<=?)
                  AND (p.left_on IS NULL OR p.left_on>=?)
             )
-            SELECT count(*) FILTER (WHERE day_rows.effective_status='LATE') AS late_count,
+            SELECT count(*) FILTER (WHERE day_rows.effective_status='PRESENT') AS present_count,
+                   count(*) FILTER (WHERE day_rows.effective_status='LATE') AS late_count,
                    count(*) FILTER (WHERE day_rows.effective_status='ABSENT') AS absent_count,
                    count(*) FILTER (WHERE day_rows.effective_status='ON_LEAVE') AS leave_count,
                    (SELECT count(*) FROM expected e
@@ -67,7 +68,7 @@ public class JdbcPrincipalAttendanceDashboardReadAdapter implements PrincipalAtt
               FROM day_rows
             """, rs -> {
                 rs.next();
-                return new DashboardCounts(rs.getInt("late_count"),rs.getInt("absent_count"),
+                return new DashboardCounts(rs.getInt("present_count"),rs.getInt("late_count"),rs.getInt("absent_count"),
                         rs.getInt("leave_count"),rs.getInt("not_yet_in"));
             }, tenantId,institutionId,date,tenantId,institutionId,date,date,
                 tenantId,institutionId,date,date,date,tenantId,institutionId,date,date,
