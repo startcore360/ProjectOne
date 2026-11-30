@@ -74,6 +74,27 @@ class NoDuesClearanceIT {
     }
 
     @Test
+    void certificateNoDuesOverrideHasAnIndependentAuditTriggerAndThreeRequiredSources() {
+        for (String relation : new String[]{"app.v_fee_invoice", "app.v_student_library_dues_flag",
+                "app.v_student_transport_dues_flag", "app.v_student_transport_unlinked_dues",
+                "app.certificate_no_dues_override_audit"}) {
+            Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, relation);
+            assertThat(exists).as(relation + " is required before certificate clearance").isTrue();
+        }
+        Integer trigger = jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+             WHERE tgrelid='app.certificate_request'::regclass
+               AND tgname='trg_audit_certificate_no_dues_override' AND NOT tgisinternal
+            """, Integer.class);
+        assertThat(trigger).isEqualTo(1);
+        Boolean auditForced = jdbc.queryForObject("""
+            SELECT relrowsecurity AND relforcerowsecurity
+              FROM pg_class WHERE oid='app.certificate_no_dues_override_audit'::regclass
+            """, Boolean.class);
+        assertThat(auditForced).isTrue();
+    }
+
+    @Test
     void noDuesViewIsSecurityInvokerAndDoesNotTreatUnavailableFeeDataAsClear() {
         String definition = jdbc.queryForObject("""
             SELECT pg_get_viewdef('app.v_fee_invoice'::regclass,true)
