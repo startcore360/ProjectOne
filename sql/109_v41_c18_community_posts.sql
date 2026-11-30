@@ -383,6 +383,26 @@ END $$;
 CREATE TRIGGER trg_community_resolve_post_queue AFTER UPDATE OF status ON app.community_post
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_resolve_post_queue();
 
+CREATE OR REPLACE FUNCTION app.fn_community_public_student_name_comment_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+DECLARE v_audience_kind text;
+BEGIN
+ IF TG_OP='UPDATE' AND NEW.comment_text IS NOT DISTINCT FROM OLD.comment_text THEN RETURN NEW; END IF;
+ SELECT audience_kind INTO v_audience_kind FROM app.community_post
+  WHERE tenant_id=NEW.tenant_id AND community_post_id=NEW.community_post_id;
+ IF v_audience_kind='INSTITUTION' AND EXISTS(
+  SELECT 1 FROM app.student_profile s WHERE s.tenant_id=NEW.tenant_id
+   AND s.institution_id=NEW.institution_id AND s.status='ACTIVE'
+   AND position(lower(s.full_name) in lower(NEW.comment_text))>0
+ ) THEN
+  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: the comment was not posted because it includes an active student full name on an institution-wide post. Next: remove the name or contact your School Admin for guidance'
+   USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_community_public_student_name_comment_guard BEFORE INSERT OR UPDATE
+ ON app.community_comment FOR EACH ROW EXECUTE FUNCTION app.fn_community_public_student_name_comment_guard();
+
 CREATE OR REPLACE FUNCTION app.fn_community_comment_rate_limit()
 RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_count integer;
