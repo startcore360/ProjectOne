@@ -49,9 +49,13 @@ DROP TABLE IF EXISTS app.communication_opt_out;
 
 DROP INDEX IF EXISTS app.ix_notice_audience;
 ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_kind;
+ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_reference;
 ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS notice_target_check;
-ALTER TABLE app.notice_target ADD CONSTRAINT notice_target_check
+ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS notice_target_target_kind_check;
+ALTER TABLE app.notice_target ADD CONSTRAINT notice_target_target_kind_check
  CHECK(target_kind IN ('ROLE','DEPARTMENT','CLASS','INSTITUTION'));
+ALTER TABLE app.notice_target ADD CONSTRAINT notice_target_check
+ CHECK((target_kind='ROLE' AND role_code IS NOT NULL) OR (target_kind<>'ROLE' AND target_id IS NOT NULL));
 ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_approval_reason;
 ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_approval_pair;
 ALTER TABLE app.notice_bulletin DROP CONSTRAINT IF EXISTS ck_notice_audience_kind;
