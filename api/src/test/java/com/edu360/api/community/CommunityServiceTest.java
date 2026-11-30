@@ -319,4 +319,24 @@ class CommunityServiceTest {
                 .contains("community_comment_id").doesNotContain("delete from");
     }
 
+    @Test
+    void cancellingWaitlistedRsvpClearsItsQueuePositionBeforeChangingStatus(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),event=UUID.randomUUID();
+        Map<String,Object> audienceRow=new java.util.HashMap<>();
+        audienceRow.put("audience_kind","INSTITUTION");audienceRow.put("audience_target_id",null);
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(audienceRow);
+        when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(
+                new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+
+        service().cancelRsvp(new RbacPrincipal(tenant,user),institution,event);
+
+        verify(permissions).authorize(new RbacPrincipal(tenant,user),"EVENT_RSVP",
+                RbacScope.institution(institution),RbacTarget.of(event));
+        ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(sql.capture(),any(Object[].class));
+        assertThat(sql.getValue()).contains("status='CANCELLED'")
+                .contains("waitlist_position=NULL").contains("cancelled_at");
+    }
+
 }
