@@ -195,6 +195,11 @@ public class CommunityController {
         service.markAttendance(principal(tenantId,auth),institutionId,eventId,body.attendeeUserId(),body.status());return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/events/{eventId}/gallery")
+    public List<Map<String,Object>> gallery(@PathVariable UUID tenantId,@PathVariable UUID eventId,@RequestParam UUID institutionId,Authentication auth){
+        return service.gallery(principal(tenantId,auth),institutionId,eventId);
+    }
+
     @PostMapping("/events/{eventId}/gallery")
     public ResponseEntity<Map<String,UUID>> gallery(@PathVariable UUID tenantId,@PathVariable UUID eventId,@RequestParam UUID institutionId,@Valid @RequestBody GalleryBody body,Authentication auth){
         return ResponseEntity.ok(Map.of("galleryItemId",service.addGalleryItem(principal(tenantId,auth),institutionId,eventId,body.fileId(),body.caption(),body.photoConsentDeclaration())));
