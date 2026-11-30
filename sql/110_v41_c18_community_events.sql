@@ -192,11 +192,11 @@ BEGIN
  IF TG_OP='INSERT' OR (TG_OP='UPDATE' AND NEW.status='WAITLISTED' AND OLD.status<>'WAITLISTED') THEN
   SELECT count(*) INTO v_count FROM app.event_rsvp
    WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='CONFIRMED'
-    AND community_event_rsvp_id<>NEW.community_event_rsvp_id;
+    AND event_rsvp_id<>NEW.event_rsvp_id;
   IF v_capacity IS NULL OR v_count<v_capacity THEN
    NEW.status:='CONFIRMED'; NEW.waitlist_position:=NULL; NEW.cancelled_at:=NULL;
   ELSE
-   SELECT COALESCE(max(waitlist_position),0)+1 INTO v_position FROM app.community_event_rsvp
+   SELECT COALESCE(max(waitlist_position),0)+1 INTO v_position FROM app.event_rsvp
     WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='WAITLISTED';
    NEW.status:='WAITLISTED'; NEW.waitlist_position:=v_position; NEW.cancelled_at:=NULL;
   END IF;
@@ -212,19 +212,19 @@ RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_next app.event_rsvp%ROWTYPE;
 BEGIN
  IF OLD.status='CONFIRMED' AND NEW.status='CANCELLED' THEN
-  SELECT * INTO v_next FROM app.community_event_rsvp
+  SELECT * INTO v_next FROM app.event_rsvp
    WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='WAITLISTED'
    ORDER BY waitlist_position,registered_at FOR UPDATE SKIP LOCKED LIMIT 1;
   IF FOUND THEN
    UPDATE app.event_rsvp SET status='CONFIRMED',waitlist_position=NULL,updated_at=now()
-    WHERE tenant_id=v_next.tenant_id AND community_event_rsvp_id=v_next.community_event_rsvp_id;
+    WHERE tenant_id=v_next.tenant_id AND event_rsvp_id=v_next.event_rsvp_id;
    INSERT INTO app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind)
     VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,NEW.community_event_id,v_next.user_id,'WAITLIST_PROMOTED');
   END IF;
  END IF;
  RETURN NEW;
 END $$;
-CREATE TRIGGER trg_community_event_promote_waitlist AFTER UPDATE OF status ON app.community_event_rsvp
+CREATE TRIGGER trg_community_event_promote_waitlist AFTER UPDATE OF status ON app.event_rsvp
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_promote_waitlist();
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_gallery_guard()
