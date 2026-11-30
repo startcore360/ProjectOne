@@ -6,6 +6,8 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import org.springframework.http.ResponseEntity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +31,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping({"/v1/tenants/{tenantId}/dashboard", "/api/tenants/{tenantId}/dashboard"})
 @Tag(name = "Dashboard", description = "Tenant-wide counts for the signed-in user's own dashboard")
 public class DashboardSummaryController {
+    private static final Logger log = LoggerFactory.getLogger(DashboardSummaryController.class);
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DashboardSummary(Long activeUsers, Long activeSections, Long totalStudents, Long totalStaff,
@@ -67,8 +70,14 @@ public class DashboardSummaryController {
             throw new UnauthorizedException("The dashboard summary is available only to signed-in users of this tenant.");
         }
         boolean institutionScoped = "LIST".equals(TenantContext.currentInstitutionScope());
-        Long activeUsers = institutionScoped ? null : userAccountService.currentUserLimit(tenantId).active();
-        Long activeSections = institutionScoped ? null : sectionRepository.countByTenantIdAndStatus(tenantId, "ACTIVE");
+        Long activeUsers = null;
+        Long activeSections = null;
+        if (!institutionScoped) {
+            try { activeUsers = userAccountService.currentUserLimit(tenantId).active(); }
+            catch (RuntimeException ex) { log.warn("Dashboard active-user count unavailable: {}", ex.getMessage()); }
+            try { activeSections = sectionRepository.countByTenantIdAndStatus(tenantId, "ACTIVE"); }
+            catch (RuntimeException ex) { log.warn("Dashboard active-section count unavailable: {}", ex.getMessage()); }
+        }
         if (ownerSummary == null) {
             return ResponseEntity.ok(new DashboardSummary(activeUsers, activeSections));
         }
