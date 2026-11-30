@@ -111,6 +111,24 @@ public class PayrollSensitiveAccessService {
     }
 
     @Transactional(readOnly=true)
+    public UUID adminPayslipFileId(UUID tenantId,TenantPrincipal principal,UUID institutionId,
+            UUID runId,UUID payslipId) {
+        PayslipFile file=jdbc.query("""
+                SELECT p.file_object_id,p.staff_profile_id
+                  FROM app.payroll_payslip p
+                 WHERE p.tenant_id=? AND p.institution_id=? AND p.payroll_run_id=?
+                   AND p.payroll_payslip_id=?
+                """,rs->rs.next()?new PayslipFile(rs.getObject("file_object_id",UUID.class),
+                    rs.getObject("staff_profile_id",UUID.class)):null,
+                tenantId,institutionId,runId,payslipId);
+        if(file==null || file.fileId()==null) throw new ResourceNotFoundException(
+                "This payslip could not be found in the selected institution.");
+        access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
+                institutionId,file.staffProfileId());
+        return file.fileId();
+    }
+
+    @Transactional(readOnly=true)
     public UUID ownPayslipFileId(UUID tenantId,TenantPrincipal principal,UUID payslipId) {
         PayslipFile file=jdbc.query("""
                 SELECT p.file_object_id,p.institution_id
@@ -203,6 +221,6 @@ public class PayrollSensitiveAccessService {
     public record PayslipView(UUID payslipId,UUID fileId,UUID staffProfileId,String staffCode,
             String staffName,YearMonth month,UUID institutionId) {}
     public record BankExport(String filename,String csv) {}
-    private record PayslipFile(UUID fileId,UUID institutionId) {}
+    private record PayslipFile(UUID fileId,UUID staffProfileId) {}
     private record BankLine(UUID staffProfileId,String staffCode,String staffName,java.math.BigDecimal netAmount) {}
 }
