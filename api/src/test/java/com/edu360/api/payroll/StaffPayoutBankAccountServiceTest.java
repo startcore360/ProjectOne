@@ -99,6 +99,27 @@ class StaffPayoutBankAccountServiceTest {
     }
 
     @Test
+    void runChecklistIncludesFormerPayrollLineStaffWithMissingApprovedBankDetails() throws Exception {
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),staff=UUID.randomUUID(),run=UUID.randomUUID();
+        when(jdbc.query(anyString(),any(RowMapper.class),eq(tenant),eq(institution),eq(run))).thenAnswer(invocation->{
+            @SuppressWarnings("unchecked") RowMapper<Object> mapper=invocation.getArgument(1);
+            ResultSet rs=mock(ResultSet.class);
+            when(rs.getObject("staff_profile_id",UUID.class)).thenReturn(staff);
+            when(rs.getString("staff_code")).thenReturn("FORMER-1");
+            when(rs.getString("full_name")).thenReturn("Former staff member");
+            when(rs.getString("account_last4")).thenReturn(null);
+            return List.of(mapper.mapRow(rs,0));
+        });
+
+        var rows=service.adminAccountsForRun(tenant,new TenantPrincipal(tenant,user,null,null,false),institution,run);
+
+        assertEquals(1,rows.size());
+        assertEquals("MISSING",rows.get(0).status());
+        assertNull(rows.get(0).maskedAccountNumber());
+        verify(access).authorizeSalaryView(any(),eq(institution),eq(staff));
+    }
+
+    @Test
     void bankChangeRequestCreatesPendingSharedInboxApproval() throws Exception {
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),staff=UUID.randomUUID();
         TenantContext.set(tenant,IsolationMode.SHARED,null,"LIST",Set.of(institution),"TEACHER",ScopeType.INSTITUTION);
