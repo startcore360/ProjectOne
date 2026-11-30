@@ -369,7 +369,7 @@ public class OwnerSummaryService {
         }
         steps.add(new SetupStep("staff", college ? "Faculty added" : "Staff added", staff != null && staff > 0, "/university/staff", "Add staff and complete their profiles."));
         steps.add(new SetupStep("staff_category", "Staff category set", category, "/university/staff", "Classify teaching, non-teaching and contract staff."));
-        steps.add(new SetupStep("principal_approver", "Principal's leave approver assigned", approver, institutionDetail, "Choose who reviews the Principal's own leave."));
+        steps.add(new SetupStep("principal_approver", "Principal's leave approver assigned", approver, institutionList, "Choose who reviews the Principal's own leave in Institutions."));
         steps.add(new SetupStep("attendance_location", "Attendance location set", location,
                 institutionId == null ? institutionList : "/university/institutions/" + institutionId + "/staff-attendance/rules",
                 "Set the institution's GPS attendance area and time zone."));
