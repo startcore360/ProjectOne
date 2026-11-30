@@ -35,4 +35,128 @@ DO $$ DECLARE n integer; BEGIN
  IF (SELECT is_nullable FROM information_schema.columns WHERE table_schema='app' AND table_name='payroll_salary_view_audit' AND column_name='staff_profile_id')<>'YES' THEN RAISE EXCEPTION 'DB-C6-89-16: salary structure views must be auditable without a staff-line subject'; END IF;
  IF position('PAYSLIP' in pg_get_constraintdef((SELECT oid FROM pg_constraint WHERE conrelid='app.file_object'::regclass AND conname='ck_file_object_purpose'))) = 0 THEN RAISE EXCEPTION 'DB-C6-89-09: payslip files must use the protected file purpose'; END IF;
 END $$;
+
+-- Runtime fixture: exercise the run guard, locked-line guard, unlock single-use,
+-- immutable salary audit and populated-row tenant/institution RLS boundaries.
+DO $fixture$
+DECLARE
+  t uuid := '44444444-4444-4444-8444-444444444441';
+  i uuid := '44444444-4444-4444-8444-444444444442';
+  creator uuid := '44444444-4444-4444-8444-444444444443';
+  payee uuid := '44444444-4444-4444-8444-444444444444';
+  staff uuid := '44444444-4444-4444-8444-444444444445';
+  locked_run uuid := '44444444-4444-4444-8444-444444444446';
+  locked_line uuid := '44444444-4444-4444-8444-444444444447';
+  unlock_id uuid := '44444444-4444-4444-8444-444444444448';
+  unlock_approval uuid := '44444444-4444-4444-8444-444444444449';
+  submitted_run uuid := '44444444-4444-4444-8444-444444444450';
+  submitted_line uuid := '44444444-4444-4444-8444-444444444451';
+  payroll_approval uuid := '44444444-4444-4444-8444-444444444452';
+  payslip_id uuid := '44444444-4444-4444-8444-444444444453';
+  audit_id uuid := '44444444-4444-4444-8444-444444444454';
+BEGIN
+  PERFORM set_config('app.tenant_id',t::text,true);
+  PERFORM set_config('app.institution_scope','LIST',true);
+  PERFORM set_config('app.institution_ids',i::text,true);
+  INSERT INTO app.tenant_local(tenant_id,tenant_type) VALUES(t,'STANDALONE_SCHOOL');
+  INSERT INTO app.user_account(tenant_id,user_account_id,user_type,display_name,created_by,updated_by)
+    VALUES(t,creator,'STAFF','C6 payroll creator',creator,creator),
+          (t,payee,'STAFF','C6 payroll payee',creator,creator);
+  INSERT INTO app.institution(tenant_id,institution_id,institution_type,institution_code,institution_name,
+    created_by,updated_by) VALUES(t,i,'SCHOOL','C6LOCK','C6 lock fixture',creator,creator);
+  INSERT INTO app.staff_profile(tenant_id,staff_profile_id,user_account_id,staff_code,full_name,created_by,updated_by)
+    VALUES(t,staff,payee,'C6-LOCK-STAFF','C6 lock fixture',creator,creator);
+  INSERT INTO app.payroll_run(tenant_id,payroll_run_id,institution_id,payroll_month,status,created_by,locked_at)
+    VALUES(t,locked_run,i,DATE '2026-02-01','LOCKED',creator,now());
+  INSERT INTO app.payroll_line(tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
+    working_days,basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note)
+    VALUES(t,locked_line,locked_run,i,staff,20,1000,0,0,0,1000,1000,'C6 locked fixture');
+  INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
+    subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
+    VALUES(t,unlock_approval,i,'PAYROLL_UNLOCK_SCHOOL','PAYROLL_UNLOCK_REQUEST',unlock_id,
+      creator,'SCHOOL_ADMIN','PENDING',creator,creator);
+  INSERT INTO app.payroll_unlock_request(tenant_id,payroll_unlock_request_id,payroll_run_id,institution_id,
+    approval_request_id,reason,status,requested_by)
+    VALUES(t,unlock_id,locked_run,i,unlock_approval,'C6 SQL unlock fixture','PENDING',creator);
+
+  INSERT INTO app.payroll_run(tenant_id,payroll_run_id,institution_id,payroll_month,status,created_by,
+    approval_request_id)
+    VALUES(t,submitted_run,i,DATE '2026-03-01','SUBMITTED',creator,payroll_approval);
+  INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
+    subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
+    VALUES(t,payroll_approval,i,'PAYROLL_RUN_SCHOOL','PAYROLL_RUN',submitted_run,
+      creator,'SCHOOL_ADMIN','PENDING',creator,creator);
+  INSERT INTO app.payroll_line(tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
+    working_days,basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note)
+    VALUES(t,submitted_line,submitted_run,i,staff,20,1000,0,0,0,1000,1000,'C6 submitted fixture');
+  INSERT INTO app.payroll_payslip(tenant_id,payroll_payslip_id,payroll_run_id,payroll_line_id,
+    institution_id,staff_profile_id,generated_by)
+    VALUES(t,payslip_id,locked_run,locked_line,i,staff,creator);
+  INSERT INTO app.payroll_salary_view_audit(tenant_id,payroll_salary_view_audit_id,institution_id,
+    staff_profile_id,viewer_user_id,view_kind)
+    VALUES(t,audit_id,i,staff,creator,'PAYSLIP');
+
+  BEGIN
+    UPDATE app.payroll_line SET net_amount=900 WHERE tenant_id=t AND payroll_line_id=locked_line;
+    RAISE EXCEPTION 'DB-C6-89-20: a locked payroll line was changed without an unlock';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE app.payroll_run SET status='APPROVED',approved_by=payee,approved_at=now(),row_version=row_version+1
+     WHERE tenant_id=t AND payroll_run_id=submitted_run;
+    RAISE EXCEPTION 'DB-C6-89-21: a staff payee approved their own payroll line';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE app.payroll_salary_view_audit SET view_kind='BANK_EXPORT'
+     WHERE tenant_id=t AND payroll_salary_view_audit_id=audit_id;
+    RAISE EXCEPTION 'DB-C6-89-22: a salary-view audit row was changed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM app.payroll_salary_view_audit
+     WHERE tenant_id=t AND payroll_salary_view_audit_id=audit_id;
+    RAISE EXCEPTION 'DB-C6-89-23: a salary-view audit row was deleted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+
+  UPDATE app.payroll_unlock_request SET status='APPROVED',decided_at=now(),
+    decided_by=payee,decision_note='Independent C6 SQL approval'
+   WHERE tenant_id=t AND payroll_unlock_request_id=unlock_id;
+  UPDATE app.payroll_run SET status='DRAFT',row_version=row_version+1
+   WHERE tenant_id=t AND payroll_run_id=locked_run;
+  IF (SELECT status FROM app.payroll_unlock_request
+       WHERE tenant_id=t AND payroll_unlock_request_id=unlock_id) <> 'USED' THEN
+    RAISE EXCEPTION 'DB-C6-89-24: approved unlock was not consumed exactly once';
+  END IF;
+  BEGIN
+    UPDATE app.payroll_unlock_request SET status='APPROVED'
+     WHERE tenant_id=t AND payroll_unlock_request_id=unlock_id;
+    RAISE EXCEPTION 'DB-C6-89-25: a used unlock request was reused';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END
+$fixture$;
+
+SET LOCAL ROLE edu_app;
+SELECT set_config('app.tenant_id','55555555-5555-4555-8555-555555555555',true);
+SELECT set_config('app.institution_scope','LIST',true);
+SELECT set_config('app.institution_ids','44444444-4444-4444-8444-444444444442',true);
+DO $runtime$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM app.payroll_payslip
+   WHERE payroll_payslip_id='44444444-4444-4444-8444-444444444453';
+  IF n<>0 THEN RAISE EXCEPTION 'DB-C6-89-26: another tenant can read a payslip'; END IF;
+  SELECT count(*) INTO n FROM app.payroll_salary_view_audit
+   WHERE payroll_salary_view_audit_id='44444444-4444-4444-8444-444444444454';
+  IF n<>0 THEN RAISE EXCEPTION 'DB-C6-89-27: another tenant can read salary access audit rows'; END IF;
+  PERFORM set_config('app.tenant_id','44444444-4444-4444-8444-444444444441',true);
+  PERFORM set_config('app.institution_ids','66666666-6666-4666-8666-666666666666',true);
+  SELECT count(*) INTO n FROM app.payroll_payslip
+   WHERE payroll_payslip_id='44444444-4444-4444-8444-444444444453';
+  IF n<>0 THEN RAISE EXCEPTION 'DB-C6-89-28: another institution can read a payslip'; END IF;
+END
+$runtime$;
+RESET ROLE;
 ROLLBACK;
