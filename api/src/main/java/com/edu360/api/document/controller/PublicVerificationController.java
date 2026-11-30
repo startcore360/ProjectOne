@@ -10,13 +10,13 @@ import com.edu360.api.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/public/certificates")
+@RequestMapping("/api/public")
 @RequiredArgsConstructor
 public class PublicVerificationController {
     private final CertificateService certificates;
     private final IdCardService idCards;
 
-    @GetMapping("/verify/{code}")
+    @GetMapping("/certificates/verify/{code}")
     public ResponseEntity<CertificateService.PublicVerification> verify(@PathVariable String code) {
         CertificateService.PublicVerification result = certificates.verifyPublic(code);
         if (result == null) throw new ResourceNotFoundException("Certificate not found.");
