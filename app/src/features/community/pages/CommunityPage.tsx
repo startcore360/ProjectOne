@@ -382,6 +382,8 @@ export default function CommunityPage() {
           </Panel>}
         {currentEvent&&<Panel title="Event details" description="Registration, attendance and post-event gallery">
           <p>{currentEvent.title}</p><p>{currentEvent.description}</p><p>{formatDate(currentEvent.starts_at)} · {currentEvent.place}</p>
+          {canRsvp&&currentEvent.status==="APPROVED"&&(!currentEvent.my_rsvp_status||currentEvent.my_rsvp_status==="CANCELLED")&&<Button size="sm" disabled={busy} onClick={()=>void rsvp(currentEvent)}>RSVP for this event</Button>}
+          {canRsvp&&currentEvent.status==="APPROVED"&&currentEvent.my_rsvp_status&&currentEvent.my_rsvp_status!=="CANCELLED"&&<div style={{display:"flex",gap:8,alignItems:"center"}}><Badge>{currentEvent.my_rsvp_status==="WAITLISTED"?"Waiting list":"Registered"}</Badge><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(currentEvent)}>Cancel RSVP</Button></div>}
           {currentEventManager&&currentEvent.status==="APPROVED"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void completeEvent()}>Mark event complete</Button>}
           {currentEventManager&&currentEvent.status==="APPROVED"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void sendReminder()}>Send reminder</Button>}
           {currentEventManager&&currentEvent.status==="APPROVED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
