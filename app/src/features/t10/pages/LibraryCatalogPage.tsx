@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
 import {
   t10Api, type BookCopy, type CatalogBook, type Circulation, type FinePolicy,
   type LibraryFine, type LibraryReservation,
@@ -23,6 +24,9 @@ export default function LibraryCatalogPage() {
   const [circulations, setCirculations] = useState<Circulation[]>([]);
   const [fines, setFines] = useState<LibraryFine[]>([]);
   const [reservations, setReservations] = useState<LibraryReservation[]>([]);
+  const [overdue, setOverdue] = useState<Array<{ circulation_id: string; title: string; borrower_user_id: string; borrower_role: string; due_date: string; calendar_days_overdue: number; accrued_fine: number }>>([]);
+  const [borrowers, setBorrowers] = useState<UserSummary[]>([]);
+  const [renewalDueDates, setRenewalDueDates] = useState<Record<string, string>>({});
   const [policy, setPolicy] = useState<FinePolicy | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -58,7 +62,10 @@ export default function LibraryCatalogPage() {
     try {
       const catalog = await t10Api.catalog(tenant, institution, query);
       setBooks(catalog);
-      if (can("BOOK_ISSUE_RETURN")) setCirculations(await t10Api.circulations(tenant, institution));
+      if (can("BOOK_ISSUE_RETURN")) {
+        setCirculations(await t10Api.circulations(tenant, institution));
+        setOverdue(await t10Api.overdue(tenant, institution));
+      }
       if (can("RESERVATION_MANAGE")) setReservations(await t10Api.reservations(tenant, institution));
       if (can("FINE_COLLECT")) setFines(await t10Api.fines(tenant, institution));
       if (can("LIBRARY_SETTINGS_SET")) {
@@ -78,6 +85,14 @@ export default function LibraryCatalogPage() {
   }, [tenant, institution, query, can]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!tenant) return;
+    userManagementService.listUsers(tenant, { scopeType: "TENANT" })
+      .then((result) => setBorrowers(result.data?.users ?? []))
+      .catch(() => setBorrowers([]));
+  }, [tenant]);
+
+  const borrowerName = (userId: string) => borrowers.find((person) => person.userAccountId === userId)?.displayName ?? "Assigned member";
 
   const loadCopies = useCallback(async (bookId: string) => {
     if (!tenant || !institution || !bookId) { setCopies([]); return; }
@@ -107,7 +122,7 @@ export default function LibraryCatalogPage() {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
     try { await task(); setNotice(success); await load(); }
-    catch { setError("The operation could not be completed. Verify the entered IDs and permissions."); }
+    catch { setError("The operation could not be completed. Check the selected records and permissions, then contact your Admin if it continues."); }
     finally { setBusy(false); }
   }
 
@@ -171,7 +186,7 @@ export default function LibraryCatalogPage() {
         <label>Available copy <select required value={issueCopyId} onChange={(e) => setIssueCopyId(e.target.value)}>
           <option value="">Select copy</option>{copies.map((copy) => <option key={copy.id} value={copy.id}>{copy.accession_number}</option>)}
         </select></label>
-        <label>Borrower user ID <input required value={borrowerId} onChange={(e) => setBorrowerId(e.target.value)} /></label>
+        <label>Borrower <select required value={borrowerId} onChange={(e) => setBorrowerId(e.target.value)}><option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}</select></label>
         <label>Due date <input required type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
         <button type="submit" disabled={busy || !issueCopyId}>Issue book</button>
       </form>
@@ -180,7 +195,7 @@ export default function LibraryCatalogPage() {
     {can("BOOK_ISSUE_RETURN") && <section className="app-panel">
       <h2>Circulation register</h2>
       <div className="app-table-wrap"><table><thead><tr><th>Book / Copy</th><th>Borrower</th><th>Due</th><th>Status</th><th>Accrued fine</th><th>Action</th></tr></thead>
-        <tbody>{circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{item.borrower_user_id}</td><td>{item.due_date}</td><td>{item.status}</td><td>{Number(item.current_fine).toFixed(2)}</td><td>{!item.returned_at && <button type="button" disabled={busy} onClick={() => {
+        <tbody>{circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td><td>{item.status}</td><td>{Number(item.current_fine).toFixed(2)}</td><td>{!item.returned_at && <button type="button" disabled={busy} onClick={() => {
           setBusy(true); setError(""); setNotice("");
           void t10Api.returnBook(tenant, institution, item.id).then(async () => { setNotice("Book returned; applicable overdue fine assessed."); await load(); })
             .catch(() => setError("Book return failed.")).finally(() => setBusy(false));
@@ -188,6 +203,24 @@ export default function LibraryCatalogPage() {
       </table></div>
     </section>}
 
+    {can("BOOK_ISSUE_RETURN") && <section className="app-panel">
+      <h2>Overdue register</h2>
+      <div className="app-table-wrap"><table><thead><tr><th>Book</th><th>Borrower</th><th>Due date</th><th>Days overdue</th><th>Fine</th><th>Renew</th></tr></thead>
+        <tbody>{overdue.map((item) => <tr key={item.circulation_id}>
+          <td>{item.title}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td>
+          <td>{item.calendar_days_overdue}</td><td>INR {Number(item.accrued_fine).toFixed(2)}</td>
+          <td><input aria-label={"New due date for " + item.title} type="date" value={renewalDueDates[item.circulation_id] ?? ""} onChange={(e) => setRenewalDueDates((current) => ({ ...current, [item.circulation_id]: e.target.value }))} />
+            <button type="button" disabled={busy || !renewalDueDates[item.circulation_id]} onClick={() => {
+              setBusy(true); setError(""); setNotice("");
+              void t10Api.renewBook(tenant,institution,item.circulation_id,renewalDueDates[item.circulation_id])
+                .then(async () => { setNotice("The book renewal was recorded with the new due date."); await load(); })
+                .catch(() => setError("The book could not be renewed. Check the member renewal limit and reservation queue, then contact your Library Admin."))
+                .finally(() => setBusy(false));
+            }}>Renew</button>
+          </td>
+        </tr>)}</tbody></table></div>
+      {!loading && overdue.length === 0 && <p>No overdue books need attention.</p>}
+    </section>}
     {can("RESERVATION_MANAGE") && <section className="app-panel">
       <h2>Reservations</h2>
       <form className="form-grid" onSubmit={(e) => submit(e, () => t10Api.reserveBook(tenant, {
@@ -196,10 +229,10 @@ export default function LibraryCatalogPage() {
         <label>Book <select required value={reserveBookId} onChange={(e) => setReserveBookId(e.target.value)}>
           <option value="">Select a book</option>{books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
         </select></label>
-        <label>Borrower user ID <input required value={reserveBorrowerId} onChange={(e) => setReserveBorrowerId(e.target.value)} /></label>
+        <label>Borrower <select required value={reserveBorrowerId} onChange={(e) => setReserveBorrowerId(e.target.value)}><option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}</select></label>
         <button type="submit" disabled={busy}>Reserve book</button>
       </form>
-      <ul>{reservations.map((r) => <li key={r.id}>{r.title} — queue #{r.queue_position} — {r.borrower_user_id}</li>)}</ul>
+      <ul>{reservations.map((r) => <li key={r.id}>{r.title} — queue #{r.queue_position} — {borrowerName(r.borrower_user_id)}</li>)}</ul>
     </section>}
 
     {can("LIBRARY_SETTINGS_SET") && <section className="app-panel">
@@ -226,7 +259,7 @@ export default function LibraryCatalogPage() {
     {can("FINE_COLLECT") && <section className="app-panel">
       <h2>Outstanding assessed fines</h2>
       <div className="app-table-wrap"><table><thead><tr><th>Book</th><th>Borrower</th><th>Fine</th><th>Outstanding</th><th>Action</th></tr></thead>
-        <tbody>{fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{fine.borrower_user_id}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
+        <tbody>{fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine.borrower_user_id)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
           <button type="button" disabled={busy} onClick={() => {
             setBusy(true); setError(""); setNotice("");
             void t10Api.payFine(tenant, institution, fine.id).then(async () => { setNotice("Fine paid in full."); await load(); })
