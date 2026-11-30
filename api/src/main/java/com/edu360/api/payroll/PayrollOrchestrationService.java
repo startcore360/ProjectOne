@@ -150,10 +150,12 @@ public class PayrollOrchestrationService {
                     .subtract(unpaidLeaveDays).max(ZERO);
             int present = Math.max(0, days.presentDays());
             int half = Math.max(0, days.halfDays());
-            int paidLeave = paidLeaveDays.setScale(0, RoundingMode.HALF_UP).intValue();
+            BigDecimal paidLeave = paidLeaveDays;
             int eligible = eligibleDates.size();
-            if (present + half * 0.5 + paidLeave > eligible) {
-                paidLeave = Math.max(0, eligible - present - half / 2);
+            BigDecimal paidDayTotal = BigDecimal.valueOf(present).add(BigDecimal.valueOf(half).multiply(new BigDecimal("0.5"))).add(paidLeave);
+            if (paidDayTotal.compareTo(BigDecimal.valueOf(eligible)) > 0) {
+                paidLeave = BigDecimal.valueOf(eligible).subtract(BigDecimal.valueOf(present))
+                        .subtract(BigDecimal.valueOf(half).multiply(new BigDecimal("0.5"))).max(ZERO);
             }
 
             var result = calculator.calculate(new PayrollCalculationService.PayrollInput(
@@ -169,10 +171,11 @@ public class PayrollOrchestrationService {
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """, tenantId, UUID.randomUUID(), runId, institutionId, member.id(),
                     present, half, paidLeave, result.lossOfPayDays(), workingCount,
-                    mix.basicMonthly().multiply(BigDecimal.valueOf(eligible))
+                    result.basicAmount().multiply(BigDecimal.valueOf(eligible))
                             .divide(BigDecimal.valueOf(workingCount), MONEY_SCALE, RoundingMode.HALF_UP),
-                    result.gross().subtract(result.componentDeductions()).setScale(MONEY_SCALE, RoundingMode.HALF_UP),
-                    result.deductions(), result.lossOfPayAmount(), result.gross(), result.net(), note);
+                    result.gross().subtract(result.basicAmount().multiply(BigDecimal.valueOf(eligible))
+                            .divide(BigDecimal.valueOf(workingCount), MONEY_SCALE, RoundingMode.HALF_UP)),
+                    result.componentDeductions(), result.lossOfPayAmount(), result.gross(), result.net(), note);
         }
     }
 
