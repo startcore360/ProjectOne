@@ -537,7 +537,9 @@ public class ApprovalInboxService {
                 || "SALARY_CHANGE_REQUEST".equalsIgnoreCase(request.getSubjectType())
                 || "PAYROLL_RUN".equalsIgnoreCase(request.getSubjectType())
                 || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(request.getSubjectType())
-                || "STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(request.getSubjectType())) {
+                || "STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(request.getSubjectType())
+                || "COMMUNITY_POST".equalsIgnoreCase(request.getProcessCode())
+                || "EVENT".equalsIgnoreCase(request.getProcessCode())) {
             ApprovalOutcomeHandler handler = outcomeHandlers.stream().filter(candidate -> candidate.supports(request))
                     .findFirst().orElseThrow(() -> new BusinessRuleViolationException(
                             "APPROVAL_HANDLER_NOT_REGISTERED",
