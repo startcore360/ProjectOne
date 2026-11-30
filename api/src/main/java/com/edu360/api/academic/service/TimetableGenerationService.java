@@ -461,7 +461,7 @@ public class TimetableGenerationService {
                  WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
                 """, tenantId, institutionId, runId);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the timetable page and try again.");
+            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the timetable page and try again; contact your institution Admin if it remains unavailable.");
         }
         UUID departmentId = (UUID) run.get("department_id");
         authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", departmentId);
@@ -486,7 +486,7 @@ public class TimetableGenerationService {
                  FOR UPDATE
                 """, tenantId, institutionId, runId);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the page and try again.");
+            throw new ResourceNotFoundException("The timetable draft was not found. Refresh the page and try again; contact your institution Admin if it remains unavailable.");
         }
         UUID sessionId = (UUID) run.get("academic_session_id");
         String scopeType = String.valueOf(run.get("scope_type"));
@@ -704,7 +704,7 @@ public class TimetableGenerationService {
                    AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
                 """, tenantId, institutionId, subjectAllocationId, date, date);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("The subject allocation is no longer active. Refresh the timetable and try again.");
+            throw new ResourceNotFoundException("The subject allocation is no longer active. Refresh the timetable and ask your institution Admin to review the current allocation.");
         }
         UUID sessionId = (UUID) target.get("academic_session_id");
         if (department != null && !department.equals(allocationDepartment(tenantId, institutionId, subjectAllocationId, sessionId))) {
@@ -1133,7 +1133,7 @@ public class TimetableGenerationService {
              WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.subject_allocation_id=?
                AND sa.status='ACTIVE' AND (?::uuid IS NULL OR co.academic_session_id=?)
             """, (rs, n) -> rs.getObject(1, UUID.class), tenantId, institutionId, allocationId, sessionId, sessionId);
-        if (values.isEmpty()) throw new ResourceNotFoundException("The active subject allocation was not found. Refresh allocations and try again.");
+        if (values.isEmpty()) throw new ResourceNotFoundException("The active subject allocation was not found. Refresh allocations and ask your institution Admin to review the current allocation.");
         return values.get(0);
     }
 
@@ -1185,14 +1185,14 @@ public class TimetableGenerationService {
     private UserRoleAssignment authorize(UUID tenantId, TenantPrincipal actor, UUID institutionId, String action, UUID departmentId) {
         RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
         UserRoleAssignment active = permissions.activeAssignment(principal)
-                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable setup."));
+                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable setup. Contact your institution Admin if your access needs review."));
         RbacScope scope = switch (active.getScopeType()) {
             case TENANT -> RbacScope.tenant();
             case INSTITUTION -> RbacScope.institution(institutionId);
             case DEPARTMENT -> {
                 UUID targetDepartment = departmentId;
                 if (targetDepartment == null || !targetDepartment.equals(active.getDepartmentId())) {
-                    throw new UnauthorizedException("This timetable operation is outside your assigned department.");
+                    throw new UnauthorizedException("This timetable operation is outside your assigned department. Contact your institution Admin if your department assignment should be updated.");
                 }
                 yield RbacScope.department(institutionId, targetDepartment);
             }
@@ -1269,13 +1269,13 @@ public class TimetableGenerationService {
              WHERE tenant_id=? AND role_definition_id=? AND status='ACTIVE'
             """, String.class, tenantId, assignment.getRoleDefinitionId());
         if (roleCode == null || !roleCode.toUpperCase(java.util.Locale.ROOT).contains("ADMIN")) {
-            throw new UnauthorizedException("Only an institution Admin can confirm publication of an automatic timetable draft.");
+            throw new UnauthorizedException("Only an institution Admin can confirm publication of an automatic timetable draft. Ask your institution Admin to review and confirm the draft.");
         }
     }
 
     private UUID activeDepartment(UUID tenantId, TenantPrincipal actor) {
         UserRoleAssignment active = permissions.activeAssignment(new RbacPrincipal(tenantId, actor.userAccountId()))
-                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable access."));
+                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable access. Contact your institution Admin if your access needs review."));
         return "DEPARTMENT".equals(active.getScopeType().name()) ? active.getDepartmentId() : null;
     }
 
