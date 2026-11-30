@@ -169,7 +169,19 @@ public class StaffAttendanceEndOfDayJob {
                     checkIn, capture == null ? null : capture.checkinId(), workedMinutes,
                     shiftStart.atZone(zone).toOffsetDateTime(), shiftEnd.atZone(zone).toOffsetDateTime(),
                     status,true,systemActor,systemActor);
-            if (inserted == 1) created++; else unchanged++;
+            if (inserted == 1) created++;
+            else {
+                UUID existingInstitution = jdbc.query("""
+                    SELECT institution_id FROM app.staff_daily_attendance
+                     WHERE tenant_id=? AND staff_user_id=? AND attendance_date=?
+                    """,rs -> rs.next() ? rs.getObject(1,UUID.class) : null,
+                        institution.tenantId(),staffId,day);
+                if (existingInstitution != null && !institution.institutionId().equals(existingInstitution)) {
+                    throw new BusinessRuleViolationException("STAFF_ATTENDANCE_DAY_ALREADY_RECORDED_IN_ANOTHER_INSTITUTION",
+                            "This staff member already has an attendance record for the selected institution day.");
+                }
+                unchanged++;
+            }
         }
         return new int[] {created, finalized, unchanged};
     }
