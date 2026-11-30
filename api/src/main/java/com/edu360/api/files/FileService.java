@@ -234,7 +234,8 @@ public class FileService {
                     "GRIEVANCE_EVIDENCE_VIEW", scope, RbacTarget.NONE);
             case DISCIPLINARY_EVIDENCE -> permissions.authorize(caller,
                     "DISCIPLINARY_INCIDENT_VIEW", scope, RbacTarget.NONE);
-            case STAFF_ATTENDANCE_SELFIE -> { /* accessPolicy already checked owner, routed approver or review holder */ }\n            case COMMUNITY_MEDIA -> { /* audience-scoped CommunityFileAccessPolicy has checked the owning post or gallery event */ }
+            case STAFF_ATTENDANCE_SELFIE -> { /* accessPolicy already checked owner, routed approver or review holder */ }
+            case COMMUNITY_MEDIA -> { /* audience-scoped CommunityFileAccessPolicy has checked the owning post or gallery event */ }
             case PAYSLIP -> { /* accessPolicy has checked self ownership or authorised salary-view access */ }
         }
         if (purpose == FilePurpose.PAYSLIP) {
