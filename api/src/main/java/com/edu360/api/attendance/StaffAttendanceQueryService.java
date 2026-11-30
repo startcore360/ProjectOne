@@ -55,6 +55,12 @@ public class StaffAttendanceQueryService {
     }
 
     @Transactional(readOnly = true)
+    public PrincipalAttendanceDashboardReadPort.DashboardCounts dashboardCounts(
+            UUID tenantId, UUID institutionId, LocalDate date) {
+        return dashboard.countsFor(tenantId,institutionId,date);
+    }
+
+    @Transactional(readOnly = true)
     public List<MonthlyRow> report(UUID tenantId, UUID institutionId, YearMonth month) {
         return jdbc.query("""
             SELECT p.full_name,
