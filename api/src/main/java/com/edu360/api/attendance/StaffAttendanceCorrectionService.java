@@ -1,0 +1,129 @@
+package com.edu360.api.attendance;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.edu360.api.approval.ApprovalRequest;
+import com.edu360.api.approval.ApprovalRequestId;
+import com.edu360.api.approval.ApprovalRequestRepository;
+import com.edu360.api.approval.ApprovalStep;
+import com.edu360.api.approval.ApprovalStepId;
+import com.edu360.api.approval.ApprovalStepRepository;
+import com.edu360.api.attendance.staffcheckin.InstitutionAttendanceLocation;
+import com.edu360.api.attendance.staffcheckin.InstitutionAttendanceLocationRepository;
+import com.edu360.api.attendance.staffcheckin.StaffCheckinApproverResolver;
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.institution.Institution;
+import com.edu360.api.institution.InstitutionRepository;
+import com.edu360.api.institution.StaffAssignment;
+import com.edu360.api.institution.StaffAssignmentRepository;
+import com.edu360.api.institution.StaffProfile;
+import com.edu360.api.institution.StaffProfileRepository;
+import com.edu360.api.tenant.TenantContext;
+
+/** Creates correction requests in the shared approval engine; decisions are applied by the outcome handler. */
+@Service
+public class StaffAttendanceCorrectionService {
+    public static final String SUBJECT = "ATTENDANCE_CORRECTION_REQUEST";
+    public static final String PROCESS_SCHOOL = "ATTENDANCE_CORRECTION_SCHOOL";
+    public static final String PROCESS_COLLEGE = "ATTENDANCE_CORRECTION_COLLEGE";
+
+    private final JdbcTemplate jdbc;
+    private final StaffProfileRepository staffProfiles;
+    private final StaffAssignmentRepository assignments;
+    private final InstitutionRepository institutions;
+    private final InstitutionAttendanceLocationRepository locations;
+    private final StaffCheckinApproverResolver approvers;
+    private final ApprovalRequestRepository approvalRequests;
+    private final ApprovalStepRepository approvalSteps;
+
+    public StaffAttendanceCorrectionService(JdbcTemplate jdbc, StaffProfileRepository staffProfiles,
+            StaffAssignmentRepository assignments, InstitutionRepository institutions,
+            InstitutionAttendanceLocationRepository locations, StaffCheckinApproverResolver approvers,
+            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
+        this.jdbc=jdbc; this.staffProfiles=staffProfiles; this.assignments=assignments; this.institutions=institutions;
+        this.locations=locations; this.approvers=approvers; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
+    }
+
+    @Transactional
+    public CorrectionCreated request(UUID tenantId, TenantPrincipal principal, CorrectionRequest request) {
+        if (request == null || request.attendanceDate() == null || request.reason() == null
+                || request.reason().trim().length() < 10 || request.reason().trim().length() > 1000
+                || (request.checkInAt() == null && request.checkOutAt() == null)
+                || (request.checkOutAt() != null && request.checkInAt() != null
+                    && request.checkOutAt().isBefore(request.checkInAt()))) {
+            throw new BusinessRuleViolationException("INVALID_ATTENDANCE_CORRECTION",
+                    "Choose a School day, provide at least one corrected time, and enter a reason of 10 to 1000 characters.");
+        }
+        UUID requester = principal.userAccountId();
+        StaffProfile profile = staffProfiles.findByIdTenantIdAndUserAccountId(tenantId, requester)
+                .orElseThrow(() -> new ResourceNotFoundException("Staff profile not found"));
+        List<StaffAssignment> active = assignments.findByTenantIdAndStaffProfileIdOrderByEffectiveFromDesc(
+                tenantId, profile.getId().getStaffProfileId()).stream()
+                .filter(a -> "ACTIVE".equalsIgnoreCase(a.getStatus()))
+                .filter(a -> a.getEffectiveTo() == null || !a.getEffectiveTo().isBefore(request.attendanceDate()))
+                .toList();
+        UUID scopedInstitution = TenantContext.isSet() ? TenantContext.currentInstitutionIds().stream().findFirst().orElse(null) : null;
+        StaffAssignment assignment = active.stream()
+                .filter(a -> scopedInstitution == null || scopedInstitution.equals(a.getInstitutionId()))
+                .findFirst().orElseThrow(() -> new BusinessRuleViolationException("STAFF_ASSIGNMENT_REQUIRED",
+                        "An active institution assignment is required to request an attendance correction."));
+        UUID institutionId = assignment.getInstitutionId();
+        Institution institution = institutions.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Institution not found"));
+        InstitutionAttendanceLocation location = locations.findByTenantIdAndInstitutionId(tenantId, institutionId)
+                .orElseThrow(() -> new BusinessRuleViolationException("ATTENDANCE_LOCATION_REQUIRED",
+                        "The institution attendance configuration is required before a correction can be routed."));
+        String activeRole = TenantContext.currentActiveRoleCode();
+        if (activeRole == null || activeRole.isBlank()) throw new BusinessRuleViolationException(
+                "ACTIVE_ROLE_REQUIRED", "Choose an active role before requesting a correction.");
+        var route = approvers.firstApprover(tenantId, activeRole, assignment, institution, location);
+        UUID correctionId = UUID.randomUUID(), approvalId = UUID.randomUUID();
+        String process = institution.getInstitutionType() != null
+                && institution.getInstitutionType().toUpperCase(java.util.Locale.ROOT).contains("SCHOOL")
+                    ? PROCESS_SCHOOL : PROCESS_COLLEGE;
+        jdbc.update("""
+            INSERT INTO app.staff_attendance_correction_request
+              (tenant_id,correction_request_id,institution_id,staff_user_id,attendance_date,
+               requested_check_in_at,requested_check_out_at,reason,approval_request_id,requested_by)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
+            """, tenantId, correctionId, institutionId, requester, request.attendanceDate(),
+                request.checkInAt(), request.checkOutAt(), request.reason().trim(), approvalId, requester);
+        approvalRequests.save(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, approvalId))
+                .institutionId(institutionId).processCode(process).subjectType(SUBJECT).subjectId(correctionId)
+                .requestedByUserId(requester).requesterActiveRole(activeRole)
+                .status(route.isPresent() ? "PENDING" : "BLOCKED").currentStepNo((short)1)
+                .createdBy(requester).updatedBy(requester).build());
+        route.ifPresent(spec -> approvalSteps.save(ApprovalStep.builder()
+                .id(new ApprovalStepId(tenantId, UUID.randomUUID())).approvalRequestId(approvalId)
+                .stepNo((short)1).approverRoleCode(spec.roleCode()).approverUserId(spec.userId())
+                .decision("PENDING").createdBy(requester).updatedBy(requester).build()));
+        return new CorrectionCreated(correctionId, approvalId, route.isPresent() ? "PENDING" : "BLOCKED");
+    }
+
+    @Transactional(readOnly = true)
+    public List<CorrectionSummary> ownRequests(UUID tenantId, UUID staffUserId) {
+        return jdbc.query("""
+            SELECT correction_request_id,attendance_date,reason,requested_check_in_at,
+                   requested_check_out_at,approval_request_id,requested_at
+              FROM app.staff_attendance_correction_request
+             WHERE tenant_id=? AND requested_by=?
+             ORDER BY requested_at DESC
+            """, (rs,n) -> new CorrectionSummary(rs.getObject(1,UUID.class),rs.getDate(2).toLocalDate(),
+                    rs.getString(3),rs.getObject(4,java.time.OffsetDateTime.class)==null?null:rs.getObject(4,java.time.OffsetDateTime.class).toInstant(),
+                    rs.getObject(5,java.time.OffsetDateTime.class)==null?null:rs.getObject(5,java.time.OffsetDateTime.class).toInstant(),
+                    rs.getObject(6,UUID.class),rs.getTimestamp(7).toInstant()), tenantId, staffUserId);
+    }
+
+    public record CorrectionRequest(java.time.LocalDate attendanceDate, Instant checkInAt, Instant checkOutAt, String reason) {}
+    public record CorrectionCreated(UUID correctionRequestId, UUID approvalRequestId, String approvalStatus) {}
+    public record CorrectionSummary(UUID correctionRequestId, java.time.LocalDate attendanceDate, String reason,
+            Instant requestedCheckInAt, Instant requestedCheckOutAt, UUID approvalRequestId, Instant requestedAt) {}
+}
