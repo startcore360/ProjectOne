@@ -74,6 +74,25 @@ class OwnerSummaryServiceTest {
     }
 
     @Test
+    void collegeSetupGuideUsesSeparateProgramSemesterAndCourseSteps() {
+        when(jdbc.queryForObject(contains("SELECT institution_type"), any(SqlParameterSource.class), eq(String.class)))
+                .thenReturn("COLLEGE");
+
+        var extras = service.compute(tenantId, caller, 4L);
+
+        assertThat(extras.setup()).hasSize(13);
+        assertThat(extras.setup()).extracting(OwnerSummaryService.SetupStep::key)
+                .contains("program", "semester", "subjects", "staff_category", "principal_approver",
+                        "attendance_location", "leave_policy", "fees", "students");
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("program")).findFirst().orElseThrow().label())
+                .isEqualTo("Program");
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("semester")).findFirst().orElseThrow().label())
+                .isEqualTo("Semester");
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("subjects")).findFirst().orElseThrow().label())
+                .isEqualTo("Course");
+    }
+
+    @Test
     void roleWithoutLedgerActionGetsNoMoneyObjectOrMoneyMetricFields() {
         deny("LEDGER_VIEW");
         deny("STRUCTURE_MANAGE");
