@@ -27,7 +27,7 @@ export default function CommunityPage() {
   const [hiddenComments, setHiddenComments] = useState<Array<{community_comment_id:string;comment_text:string;hidden_at:string;hide_reason:string}>>([]);
   const [children, setChildren] = useState<Array<{student_profile_id:string;full_name:string;community_consent:boolean;event_gallery_consent:boolean}>>([]);
   const [consentReason, setConsentReason] = useState("");
-  const [section, setSection] = useState<Section>("feed");
+  const [section, setSection] = useState<Section>("feed");\n  const [eventView, setEventView] = useState<"list"|"calendar">("list");\n  const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -241,6 +241,11 @@ export default function CommunityPage() {
   };
 
   const currentEvent=events.find((event)=>event.community_event_id===selectedEvent);
+  const monthStart=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1);
+  const daysInMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
+  const calendarCells=Array.from({length:Math.ceil((monthStart.getDay()+daysInMonth)/7)*7},(_,index)=>index-monthStart.getDay()+1);
+  const monthLabel=calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"});
+
   const currentEventManager=Boolean(currentEvent&&(canApproveEvent||(canProposeEvent&&currentEvent.proposed_by_user_id===signedInUserId)));
   useEffect(()=>{
     let active=true;
@@ -345,8 +350,9 @@ export default function CommunityPage() {
           <Button onClick={()=>void proposeEvent()} busy={busy}>Submit event proposal</Button>
         </Panel>}
         {canApproveEvent&&<Notice tone="info" inline>Event proposals are reviewed in the <Link to="/approvals">existing approval inbox</Link>. An approved event is added to the academic calendar.</Notice>}
+        <Tabs items={[{id:"list",label:"List"},{id:"calendar",label:"Calendar"}]} activeId={eventView} onChange={(id)=>setEventView(id as "list"|"calendar")} ariaLabel="Event views"/>
         {events.length===0?<EmptyState title="No events scheduled" description="Approved events for your permitted audiences will appear here." icon="calendar" />:
-          <Panel title="Events and academic calendar" description="Approved events are shown from the existing academic calendar integration.">
+          eventView==="list"?<Panel title="Events and academic calendar" description="Approved events are shown from the existing academic calendar integration.">
             {events.map((event)=><div key={event.community_event_id} style={{padding:"12px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
               <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
                 <strong>{event.title}</strong><StatusBadge value={event.status}/>
@@ -361,6 +367,18 @@ export default function CommunityPage() {
                 {canRsvp&&event.status==="APPROVED"&&<Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(event)}>Cancel RSVP</Button>}
               </div>
             </div>)}
+          </Panel>:<Panel title={monthLabel} description="Events published to the existing academic calendar.">
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:12}}>
+              <Button size="sm" variant="secondary" onClick={()=>setCalendarMonth(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1))}>Previous month</Button>
+              <strong>{monthLabel}</strong>
+              <Button size="sm" variant="secondary" onClick={()=>setCalendarMonth(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1))}>Next month</Button>
+            </div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,minWidth:520,overflowX:"auto"}}>
+              {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day)=><strong key={day} style={{textAlign:"center",padding:6}}>{day}</strong>)}
+              {calendarCells.map((day,index)=><div key={index} style={{minHeight:78,border:"1px solid var(--eds-border, #ddd)",borderRadius:8,padding:5,background:day<1||day>daysInMonth?"var(--eds-surface-muted, transparent)":"transparent"}}>
+                {day>0&&day<=daysInMonth&&<><strong>{day}</strong>{events.filter((event)=>{const date=new Date(event.starts_at);return date.getFullYear()===calendarMonth.getFullYear()&&date.getMonth()===calendarMonth.getMonth()&&date.getDate()===day;}).map((event)=><button key={event.community_event_id} type="button" onClick={()=>setSelectedEvent(event.community_event_id)} style={{display:"block",width:"100%",textAlign:"left",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",border:0,background:"transparent",color:"var(--eds-link, inherit)",padding:"2px 0",cursor:"pointer"}}>{event.title}</button>)}</>}
+              </div>)}
+            </div>
           </Panel>}
         {currentEvent&&<Panel title="Event details" description="Registration, attendance and post-event gallery">
           <p>{currentEvent.title}</p><p>{currentEvent.description}</p><p>{formatDate(currentEvent.starts_at)} · {currentEvent.place}</p>
