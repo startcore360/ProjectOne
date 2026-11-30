@@ -126,7 +126,11 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
           <div className="app-content-grid">
             <RolePortalFeed title="Attendance" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/attendance`} emptyTitle="No attendance recorded" emptyMessage="No held attendance sessions are recorded for this child's current enrollment. Contact the Class Teacher or Faculty if this seems incorrect." description="LINKED CHILD · TERM TO DATE" />
             <RolePortalFeed title="Published results" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/results`} emptyTitle="No published results yet" emptyMessage="Results appear only after the institution publishes them. Contact the Class Teacher or Faculty for an update." description="PUBLISHED RESULTS ONLY" />
-            <RolePortalFeed title="Class notices" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/notices`} emptyTitle="No class notices" emptyMessage="There are no published notices for this child's class. Contact the Class Teacher or Faculty for urgent information." description="PUBLISHED TO PARENTS OF THIS CLASS" />
+            <Panel title="Class notices" description="PUBLISHED TO PARENTS OF THIS CLASS">
+              <Notice tone="info">
+                The action catalogue does not define a parent/student notice-read permission. Notices are withheld until an authorised read action is available. Contact the institution Admin for urgent information.
+              </Notice>
+            </Panel>
             {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <>
               <RolePortalFeed title="Fees due" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/fees`} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on this child's active fee account. Contact the Finance Office if you believe this is incorrect." description="OWN CHILD'S FEES · FEE_VIEW_OWN" />
               <RolePortalFeed title="Receipts" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/receipts`} emptyTitle="No receipts available" emptyMessage="No issued receipts were found for this child's fee account. Contact the Finance Office for payment records." description="ISSUED RECEIPTS" />
