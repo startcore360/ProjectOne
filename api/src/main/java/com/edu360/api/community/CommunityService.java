@@ -381,7 +381,7 @@ public class CommunityService {
                 rs->{List<String> values=new ArrayList<>();while(rs.next())values.add(rs.getString(1));return values;},p.tenantId(),event,p.userAccountId());
         if(!existing.isEmpty()&&!"CANCELLED".equals(existing.get(0))) return existing.get(0);
         UUID rsvp=UUID.randomUUID();
-        jdbc.update("insert into app.event_rsvp(tenant_id,event_rsvp_id,institution_id,event_id,user_account_id,status,created_by,updated_by) values(?,?,?,?,?,'WAITLISTED',?,?) on conflict(tenant_id,community_event_id,user_id) do update set status='WAITLISTED',waitlist_position=null,cancelled_at=null,updated_at=now(),updated_by=excluded.updated_by",
+        jdbc.update("insert into app.event_rsvp(tenant_id,event_rsvp_id,institution_id,event_id,user_account_id,status,created_by,updated_by) values(?,?,?,?,?,'WAITLISTED',?,?) on conflict(tenant_id,community_event_id,user_id) do update set status='WAITLISTED',waitlist_position=null,cancelled_at=null,registered_at=now(),updated_at=now(),updated_by=excluded.updated_by",
                 p.tenantId(),rsvp,institution,event,p.userAccountId(),p.userAccountId(),p.userAccountId());
         return jdbc.queryForObject("select status from app.event_rsvp where tenant_id=? and community_event_id=? and user_id=?",String.class,p.tenantId(),event,p.userAccountId());
     }
