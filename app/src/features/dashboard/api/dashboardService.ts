@@ -25,8 +25,8 @@ export type DashboardSetupStep = {
 };
 
 export type DashboardSummary = {
-  activeUsers: number;
-  activeSections: number;
+  activeUsers?: number | null;
+  activeSections?: number | null;
   totalStudents?: number | null;
   totalStaff?: number | null;
   money?: DashboardMoney | null;
