@@ -24,7 +24,7 @@ import jakarta.validation.constraints.Size;
 @RestController
 @RequestMapping({"/v1/tenants/{tenantId}/community","/api/tenants/{tenantId}/community"})
 public class CommunityController {
-    public record PostBody(@NotNull UUID institutionId,@NotBlank @Size(max=10000) String text,
+    public record PostBody(@NotNull UUID institutionId,@NotBlank @Size(max=5000) String text,
             @NotBlank String audienceKind,UUID audienceTargetId,List<UUID> fileIds,List<UUID> studentTags,
             boolean direct,boolean photoConsentDeclaration) {}
     public record CommentBody(@NotBlank @Size(max=3000) String text) {}
