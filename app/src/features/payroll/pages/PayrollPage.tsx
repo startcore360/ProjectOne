@@ -132,7 +132,7 @@ export default function PayrollPage() {
     } catch (err) {
       setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
     }
-  }, [tenantId, institutionId]);
+  }, [tenantId, institutionId, allowed]);
 
   useEffect(() => {
     if (selectedStaffId) void loadSalaryHistory(selectedStaffId);
