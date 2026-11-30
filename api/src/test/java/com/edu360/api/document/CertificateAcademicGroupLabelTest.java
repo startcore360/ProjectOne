@@ -42,13 +42,13 @@ class CertificateAcademicGroupLabelTest {
                 .thenReturn(RbacScope.institution(institution));
         when(permissions.can(any(RbacPrincipal.class), org.mockito.ArgumentMatchers.eq("CERTIFICATE_PREPARE"),
                 any(RbacScope.class), any())).thenReturn(PermissionDecision.allow());
-        doReturn(Map.of(
-                "institutionId", institution, "certificateNumber", "EDU-CERT-0001",
-                "issuedAt", OffsetDateTime.parse("2026-12-01T10:00:00Z"), "revoked", false,
-                "studentId", UUID.randomUUID(), "templateHtml", "<p>{{academicGroupLabel}}: {{academicGroup}}</p>",
-                "type", "BONAFIDE", "studentName", "Student Name", "institutionName", "Example",
-                "institutionType", institutionType, "programName", group, "academicGroup", group,
-                "academicGroupLabel", label))
+        doReturn(Map.ofEntries(
+                Map.entry("institutionId", institution), Map.entry("certificateNumber", "EDU-CERT-0001"),
+                Map.entry("issuedAt", OffsetDateTime.parse("2026-12-01T10:00:00Z")), Map.entry("revoked", false),
+                Map.entry("studentId", UUID.randomUUID()), Map.entry("templateHtml", "<p>{{academicGroupLabel}}: {{academicGroup}}</p>"),
+                Map.entry("type", "BONAFIDE"), Map.entry("studentName", "Student Name"), Map.entry("institutionName", "Example"),
+                Map.entry("institutionType", institutionType), Map.entry("programName", group), Map.entry("academicGroup", group),
+                Map.entry("academicGroupLabel", label)))
                 .when(jdbc).query(anyString(), any(ResultSetExtractor.class), any(Object[].class));
 
         CertificateService service = new CertificateService(jdbc, permissions,
