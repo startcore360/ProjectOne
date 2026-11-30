@@ -43,14 +43,8 @@ const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "curre
 export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const pendingApprovalCount = useAppSelector(selectPendingApprovalCount);
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
-  // The dashboard summary endpoint is tenant-wide (see its own comment above), so it is only
-  // actually correct when THIS user's own role assignment is itself tenant-scoped - true for the
-  // sole admin of a single-institution School/College tenant, but also false for the very same
-  // role codes when held by one college/school's admin inside a multi-institution university
-  // group, who would otherwise see the whole university's numbers mislabeled as their own
-  // institution's. scopeType (from /me/permissions, already loaded into Redux at login) is what
-  // tells the two apart; role code alone cannot.
-  const activeRoleScopeType = useAppSelector((s) => s.tenantPermissions.current?.scopeType);
+  // The server applies the authenticated tenant and institution RLS scope to every metric.
+  // Institution-scoped roles load only their own figures; tenant-wide counts are omitted for LIST scope.
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [institutionSummary, setInstitutionSummary] = useState<InstitutionSummary | null>(null);
   const [loading, setLoading] = useState(false);
@@ -113,7 +107,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     return () => {
       active = false;
     };
-  }, [role?.code, tenantId, refreshVersion, activeRoleScopeType]);
+  }, [role?.code, tenantId, refreshVersion]);
 
   if (!role) return null;
   const content = roleOverrides[role.code] ?? {
@@ -193,18 +187,32 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     return { value: String(value ?? 0), context: "Current institution total" };
   };
 
-  const liveMetrics: LiveMetric[] = metricSpecs.flatMap((spec) => {
-    const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ??
-      (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
-        : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
-          : summary?.metrics?.[spec.key]);
-    const moneyMetric = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"].includes(spec.key);
-    if (!base && moneyMetric && !metricOverrides[spec.key]) return [];
-    if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
-    if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
-    const formatted = formatMetric(spec.key, base.value);
-    return [{ ...spec, ...formatted, status: "SUCCESS" }];
-  });
+  const liveMetrics: LiveMetric[] = role.code === "UNIVERSITY_ADMIN" && institutionSummary
+    ? [
+        { key: "all-colleges", label: "All colleges", value: String(institutionSummary.total), context: "Tenant-wide institution total", icon: "building", href: "/university/institutions", status: "SUCCESS" },
+        { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions", status: "SUCCESS" },
+      ]
+    : metricSpecs.length > 0 ? metricSpecs.flatMap((spec) => {
+        const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ??
+          (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
+            : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
+              : summary?.metrics?.[spec.key]);
+        const moneyMetric = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"].includes(spec.key);
+        if (!base && moneyMetric && !metricOverrides[spec.key]) return [];
+        if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
+        if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
+        const formatted = formatMetric(spec.key, base.value);
+        return [{ ...spec, ...formatted, status: "SUCCESS" }];
+      })
+    : content.metrics.map((label, index) => ({
+        key: "placeholder-" + index,
+        label,
+        value: "—",
+        context: "Live data not connected for this metric",
+        icon: index === 1 ? "clock" as IconName : index === 2 ? "chart" as IconName : "home" as IconName,
+        href: "/dashboard",
+        status: "ERROR" as const,
+      }));
 
   const retryMetric = async (key: string) => {
     if (!tenantId) return;
@@ -271,7 +279,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
               <Button size="sm" variant="secondary" onClick={refresh}>Try again</Button>
             </div>
           )}
-          {summary && liveMetrics.length > 0 && (
+          {liveMetrics.length > 0 && !loadError && (
             <div className="kpi-grid">
               {liveMetrics.map((metric) => (
                 <article key={metric.key} className="app-dashboard__metric">
