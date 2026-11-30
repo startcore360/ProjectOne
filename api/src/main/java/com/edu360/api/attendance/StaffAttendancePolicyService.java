@@ -138,7 +138,8 @@ public class StaffAttendancePolicyService {
                 || r.minimumFullDayMinutes() < r.halfDayMinutes() || r.minimumFullDayMinutes() > 1440
                 || r.weeklyOffDays() == null || r.weeklyOffDays().stream().anyMatch(d -> d == null || d < 1 || d > 7)
                 || r.weeklyOffDays().stream().distinct().count() != r.weeklyOffDays().size()
-                || (r.alternateSaturdayOff() && r.alternateSaturdayAnchor() == null)
+                || (r.alternateSaturdayOff() && (r.alternateSaturdayAnchor() == null
+                    || r.alternateSaturdayAnchor().getDayOfWeek() != java.time.DayOfWeek.SATURDAY))
                 || r.shiftStart() == null || r.shiftEnd() == null || !r.shiftEnd().isAfter(r.shiftStart())
                 || r.timezone() == null || r.timezone().isBlank()) {
             throw new BusinessRuleViolationException("INVALID_ATTENDANCE_POLICY",
