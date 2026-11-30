@@ -150,7 +150,8 @@ DECLARE due_days integer;
 BEGIN
  SELECT escalation_after_days INTO due_days FROM app.grievance_escalation_policy
   WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id AND active=true;
- IF due_days IS NOT NULL AND NEW.escalation_due_at IS NULL THEN
+ due_days:=COALESCE(due_days,7);
+ IF NEW.escalation_due_at IS NULL THEN
   NEW.escalation_due_at:=NEW.submitted_at+make_interval(days=>due_days);
  END IF;
  RETURN NEW;
@@ -159,6 +160,13 @@ DROP TRIGGER IF EXISTS trg_grievance_escalation_deadline ON app.grievance_case;
 CREATE TRIGGER trg_grievance_escalation_deadline
  BEFORE INSERT ON app.grievance_case
  FOR EACH ROW EXECUTE FUNCTION app.fn_grievance_escalation_deadline();
+UPDATE app.grievance_case gc
+   SET escalation_due_at=gc.submitted_at+make_interval(days=>COALESCE((
+       SELECT p.escalation_after_days FROM app.grievance_escalation_policy p
+        WHERE p.tenant_id=gc.tenant_id AND p.institution_id=gc.institution_id AND p.active=true
+   ),7))
+ WHERE gc.escalation_due_at IS NULL AND gc.status NOT IN ('RESOLVED','DISMISSED');
+
 CREATE OR REPLACE VIEW app.v_grievance_escalation_due
 WITH (security_invoker=true) AS
  SELECT grievance_case_id,institution_id,case_number,status,submitted_at,escalation_due_at
