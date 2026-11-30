@@ -126,7 +126,7 @@ public class StaffDailyAttendanceService {
                 holiday, weeklyOff, leave, rules).orElse(StaffAttendanceStatusCalculator.Status.PRESENT);
         int changed = jdbc.update("""
             UPDATE app.staff_daily_attendance
-               SET check_out_at=?,worked_minutes=?,status=?,calculated_at=now(),
+               SET check_out_at=?,worked_minutes=?,status=?,is_finalized=true,calculated_at=now(),
                    updated_at=now(),updated_by=?,row_version=row_version+1
              WHERE tenant_id=? AND institution_id=? AND staff_user_id=? AND attendance_date=?
                AND check_out_at IS NULL
