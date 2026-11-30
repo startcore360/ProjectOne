@@ -255,13 +255,15 @@ describe("RoleWorkspace", () => {
   });
 
   it("loads the institution portfolio for University Admin", async () => {
-    vi.mocked(institutionService.listInstitutions).mockResolvedValueOnce({ total: 3, items: [ { institutionId: "i1", status: "ACTIVE" }, { institutionId: "i2", status: "ACTIVE" }, { institutionId: "i3", status: "DRAFT" } ] } as never);
+    vi.mocked(institutionService.listInstitutions).mockResolvedValueOnce({ total: 3, items: [ { institutionId: "i1", name: "College North", status: "ACTIVE" }, { institutionId: "i2", name: "College South", status: "ACTIVE" }, { institutionId: "i3", name: "College West", status: "DRAFT" } ] } as never);
     renderWorkspace("UNIVERSITY_ADMIN");
     await waitFor(() => { expect(screen.getByText("3")).toBeInTheDocument(); expect(screen.getByText("2")).toBeInTheDocument(); });
     expect(screen.getByText("Institution setup")).toBeInTheDocument();
     expect(screen.getByText("Users and roles")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /All colleges: 3/ })).toHaveAttribute("href", "/university/institutions");
     expect(screen.getByText(/These are tenant-wide totals for all colleges, not per-college figures/)).toBeInTheDocument();
+    expect(screen.queryByText("College North")).not.toBeInTheDocument();
+    expect(screen.queryByText("College South")).not.toBeInTheDocument();
   });
 
   it("leaves roles without a scoped dashboard API on explicit placeholders", async () => {
