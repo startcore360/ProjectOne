@@ -49,6 +49,21 @@ class IdCardRendererTest {
     }
 
     @Test
+    void pdfRendererCreatesBatchWithPhotoPlaceholdersWhenProfilesHaveNoPhoto() {
+        IdCardRenderer.CardData student = new IdCardRenderer.CardData(
+                "EDU-11111111", "Asha Rao", "STU-01", "Example School",
+                "2026-12-01", null, "PORTRAIT", "{\"showPhoto\":true}", null);
+        IdCardRenderer.CardData secondStudent = new IdCardRenderer.CardData(
+                "EDU-22222222", "Ravi Kumar", "STU-02", "Example School",
+                "2026-12-01", null, "LANDSCAPE", "{\"showPhoto\":true}", null);
+
+        byte[] pdf = renderer.toPdf(List.of(student, secondStudent),
+                List.of("signed-student-token-1", "signed-student-token-2"));
+
+        assertThat(new String(pdf, java.nio.charset.StandardCharsets.US_ASCII)).startsWith("%PDF");
+    }
+
+    @Test
     void pdfRendererCreatesAValidPdfForAConfiguredCard() {
         IdCardRenderer.CardData card = new IdCardRenderer.CardData(
                 "EDU-12345678", "Asha Rao", "STU-01", "Example College",
