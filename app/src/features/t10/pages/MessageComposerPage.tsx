@@ -108,35 +108,58 @@ export default function MessageComposerPage() {
   };
 
   return <main className="app-page">
-    <PageHeader title="Communications & Dispatch" description="Send a private message to a person. If one delivery channel does not work, the next one is tried in the order set by your institution." />
-    <Panel title="Compose message" description="Send direct messages through multiple fall-through notification channels.">
+    <PageHeader title="Communications & Dispatch" description="Send a private message or a targeted parent/staff group message. Provider delivery is reported truthfully." />
+    <Panel title="Compose message" description="Send individual or class, section, department, program and semester group messages.">
       <form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {!canSend && <Notice tone="warning">You do not have permission to send messages. Ask your Admin to grant the appropriate access.</Notice>}
         {!usersLoading && !usersError && users.length === 0 && <Notice tone="info">No active recipients are available for this institution. Ask your Admin to check staff and parent access.</Notice>}
-        <SelectField
-          id="msg-recipient"
-          label="Recipient *"
-          value={recipient}
-          onChange={(event) => setRecipient(event.target.value)}
-          required
-        >
-          <option value="">{usersLoading ? "Loading recipients…" : "Select a recipient"}</option>
-          {users.map((u) => (
-            <option key={u.userAccountId} value={u.userAccountId}>
-              {u.displayName} ({u.email || u.userType})
-            </option>
-          ))}
-        </SelectField>
-        <TextAreaField
-          id="msg-body"
-          label="Message *"
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          maxLength={2000}
-          rows={5}
-          required
-          placeholder="Write your message here..."
-        />
+        <SelectField id="msg-mode" label="Message type" value={mode}
+          onChange={(event) => setMode(event.target.value as "INDIVIDUAL" | "GROUP")}
+          options={[{ value: "INDIVIDUAL", label: "One person" }, { value: "GROUP", label: "Parent or staff group" }]} />
+        {mode === "INDIVIDUAL" && <>
+          <SelectField id="msg-recipient" label="Recipient *" value={recipient} onChange={(event) => setRecipient(event.target.value)} required>
+            <option value="">{usersLoading ? "Loading recipients…" : "Select a recipient"}</option>
+            {users.map((u) => <option key={u.userAccountId} value={u.userAccountId}>{u.displayName} ({u.email || u.userType})</option>)}
+          </SelectField>
+          <TextAreaField id="msg-body" label="Message *" value={body} onChange={(event) => setBody(event.target.value)}
+            maxLength={2000} rows={5} required placeholder="Write your message here..." />
+        </>}
+        {mode === "GROUP" && <div className="app-stack">
+          <div className="app-form-grid">
+            <SelectField id="msg-group-type" label="Send to" value={groupType}
+              onChange={(event) => setGroupType(event.target.value as "PARENT" | "STAFF")}
+              options={[{ value: "PARENT", label: "Parents or guardians" }, { value: "STAFF", label: "Staff" }]} />
+            <SelectField id="msg-audience-kind" label="Target scope" value={audienceKind}
+              onChange={(event) => setAudienceKind(event.target.value as typeof audienceKind)}
+              options={[
+                { value: "CLASS", label: "Class" }, { value: "SECTION", label: "Section" },
+                { value: "DEPARTMENT", label: "Department" }, { value: "PROGRAM", label: "Program" },
+                { value: "SEMESTER", label: "Semester" },
+              ]} />
+            <SelectField id="msg-audience-record" label="Choose audience" value={audienceId}
+              onChange={(event) => setAudienceId(event.target.value)}
+              options={audienceOptions.map((item) => ({ value: item.value, label: item.label }))} />
+            <SelectField id="msg-template" label="Message template" value={templateId}
+              onChange={(event) => {
+                setTemplateId(event.target.value);
+                const selected = templates.find((item) => item.id === event.target.value);
+                if (selected) { setBody(selected.body); setTemplateBody(selected.body); setTemplateCode(selected.template_code); setTemplateChannel(selected.channel as Channel); setTemplateSubject(selected.subject ?? ""); }
+              }}
+              options={[{ value: "", label: templates.length ? "Select a saved template" : "No templates saved yet" }, ...templates.map((item) => ({ value: item.id, label: item.template_code + " — " + item.channel }))]} />
+          </div>
+          {templates.length === 0 && <Notice tone="info">No message templates are saved for this institution. Create one below before sending a group message.</Notice>}
+          <Panel title="Create or update a template" description="Supported variables: {{child_name}}, {{class_name}}, {{program_name}}, {{semester_name}}.">
+            <div className="app-form-grid">
+              <TextField id="msg-template-code" label="Template name" value={templateCode} onChange={(event) => setTemplateCode(event.target.value.toUpperCase())} maxLength={50} />
+              <SelectField id="msg-template-channel" label="Template channel" value={templateChannel}
+                onChange={(event) => setTemplateChannel(event.target.value as Channel)}
+                options={availableChannels.map((item) => ({ value: item, label: item.replace("_", " ") }))} />
+              <TextField id="msg-template-subject" label="Subject (optional)" value={templateSubject} onChange={(event) => setTemplateSubject(event.target.value)} />
+            </div>
+            <TextAreaField id="msg-template-body" label="Template message" value={templateBody} onChange={(event) => setTemplateBody(event.target.value)} maxLength={4000} rows={4} />
+            <Button type="button" variant="secondary" disabled={!canSend || busy || !templateCode.trim() || !templateBody.trim()} busy={busy} onClick={() => void saveTemplate()}>Save template</Button>
+          </Panel>
+        </div>}
         <div style={{ margin: "var(--space-2) 0" }}>
           <p style={{ fontWeight: "var(--fw-medium)", marginBottom: "var(--space-2)", fontSize: "var(--fs-label)" }}>
             Delivery channels (fallback order)
@@ -165,7 +188,7 @@ export default function MessageComposerPage() {
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <Button
             type="submit"
-            disabled={!canSend || busy || !tenant || !institution || !recipient.trim() || !body.trim() || channels.length === 0}
+            disabled={!canSend || busy || !tenant || !institution || channels.length === 0 || (mode === "INDIVIDUAL" && (!recipient.trim() || !body.trim())) || (mode === "GROUP" && (!audienceId || !templateId))}
             busy={busy}
           >
             Queue dispatch
