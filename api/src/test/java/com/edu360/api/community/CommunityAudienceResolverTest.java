@@ -120,6 +120,23 @@ class CommunityAudienceResolverTest {
     }
 
     @Test
+    void moderatorWithCommentHideActionCanReachModerationQueue(){
+        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"COMMUNITY_MODERATOR",ScopeType.INSTITUTION);
+        when(permissions.can(any(),anyString(),any(RbacScope.class),any(RbacTarget.class))).thenAnswer(invocation ->
+                "COMMUNITY_COMMENT_HIDE".equals(invocation.getArgument(1))
+                        ? PermissionDecision.allow()
+                        : PermissionDecision.deny("NOT_GRANTED","This action is not assigned."));
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("SCHOOL");
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(1,0,0);
+        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
+
+        var result=resolver.resolve(new RbacPrincipal(TENANT,USER),INSTITUTION);
+
+        assertThat(result).contains(new CommunityAudienceResolver.Audience(INSTITUTION,"INSTITUTION",null));
+        verify(permissions).can(any(),eq("COMMUNITY_COMMENT_HIDE"),any(RbacScope.class),any(RbacTarget.class));
+    }
+
+    @Test
     void callerCannotAskForAnInstitutionOutsideTheAuthenticatedScope(){
         TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"COLLEGE_STUDENT",ScopeType.INSTITUTION);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
