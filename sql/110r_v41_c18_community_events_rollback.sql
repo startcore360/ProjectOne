@@ -8,6 +8,7 @@ DROP TABLE IF EXISTS app.community_event_attendance;
 DROP TABLE IF EXISTS app.community_event_notification;
 DROP TABLE IF EXISTS app.community_event_rsvp;
 DROP TABLE IF EXISTS app.community_event;
+DROP FUNCTION IF EXISTS app.fn_community_event_moderation_log();
 DROP FUNCTION IF EXISTS app.fn_community_event_photo_consent_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_gallery_guard();
 DROP FUNCTION IF EXISTS app.fn_community_event_calendar_guard();
