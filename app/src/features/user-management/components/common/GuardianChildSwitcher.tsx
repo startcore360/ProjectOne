@@ -136,7 +136,7 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
                 The current action catalogue has no student/parent notice-read permission. Notices remain hidden until the authorised read action is added. Contact the {staffLabel} or institution Admin for urgent information.
               </Notice>
             </Panel>
-            {selected.primaryGuardian && selected.primaryGuardian && !permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <>
+            {selected.primaryGuardian && !permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <>
               <RolePortalFeed title="Fees due" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/fees`} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on this child's active fee account. Contact the Finance Office if you believe this is incorrect." description="OWN CHILD'S FEES · FEE_VIEW_OWN" actionHref={!permissionsLoading && !permissionsError && can("FEE_PAY_ONLINE") ? "/finance/payments" : undefined} actionLabel="Pay fees" />
               <RolePortalFeed title="Receipts" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/receipts`} emptyTitle="No receipts available" emptyMessage="No issued receipts were found for this child's fee account. Contact the Finance Office for payment records." description="ISSUED RECEIPTS" actionHref={!permissionsLoading && !permissionsError && can("FEE_PAY_ONLINE") ? "/finance/payments" : undefined} actionHrefField="payment_key" actionQueryParam="paymentId" actionLabel="Open receipt" />
             </>}
