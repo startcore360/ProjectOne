@@ -10,7 +10,7 @@ CREATE TABLE app.payroll_unlock_request (
  requested_at timestamptz NOT NULL DEFAULT now(), requested_by uuid NOT NULL,
  decided_at timestamptz, decided_by uuid, decision_note text,
  PRIMARY KEY(tenant_id,payroll_unlock_request_id),
- FOREIGN KEY(tenant_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,payroll_run_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,institution_id,payroll_run_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  CHECK(length(btrim(reason))>0), CHECK(decided_by IS NULL OR decided_by<>requested_by)
 );
@@ -20,7 +20,7 @@ CREATE TABLE app.payroll_payslip (
  file_object_id uuid, generated_at timestamptz NOT NULL DEFAULT now(), generated_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,payroll_payslip_id), UNIQUE(tenant_id,payroll_run_id,staff_profile_id),
  FOREIGN KEY(tenant_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,payroll_run_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,payroll_line_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,institution_id,payroll_line_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT
 );
