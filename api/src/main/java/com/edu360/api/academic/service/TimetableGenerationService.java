@@ -94,6 +94,7 @@ public class TimetableGenerationService {
               LEFT JOIN app.section sec ON sec.tenant_id=sa.tenant_id AND sec.institution_id=sa.institution_id AND sec.section_id=sa.section_id
               LEFT JOIN app.subject_group sg ON sg.tenant_id=sa.tenant_id AND sg.institution_id=sa.institution_id AND sg.subject_group_id=sa.subject_group_id
              WHERE r.tenant_id=? AND r.institution_id=? AND r.academic_session_id=?
+               AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
              ORDER BY sub.subject_name,COALESCE(sec.section_name,sg.group_name)
             """, tenantId, institutionId, academicSessionId);
         return department == null ? rows : rows.stream().filter(row ->
