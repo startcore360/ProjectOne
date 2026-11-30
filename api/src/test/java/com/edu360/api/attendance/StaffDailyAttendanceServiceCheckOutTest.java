@@ -21,7 +21,11 @@ class StaffDailyAttendanceServiceCheckOutTest {
     private final UUID tenant=UUID.randomUUID(), institution=UUID.randomUUID(), staff=UUID.randomUUID();
 
     private StaffAttendancePolicyService policy() {
-        return org.mockito.Mockito.mock(StaffAttendancePolicyService.class);
+        StaffAttendancePolicyService policies=org.mockito.Mockito.mock(StaffAttendancePolicyService.class);
+        org.mockito.Mockito.when(policies.get(any(),any(),any(),any())).thenReturn(
+                new StaffAttendancePolicyService.Policy(5,10,180,360,List.of(7),false,null,
+                        java.time.LocalTime.of(8,0),java.time.LocalTime.of(16,0),"Asia/Kolkata"));
+        return policies;
     }
 
     @Test
