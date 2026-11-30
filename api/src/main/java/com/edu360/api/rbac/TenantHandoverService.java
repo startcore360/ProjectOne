@@ -45,9 +45,11 @@ public class TenantHandoverService {
                     "CONCESSION_APPROVE", "LATE_FEE_RULES_SET", "LATE_FEE_WAIVER_REQUEST", "LATE_FEE_WAIVER_APPROVE",
                     "PAYMENT_OFFLINE_RECORD", "RECEIPT_CANCEL_REQUEST", "RECEIPT_CANCEL_APPROVE", "PERIOD_LOCK",
                     "PERIOD_UNLOCK_REQUEST", "PERIOD_UNLOCK_APPROVE", "FEE_REMINDER_SEND", "DUES_STATUS_VIEW",
-                    "DAILY_COLLECTION_REPORT_VIEW", "TALLY_EXPORT", "FEE_POLICY_SET"));
+                    "DAILY_COLLECTION_REPORT_VIEW", "TALLY_EXPORT", "FEE_POLICY_SET")),
+            "payroll", Set.of("SALARY_STRUCTURE_EDIT", "SALARY_INDIVIDUAL_VIEW",
+                    "PAYROLL_GENERATE", "PAYROLL_VERIFY", "PAYROLL_APPROVE_TOTALS", "PAYROLL_TOTALS_VIEW"));
 
-    private static final Map<String, String> LABELS = Map.of("fees", "Fees and collection");
+    private static final Map<String, String> LABELS = Map.of("fees", "Fees and collection", "payroll", "Salary and payroll");
 
     public record RoleOption(UUID roleDefinitionId, String roleName, int people, String mode) {}
 
