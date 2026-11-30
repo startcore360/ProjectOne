@@ -345,6 +345,29 @@ public class IdCardService {
         return new Replacement(id, issuanceId, reason.trim(), "REQUESTED", null);
     }
 
+    @Transactional
+    public Replacement requestReplacementByReceiptNumber(TenantPrincipal principal,UUID issuanceId,
+            String reason,String receiptNumber) {
+        Card original=card(principal.tenantId(),issuanceId);
+        if(receiptNumber==null||receiptNumber.isBlank()||receiptNumber.length()>80)
+            throw new BusinessRuleViolationException("REPLACEMENT_FEE_RECEIPT_REQUIRED","Enter the receipt number shown on the paid replacement receipt.");
+        UUID receiptId=jdbc.query("""
+            SELECT r.receipt_id
+              FROM app.receipt r
+              JOIN app.payment p ON p.tenant_id=r.tenant_id AND p.payment_id=r.payment_id
+              JOIN app.payment_allocation pa ON pa.tenant_id=p.tenant_id AND pa.payment_id=p.payment_id
+              JOIN app.student_installment si ON si.tenant_id=pa.tenant_id AND si.student_installment_id=pa.student_installment_id
+              JOIN app.student_fee_account sfa ON sfa.tenant_id=si.tenant_id AND sfa.student_fee_account_id=si.student_fee_account_id
+              JOIN app.student_profile sp ON sp.tenant_id=sfa.tenant_id AND sp.student_profile_id=sfa.student_profile_id
+             WHERE r.tenant_id=? AND r.institution_id=? AND r.receipt_number=? AND r.status='ISSUED'
+               AND p.status='PAID' AND sp.student_profile_id=?
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,
+            principal.tenantId(),original.institutionId(),receiptNumber.trim(),original.profileId());
+        if(receiptId==null) throw new BusinessRuleViolationException("REPLACEMENT_FEE_RECEIPT_INVALID",
+            "No paid, issued receipt matching that number belongs to this cardholder. Check the printed receipt or contact your Admin.");
+        return requestReplacement(principal,issuanceId,reason,receiptId);
+    }
+
     @Transactional(readOnly = true)
     public List<Replacement> replacementRequests(TenantPrincipal principal, UUID institutionId) {
         authorize(principal, institutionId, "ID_CARD_REPLACE", RbacTarget.NONE);
