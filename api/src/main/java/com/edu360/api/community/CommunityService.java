@@ -205,7 +205,7 @@ public class CommunityService {
         permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post pin state was not changed because a reason is required. Next: enter a reason and retry. Contact your institution Admin if you lack approval access.");
         int changed=jdbc.update("update app.community_post set is_pinned=?,pinned_by_user_id=?,pinned_at=?,pin_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",
-                pinned,pinned?p.userAccountId():null,pinned?Instant.now():null,pinned?reason:null,p.userAccountId(),p.tenantId(),institution,post);
+                pinned,pinned?p.userAccountId():null,pinned?Instant.now():null,reason,p.userAccountId(),p.tenantId(),institution,post);
         if(changed==0) throw new ResourceNotFoundException("The pin change was not saved because the post is no longer published or available. Next: refresh the feed and retry on a published post. Contact your Admin if the post should be available.");
     }
 
