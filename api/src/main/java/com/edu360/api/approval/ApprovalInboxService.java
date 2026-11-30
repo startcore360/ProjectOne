@@ -421,6 +421,10 @@ public class ApprovalInboxService {
                 || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(subjectType)) {
             return "PAYROLL_APPROVE_TOTALS";
         }
+        if ("STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(subjectType)
+                && "STAFF_BANK_CHANGE".equalsIgnoreCase(processCode)) {
+            return "PAYROLL_APPROVE_TOTALS";
+        }
         if (isStaffAttendanceCheckinReview(request)) {
             return "STAFF_ATTENDANCE_CHECKIN_REVIEW";
         }
@@ -525,7 +529,8 @@ public class ApprovalInboxService {
                 || "CERTIFICATE_REQUEST".equalsIgnoreCase(request.getSubjectType())
                 || "SALARY_CHANGE_REQUEST".equalsIgnoreCase(request.getSubjectType())
                 || "PAYROLL_RUN".equalsIgnoreCase(request.getSubjectType())
-                || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                || "STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(request.getSubjectType())) {
             ApprovalOutcomeHandler handler = outcomeHandlers.stream().filter(candidate -> candidate.supports(request))
                     .findFirst().orElseThrow(() -> new BusinessRuleViolationException(
                             "APPROVAL_HANDLER_NOT_REGISTERED",
