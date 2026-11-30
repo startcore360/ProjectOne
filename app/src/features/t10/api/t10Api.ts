@@ -60,6 +60,10 @@ export const t10Api = {
     (await api.get<BookCopy[]>(`/tenants/${tenant}/library/catalog/${bookId}/copies`, { params: { institutionId: institution } })).data,
   circulations: async (tenant: string, institution: string) =>
     (await api.get<Circulation[]>(`/tenants/${tenant}/library/circulations`, { params: { institutionId: institution } })).data,
+  overdue: async (tenant: string, institution: string) =>
+    (await api.get<Array<{ circulation_id: string; title: string; borrower_user_id: string; borrower_role: string; due_date: string; calendar_days_overdue: number; accrued_fine: number }>>(`/tenants/${tenant}/library/overdue`, { params: { institutionId: institution } })).data,
+  renewBook: async (tenant: string, institution: string, circulationId: string, dueDate: string) =>
+    (await api.post(`/tenants/${tenant}/library/circulations/${circulationId}/renew`, { dueDate }, { params: { institutionId: institution } })).data,
   issueBook: async (tenant: string, body: { institutionId: string; bookId: string; copyId: string; borrowerUserId: string; dueDate: string }) =>
     (await api.post(`/tenants/${tenant}/library/circulations`, body)).data,
   returnBook: async (tenant: string, institution: string, circulationId: string) =>
@@ -78,6 +82,10 @@ export const t10Api = {
     institutionId: string; gracePeriodDays: number; calculationMode: "FLAT_DAILY_AMOUNT";
     dailyAmount: number; dayBasis: "CALENDAR_DAYS" | "WORKING_DAYS"; fineCap: number; workingDays: number[];
   }) => (await api.put<FinePolicy>(`/tenants/${tenant}/library/fine-policy`, body)).data,
+  memberFinePolicies: async (tenant: string, institution: string) =>
+    (await api.get<Array<{ member_type: "STUDENT" | "STAFF"; grace_period_days: number; daily_amount: number; maximum_amount: number; max_renewals: number }>>(`/tenants/${tenant}/library/fine-policy/member`, { params: { institutionId: institution } })).data,
+  updateMemberFinePolicy: async (tenant: string, body: { institutionId: string; memberType: "STUDENT" | "STAFF"; gracePeriodDays: number; dailyAmount: number; maximumAmount: number; maxRenewals: number }) =>
+    (await api.put(`/tenants/${tenant}/library/fine-policy/member`, body)).data,
   dispatch: async (tenant: string, body: unknown) => (await api.post(`/tenants/${tenant}/communications/dispatch`, body)).data,
   dispatchHistory: async (tenant: string, institution: string) =>
     (await api.get<Array<{ id: string; channel: string; status: string; dispatched_by: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>(`/tenants/${tenant}/communications/dispatch`, { params: { institutionId: institution } })).data,
