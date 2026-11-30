@@ -58,8 +58,8 @@ public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
                         rs->rs.next()?new EventRow(rs.getObject(1,UUID.class),rs.getString(2),rs.getTimestamp(3).toInstant(),rs.getTimestamp(4).toInstant(),rs.getBigDecimal(5)):null,
                         tenantId,subject,actorUserId);
                 if(event==null) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event is no longer awaiting approval or cannot be approved by its organiser.");
-                UUID session=jdbc.query("select academic_session_id from app.academic_session where tenant_id=? and institution_id=? and status='ACTIVE' order by start_date desc limit 1",
-                        rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,event.institutionId());
+                UUID session=jdbc.query("select academic_session_id from app.academic_session where tenant_id=? and status='ACTIVE' and (institution_id=? or institution_id is null) order by case when institution_id=? then 0 else 1 end,start_date desc limit 1",
+                        rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,event.institutionId(),event.institutionId());
                 if(session==null) throw new BusinessRuleViolationException("COMMUNITY_EVENT_CALENDAR_SESSION","No current academic session is configured. Contact your Academic Admin; the event was not approved.");
                 AcademicCalendarEvent calendarEvent=new AcademicCalendarEvent();
                 calendarEvent.setAcademicCalendarEventId(UUID.randomUUID());calendarEvent.setTenantId(tenantId);
