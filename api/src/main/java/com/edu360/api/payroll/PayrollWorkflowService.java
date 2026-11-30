@@ -168,6 +168,13 @@ public class PayrollWorkflowService {
                 || request.reason().trim().length() > 500) {
             throw new IllegalArgumentException("Write a reason of 5 to 500 characters so the unlock can be reviewed.");
         }
+        Integer openRequests=jdbc.queryForObject("""
+                SELECT count(*) FROM app.payroll_unlock_request
+                 WHERE tenant_id=? AND payroll_run_id=? AND status IN ('PENDING','APPROVED')
+                """,Integer.class,tenantId,runId);
+        if(openRequests!=null && openRequests>0) throw new BusinessRuleViolationException(
+                "PAYROLL_UNLOCK_ALREADY_PENDING",
+                "An unlock request is already awaiting a decision for this month. Check the Approvals inbox.");
         String activeRole = activeRole();
         String approverRole = approverRole(tenantId, institutionId, run.institutionType(), activeRole);
         UUID unlockId = UUID.randomUUID(), approvalId = UUID.randomUUID();
