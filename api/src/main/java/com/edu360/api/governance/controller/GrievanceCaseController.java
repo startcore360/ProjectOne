@@ -53,6 +53,14 @@ public class GrievanceCaseController {
             @RequestParam UUID institutionId, Authentication auth) {
         return grievances.list(principal(auth, tenantId), institutionId);
     }
+    @PostMapping("/cases/escalate-overdue")
+    public java.util.Map<String, Object> escalateOverdue(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, Authentication auth) {
+        int escalated = grievances.escalateOverdue(principal(auth, tenantId), institutionId);
+        return java.util.Map.of("escalatedCount", escalated,
+                "message", escalated == 0 ? "No overdue grievance cases needed escalation."
+                        : escalated + " overdue grievance case(s) were escalated and recorded in the case timeline.");
+    }
 
     @GetMapping("/cases/{caseId}")
     public GrievanceService.CaseView get(@PathVariable UUID tenantId,
