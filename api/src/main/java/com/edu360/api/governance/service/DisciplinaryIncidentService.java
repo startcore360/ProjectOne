@@ -87,7 +87,7 @@ public class DisciplinaryIncidentService {
                   JOIN app.student_profile sp ON sp.tenant_id=di.tenant_id
                    AND sp.student_profile_id=di.student_id
                  WHERE di.tenant_id=? AND di.institution_id=?
-                """ + (guardian ? """
+                """ + (guardian ? " AND di.parent_view_enabled=true\n" : "") + (guardian ? """
                    AND EXISTS (
                      SELECT 1 FROM app.student_guardian_link gl
                      JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id
@@ -255,10 +255,12 @@ public class DisciplinaryIncidentService {
     private boolean guardianOwnsStudent(TenantPrincipal principal, UUID studentId) {
         Integer linked = jdbc.queryForObject("""
                 SELECT count(*)
-                  FROM app.student_guardian_link gl
+                  FROM app.disciplinary_incident di
+                  JOIN app.student_guardian_link gl ON gl.tenant_id=di.tenant_id
+                   AND gl.student_profile_id=di.student_id
                   JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id
                    AND gp.guardian_profile_id=gl.guardian_profile_id
-                 WHERE gl.tenant_id=? AND gl.student_profile_id=?
+                 WHERE di.tenant_id=? AND di.student_id=? AND di.parent_view_enabled=true
                    AND gl.status='ACTIVE' AND gp.user_account_id=?
                 """, Integer.class, principal.tenantId(), studentId, principal.userAccountId());
         return linked != null && linked > 0;
