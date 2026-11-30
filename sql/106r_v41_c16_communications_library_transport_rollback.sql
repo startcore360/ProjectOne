@@ -12,6 +12,8 @@ ALTER TABLE app.transport_route DROP COLUMN IF EXISTS driver_user_id;
 ALTER TABLE app.vehicle DROP COLUMN IF EXISTS driver_user_id;
 
 DROP VIEW IF EXISTS app.v_library_overdue;
+ALTER TABLE app.library_fine DROP CONSTRAINT IF EXISTS ck_library_fine_waived_amount;
+ALTER TABLE app.library_fine DROP COLUMN IF EXISTS waived_amount;
 CREATE OR REPLACE VIEW app.v_student_library_dues_flag WITH (security_invoker=true) AS
  SELECT c.tenant_id,c.institution_id,c.borrower_user_id AS student_id,
         bool_or(c.returned_at IS NULL OR c.status IN ('ISSUED','OVERDUE','LOST')
