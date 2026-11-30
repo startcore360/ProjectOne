@@ -18,7 +18,12 @@ const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunda
 const PERIODS=Array.from({length:20},(_,i)=>i+1);
 const localDate=()=>{const date=new Date();return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const apiPath=(tenantId:string)=>"/api/tenants/"+tenantId+"/academic/timetable/generation";
-const err=(e:unknown,fallback:string)=>{const x=e as {response?:{data?:{message?:string}}};return x.response?.data?.message??(e instanceof Error?e.message:fallback);};
+const err=(e:unknown,fallback:string)=>{
+ const x=e as {response?:{status?:number;data?:{message?:string}}};
+ if(x.response?.status===401)return "Your session has expired. Sign in again, then return to the timetable.";
+ if(x.response?.status===403)return "You do not have permission to manage automatic timetable drafts. Contact your institution Admin to review your access.";
+ return x.response?.data?.message??(e instanceof Error?e.message:fallback);
+};
 function arrayValue<T>(value:T[]|string|null|undefined):T[]{if(Array.isArray(value))return value;if(!value)return[];if(typeof value==="string"&&value.startsWith("{")&&value.endsWith("}"))return value.slice(1,-1).split(",").filter(Boolean).map(x=>Number(x)) as T[];try{const parsed=JSON.parse(value);return Array.isArray(parsed)?parsed:[];}catch{return[];}}
 function reportValue(value:Report|string):Report{if(typeof value!=="string")return value??{};try{return JSON.parse(value) as Report;}catch{return{};}}
 
