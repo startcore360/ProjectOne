@@ -30,7 +30,7 @@ public class CommunityAudienceResolver {
     private static final Set<String> PARENT_ROLES = Set.of("PARENT_SCHOOL", "PARENT_COLLEGE");
     private static final Set<String> COMMUNITY_ACTIONS = Set.of(
             "COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT",
-            "COMMUNITY_POST_APPROVE", "EVENT_PROPOSE", "EVENT_APPROVE", "EVENT_RSVP");
+            "COMMUNITY_POST_APPROVE", "COMMUNITY_COMMENT_HIDE", "EVENT_PROPOSE", "EVENT_APPROVE", "EVENT_RSVP");
 
     private final JdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
