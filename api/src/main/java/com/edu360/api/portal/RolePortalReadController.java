@@ -54,7 +54,7 @@ public class RolePortalReadController {
                    ts.room_label, ts.is_online, subj.subject_name AS subject_name,
                    CASE WHEN sub.substitute_assignment_id IS NOT NULL THEN true ELSE false END AS substituted
               FROM app.student_enrollment e
-              JOIN app.timetable_slot ts ON ts.tenant_id=e.tenant_id AND ts.section_id=e.section_id
+              JOIN app.timetable_slot ts ON ts.tenant_id=e.tenant_id AND (ts.section_id=e.section_id OR (ts.subject_group_id IS NOT NULL AND EXISTS (SELECT 1 FROM app.subject_group_member gm WHERE gm.tenant_id=e.tenant_id AND gm.institution_id=e.institution_id AND gm.enrollment_id=e.enrollment_id AND gm.subject_group_id=ts.subject_group_id)))
               JOIN app.subject_allocation a ON a.tenant_id=ts.tenant_id AND a.subject_allocation_id=ts.subject_allocation_id AND a.status='ACTIVE'
               JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
               JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id
@@ -75,7 +75,7 @@ public class RolePortalReadController {
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT a.assignment_id AS item_key,a.title,a.assignment_kind,a.due_at,a.status
               FROM app.student_enrollment e
-              JOIN app.assignment a ON a.tenant_id=e.tenant_id AND a.section_id=e.section_id
+              JOIN app.assignment a ON a.tenant_id=e.tenant_id AND (a.section_id=e.section_id OR (a.subject_group_id IS NOT NULL AND EXISTS (SELECT 1 FROM app.subject_group_member gm WHERE gm.tenant_id=e.tenant_id AND gm.institution_id=e.institution_id AND gm.enrollment_id=e.enrollment_id AND gm.subject_group_id=a.subject_group_id)))
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND a.institution_id=e.institution_id
                AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND a.status='PUBLISHED' AND a.due_at::date=CURRENT_DATE
@@ -177,15 +177,16 @@ public class RolePortalReadController {
                  WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                    AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
             )
-            SELECT DISTINCT ts.section_id,ts.institution_id,ts.period_no,ts.start_time,ts.end_time,
-                   COALESCE(sc.class_name,sem.label) AS class_or_program,sec.section_name
+            SELECT DISTINCT ts.section_id,ts.subject_group_id,ts.institution_id,ts.period_no,ts.start_time,ts.end_time,
+                   COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name
               FROM own_staff os
               JOIN app.timetable_slot ts ON ts.tenant_id=? AND ts.status='PUBLISHED'
                    AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to,DATE '9999-12-31')
                    AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
-              JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
-              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
-              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.institution_id=ts.institution_id AND sg.subject_group_id=ts.subject_group_id
               LEFT JOIN app.attendance_session ses ON ses.tenant_id=ts.tenant_id
                    AND ses.timetable_slot_id=ts.timetable_slot_id AND ses.attendance_date=CURRENT_DATE
              WHERE (
@@ -241,7 +242,7 @@ public class RolePortalReadController {
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                AND sa.status='ACTIVE' AND al.status='ACTIVE'
                AND ms.status IN ('DRAFT','REJECTED')
-             ORDER BY ms.exam_id
+             ORDER BY e.exam_name
             """,tenantId,p.userAccountId()),authorizedInstitutions));
     }
 
