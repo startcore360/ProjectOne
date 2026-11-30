@@ -31,12 +31,7 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
       <div className="app-content-grid">
         <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="PUBLISHED SLOTS · YOUR CURRENT ENROLLMENT" />
         <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description={isCollege ? "PUBLISHED ASSIGNMENTS · YOUR PROGRAM AND SEMESTER" : "PUBLISHED ASSIGNMENTS · YOUR CLASS AND SECTION"} />
-        <Panel title={isCollege ? "Program notices" : "Class notices"} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`}>
-          <div className="app-dashboard__data-status" role="status">
-            <strong>Class notices are not available yet</strong>
-            <p>The action catalogue has no student or parent notice-read permission. No notices are exposed until an authorised read action is defined. Contact your institution Admin for urgent information.</p>
-          </div>
-        </Panel>
+        <RolePortalFeed title={isCollege ? "Program notices" : "Class notices"} endpoint={base + "/notices"} emptyTitle="No current class notices" emptyMessage={`There are no published notices for your ${classLabel}. Contact your ${teacherLabel} if you expected an update.`} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`} />
       </div>
 
       <div className="app-content-grid">
