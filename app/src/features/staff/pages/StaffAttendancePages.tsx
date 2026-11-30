@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   Button, EmptyState, ErrorState, MetricCard, Notice, PageHeader, Panel,
   PermissionDeniedState, Spinner, TextAreaField, TextField,
@@ -20,7 +20,11 @@ type MonthlyRow = { staffName: string; presentDays: number; halfDays: number; le
 type Policy = {
   graceMinutes: number; lateAfterMinutes: number; halfDayMinutes: number; minimumFullDayMinutes: number;
   weeklyOffDays: number[]; alternateSaturdayOff: boolean; alternateSaturdayAnchor: string | null;
-  shiftStart: string; shiftEnd: string; timezone: string;
+  shiftStart: string; shiftEnd: string; timezone: string | null;
+};
+type AttendanceLocation = {
+  latitude: number | null; longitude: number | null; radiusMeters: number;
+  gpsAccuracyThresholdMeters: number; timezone: string; retentionDays: number;
 };
 
 function useInstitutionType(tenantId?: string, institutionId?: string) {
@@ -290,6 +294,11 @@ export function StaffAttendanceRulesPage() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId) ?? tenantFromRoute;
   const isCollege = useInstitutionType(tenantId, institutionId) === "COLLEGE";
   const [policy, setPolicy] = useState<Policy | null>(null);
+  const [location, setLocation] = useState<AttendanceLocation | null>(null);
+  const [locationConfigured, setLocationConfigured] = useState(false);
+  const [locationSaving, setLocationSaving] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [locationFeedback, setLocationFeedback] = useState("");
   const [weeklyDays, setWeeklyDays] = useState("7");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -299,12 +308,28 @@ export function StaffAttendanceRulesPage() {
     if (!tenantId || !institutionId) return;
     setLoading(true); setError(null);
     try {
-      const res = await api.get<Policy>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-policy`);
-      setPolicy(res.data); setWeeklyDays((res.data.weeklyOffDays ?? [7]).join(","));
+      const [policyRes, locationRes] = await Promise.all([
+        api.get<Policy>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-policy`),
+        api.get<AttendanceLocation | null>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-location`),
+      ]);
+      setPolicy(policyRes.data); setWeeklyDays((policyRes.data.weeklyOffDays ?? [7]).join(","));
+      setLocationConfigured(!!locationRes.data);
+      setLocation(locationRes.data ?? { latitude: null, longitude: null, radiusMeters: 200, gpsAccuracyThresholdMeters: 50, timezone: "Asia/Kolkata", retentionDays: 180 });
     } catch (e) { setError(e); } finally { setLoading(false); }
   }, [tenantId,institutionId]);
   useEffect(() => { void load(); }, [load]);
   const update = <K extends keyof Policy>(key: K, value: Policy[K]) => setPolicy((current) => current ? { ...current, [key]: value } : current);
+  const saveLocation = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !institutionId || !location) return;
+    setLocationSaving(true); setLocationError(null); setLocationFeedback("");
+    try {
+      const res = await api.put<AttendanceLocation>(`/api/tenants/${tenantId}/institutions/${institutionId}/attendance-location`, location);
+      setLocation(res.data); setLocationConfigured(true);
+      setLocationFeedback("Attendance location saved. Staff check-in now uses this GPS area.");
+    } catch (e) { setLocationError(getApiErrorMessage(e)); }
+    finally { setLocationSaving(false); }
+  };
   const save = async (event: FormEvent) => {
     event.preventDefault(); if (!tenantId || !institutionId || !policy) return;
     setSaving(true); setError(null); setFeedback("");
@@ -336,6 +361,28 @@ export function StaffAttendanceRulesPage() {
         </form>
         <Notice tone="info" inline>Holidays are read from the academic calendar. Do not add a separate holiday list here. School terminology uses Staff and Class; College terminology uses Faculty and Department.</Notice>
       </Panel> : null}
+      {!loading && location && (
+        <Panel title="Attendance location" description="Set the GPS check-in area, accuracy threshold and local time zone for this institution.">
+          {locationError && <Notice tone="danger" inline>{locationError}</Notice>}
+          {locationFeedback && <Notice tone="success" inline>{locationFeedback}</Notice>}
+          <Notice tone={locationConfigured ? "success" : "warning"} inline>
+            {locationConfigured ? "Attendance location is configured." : "Attendance location is not set. Complete this before enabling staff GPS check-in."}
+          </Notice>
+          <form className="staff-attendance-policy-grid" onSubmit={(event) => void saveLocation(event)}>
+            <TextField id="locationLatitude" label="Latitude" type="number" value={location.latitude == null ? "" : String(location.latitude)} onChange={(e) => setLocation((current) => current ? { ...current, latitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
+            <TextField id="locationLongitude" label="Longitude" type="number" value={location.longitude == null ? "" : String(location.longitude)} onChange={(e) => setLocation((current) => current ? { ...current, longitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
+            <TextField id="locationRadius" label="Geofence radius (metres)" type="number" min="1" value={String(location.radiusMeters)} onChange={(e) => setLocation((current) => current ? { ...current, radiusMeters: Number(e.target.value) } : current)} required />
+            <TextField id="locationAccuracy" label="GPS accuracy threshold (metres)" type="number" min="1" value={String(location.gpsAccuracyThresholdMeters)} onChange={(e) => setLocation((current) => current ? { ...current, gpsAccuracyThresholdMeters: Number(e.target.value) } : current)} required />
+            <TextField id="locationTimezone" label="Institution time zone" value={location.timezone} onChange={(e) => setLocation((current) => current ? { ...current, timezone: e.target.value } : current)} required />
+            <TextField id="locationRetention" label="Location evidence retention (days)" type="number" min="1" value={String(location.retentionDays)} onChange={(e) => setLocation((current) => current ? { ...current, retentionDays: Number(e.target.value) } : current)} required />
+            <div className="staff-attendance-form-actions"><Button type="submit" disabled={locationSaving}>{locationSaving ? "Saving…" : "Save attendance location"}</Button></div>
+          </form>
+        </Panel>
+      )}
+      <Panel title="Principal leave approver" description="C7 provides a separate institution-level setting for who approves the Principal’s own leave.">
+        <p>Choose an eligible Management or Governing Body approver in the institution settings.</p>
+        <Link to="/university/institutions">Open institution settings</Link>
+      </Panel>
     </div>
   );
 }
