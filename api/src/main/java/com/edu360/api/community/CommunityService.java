@@ -139,7 +139,8 @@ public class CommunityService {
         List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
         List<Map<String,Object>> rows=jdbc.queryForList("select p.community_post_id,p.author_user_id,p.post_text,p.status,p.audience_kind,p.audience_target_id,p.published_at,p.created_at,p.is_pinned,"+
                 "(select count(*) from app.community_post_reaction r where r.tenant_id=p.tenant_id and r.community_post_id=p.community_post_id) as likes,"+
-                "(select count(*) from app.community_comment c where c.tenant_id=p.tenant_id and c.community_post_id=p.community_post_id and c.status='VISIBLE') as comments "+
+                "(select count(*) from app.community_comment c where c.tenant_id=p.tenant_id and c.community_post_id=p.community_post_id and c.status='VISIBLE') as comments, "+
+                "coalesce((select jsonb_agg(jsonb_build_object('file_id',a.file_id,'original_filename',f.original_filename,'content_type',f.content_type)) from app.community_post_attachment a join app.file_object f on f.tenant_id=a.tenant_id and f.file_id=a.file_id where a.tenant_id=p.tenant_id and a.community_post_id=p.community_post_id),'[]'::jsonb) as attachments "+
                 "from app.community_post p where p.tenant_id=? and p.institution_id=? and p.status='PUBLISHED' order by p.is_pinned desc,p.published_at desc limit 200",p.tenantId(),institution);
         return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))
                 && java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
