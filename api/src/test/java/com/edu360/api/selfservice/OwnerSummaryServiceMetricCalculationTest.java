@@ -71,10 +71,10 @@ class OwnerSummaryServiceMetricCalculationTest {
     void calculatesAdmissionsDocumentsAttendanceApprovalsResultsAndLeaveMetrics() {
         assertThat(service.computeMetric(tenantId, caller, "pendingAdmissions").value()).isEqualTo(6L);
         assertThat(service.computeMetric(tenantId, caller, "documentsPending").value()).isEqualTo(6L);
-        assertThat(service.computeMetric(tenantId, caller, "pendingApprovals").value()).isEqualTo(7);
+        assertThat(service.computeMetric(tenantId, caller, "pendingApprovals").value()).isEqualTo(7L);
         assertThat(service.computeMetric(tenantId, caller, "resultsAwaitingApproval").value()).isEqualTo(6L);
         assertThat(service.computeMetric(tenantId, caller, "staffOnLeave").value()).isEqualTo(1L);
-        assertThat(service.computeMetric(tenantId, caller, "substitutesNeededToday").value()).isEqualTo(2);
+        assertThat(service.computeMetric(tenantId, caller, "substitutesNeededToday").value()).isEqualTo(2L);
     }
 
     @Test
