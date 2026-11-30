@@ -85,7 +85,7 @@ public class CommunityService {
     public List<Map<String,Object>> linkedChildrenPhotoConsent(RbacPrincipal p,UUID institution){
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
-            throw new UnauthorizedException("Only a verified parent or guardian can manage photo consent for linked children. Contact your institution Admin if your role is incorrect.");
+            throw new UnauthorizedException("Photo consent was not shown because this account is not an active linked parent or guardian. Next: sign in with the linked guardian account or ask the institution Admin to correct the link.");
         requireInstitution(p,institution);
         return jdbc.queryForList("select sp.student_profile_id,sp.full_name,"+
                 "app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'COMMUNITY') as community_consent,"+
@@ -100,7 +100,7 @@ public class CommunityService {
     public void recordPhotoConsent(RbacPrincipal p,UUID institution,UUID student,String scope,String status,String reason){
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
-            throw new UnauthorizedException("Only a verified parent or guardian can grant or withdraw photo consent. Contact your institution Admin if your role is incorrect.");
+            throw new UnauthorizedException("Photo consent was not changed because this account is not an active linked parent or guardian. Next: use the linked guardian account or ask the institution Admin to correct the link.");
         requireInstitution(p,institution);
         if(!Set.of("COMMUNITY","EVENT_GALLERY").contains(scope)||!Set.of("GRANTED","WITHDRAWN").contains(status))
             throw new IllegalArgumentException("Photo consent was not recorded because the scope or decision is invalid. Next: choose Community or Event gallery and Grant or Withdraw. Contact your Admin if the linked-child record is incorrect.");
@@ -149,7 +149,7 @@ public class CommunityService {
 
     private UUID createApproval(RbacPrincipal p, UUID institution, String process, String subjectType, UUID subject) {
         String role=TenantContext.currentActiveRoleCode();
-        if(role==null||role.isBlank()) throw new UnauthorizedException("Choose an active role before submitting for approval. Contact your Admin if you need help.");
+        if(role==null||role.isBlank()) throw new UnauthorizedException("The item was not submitted because no active role is selected. Next: select an active role and retry. Contact your Admin if no role is available.");
         List<Map<String,Object>> steps=jdbc.queryForList("select step_no,action_code,approver_rule from ref.approval_chain_step where process_code=? order by step_no",process);
         if(steps.isEmpty()) throw new BusinessRuleViolationException("APPROVAL_CHAIN_UNAVAILABLE","The approval route is not configured. Contact your Admin; the item has not been submitted.");
         UUID request=UUID.randomUUID(); Instant now=Instant.now();
@@ -220,7 +220,7 @@ public class CommunityService {
     @Transactional
     public UUID comment(RbacPrincipal p, UUID institution, UUID post, String text) {
         authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
-        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available because it is outside your current audience or is no longer published. Next: choose a post shown in your feed. Contact your institution Admin if it should be visible.");
         if(text==null||text.isBlank()||text.length()>3000) throw new IllegalArgumentException("The comment was not added because it is empty or exceeds 3,000 characters. Next: enter a shorter comment and retry. Contact your institution Admin if the limit appears incorrect.");
         UUID id=UUID.randomUUID();
         jdbc.update("insert into app.community_comment(tenant_id,community_comment_id,community_post_id,institution_id,author_user_id,comment_text,created_by,updated_by) values(?,?,?,?,?,?,?,?)",
@@ -230,7 +230,7 @@ public class CommunityService {
 
     private boolean visiblePost(RbacPrincipal p,UUID institution,UUID post){
         List<Map<String,Object>> rows=jdbc.queryForList("select audience_kind,audience_target_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",p.tenantId(),institution,post);
-        if(rows.isEmpty()) throw new ResourceNotFoundException("The post is not available to your audience.");
+        if(rows.isEmpty()) throw new ResourceNotFoundException("The post is not available because it is outside your current audience or is no longer published. Next: choose a post shown in your feed. Contact your institution Admin if it should be visible.");
         Map<String,Object> row=rows.get(0);
         return audiences.resolve(p,institution).stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")));
     }
@@ -247,7 +247,7 @@ public class CommunityService {
     @Transactional
     public UUID report(RbacPrincipal p,UUID institution,UUID post,String reason){
         authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
-        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available because it is outside your current audience or is no longer published. Next: choose a post shown in your feed. Contact your institution Admin if it should be visible.");
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post was not reported because a reason is required. Next: enter a short explanation and retry. Contact your institution Admin if you need help.");
         UUID id=UUID.randomUUID();
         jdbc.update("insert into app.community_post_report(tenant_id,community_post_report_id,community_post_id,institution_id,reported_by_user_id,report_reason) values(?,?,?,?,?,?)",
@@ -261,7 +261,7 @@ public class CommunityService {
         UUID post=jdbc.query("select community_post_id from app.community_comment where tenant_id=? and institution_id=? and community_comment_id=? and status='VISIBLE'",
                 rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,comment);
         if(post==null||!visiblePost(p,institution,post))
-            throw new ResourceNotFoundException("The comment is not available to your audience.");
+            throw new ResourceNotFoundException("The comment was not available because its post is outside your current audience. Next: open a post shown in your feed and retry. Contact your institution Admin if it should be visible.");
         if(reason==null||reason.isBlank()||reason.length()>1000)
             throw new IllegalArgumentException("The comment was not reported because a reason is missing or too long. Next: enter a reason of up to 1,000 characters and retry. Contact your institution Admin if you need help.");
         UUID id=UUID.randomUUID();
@@ -273,7 +273,7 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> comments(RbacPrincipal p,UUID institution,UUID post){
         authorize(p,institution,"COMMUNITY_LIKE_COMMENT",post);
-        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available to your audience.");
+        if(!visiblePost(p,institution,post)) throw new ResourceNotFoundException("The post is not available because it is outside your current audience or is no longer published. Next: choose a post shown in your feed. Contact your institution Admin if it should be visible.");
         return jdbc.queryForList("select community_comment_id,comment_text,created_at from app.community_comment where tenant_id=? and institution_id=? and community_post_id=? and status='VISIBLE' order by created_at",
                 p.tenantId(),institution,post);
     }
@@ -301,7 +301,7 @@ public class CommunityService {
     public void rejectModeratedPost(RbacPrincipal p,UUID institution,UUID post,String reason){
         UUID author=jdbc.query("select author_user_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=?",
                 rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,post);
-        if(author==null) throw new ResourceNotFoundException("The post could not be found.");
+        if(author==null) throw new ResourceNotFoundException("The post was not available because it may have been removed or is outside your institution. Next: refresh the moderation queue and choose an available post. Contact your institution Admin if it should be visible.");
         permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post was not rejected because a reason is required. Next: enter the moderation decision reason and retry. Contact your institution Admin if you lack post-approval access.");
         int n=jdbc.update("update app.community_post set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED' and author_user_id<>?",
