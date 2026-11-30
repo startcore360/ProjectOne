@@ -11,6 +11,13 @@ BEGIN
  THEN RAISE EXCEPTION 'C13_100_NO_SELF_APPROVAL: missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_staff_attendance_correction_one_decision')
  THEN RAISE EXCEPTION 'C13_100_SINGLE_DECISION: missing'; END IF;
+ IF to_regclass('app.staff_daily_attendance_revision') IS NULL THEN
+  RAISE EXCEPTION 'C13_100_REVISION_LEDGER: missing';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname='staff_daily_attendance_revision' AND c.relrowsecurity AND c.relforcerowsecurity)
+ THEN RAISE EXCEPTION 'C13_100_REVISION_RLS: missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_staff_daily_attendance_revision_request')
+ THEN RAISE EXCEPTION 'C13_100_REVISION_APPEND: one revision per correction request required'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname='staff_attendance_correction_request' AND c.relrowsecurity AND c.relforcerowsecurity)
  THEN RAISE EXCEPTION 'C13_100_RLS: correction request must FORCE RLS'; END IF;
 END $$;
