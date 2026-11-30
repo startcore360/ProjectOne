@@ -77,7 +77,9 @@ export default function TimetableGridView(){
   let active=true;
   setOptionsLoading(true);setOptionsError("");
   Promise.all([
-   canManageStructure?institutionService.listAcademicSessions(tenantId,institutionId):Promise.resolve([] as AcademicSessionItem[]),
+   canManageStructure?institutionService.listAcademicSessions(tenantId,institutionId)
+     :canBuild?api.get<AcademicSessionItem[]>("/api/tenants/"+tenantId+"/academic/timetable/generation/sessions",{params:{institutionId}}).then(res=>res.data)
+     :Promise.resolve([] as AcademicSessionItem[]),
    canManageStructure?institutionService.listSections(tenantId,institutionId):Promise.resolve([] as SectionItem[]),
    api.get<typeof rooms>("/api/tenants/"+tenantId+"/timetable/rooms",{params:{institutionId}}).then(res=>res.data),
    canListAllocations?academicService.listSubjectAllocations(tenantId,institutionId):Promise.resolve([] as SubjectAllocationItem[]),
@@ -89,7 +91,7 @@ export default function TimetableGridView(){
   }).catch(error=>{if(active)setOptionsError(error instanceof Error?error.message:"Unable to load timetable setup options.");})
    .finally(()=>{if(active)setOptionsLoading(false);});
   return ()=>{active=false;};
- },[tenantId,institutionId,canListAllocations,canManageStructure]);
+ },[tenantId,institutionId,canListAllocations,canManageStructure,canBuild]);
  useEffect(()=>{
   if(!tenantId||!institutionId){setConflictSlots([]);return;}
   let active=true;
