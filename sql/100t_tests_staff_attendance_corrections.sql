@@ -1,0 +1,15 @@
+BEGIN;
+DO $$
+BEGIN
+ IF to_regclass('app.staff_attendance_correction_request') IS NULL OR to_regclass('app.staff_attendance_correction_decision') IS NULL
+ THEN RAISE EXCEPTION 'C13_100_TABLES: correction ledger tables missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_staff_attendance_correction_request_immutable' AND NOT tgisinternal)
+ THEN RAISE EXCEPTION 'C13_100_REQUEST_APPEND_ONLY: missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_staff_attendance_correction_decision_immutable' AND NOT tgisinternal)
+ THEN RAISE EXCEPTION 'C13_100_DECISION_APPEND_ONLY: missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_staff_attendance_correction_one_decision')
+ THEN RAISE EXCEPTION 'C13_100_SINGLE_DECISION: missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace WHERE s.nspname='app' AND c.relname='staff_attendance_correction_request' AND c.relrowsecurity AND c.relforcerowsecurity)
+ THEN RAISE EXCEPTION 'C13_100_RLS: correction request must FORCE RLS'; END IF;
+END $$;
+ROLLBACK;
