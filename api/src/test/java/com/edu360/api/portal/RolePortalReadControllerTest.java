@@ -94,6 +94,33 @@ class RolePortalReadControllerTest {
     }
 
     @Test
+    void guardianFeeAndReceiptFeedsRecheckChildLinkAndUseOwnFeeAction() {
+        TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
+        when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child)).thenReturn(profile);
+        when(jdbc.queryForList(contains("i.status='UNPAID'"),eq(institution),eq(tenant),eq(child))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("r.receipt_id"),eq(institution),eq(tenant),eq(child))).thenReturn(List.of());
+
+        controller.guardianFees(tenant,child,guardianAuth);
+        controller.guardianReceipts(tenant,child,guardianAuth);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(guardianGuard,permissions);
+        order.verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
+        order.verify(permissions).authorize(any(),eq("FEE_VIEW_OWN"),any(),any());
+        order.verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
+        order.verify(permissions).authorize(any(),eq("FEE_VIEW_OWN"),any(),any());
+    }
+
+    @Test
+    void studentOwnTimetableIsDerivedFromProfileAndPublishedSectionSlots() {
+        when(jdbc.queryForList(contains("ts.status='PUBLISHED'"),eq(tenant),eq(institution),eq(child)))
+                .thenReturn(List.of());
+        controller.studentTimetable(tenant,authentication);
+        verify(permissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
+        verify(jdbc).queryForList(contains("e.student_profile_id=?"),eq(tenant),eq(institution),eq(child));
+    }
+
+    @Test
     void crossTenantPortalRequestIsRejectedBeforeProfileLookup() {
         TenantPrincipal otherTenant = new TenantPrincipal(UUID.randomUUID(),user,UserType.STUDENT,"Student",false);
         Authentication otherAuth = new UsernamePasswordAuthenticationToken(otherTenant,null);
