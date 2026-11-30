@@ -61,11 +61,11 @@ export default function TransportRoutePage() {
       setSelectedStop("");
       setError("Route stops could not be loaded. Check the selected route and your institution access, then contact your Admin.");
     }
-  }, [tenant, institution]);
+  }, [tenant, institution, canManage]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!tenant || !institution) return;
+    if (!tenant || !institution || !canManage) return;
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((result) => setPassengers(result.data?.users ?? []))
       .catch(() => setPassengers([]));
