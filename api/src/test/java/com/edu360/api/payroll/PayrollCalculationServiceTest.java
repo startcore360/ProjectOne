@@ -57,6 +57,25 @@ class PayrollCalculationServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.calculate(input(22, 10, 11, 0, 0)));
     }
 
+    @Test
+    @DisplayName("Half-day unpaid leave remains fractional when splitting paid leave from C5 leave data")
+    void preservesFractionalPaidLeave() {
+        var result = service.calculate(new PayrollCalculationService.PayrollInput(
+                new BigDecimal("10000.00"), List.of(), List.of(), 22, 22,
+                18, 0, new BigDecimal("3.5"), BigDecimal.ZERO, BigDecimal.ZERO));
+        assertEquals(new BigDecimal("21.50"), result.paidDays());
+        assertEquals(new BigDecimal("0.50"), result.lossOfPayDays());
+    }
+
+    @Test
+    @DisplayName("Rejects a recovery or deduction total that would create negative take-home pay")
+    void rejectsDeductionsAboveGross() {
+        var input = new PayrollCalculationService.PayrollInput(new BigDecimal("1000.00"),
+                List.of(), List.of(), 22, 22, 22, 0, 0,
+                BigDecimal.ZERO, new BigDecimal("1200.00"));
+        assertThrows(IllegalArgumentException.class, () -> service.calculate(input));
+    }
+
     private PayrollCalculationService.PayrollInput input(int working, int eligible, int present, int half, int leave) {
         return new PayrollCalculationService.PayrollInput(new BigDecimal("10000.00"),
                 List.of(), List.of(), working, eligible, present, half, leave,
