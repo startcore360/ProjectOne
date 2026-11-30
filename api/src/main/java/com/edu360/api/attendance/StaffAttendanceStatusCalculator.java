@@ -34,16 +34,14 @@ public final class StaffAttendanceStatusCalculator {
             return now.isBefore(shiftEnd) ? Optional.empty() : Optional.of(Status.ABSENT);
         }
         if (checkIn.isBefore(shiftStart.minusHours(12)) || checkIn.isAfter(now)
-                || (checkOut != null && checkOut.isBefore(checkIn))) {
+                || (checkOut != null && (checkOut.isBefore(checkIn) || checkOut.isAfter(now)))) {
             throw new IllegalArgumentException("Check-in or check-out time is invalid.");
         }
         LocalDateTime effectiveEnd = checkOut != null ? checkOut
                 : (now.isBefore(shiftEnd) ? now : shiftEnd);
         long workedMinutes = Math.max(0, Duration.between(checkIn, effectiveEnd).toMinutes());
-        if (workedMinutes < rules.halfDayMinutes()
-                || workedMinutes < rules.minimumFullDayMinutes()) {
-            return Optional.of(Status.HALF_DAY);
-        }
+        if (workedMinutes < rules.halfDayMinutes()) return Optional.of(Status.ABSENT);
+        if (workedMinutes < rules.minimumFullDayMinutes()) return Optional.of(Status.HALF_DAY);
         LocalDateTime lateBoundary = shiftStart.plusMinutes(
                 (long) rules.graceMinutes() + rules.lateAfterMinutes());
         return Optional.of(checkIn.isAfter(lateBoundary) ? Status.LATE : Status.PRESENT);
