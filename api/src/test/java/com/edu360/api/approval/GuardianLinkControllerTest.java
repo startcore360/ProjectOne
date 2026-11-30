@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.contains;
 import com.edu360.api.guardian.GuardianChildReadGuard;
 import com.edu360.api.guardian.GuardianLinkService;
 import com.edu360.api.identity.StudentProfileRepository;
@@ -189,6 +191,21 @@ class GuardianLinkControllerTest {
         assertThatThrownBy(() -> portalController.studentFeed(t.tenantId,"timetable",t.auth(signedIn)))
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessageContaining("turned off for this Class");
+    }
+
+    @Test
+    @DisplayName("C17: teacher timetable derives identity from the authenticated staff account, not a browser filter")
+    void c17_teacherTimetableUsesAuthenticatedStaffAccountAndInstitution() {
+        UUID teacherUser=UUID.randomUUID();
+        when(portalJdbc.queryForList(anyString(),eq(UUID.class),any(Object[].class))).thenReturn(List.of(inst));
+        when(portalJdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("slot_key",UUID.randomUUID())));
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,teacherUser,UserType.STAFF,"Teacher",false);
+
+        var response=portalController.teacherFeed(t.tenantId,"timetable",t.auth(signedIn));
+
+        assertThat(response.getBody()).hasSize(1);
+        verify(portalJdbc).queryForList(contains("sp.user_account_id=?"),eq(UUID.class),any(Object[].class));
+        verify(portalPermissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
     }
 
     @Test
