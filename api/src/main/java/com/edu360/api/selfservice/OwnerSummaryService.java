@@ -183,6 +183,7 @@ public class OwnerSummaryService {
                 }
                 return true;
             }
+            if (!"ALL".equals(TenantContext.currentInstitutionScope())) return false;
             permissions.authorize(actor, action, RbacScope.tenant(), RbacTarget.NONE);
             return true;
         } catch (AccessDeniedException ex) {
@@ -220,7 +221,7 @@ public class OwnerSummaryService {
             parameters.addValue("institutionIds", assigned);
             return " AND " + column + " IN (:institutionIds)";
         }
-        return "";
+        return "ALL".equals(TenantContext.currentInstitutionScope()) ? "" : " AND 1=0";
     }
 
     private long staffCount(MapSqlParameterSource p, UUID institutionId) {
@@ -233,7 +234,10 @@ public class OwnerSummaryService {
             p.addValue("institutionIds", assigned);
             return count("SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id IN (:institutionIds) AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p);
         }
-        return count("SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'", p);
+        if ("ALL".equals(TenantContext.currentInstitutionScope())) {
+            return count("SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'", p);
+        }
+        throw new IllegalStateException("No institution is assigned to the active role scope.");
     }
 
     private Object staffAttendanceCounts(UUID tenantId, UUID institutionId) {
