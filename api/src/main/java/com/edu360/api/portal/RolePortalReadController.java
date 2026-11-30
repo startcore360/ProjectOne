@@ -228,11 +228,16 @@ public class RolePortalReadController {
     public ResponseEntity<List<Map<String,Object>>> teacherMarksDue(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"MARKS_ENTER");
         return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
-            SELECT DISTINCT ms.marks_submission_id AS item_key,ms.institution_id,ms.exam_id,ms.section_id,ms.status
+            SELECT DISTINCT ms.marks_submission_id AS item_key,ms.institution_id,e.exam_name,
+                   COALESCE(sc.class_name,sem.label) AS class_or_program,sec.section_name,ms.status
               FROM app.staff_profile sp
               JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
               JOIN app.subject_allocation al ON al.tenant_id=sa.tenant_id AND al.staff_assignment_id=sa.staff_assignment_id
               JOIN app.marks_submission ms ON ms.tenant_id=al.tenant_id AND ms.course_offering_id=al.course_offering_id
+              JOIN app.exam e ON e.tenant_id=ms.tenant_id AND e.exam_id=ms.exam_id
+              LEFT JOIN app.section sec ON sec.tenant_id=ms.tenant_id AND sec.section_id=ms.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                AND sa.status='ACTIVE' AND al.status='ACTIVE'
                AND ms.status IN ('DRAFT','REJECTED')
