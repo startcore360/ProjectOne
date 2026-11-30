@@ -181,6 +181,24 @@ describe("RoleWorkspace", () => {
     expect(screen.getByText("No institution activity yet")).toBeInTheDocument();
   });
 
+  it("keeps the six priority tiles before the setup guide for an established institution", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 25, totalStaff: 8,
+      setup: [{ key: "year", label: "Academic year", done: false, path: "/university/setup/structure", hint: "Create the current academic year." }],
+      metrics: {
+        pendingAdmissions: { status: "SUCCESS", value: 2 },
+        documentsPending: { status: "SUCCESS", value: 1 },
+        staffAttendanceToday: { status: "SUCCESS", value: { present: 7, late: 1, absent: 0, onLeave: 0, notYetIn: 0 } },
+        studentAttendanceToday: { status: "SUCCESS", value: { present: 20, absent: 2, onLeave: 1, marked: 23 } },
+        pendingApprovals: { status: "SUCCESS", value: 0 },
+      },
+    } } as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    const studentsTile = await screen.findByRole("link", { name: /Students: 25/ });
+    const guide = screen.getByText("Get your school ready");
+    expect(studentsTile.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("shows a plain page error and retries the dashboard request", async () => {
     vi.mocked(dashboardService.getSummary)
       .mockRejectedValueOnce({ response: { status: 503 } })
