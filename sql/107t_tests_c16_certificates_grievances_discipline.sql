@@ -54,6 +54,9 @@ BEGIN
   AND conname='grievance_action_action_type_check' AND pg_get_constraintdef(oid) LIKE '%ESCALATED%') THEN
   RAISE EXCEPTION 'C16-107 grievance action ledger cannot record escalation';
  END IF;
+ IF position('COALESCE(due_days, 7)' IN pg_get_functiondef('app.fn_grievance_escalation_deadline()'::regprocedure))=0 THEN
+  RAISE EXCEPTION 'C16-107 new grievance cases need a default seven-day escalation deadline';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
   AND table_name='disciplinary_incident' AND column_name='incident_number') THEN
   RAISE EXCEPTION 'C16-107 disciplinary incident number missing';
