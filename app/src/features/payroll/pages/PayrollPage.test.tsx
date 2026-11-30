@@ -60,6 +60,12 @@ describe("PayrollPage",()=>{
     expect(screen.queryByText("Payroll is ready")).not.toBeInTheDocument();
   });
 
+  it("renders a readable error state when institution data cannot be loaded",async()=>{
+    vi.mocked(institutionService.listInstitutions).mockRejectedValue(new Error("The institution service is unavailable."));
+    renderPayroll();
+    expect(await screen.findByText("Payroll could not be loaded")).toBeInTheDocument();
+  });
+
   it("creates an idempotent draft preview and exposes the independent approval action",async()=>{
     vi.mocked(payrollService.createDraft).mockResolvedValue(run);
     renderPayroll();
