@@ -35,7 +35,7 @@ export function StudentDashboard({ name, roleCode }: StudentDashboardProps) {
           </DashboardPanel>
           <DashboardPanel id="student-focus" title="Homework due" eyebrow="ASSIGNMENTS & HOMEWORK">
             <QuietEmpty
-              title="No homework due today"
+              title="Your homework list is not connected yet"
               description="Your personal homework list is not connected yet. No class-wide assignments are shown as if they were assigned to you."
             />
           </DashboardPanel>
