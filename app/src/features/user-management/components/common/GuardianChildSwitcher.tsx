@@ -52,7 +52,7 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
   }, [loadChildren]);
 
   useEffect(() => {
-    if (!loading && !error && !value && children.length > 0) {
+    if (!loading && !error && children.length > 0 && !children.some((child) => child.studentProfileId === value)) {
       onChange(children[0].studentProfileId);
     }
   }, [children, error, loading, onChange, value]);
@@ -113,9 +113,9 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
           <Notice tone="info">
             This child is linked to your guardian account. Attendance, published results, class notices and fee details will appear when the guardian-scoped read services are available. No child details are loaded from a browser-supplied student reference.
           </Notice>
-          <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
         </Panel>
       )}
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
     </div>
   );
 }
