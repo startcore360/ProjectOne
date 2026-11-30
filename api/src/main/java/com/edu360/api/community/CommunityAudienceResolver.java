@@ -86,7 +86,7 @@ public class CommunityAudienceResolver {
             boolean school="SCHOOL".equalsIgnoreCase(institutionType);
             boolean college="COLLEGE".equalsIgnoreCase(institutionType);
             Integer staffMember=jdbc.queryForObject("select count(*) from app.staff_profile sf join app.staff_assignment sa on sa.tenant_id=sf.tenant_id and sa.staff_profile_id=sf.staff_profile_id where sf.tenant_id=? and sf.user_account_id=? and sf.employment_status='ACTIVE' and sa.status='ACTIVE' and sa.effective_from<=current_date and (sa.effective_to is null or sa.effective_to>=current_date) and sa.institution_id=?",Integer.class,principal.tenantId(),principal.userAccountId(),id);
-            Integer studentMember=jdbc.queryForObject("select count(*) from app.student_profile sp join app.student_enrollment e on e.tenant_id=sp.tenant_id and e.student_profile_id=sp.student_profile_id where sp.tenant_id=? and sp.user_account_id=? and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.started_on<=current_date and e.ended_on is null",Integer.class,principal.tenantId(),principal.userAccountId(),id);
+            Integer studentMember=jdbc.queryForObject("select count(*) from app.student_profile sp join app.student_enrollment e on e.tenant_id=sp.tenant_id and e.student_profile_id=sp.student_profile_id where sp.tenant_id=? and sp.user_account_id=? and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.started_on<=current_date and (e.ended_on is null or e.ended_on>=current_date)",Integer.class,principal.tenantId(),principal.userAccountId(),id);
             Integer parentMember=jdbc.queryForObject("select count(*) from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id and gl.guardian_profile_id=gp.guardian_profile_id join app.student_profile sp on sp.tenant_id=gl.tenant_id and sp.student_profile_id=gl.student_profile_id where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' and sp.institution_id=? and sp.status='ACTIVE'",Integer.class,principal.tenantId(),principal.userAccountId(),id);
             result.add(new Audience(id,"INSTITUTION",null));
             if(staffMember!=null&&staffMember>0) result.add(new Audience(id,"STAFF",null));
@@ -99,7 +99,7 @@ public class CommunityAudienceResolver {
                     "left join app.program_year py on py.tenant_id=sem.tenant_id and py.program_year_id=sem.program_year_id " +
                     "left join app.program pr on pr.tenant_id=py.tenant_id and pr.program_id=py.program_id " +
                     "where sp.tenant_id=? and sp.institution_id=? and sp.user_account_id=? and sp.status='ACTIVE' " +
-                    "and e.outcome='IN_PROGRESS' and e.started_on<=current_date and e.ended_on is null and s.status='ACTIVE'",
+                    "and e.outcome='IN_PROGRESS' and e.started_on<=current_date and (e.ended_on is null or e.ended_on>=current_date) and s.status='ACTIVE'",
                     rs -> {
                         while (rs.next()) {
                             UUID section=rs.getObject("section_id",UUID.class);
@@ -158,7 +158,7 @@ public class CommunityAudienceResolver {
                     "left join app.program_year py on py.tenant_id=sem.tenant_id and py.program_year_id=sem.program_year_id " +
                     "left join app.program pr on pr.tenant_id=py.tenant_id and pr.program_id=py.program_id " +
                     "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' " +
-                    "and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.started_on<=current_date and e.ended_on is null",
+                    "and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.started_on<=current_date and (e.ended_on is null or e.ended_on>=current_date)",
                     rs -> { while (rs.next()) {
                         UUID section = rs.getObject("section_id", UUID.class);
                         UUID clazz = rs.getObject("class_id", UUID.class);
