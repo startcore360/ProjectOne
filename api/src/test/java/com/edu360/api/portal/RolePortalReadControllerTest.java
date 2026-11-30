@@ -51,6 +51,7 @@ class RolePortalReadControllerTest {
         when(profile.getInstitutionId()).thenReturn(institution);
         when(profile.getStatus()).thenReturn("ACTIVE");
         when(students.findByTenantIdAndUserAccountId(tenant,user)).thenReturn(java.util.Optional.of(profile));
+        when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(child))).thenReturn(true);
     }
 
     @Test
@@ -60,6 +61,14 @@ class RolePortalReadControllerTest {
         verify(permissions).authorize(any(),eq("RESULT_VIEW_OWN"),any(),any());
         verify(jdbc).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(child));
         verify(jdbc).queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(child));
+    }
+
+    @Test
+    void schoolStudentWithLoginSwitchOffIsDeniedBeforeFeedQuery() {
+        when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(child))).thenReturn(false);
+        assertThrows(com.edu360.api.exception.UnauthorizedException.class,
+                () -> controller.studentResults(tenant,authentication));
+        verify(jdbc,never()).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(child));
     }
 
     @Test
