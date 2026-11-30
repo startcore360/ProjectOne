@@ -30,15 +30,16 @@ CREATE TABLE app.community_post (
  CONSTRAINT ck_community_post_pin_pair CHECK((is_pinned AND pinned_by_user_id IS NOT NULL AND pinned_at IS NOT NULL) OR (NOT is_pinned AND pinned_by_user_id IS NULL AND pinned_at IS NULL)),
  CONSTRAINT ck_community_post_version CHECK(row_version>=1)
 );
+ALTER TABLE app.community_post ADD CONSTRAINT uq_community_post_institution UNIQUE(tenant_id,institution_id,community_post_id);
 CREATE INDEX ix_community_post_feed ON app.community_post(tenant_id,institution_id,status,audience_kind,audience_target_id,published_at DESC);
 CREATE INDEX ix_community_post_author ON app.community_post(tenant_id,author_user_id,created_at DESC);
 
 CREATE TABLE app.community_post_attachment (
- tenant_id uuid NOT NULL, community_post_attachment_id uuid NOT NULL, community_post_id uuid NOT NULL,
+ tenant_id uuid NOT NULL, community_post_attachment_id uuid NOT NULL, community_post_id uuid NOT NULL, institution_id uuid NOT NULL,
  file_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,community_post_attachment_id),
  CONSTRAINT uq_community_post_file UNIQUE(tenant_id,community_post_id,file_id),
- FOREIGN KEY(tenant_id,community_post_id) REFERENCES app.community_post(tenant_id,community_post_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,community_post_id) REFERENCES app.community_post(tenant_id,institution_id,community_post_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,file_id) REFERENCES app.file_object(tenant_id,file_id) ON DELETE RESTRICT
 );
 CREATE INDEX ix_community_post_attachment_post ON app.community_post_attachment(tenant_id,community_post_id);
@@ -64,30 +65,30 @@ CREATE TRIGGER trg_community_photo_consent_append_only BEFORE UPDATE OR DELETE O
  FOR EACH ROW EXECUTE FUNCTION app.fn_append_only();
 
 CREATE TABLE app.community_post_student_tag (
- tenant_id uuid NOT NULL, community_post_student_tag_id uuid NOT NULL, community_post_id uuid NOT NULL,
+ tenant_id uuid NOT NULL, community_post_student_tag_id uuid NOT NULL, community_post_id uuid NOT NULL, institution_id uuid NOT NULL,
  student_profile_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,community_post_student_tag_id),
  UNIQUE(tenant_id,community_post_id,student_profile_id),
- FOREIGN KEY(tenant_id,community_post_id) REFERENCES app.community_post(tenant_id,community_post_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,community_post_id) REFERENCES app.community_post(tenant_id,institution_id,community_post_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,student_profile_id) REFERENCES app.student_profile(tenant_id,student_profile_id) ON DELETE RESTRICT
 );
 
 CREATE TABLE app.community_post_reaction (
- tenant_id uuid NOT NULL, community_post_reaction_id uuid NOT NULL, community_post_id uuid NOT NULL,
+ tenant_id uuid NOT NULL, community_post_reaction_id uuid NOT NULL, community_post_id uuid NOT NULL, institution_id uuid NOT NULL,
  user_id uuid NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(tenant_id,community_post_reaction_id), UNIQUE(tenant_id,community_post_id,user_id),
- FOREIGN KEY(tenant_id,community_post_id) REFERENCES app.community_post(tenant_id,community_post_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,community_post_id) REFERENCES app.community_post(tenant_id,institution_id,community_post_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT
 );
 
 CREATE TABLE app.community_comment (
- tenant_id uuid NOT NULL, community_comment_id uuid NOT NULL, community_post_id uuid NOT NULL,
+ tenant_id uuid NOT NULL, community_comment_id uuid NOT NULL, community_post_id uuid NOT NULL, institution_id uuid NOT NULL,
  author_user_id uuid NOT NULL, comment_text text NOT NULL, status text NOT NULL DEFAULT 'VISIBLE',
  hidden_by_user_id uuid, hidden_at timestamptz, hide_reason text,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL, row_version integer NOT NULL DEFAULT 1,
  PRIMARY KEY(tenant_id,community_comment_id),
- FOREIGN KEY(tenant_id,community_post_id) REFERENCES app.community_post(tenant_id,community_post_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,community_post_id) REFERENCES app.community_post(tenant_id,institution_id,community_post_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,author_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,hidden_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(char_length(comment_text) BETWEEN 1 AND 3000),
@@ -99,12 +100,12 @@ CREATE TABLE app.community_comment (
 CREATE INDEX ix_community_comment_post ON app.community_comment(tenant_id,community_post_id,created_at);
 
 CREATE TABLE app.community_post_report (
- tenant_id uuid NOT NULL, community_post_report_id uuid NOT NULL, community_post_id uuid NOT NULL,
+ tenant_id uuid NOT NULL, community_post_report_id uuid NOT NULL, community_post_id uuid NOT NULL, institution_id uuid NOT NULL,
  reported_by_user_id uuid NOT NULL, report_reason text NOT NULL, status text NOT NULL DEFAULT 'OPEN',
  outcome_reason text, resolved_by_user_id uuid, resolved_at timestamptz,
  created_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(tenant_id,community_post_report_id),
- FOREIGN KEY(tenant_id,community_post_id) REFERENCES app.community_post(tenant_id,community_post_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,community_post_id) REFERENCES app.community_post(tenant_id,institution_id,community_post_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,reported_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,resolved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  CHECK(char_length(report_reason) BETWEEN 1 AND 1000),
