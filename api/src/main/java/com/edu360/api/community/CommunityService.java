@@ -345,7 +345,7 @@ public class CommunityService {
         UUID id=UUID.randomUUID();
         jdbc.update("insert into app.community_event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_APPROVAL',?,?)",
                 p.tenantId(),id,c.institutionId(),p.userAccountId(),c.title().trim(),c.description()==null?"":c.description(),c.startsAt(),c.endsAt(),c.place().trim(),c.audienceKind(),c.audienceTargetId(),c.capacity(),c.feeAmount(),c.registrationForm()==null?null:new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(c.registrationForm()).toString(),p.userAccountId(),p.userAccountId());
-        UUID approvalId=createApproval(p,c.institutionId(),"EVENT","COMMUNITY_EVENT",id);
+        UUID approvalId=createApproval(p,c.institutionId(),"EVENT","EVENT",id);
         jdbc.update("update app.community_event set approval_request_id=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=?",approvalId,p.userAccountId(),p.tenantId(),id);
         return id;
     }
