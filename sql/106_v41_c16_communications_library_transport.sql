@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS app.communication_opt_out (
  opted_out boolean NOT NULL DEFAULT true, changed_at timestamptz NOT NULL DEFAULT now(),
  changed_by uuid NOT NULL,
  CONSTRAINT uq_communication_opt_out UNIQUE(tenant_id,institution_id,user_id,channel,purpose),
- CHECK(channel IN ('PUSH','SMS','EMAIL')),
+ CHECK(channel IN ('IN_APP','PUSH','SMS','EMAIL')),
  CHECK(purpose IN ('GENERAL','ACADEMIC','ATTENDANCE','BILLING','EMERGENCY'))
 );
 CREATE INDEX IF NOT EXISTS ix_communication_opt_out_user
