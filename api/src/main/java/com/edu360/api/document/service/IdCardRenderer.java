@@ -41,9 +41,9 @@ public class IdCardRenderer {
             boolean showQr = enabled(config, "showQr", true);
             int width = landscape ? 760 : 520;
             int height = landscape ? 520 : 760;
-            int qrSize = landscape ? 190 : 210;
+            int qrSize = landscape ? 150 : 210;
             int qrX = landscape ? width - qrSize - 44 : (width - qrSize) / 2;
-            int qrY = landscape ? 160 : 500;
+            int qrY = landscape ? 300 : 500;
             StringBuilder path = new StringBuilder();
             if (showQr) {
                 BitMatrix qr = qr(qrToken, qrSize);
@@ -151,7 +151,7 @@ public class IdCardRenderer {
                     stream.addRect(0, height - 76, width, 76);
                     stream.fill();
                     if (enabled(config, "showPhoto", true)) {
-                        float photoX=width-118,photoY=height-205,photoW=82,photoH=112;
+                        float photoX=landscape?width-100:width-118,photoY=landscape?200:height-205,photoW=landscape?72:82,photoH=landscape?80:112;
                         if(card.photoDataUri()!=null && card.photoDataUri().startsWith("data:image/")) {
                             try {
                                 String encoded=card.photoDataUri().substring(card.photoDataUri().indexOf(',')+1);
@@ -190,9 +190,9 @@ public class IdCardRenderer {
                                 28, textY, 12, false, 71, 85, 105);
                     }
                     if (showQr) {
-                        float qrSize = landscape ? 150 : 170;
+                        float qrSize = landscape ? 110 : 170;
                         float qrX = landscape ? width - qrSize - 26 : (width - qrSize) / 2;
-                        float qrY = landscape ? 78 : 92;
+                        float qrY = landscape ? 58 : 92;
                         stream.drawImage(image, qrX, qrY, qrSize, qrSize);
                     }
                 }
