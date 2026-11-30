@@ -81,6 +81,17 @@ describe("PayrollPage",()=>{
     expect(await screen.findByText("Payroll could not be loaded")).toBeInTheDocument();
   });
 
+  it("flags a run creator or staff payee line so a second approver is required",async()=>{
+    vi.mocked(payrollService.createDraft).mockResolvedValue({
+      ...run,
+      lines:[{...run.lines[0],runCreatorPayee:true,currentViewerPayee:true}],
+    });
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
+    fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
+    expect(await screen.findByText(/A different approver must approve the run/i)).toBeInTheDocument();
+  });
+
   it("creates an idempotent draft preview and exposes the independent approval action",async()=>{
     vi.mocked(payrollService.createDraft).mockResolvedValue(run);
     renderPayroll();
