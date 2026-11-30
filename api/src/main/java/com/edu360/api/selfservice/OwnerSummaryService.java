@@ -215,7 +215,7 @@ public class OwnerSummaryService {
     }
 
     private Object studentAttendance(MapSqlParameterSource p, UUID institutionId) {
-        LocalDate today = jdbc.getJdbcTemplate().queryForObject("SELECT CURRENT_DATE", LocalDate.class);
+        LocalDate today = jdbc.queryForObject("SELECT CURRENT_DATE", Map.of(), LocalDate.class);
         p.addValue("today", today);
         Map<String, Object> row = jdbc.queryForMap("""
             SELECT count(*) FILTER (WHERE e.status='PRESENT') AS present,
