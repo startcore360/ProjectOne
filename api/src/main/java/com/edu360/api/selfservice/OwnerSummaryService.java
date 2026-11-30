@@ -378,8 +378,7 @@ public class OwnerSummaryService {
         boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED'", p);
         Long uncategorised = safe("staffCategoryMissing", () -> count(
                 "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE' AND sp.staff_category IS NULL", p));
-        boolean category = flag("staffCategory", "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE' AND sp.staff_category IS NOT NULL", p)
-                && (staff == null || staff == 0 || (uncategorised != null && uncategorised == 0));
+        boolean category = staff != null && staff > 0 && uncategorised != null && uncategorised == 0;
         boolean approver = institutionId != null && flag("principalApprover",
                 "SELECT count(*) FROM app.leave_approver_setting WHERE tenant_id=:tenantId AND institution_id=:institutionId AND subject_role='PRINCIPAL' AND status='ACTIVE' AND effective_from<=now()", p);
         boolean location = institutionId != null && flag("attendanceLocation",
