@@ -514,7 +514,7 @@ public class StaffLeaveService {
             BigDecimal available = BigDecimal.ZERO;
             List<BigDecimal> balances = jdbc.query("""
                     SELECT credited_days-used_days FROM app.leave_balance
-                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
+                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE' FOR UPDATE
                     """, (rs, rowNum) -> rs.getBigDecimal(1), tenantId, row.get("for_staff_profile_id"),
                     row.get("leave_type_id"), leaveYear);
             if (!balances.isEmpty()) available = balances.get(0).max(BigDecimal.ZERO);
