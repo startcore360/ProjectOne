@@ -344,10 +344,12 @@ public class CommunityService {
         if(c.title()==null||c.title().isBlank()||c.startsAt()==null||c.endsAt()==null||!c.endsAt().isAfter(c.startsAt())||c.place()==null||c.place().isBlank())
             throw new IllegalArgumentException("The event proposal was not created because its title, schedule or place is missing or invalid. Next: complete the required event details and retry. Contact your institution Admin if the form is incorrect.");
         UUID id=UUID.randomUUID();
-        jdbc.update("insert into app.community_event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_APPROVAL',?,?)",
-                p.tenantId(),id,c.institutionId(),p.userAccountId(),c.title().trim(),c.description()==null?"":c.description(),c.startsAt(),c.endsAt(),c.place().trim(),c.audienceKind(),c.audienceTargetId(),c.capacity(),c.feeAmount(),c.registrationForm()==null?null:new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(c.registrationForm()).toString(),p.userAccountId(),p.userAccountId());
         UUID approvalId=createApproval(p,c.institutionId(),"EVENT","EVENT",id);
-        jdbc.update("update app.community_event set approval_request_id=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=?",approvalId,p.userAccountId(),p.tenantId(),id);
+        jdbc.update("insert into app.event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,approval_request_id,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_APPROVAL',?,?,?)",
+                p.tenantId(),id,c.institutionId(),p.userAccountId(),c.title().trim(),c.description()==null?"":c.description(),
+                c.startsAt(),c.endsAt(),c.place().trim(),c.audienceKind(),c.audienceTargetId(),c.capacity(),c.feeAmount(),
+                c.registrationForm()==null?null:new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(c.registrationForm()).toString(),
+                approvalId,p.userAccountId(),p.userAccountId());
         return id;
     }
 
@@ -361,7 +363,7 @@ public class CommunityService {
                 "(select count(*) from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='CONFIRMED') as confirmed_rsvp_count,"+
                 "(select count(*) from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.status='WAITLISTED') as waitlist_count,"+
                 "(select r.status from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.user_id=?) as my_rsvp_status "+
-                "from app.community_event e where e.tenant_id=? and e.institution_id=? and e.status in('APPROVED','COMPLETED') and ("+predicate+") order by e.starts_at",
+                "from app.event e where e.tenant_id=? and e.institution_id=? and e.status in('APPROVED','COMPLETED') and ("+predicate+") order by e.starts_at",
                 parameters.toArray());
     }
 
@@ -369,7 +371,7 @@ public class CommunityService {
     public String rsvp(RbacPrincipal p,UUID institution,UUID event){
         authorize(p,institution,"EVENT_RSVP",event);
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available because it is outside your permitted audience or is no longer open. Next: choose an event shown in your calendar. Contact your institution Admin if it should be visible.");
-        String eventStatus=jdbc.queryForObject("select status from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+        String eventStatus=jdbc.queryForObject("select status from app.event where tenant_id=? and institution_id=? and community_event_id=?",
                 String.class,p.tenantId(),institution,event);
         if(!"APPROVED".equals(eventStatus)) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_OPEN","RSVP is available only for approved upcoming events. Next: choose an approved event in the calendar. Contact your institution Admin if the event status looks incorrect.");
         List<String> existing=jdbc.query("select status from app.community_event_rsvp where tenant_id=? and community_event_id=? and user_id=?",
@@ -382,7 +384,7 @@ public class CommunityService {
     }
 
     private boolean canSeeEvent(RbacPrincipal p,UUID institution,UUID event){
-        Map<String,Object> row=jdbc.queryForMap("select audience_kind,audience_target_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=? and status in('APPROVED','COMPLETED')",p.tenantId(),institution,event);
+        Map<String,Object> row=jdbc.queryForMap("select audience_kind,audience_target_id from app.event where tenant_id=? and institution_id=? and community_event_id=? and status in('APPROVED','COMPLETED')",p.tenantId(),institution,event);
         return audiences.resolve(p,institution).stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")));
     }
 
@@ -399,7 +401,7 @@ public class CommunityService {
     @Transactional
     public void sendEventReminder(RbacPrincipal p,UUID institution,UUID event){
         authorizeEventManager(p,institution,event);
-        List<Map<String,Object>> eventRows=jdbc.queryForList("select status,starts_at from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+        List<Map<String,Object>> eventRows=jdbc.queryForList("select status,starts_at from app.event where tenant_id=? and institution_id=? and community_event_id=?",
                 p.tenantId(),institution,event);
         if(eventRows.isEmpty()||!"APPROVED".equals(eventRows.get(0).get("status"))
                 ||!((java.sql.Timestamp)eventRows.get(0).get("starts_at")).toInstant().isAfter(Instant.now()))
@@ -435,7 +437,7 @@ public class CommunityService {
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience. Next: choose an event shown in your permitted calendar. Contact your institution Admin if the event should be visible.");
         return jdbc.queryForList("select g.gallery_item_id,g.file_id,g.caption,f.original_filename,f.content_type from app.community_event_gallery_item g "+
                 "join app.file_object f on f.tenant_id=g.tenant_id and f.file_id=g.file_id "+
-                "join app.community_event e on e.tenant_id=g.tenant_id and e.community_event_id=g.community_event_id "+
+                "join app.event e on e.tenant_id=g.tenant_id and e.community_event_id=g.community_event_id "+
                 "where g.tenant_id=? and g.institution_id=? and g.community_event_id=? and e.status='COMPLETED' and f.scan_status='CLEAN' and f.status='ACTIVE' "+
                 "and not exists(select 1 from app.community_event_gallery_student_tag t where t.tenant_id=g.tenant_id and t.gallery_item_id=g.gallery_item_id "+
                 "and not app.fn_community_has_photo_consent(t.tenant_id,g.institution_id,t.student_profile_id,'EVENT_GALLERY')) order by g.created_at",
@@ -453,7 +455,7 @@ public class CommunityService {
         UUID id=UUID.randomUUID(); Instant now=Instant.now();
         jdbc.update("insert into app.community_event_gallery_item(tenant_id,gallery_item_id,institution_id,community_event_id,file_id,caption,created_by) values(?,?,?,?,?,?,?)",
                 p.tenantId(),id,institution,event,file,caption,p.userAccountId());
-        UUID organiser=jdbc.query("select proposed_by_user_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+        UUID organiser=jdbc.query("select proposed_by_user_id from app.event where tenant_id=? and institution_id=? and community_event_id=?",
                 rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,event);
         String action=p.userAccountId().equals(organiser)?"EVENT_PROPOSE":"EVENT_APPROVE";
         audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_EVENT_PHOTO_DECLARATION",id,institution,
@@ -472,13 +474,13 @@ public class CommunityService {
     @Transactional
     public void completeEvent(RbacPrincipal p,UUID institution,UUID event){
         authorizeEventManager(p,institution,event);
-        int n=jdbc.update("update app.community_event set status='COMPLETED',completed_at=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_event_id=? and status='APPROVED' and ends_at<=?",
+        int n=jdbc.update("update app.event set status='COMPLETED',completed_at=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_event_id=? and status='APPROVED' and ends_at<=?",
                 Instant.now(),p.userAccountId(),p.tenantId(),institution,event,Instant.now());
         if(n==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_ENDED","The event was not marked complete because its scheduled end time has not passed. Next: wait until the event ends and retry. Contact your institution Admin if the schedule is incorrect.");
     }
 
     private void authorizeEventManager(RbacPrincipal p,UUID institution,UUID event){
-        List<UUID> organisers=jdbc.query("select proposed_by_user_id from app.community_event where tenant_id=? and institution_id=? and community_event_id=?",
+        List<UUID> organisers=jdbc.query("select proposed_by_user_id from app.event where tenant_id=? and institution_id=? and community_event_id=?",
                 rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
                 p.tenantId(),institution,event);
         if(organisers.isEmpty()) throw new ResourceNotFoundException("The event is unavailable because it may have changed or is outside your institution. Next: refresh your permitted event calendar. Contact your Admin if it should be available.");
