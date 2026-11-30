@@ -406,7 +406,7 @@ public class GuardianLinkController {
                AND NOT EXISTS (SELECT 1 FROM app.attendance_session x WHERE x.tenant_id=cta.tenant_id
                  AND x.section_id=cta.section_id AND x.attendance_date=current_date AND x.session_kind=v.kind)
              ORDER BY ts.period_no
-            """,tenantId,scope,actor.userAccountId()));
+            """,tenantId,scope,actor.userAccountId(),tenantId,scope,actor.userAccountId()));
         if ("homework-to-check".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
             SELECT a.assignment_id AS assignment_key,a.title,a.due_at,sec.section_name,
                    count(aps.submission_id) AS submissions_to_check
