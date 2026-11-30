@@ -39,12 +39,13 @@ describe("GuardianChildSwitcher", () => {
     expect(screen.getByText("Published results")).toBeInTheDocument();
     expect(screen.getByText("Class notices")).toBeInTheDocument();
     expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
+    expect(screen.queryByText(/leave for child/i)).not.toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/api/tenants/tenant-1/guardian/children");
   });
 
   it("offers retry when the guardian child request fails", async () => {
     get.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ data: [
-      { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
+      { studentProfileId: "active-child", institutionId: "i1", institutionType: "SCHOOL", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
     ] }).mockResolvedValue({ data: [] });
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Linked children could not be loaded");
