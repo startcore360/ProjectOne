@@ -323,13 +323,21 @@ public class RolePortalReadController {
     }
 
     private void assertStudentLoginAllowed(UUID tenantId,StudentProfile s) {
-        Boolean enabled=jdbc.queryForObject("""
-            SELECT CASE WHEN sec.class_id IS NULL THEN true ELSE COALESCE(sc.student_login_enabled,false) END
-              FROM app.student_enrollment e JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id AND sec.institution_id=e.institution_id
-              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
-             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
-             ORDER BY e.started_on DESC LIMIT 1
-            """,Boolean.class,tenantId,s.getInstitutionId(),s.getStudentProfileId());
+        Boolean enabled;
+        try {
+            enabled=jdbc.queryForObject("""
+                SELECT CASE WHEN sec.class_id IS NULL THEN true ELSE COALESCE(sc.student_login_enabled,false) END
+                  FROM app.student_enrollment e JOIN app.section sec ON sec.tenant_id=e.tenant_id
+                       AND sec.section_id=e.section_id AND sec.institution_id=e.institution_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+                       AND sc.institution_id=sec.institution_id
+                 WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
+                   AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+                 ORDER BY e.started_on DESC LIMIT 1
+                """,Boolean.class,tenantId,s.getInstitutionId(),s.getStudentProfileId());
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new UnauthorizedException("No active enrollment is available for this student portal. Contact your institution Admin.");
+        }
         if(!Boolean.TRUE.equals(enabled)) throw new UnauthorizedException("Student portal access is turned off for this Class. Contact your School Admin.");
     }
 
