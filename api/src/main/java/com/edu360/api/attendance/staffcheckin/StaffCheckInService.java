@@ -283,7 +283,7 @@ public class StaffCheckInService implements AttendanceVerifier {
             facts.put("radius_m", location.getRadiusMeters());
             deniedAttempts.recordHardBlock(request.staffUserId(), request.institutionId(), "OUTSIDE_GEOFENCE", facts);
             throw new BusinessRuleViolationException("OUTSIDE_GEOFENCE",
-                    "You are outside the School attendance area. Move inside the marked area and try again.");
+                    "You are outside the institution attendance area. Move inside the marked area and try again.");
         }
         requireFreshOwnSelfie(request.tenantId(), request.staffUserId(), request.photoFileId(), now);
         double raw = livenessVerifier.scoreLiveness(request.livenessFrames());
