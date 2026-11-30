@@ -60,11 +60,12 @@ public class RolePortalReadController {
               JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id
               LEFT JOIN app.substitute_assignment sub ON sub.tenant_id=a.tenant_id
                    AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
-             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND ts.institution_id=e.institution_id
+               AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND ts.status='PUBLISHED' AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to, DATE '9999-12-31')
                AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
              ORDER BY ts.period_no
-            """, tenantId, student.getStudentProfileId()));
+            """, tenantId, student.getInstitutionId(), student.getStudentProfileId()));
     }
 
     @GetMapping("/student/homework")
@@ -75,10 +76,11 @@ public class RolePortalReadController {
             SELECT a.assignment_id AS item_key,a.title,a.assignment_kind,a.due_at,a.status
               FROM app.student_enrollment e
               JOIN app.assignment a ON a.tenant_id=e.tenant_id AND a.section_id=e.section_id
-             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND a.institution_id=e.institution_id
+               AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND a.status='PUBLISHED' AND a.due_at::date=CURRENT_DATE
              ORDER BY a.due_at,a.title
-            """,tenantId,s.getStudentProfileId()));
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
     }
 
     @GetMapping("/student/attendance")
@@ -92,10 +94,10 @@ public class RolePortalReadController {
                         ELSE ROUND(100.0*COUNT(*) FILTER (WHERE ae.status='PRESENT') /
                           COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')),2) END AS attendance_percentage
               FROM app.student_enrollment e
-              JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.enrollment_id=e.enrollment_id
+              JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.institution_id=e.institution_id AND ae.enrollment_id=e.enrollment_id
               JOIN app.attendance_session ses ON ses.tenant_id=ae.tenant_id
-                   AND ses.attendance_session_id=ae.attendance_session_id
-             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+                   AND ses.attendance_session_id=ae.attendance_session_id AND ses.institution_id=e.institution_id
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND ses.held_status='HELD'
             """,tenantId,s.getStudentProfileId()));
     }
@@ -251,7 +253,7 @@ public class RolePortalReadController {
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT r.receipt_id AS item_key,r.receipt_label,r.amount,r.issued_at,r.status
               FROM app.student_fee_account fa JOIN app.payment p ON p.tenant_id=fa.tenant_id AND p.student_fee_account_id=fa.student_fee_account_id
-              JOIN app.receipt r ON r.tenant_id=p.tenant_id AND r.payment_id=p.payment_id
+              JOIN app.receipt r ON r.tenant_id=p.tenant_id AND r.institution_id=p.institution_id AND r.payment_id=p.payment_id
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND p.status='PAID'
              ORDER BY r.issued_at DESC
             """,tenantId,s.getStudentProfileId()));
@@ -267,19 +269,19 @@ public class RolePortalReadController {
               JOIN app.result_publication pub ON pub.tenant_id=r.tenant_id AND pub.exam_id=r.exam_id
                    AND pub.institution_id=r.institution_id AND pub.status='PUBLISHED'
                    AND (pub.section_id IS NULL OR pub.section_id=en.section_id)
-             WHERE en.tenant_id=? AND en.student_profile_id=? AND en.outcome='IN_PROGRESS'
+             WHERE en.tenant_id=? AND en.institution_id=? AND en.student_profile_id=? AND r.institution_id=en.institution_id AND en.outcome='IN_PROGRESS'
                AND r.status='PUBLISHED'
              ORDER BY pub.published_at DESC
-            """,tenantId,s.getStudentProfileId());
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId());
     }
 
     private List<Map<String,Object>> feeDues(UUID tenantId,StudentProfile s) {
         return jdbc.queryForList("""
             SELECT i.student_installment_id AS item_key,i.installment_no,i.due_date,i.billed_amount,
                    i.status,fa.currency_code
-              FROM app.student_fee_account fa JOIN app.fee_assignment f ON f.tenant_id=fa.tenant_id
+              FROM app.student_fee_account fa JOIN app.fee_assignment f ON f.tenant_id=fa.tenant_id AND f.institution_id=?
                    AND f.student_fee_account_id=fa.student_fee_account_id AND f.status='ACTIVE'
-              JOIN app.student_installment i ON i.tenant_id=f.tenant_id
+              JOIN app.student_installment i ON i.tenant_id=f.tenant_id AND i.institution_id=f.institution_id
                    AND i.fee_assignment_id=f.fee_assignment_id AND i.student_fee_account_id=fa.student_fee_account_id
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND fa.status='ACTIVE'
                AND i.status='UNPAID'
@@ -305,9 +307,9 @@ public class RolePortalReadController {
             SELECT CASE WHEN sec.class_id IS NULL THEN true ELSE COALESCE(sc.student_login_enabled,false) END
               FROM app.student_enrollment e JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
-             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
              ORDER BY e.started_on DESC LIMIT 1
-            """,Boolean.class,tenantId,s.getStudentProfileId());
+            """,Boolean.class,tenantId,s.getInstitutionId(),s.getStudentProfileId());
         if(!Boolean.TRUE.equals(enabled)) throw new UnauthorizedException("Student portal access is turned off for this Class. Contact your School Admin.");
     }
 
