@@ -248,9 +248,9 @@ public class PayrollWorkflowService {
 
     private String approverRole(UUID tenantId, UUID institutionId, String type, String requesterRole) {
         String primary = isSchool(type) ? "SCHOOL_PRINCIPAL"
-                : ("UNIVERSITY".equalsIgnoreCase(type) ? "MANAGEMENT" : "PRINCIPAL_COLLEGE");
+                : ("UNIVERSITY".equalsIgnoreCase(type) ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
         if (primary.equalsIgnoreCase(requesterRole)) {
-            return "UNIVERSITY".equalsIgnoreCase(type) ? "UNIVERSITY_ADMIN" : "MANAGEMENT";
+            return "UNIVERSITY".equalsIgnoreCase(type) ? "FINANCE_DIRECTOR" : "MANAGEMENT";
         }
         return primary;
     }
