@@ -60,6 +60,14 @@ describe("PayrollPage",()=>{
     expect(payrollService.createDraft).not.toHaveBeenCalled();
   });
 
+  it("hides salary setup from a payroll operator who can view and run but cannot edit salary structure",async()=>{
+    renderPayroll(["SALARY_INDIVIDUAL_VIEW","PAYROLL_GENERATE","STAFF_RECORD_VIEW"]);
+    expect(await screen.findByRole("tab",{name:"Payroll run"})).toBeInTheDocument();
+    expect(screen.queryByRole("tab",{name:"Salary setup"})).not.toBeInTheDocument();
+    expect(payrollService.salaryComponents).not.toHaveBeenCalled();
+    expect(payrollService.salaryTemplates).not.toHaveBeenCalled();
+  });
+
   it("shows the empty staff/template state without presenting a false payroll result",async()=>{
     renderPayroll();
     expect(await screen.findByText("No salary templates yet")).toBeInTheDocument();
