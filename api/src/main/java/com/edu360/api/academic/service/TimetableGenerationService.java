@@ -912,6 +912,7 @@ public class TimetableGenerationService {
              ORDER BY sp.full_name
             """, tenantId, institutionId, sessionId, tenantId, institutionId, subjectAllocationId,
                 date, date, department, department);
+        UUID suggestionBatchId = UUID.randomUUID();
         List<Map<String, Object>> suggestions = new ArrayList<>();
         Set<UUID> suggestedProfiles = new HashSet<>();
         for (Map<String, Object> candidate : candidates) {
@@ -921,7 +922,17 @@ public class TimetableGenerationService {
             if (profileId.equals(assignedTeacher) || onLeave.contains(profileId)
                     || (userId != null && absentUsers.contains(userId))
                     || !availableAsSubstitute(tenantId, institutionId, sessionId, profileId, date, periodNo)) continue;
-            suggestions.add(Map.of("staffProfileId", profileId, "fullName", candidate.get("full_name"),
+            UUID suggestionId = UUID.randomUUID();
+            jdbc.update("""
+                INSERT INTO app.timetable_substitute_suggestion
+                 (tenant_id,suggestion_id,suggestion_batch_id,institution_id,academic_session_id,
+                  subject_allocation_id,absent_date,period_no,suggested_staff_profile_id,status,
+                  created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?,?,?,'SUGGESTED',?,?)
+                """, tenantId, suggestionId, suggestionBatchId, institutionId, sessionId,
+                    subjectAllocationId, date, periodNo, profileId, actor.userAccountId(), actor.userAccountId());
+            suggestions.add(Map.of("suggestionId", suggestionId, "suggestionBatchId", suggestionBatchId,
+                    "staffProfileId", profileId, "fullName", candidate.get("full_name"),
                     "designation", candidate.get("designation"), "availability", "Available for this period"));
         }
         return suggestions;
