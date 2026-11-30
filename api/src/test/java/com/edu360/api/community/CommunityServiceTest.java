@@ -339,4 +339,29 @@ class CommunityServiceTest {
                 .contains("waitlist_position=NULL").contains("cancelled_at");
     }
 
+    @Test
+    void eventProposalUsesExistingEventApprovalSubjectType(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"COLLEGE_ADMIN",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("COLLEGE");
+        when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(
+                new CommunityAudienceResolver.Audience(institution,"INSTITUTION",null)));
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("step_no",1,"approver_rule","Principal")));
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        try{
+            service().proposeEvent(new RbacPrincipal(tenant,user),new CommunityService.EventCommand(
+                    institution,"Campus seminar","Details",java.time.Instant.now().plusSeconds(86400),
+                    java.time.Instant.now().plusSeconds(90000),"Main hall","INSTITUTION",null,100,null,null));
+            ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+            verify(jdbc,atLeast(3)).update(sql.capture(),args.capture());
+            int requestIndex=sql.getAllValues().indexOf(sql.getAllValues().stream()
+                    .filter(value->value.contains("insert into app.approval_request")).findFirst().orElseThrow());
+            assertThat(java.util.Arrays.asList(args.getAllValues().get(requestIndex))).contains("EVENT")
+                    .doesNotContain("COMMUNITY_EVENT");
+        }finally{com.edu360.api.tenant.TenantContext.clear();}
+    }
+
 }
