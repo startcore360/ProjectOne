@@ -64,6 +64,19 @@ class CommunityAudienceResolverTest {
         assertThat(result).doesNotContain(new CommunityAudienceResolver.Audience(INSTITUTION,"PARENTS",null));
     }
 
+
+    @Test
+    void collegeStudentWithoutCurrentEnrollmentIsDenied(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        TenantContext.set(tenant,IsolationMode.SHARED,null,"LIST",Set.of(institution),"STUDENT_COLLEGE",ScopeType.INSTITUTION);
+        when(permissions.can(any(),anyString(),any(),any())).thenReturn(PermissionDecision.allow());
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("COLLEGE");
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,0,0);
+        assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(tenant,user),institution))
+                .isInstanceOf(UnauthorizedException.class).hasMessageContaining("no current enrolment");
+    }
+
+
     @Test
     void schoolParentReceivesParentAudienceOnlyAfterVerifiedGuardianLinkLookup(){
         TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"PARENT_SCHOOL",ScopeType.INSTITUTION);
@@ -78,6 +91,19 @@ class CommunityAudienceResolverTest {
         assertThat(result).contains(new CommunityAudienceResolver.Audience(INSTITUTION,"INSTITUTION",null));
         assertThat(result).doesNotContain(new CommunityAudienceResolver.Audience(INSTITUTION,"STAFF",null));
     }
+
+
+    @Test
+    void schoolParentWithoutVerifiedGuardianLinkIsDenied(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        TenantContext.set(tenant,IsolationMode.SHARED,null,"LIST",Set.of(institution),"PARENT_SCHOOL",ScopeType.INSTITUTION);
+        when(permissions.can(any(),anyString(),any(),any())).thenReturn(PermissionDecision.allow());
+        when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("SCHOOL");
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,0,0);
+        assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(tenant,user),institution))
+                .isInstanceOf(UnauthorizedException.class).hasMessageContaining("no active linked child");
+    }
+
 
     @Test
     void staffAudienceRequiresAnActiveStaffAssignment(){
