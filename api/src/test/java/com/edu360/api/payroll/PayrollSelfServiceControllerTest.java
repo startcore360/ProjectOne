@@ -39,7 +39,7 @@ class PayrollSelfServiceControllerTest {
         TenantPrincipal principal=new TenantPrincipal(tenant,user,null,null,false);
         PayrollSensitiveAccessService sensitive=org.mockito.Mockito.mock(PayrollSensitiveAccessService.class);
         FileService files=org.mockito.Mockito.mock(FileService.class);
-        PayrollSelfServiceController controller=new PayrollSelfServiceController(sensitive,files);
+        PayrollSelfServiceController controller=new PayrollSelfServiceController(sensitive,files,org.mockito.Mockito.mock(StaffPayoutBankAccountService.class));
         when(sensitive.ownPayslipFileId(tenant,principal,payslip)).thenReturn(file);
         when(files.download(principal,file)).thenReturn(new StoredFile(
                 new ByteArrayInputStream(new byte[]{1,2,3}),"payslip.pdf","application/pdf"));
