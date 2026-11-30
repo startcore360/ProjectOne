@@ -73,6 +73,10 @@ BEGIN
    AND conname='ck_community_post_approver_not_author') THEN
   RAISE EXCEPTION 'C18_109_SELF_APPROVAL_GUARD_MISSING';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM ref.approval_process WHERE process_code='COMMUNITY_POST')
+  OR NOT EXISTS(SELECT 1 FROM ref.approval_chain_step WHERE process_code='COMMUNITY_POST' AND action_code='COMMUNITY_POST_APPROVE') THEN
+  RAISE EXCEPTION 'C18_109_EXISTING_POST_APPROVAL_CHAIN_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
    AND tgname='trg_community_post_word_filter' AND NOT tgisinternal)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
