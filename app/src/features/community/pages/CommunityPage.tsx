@@ -309,7 +309,7 @@ export default function CommunityPage() {
           <TextField id="community-consent-reason" label="Reason for withdrawal (required to withdraw)" value={consentReason} onChange={(e)=>setConsentReason(e.target.value)} maxLength={1000}/>
         </Panel>}
         {(canDirect||canSubmit)&&<Panel title="Create a post" description="Share text, photos or files with an audience you are authorised to reach.">
-          <TextAreaField id="community-post-text" label="Post" value={postText} onChange={(e)=>setPostText(e.target.value)} rows={4} maxLength={10000} hint="Do not include a child's full name in an institution-wide post." />
+          <TextAreaField id="community-post-text" label="Post" value={postText} onChange={(e)=>setPostText(e.target.value)} rows={4} maxLength={5000} hint="Do not include a child's full name in an institution-wide post." />
           <SelectField id="community-post-audience" label="Audience" value={audienceChoice} onChange={(e)=>setAudienceChoice(e.target.value)} options={audienceOptions} />
           {canDirect&&canSubmit&&<CheckboxField id="community-post-direct" label="Publish directly" checked={direct} onChange={(e)=>setDirect(e.target.checked)} hint="Leave unchecked to submit for approval." />}
           <TextField id="community-post-files" label="Photos or files" type="file" multiple onChange={(e)=>setSelectedFiles(Array.from(e.target.files??[]))} />
@@ -360,8 +360,8 @@ export default function CommunityPage() {
       {!loading&&section==="events"&&<>
         {canProposeEvent&&<Panel title="Propose an event" description={school?"Annual day, sports day, parent-teacher meeting or field trip.":"Fest, seminar, placement drive or guest lecture."}>
           <TextField id="event-title" label="Event title" value={eventTitle} onChange={(e)=>setEventTitle(e.target.value)} maxLength={200} />
-          <TextAreaField id="event-description" label="Description" value={eventDescription} onChange={(e)=>setEventDescription(e.target.value)} maxLength={10000} />
-          <TextField id="event-place" label="Place" value={eventPlace} onChange={(e)=>setEventPlace(e.target.value)} maxLength={300} />
+          <TextAreaField id="event-description" label="Description" value={eventDescription} onChange={(e)=>setEventDescription(e.target.value)} maxLength={5000} />
+          <TextField id="event-place" label="Place" value={eventPlace} onChange={(e)=>setEventPlace(e.target.value)} maxLength={200} />
           <TextField id="event-start" label="Starts" type="datetime-local" value={eventStarts} onChange={(e)=>setEventStarts(e.target.value)} />
           <TextField id="event-end" label="Ends" type="datetime-local" value={eventEnds} onChange={(e)=>setEventEnds(e.target.value)} />
           <SelectField id="event-audience" label="Audience" value={eventAudience} onChange={(e)=>setEventAudience(e.target.value)} options={audienceOptions} />
