@@ -35,13 +35,15 @@ export const communityApi = {
     fileIds: string[]; studentTags: string[]; direct: boolean; photoConsentDeclaration: boolean;
   }) => (await api.post(`${base(tenant)}/posts`, body)).data,
   comments: async (tenant: string, institution: string, post: string) =>
-    (await api.get<Array<{ comment_text: string; created_at: string }>>(`${base(tenant)}/posts/${post}/comments`, { params: { institutionId: institution } })).data,
+    (await api.get<Array<{ community_comment_id: string; comment_text: string; created_at: string }>>(`${base(tenant)}/posts/${post}/comments`, { params: { institutionId: institution } })).data,
   like: async (tenant: string, institution: string, post: string) =>
     api.post(`${base(tenant)}/posts/${post}/like`, null, { params: { institutionId: institution } }),
   comment: async (tenant: string, institution: string, post: string, text: string) =>
     (await api.post(`${base(tenant)}/posts/${post}/comments`, { text }, { params: { institutionId: institution } })).data,
   report: async (tenant: string, institution: string, post: string, reason: string) =>
     api.post(`${base(tenant)}/posts/${post}/reports`, { reason }, { params: { institutionId: institution } }),
+  reportComment: async (tenant: string, institution: string, comment: string, reason: string) =>
+    api.post(`${base(tenant)}/comments/${comment}/reports`, { reason }, { params: { institutionId: institution } }),
   pin: async (tenant: string, institution: string, post: string, pinned: boolean, reason: string) =>
     api.post(`${base(tenant)}/posts/${post}/pin`, { pinned, reason }, { params: { institutionId: institution } }),
   moderation: async (tenant: string, institution: string) =>
