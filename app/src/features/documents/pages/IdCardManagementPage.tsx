@@ -53,6 +53,10 @@ export default function IdCardManagementPage() {
   const [expiryDate, setExpiryDate] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchScopeType, setBatchScopeType] = useState<"CLASS" | "SECTION" | "PROGRAM" | "SEMESTER">("CLASS");
+  useEffect(() => {
+    if (isCollege && ["CLASS","SECTION"].includes(batchScopeType)) setBatchScopeType("PROGRAM");
+    if (!isCollege && ["PROGRAM","SEMESTER"].includes(batchScopeType)) setBatchScopeType("CLASS");
+  }, [isCollege,batchScopeType]);
   const [batchScopeId, setBatchScopeId] = useState("");
   const [batchScopeOptions, setBatchScopeOptions] = useState<Array<{ value: string; label: string }>>([]);
   useEffect(() => {
