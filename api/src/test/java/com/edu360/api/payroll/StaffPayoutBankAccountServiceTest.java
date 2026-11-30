@@ -126,6 +126,7 @@ class StaffPayoutBankAccountServiceTest {
                         "123456789012","ABCD0123456",LocalDate.of(2026,12,1)));
 
         assertEquals("PENDING",result.approvalStatus());
+        verify(permissions).authorize(any(),eq("SELF_SERVICE_VIEW"),any(),any());
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.approval_request"),any(Object[].class));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.approval_step"),any(Object[].class));
     }
