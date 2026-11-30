@@ -45,7 +45,7 @@ public class StaffAttendancePolicyService {
         Policy stored = jdbc.query("""
             SELECT grace_minutes,late_after_minutes,half_day_minutes,minimum_full_day_minutes,
                    weekly_off_days,alternate_saturday_off,alternate_saturday_anchor,
-                   shift_start_time,shift_end_time,timezone
+                   shift_start_time,shift_end_time
               FROM app.staff_attendance_rule
              WHERE tenant_id=? AND institution_id=? AND effective_from<=?
                AND (effective_to IS NULL OR effective_to>=?)
@@ -62,7 +62,7 @@ public class StaffAttendancePolicyService {
                         rs.getBoolean("alternate_saturday_off"), rs.getDate("alternate_saturday_anchor") == null
                             ? null : rs.getDate("alternate_saturday_anchor").toLocalDate(),
                         start == null ? null : start.toLocalTime(), end == null ? null : end.toLocalTime(),
-                        rs.getString("timezone"));
+                        null);
             }, tenantId, institutionId, date, date);
         if (stored == null) stored = Policy.defaults();
         LocalTime start = stored.shiftStart();
@@ -74,13 +74,10 @@ public class StaffAttendancePolicyService {
             if (start == null) start = shift.start();
             if (end == null) end = shift.end();
         }
-        String zone = stored.timezone();
-        if (zone == null || zone.isBlank()) {
-            zone = jdbc.query("""
-                SELECT timezone FROM app.institution_attendance_location
-                 WHERE tenant_id=? AND institution_id=?
-                """, rs -> rs.next() ? rs.getString(1) : null, tenantId, institutionId);
-        }
+        String zone = jdbc.query("""
+            SELECT timezone FROM app.institution_attendance_location
+             WHERE tenant_id=? AND institution_id=?
+            """, rs -> rs.next() ? rs.getString(1) : null, tenantId, institutionId);
         if (zone == null || zone.isBlank()) {
             throw new BusinessRuleViolationException("INSTITUTION_TIMEZONE_REQUIRED",
                     "Configure the institution's time zone before using staff attendance.");
@@ -100,27 +97,27 @@ public class StaffAttendancePolicyService {
                 UPDATE app.staff_attendance_rule
                    SET grace_minutes=?,late_after_minutes=?,half_day_minutes=?,minimum_full_day_minutes=?,
                        weekly_off_days=?::smallint[],alternate_saturday_off=?,alternate_saturday_anchor=?,
-                       shift_start_time=?,shift_end_time=?,timezone=?,updated_at=now(),updated_by=?,row_version=row_version+1
+                       shift_start_time=?,shift_end_time=?,updated_at=now(),updated_by=?,row_version=row_version+1
                  WHERE tenant_id=? AND institution_id=? AND effective_to IS NULL
                 """, request.graceMinutes(), request.lateAfterMinutes(), request.halfDayMinutes(),
                     request.minimumFullDayMinutes(), toPgArray(request.weeklyOffDays()), request.alternateSaturdayOff(),
                     request.alternateSaturdayAnchor(), request.shiftStart(), request.shiftEnd(),
-                    request.timezone(), actorId, tenantId, institutionId);
+                    actorId, tenantId, institutionId);
         } else {
             jdbc.update("""
                 INSERT INTO app.staff_attendance_rule
                   (tenant_id,staff_attendance_rule_id,institution_id,grace_minutes,late_after_minutes,
                    half_day_minutes,minimum_full_day_minutes,weekly_off_days,alternate_saturday_off,
-                   alternate_saturday_anchor,shift_start_time,shift_end_time,timezone,effective_from,
+                   alternate_saturday_anchor,shift_start_time,shift_end_time,effective_from,
                    created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?,?::smallint[],?,?,?,?,?,CURRENT_DATE,?,?)
+                VALUES (?,?,?,?,?,?,?,?::smallint[],?,?,?,?,CURRENT_DATE,?,?)
                 """, tenantId, UUID.randomUUID(), institutionId, request.graceMinutes(), request.lateAfterMinutes(),
                     request.halfDayMinutes(), request.minimumFullDayMinutes(),
                     toPgArray(request.weeklyOffDays()),
                     request.alternateSaturdayOff(), request.alternateSaturdayAnchor(), request.shiftStart(),
-                    request.shiftEnd(), request.timezone(), actorId, actorId);
+                    request.shiftEnd(), actorId, actorId);
         }
-        return get(tenantId, institutionId, null, LocalDate.now(ZoneId.of(request.timezone())));
+        return getCurrent(tenantId,institutionId,null);
     }
 
     public boolean isHoliday(UUID tenantId, UUID institutionId, LocalDate date) {
@@ -144,19 +141,15 @@ public class StaffAttendancePolicyService {
                 || r.weeklyOffDays().stream().distinct().count() != r.weeklyOffDays().size()
                 || (r.alternateSaturdayOff() && (r.alternateSaturdayAnchor() == null
                     || r.alternateSaturdayAnchor().getDayOfWeek() != java.time.DayOfWeek.SATURDAY))
-                || r.shiftStart() == null || r.shiftEnd() == null || !r.shiftEnd().isAfter(r.shiftStart())
-                || r.timezone() == null || r.timezone().isBlank()) {
+                || r.shiftStart() == null || r.shiftEnd() == null || !r.shiftEnd().isAfter(r.shiftStart())) {
             throw new BusinessRuleViolationException("INVALID_ATTENDANCE_POLICY",
-                    "Check shift times, time zone, minute thresholds, weekly offs and alternate Saturday anchor.");
+                    "Check shift times, minute thresholds, weekly offs and alternate Saturday anchor.");
         }
-        try { ZoneId.of(r.timezone()); }
-        catch (RuntimeException ex) { throw new BusinessRuleViolationException("INVALID_ATTENDANCE_TIMEZONE",
-                "Use a valid IANA time zone, for example Asia/Kolkata."); }
     }
 
     public record PolicyRequest(int graceMinutes, int lateAfterMinutes, int halfDayMinutes,
             int minimumFullDayMinutes, List<Integer> weeklyOffDays, boolean alternateSaturdayOff,
-            LocalDate alternateSaturdayAnchor, LocalTime shiftStart, LocalTime shiftEnd, String timezone) {}
+            LocalDate alternateSaturdayAnchor, LocalTime shiftStart, LocalTime shiftEnd) {}
     public record Policy(int graceMinutes, int lateAfterMinutes, int halfDayMinutes,
             int minimumFullDayMinutes, List<Integer> weeklyOffDays, boolean alternateSaturdayOff,
             LocalDate alternateSaturdayAnchor, LocalTime shiftStart, LocalTime shiftEnd, String timezone) {
