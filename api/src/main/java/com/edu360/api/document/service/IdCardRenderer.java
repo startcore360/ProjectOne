@@ -158,7 +158,7 @@ public class IdCardRenderer {
                                 byte[] photoBytes=java.util.Base64.getDecoder().decode(encoded);
                                 PDImageXObject photo=PDImageXObject.createFromByteArray(document,photoBytes,"profile-photo");
                                 stream.drawImage(photo,photoX,photoY,photoW,photoH);
-                            } catch(IllegalArgumentException ignored) {
+                            } catch(Exception ignored) {
                                 stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
                                 drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
                             }
