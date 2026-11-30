@@ -175,6 +175,11 @@ public class FileService {
                 // access policy already limited this to the routed approver / review holder.
                 authorizedForPending = true;
             }
+            if (purpose == FilePurpose.LEAVE_DOCUMENT) {
+                // The owning leave request policy has already limited this to its requester,
+                // current routed approver, or an institution staff-record administrator.
+                authorizedForPending = true;
+            }
             if (!authorizedForPending) {
                 throw new UnauthorizedException("Pending files are available only to the uploader or an authorized role.");
             }
@@ -194,6 +199,7 @@ public class FileService {
                     throw new UnauthorizedException("The active role cannot view staff documents.");
                 }
             }
+            case LEAVE_DOCUMENT -> { /* accessPolicy checked requester, current approver or Admin */ }
             case ADMISSION_DOCUMENT -> { /* accessPolicy already checked applicant ownership or verifier authority */ }
             case ATTENDANCE_UPLOAD -> {
                 if (!permissions.can(caller, "ATTENDANCE_VIEW", scope, RbacTarget.NONE).allowed()
@@ -216,6 +222,11 @@ public class FileService {
             auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STAFF_RECORD_VIEW",
                     "FILE_OBJECT", fileId, file.getInstitutionId(), null,
                     Map.of("purpose", FilePurpose.STAFF_DOCUMENT.name()), 1, "P", "SUCCESS"));
+        }
+        if (FilePurpose.LEAVE_DOCUMENT.name().equals(file.getPurpose())) {
+            auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STAFF_RECORD_VIEW",
+                    "FILE_OBJECT", fileId, file.getInstitutionId(), null,
+                    Map.of("purpose", FilePurpose.LEAVE_DOCUMENT.name()), 1, "P", "SUCCESS"));
         }
         if (FilePurpose.GRIEVANCE_EVIDENCE.name().equals(file.getPurpose())) {
             auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "GRIEVANCE_EVIDENCE_VIEW",
