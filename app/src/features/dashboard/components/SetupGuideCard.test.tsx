@@ -86,7 +86,9 @@ describe("SetupGuideCard", () => {
   });
 
   it("uses school Class and Section, Subject and Staff wording", () => {
-    renderCard();
+    const schoolSteps = steps.filter((step) => step.key !== "program" && step.key !== "semester");
+    schoolSteps.splice(1, 0, { key: "classes", label: "Classes", done: false, path: "/university/setup/structure", hint: "Add classes and sections." });
+    renderCard(schoolSteps);
     expect(screen.getByText("Class and Section")).toBeInTheDocument();
     expect(screen.getByText("Subject")).toBeInTheDocument();
     expect(screen.getByText("Staff added")).toBeInTheDocument();
