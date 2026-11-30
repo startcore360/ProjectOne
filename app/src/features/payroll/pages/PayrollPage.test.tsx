@@ -46,6 +46,7 @@ describe("PayrollPage",()=>{
     vi.mocked(payrollService.salaryTemplates).mockResolvedValue([]);
     vi.mocked(payrollService.bankAccounts).mockResolvedValue([]);
     vi.mocked(payrollService.bankAccountsForRun).mockResolvedValue([]);
+    vi.mocked(payrollService.adminPayslips).mockResolvedValue([]);
     vi.mocked(staffService.list).mockResolvedValue({items:[],page:{limit:100,nextCursor:null,hasMore:false,totalCount:0}});
   });
 
