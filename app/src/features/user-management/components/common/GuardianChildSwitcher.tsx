@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, EmptyState, ErrorState, Notice, Panel, SelectField, SkeletonCard, SkeletonText } from "../../../../design-system/components";
 import api from "../../../../services/axios";
+import { RolePortalFeed } from "../../../dashboard/components/RolePortalFeed";
+import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
 
 export type GuardianChild = {
   studentProfileId: string;
@@ -21,6 +23,7 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
+  const { can, loading: permissionsLoading, error: permissionsError } = useTenantAccess();
 
   const loadChildren = useCallback(async () => {
     setLoading(true);
@@ -120,9 +123,15 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
             </div>
             <Badge tone="success">{selected.status === "ACTIVE" ? "Active" : selected.status}</Badge>
           </div>
-          <Notice tone="info">
-            This child is linked to your guardian account. Attendance, published results, class notices and fee details will appear when the guardian-scoped read services are available. No child details are loaded from a browser-supplied student reference.
-          </Notice>
+          <div className="app-content-grid">
+            <RolePortalFeed title="Attendance" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/attendance`} emptyTitle="No attendance recorded" emptyMessage="No held attendance sessions are recorded for this child's current enrollment. Contact the Class Teacher or Faculty if this seems incorrect." description="LINKED CHILD · TERM TO DATE" />
+            <RolePortalFeed title="Published results" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/results`} emptyTitle="No published results yet" emptyMessage="Results appear only after the institution publishes them. Contact the Class Teacher or Faculty for an update." description="PUBLISHED RESULTS ONLY" />
+            <RolePortalFeed title="Class notices" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/notices`} emptyTitle="No class notices" emptyMessage="There are no published notices for this child's class. Contact the Class Teacher or Faculty for urgent information." description="PUBLISHED TO PARENTS OF THIS CLASS" />
+            {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <>
+              <RolePortalFeed title="Fees due" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/fees`} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on this child's active fee account. Contact the Finance Office if you believe this is incorrect." description="OWN CHILD'S FEES · FEE_VIEW_OWN" />
+              <RolePortalFeed title="Receipts" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/receipts`} emptyTitle="No receipts available" emptyMessage="No issued receipts were found for this child's fee account. Contact the Finance Office for payment records." description="ISSUED RECEIPTS" />
+            </>}
+          </div>
         </Panel>
       )}
       <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
