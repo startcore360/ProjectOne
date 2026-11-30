@@ -107,13 +107,6 @@ public class RolePortalReadController {
         return ResponseEntity.ok(publishedResults(tenantId,s));
     }
 
-    @GetMapping("/student/notices")
-    public ResponseEntity<List<Map<String,Object>>> studentNotices(@PathVariable UUID tenantId, Authentication auth) {
-        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
-        assertStudentLoginAllowed(tenantId,s);
-        return ResponseEntity.ok(classNotices(tenantId,s,"STUDENTS"));
-    }
-
     @GetMapping("/student/fees")
     public ResponseEntity<List<Map<String,Object>>> studentFees(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
@@ -234,12 +227,6 @@ public class RolePortalReadController {
         return ResponseEntity.ok(publishedResults(tenantId,s));
     }
 
-    @GetMapping("/guardian/children/{studentId}/notices")
-    public ResponseEntity<List<Map<String,Object>>> guardianNotices(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
-        StudentProfile s=linkedChild(tenantId,auth,studentId);
-        return ResponseEntity.ok(classNotices(tenantId,s,"PARENTS"));
-    }
-
     @GetMapping("/guardian/children/{studentId}/fees")
     public ResponseEntity<List<Map<String,Object>>> guardianFees(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); authorize(tenantId,principal(auth,tenantId),"FEE_VIEW_OWN",s.getInstitutionId());
@@ -272,19 +259,6 @@ public class RolePortalReadController {
                AND r.status='PUBLISHED'
              ORDER BY pub.published_at DESC
             """,tenantId,s.getStudentProfileId());
-    }
-
-    private List<Map<String,Object>> classNotices(UUID tenantId,StudentProfile s,String audience) {
-        return jdbc.queryForList("""
-            SELECT DISTINCT n.notice_id AS item_key,n.title,n.body,n.notice_kind,n.published_at
-              FROM app.student_enrollment e JOIN app.notice n ON n.tenant_id=e.tenant_id
-                   AND n.section_id=e.section_id AND n.institution_id=e.institution_id
-              JOIN app.notice_audience a ON a.tenant_id=n.tenant_id AND a.notice_id=n.notice_id
-             WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS'
-               AND n.notice_level='CLASS' AND n.status='PUBLISHED'
-               AND a.audience_group IN (?, 'ALL')
-             ORDER BY n.published_at DESC
-            """,tenantId,s.getStudentProfileId(),audience);
     }
 
     private List<Map<String,Object>> feeDues(UUID tenantId,StudentProfile s) {
