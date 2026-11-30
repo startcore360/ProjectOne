@@ -172,6 +172,21 @@ export default function ApprovalInboxPage() {
               <dl className="app-approval-facts">
                 <div><dt>Current step</dt><dd>{request.currentStepNo}</dd></div>
               </dl>
+              {request.subject.type === "LEAVE_REQUEST" && request.subject.documentFileId && (
+                request.subject.documentScanStatus === "CLEAN" ? (
+                  <p><a className="app-link" href={`/api/tenants/${tenantId}/files/${request.subject.documentFileId}/download`}>
+                    Download supporting document
+                  </a></p>
+                ) : request.subject.documentScanStatus === "PENDING" ? (
+                  <Notice tone="info" inline>
+                    The supporting document is uploaded and awaiting security scanning. It will be available to download when the scan is clear; contact your institution Admin if it remains pending.
+                  </Notice>
+                ) : (
+                  <Notice tone="warning" inline>
+                    The supporting document is not available because it did not pass security scanning. Ask the requester to upload a new file or contact EDU 360 support.
+                  </Notice>
+                )
+              )}
               <h3>Approval chain</h3>
               <ol className="app-approval-timeline">
                 {request.steps.map((step) => (
