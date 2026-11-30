@@ -1,4 +1,15 @@
 BEGIN;
+DO $purpose$
+DECLARE v_def text;
+BEGIN
+ SELECT pg_get_constraintdef(oid) INTO v_def FROM pg_constraint
+  WHERE conrelid='app.file_object'::regclass AND conname='ck_file_object_purpose';
+ IF v_def IS NOT NULL AND position('''PAYSLIP''' IN v_def)>0 THEN
+   ALTER TABLE app.file_object DROP CONSTRAINT ck_file_object_purpose;
+   EXECUTE 'ALTER TABLE app.file_object ADD CONSTRAINT ck_file_object_purpose '
+     || replace(v_def,'ARRAY[''PAYSLIP''::text, ','ARRAY[');
+ END IF;
+END $purpose$;
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM app.payroll_payslip) OR EXISTS(SELECT 1 FROM app.payroll_salary_view_audit) THEN RAISE EXCEPTION 'Rollback refused: payslip or salary-access audit history exists.'; END IF;
  IF EXISTS(SELECT 1 FROM app.payroll_unlock_request) THEN RAISE EXCEPTION 'Rollback refused: unlock request history exists.'; END IF;
