@@ -218,7 +218,8 @@ public class RolePortalReadController {
               LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
               LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.assignment_id=a.assignment_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
-               AND sa.status='ACTIVE' AND al.status='ACTIVE' AND a.status='PUBLISHED'
+               AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
+               AND al.status='ACTIVE' AND a.status='PUBLISHED'
              GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at,sc.class_name,sem.label,sec.section_name
             HAVING COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED')>0
              ORDER BY a.due_at
@@ -240,7 +241,8 @@ public class RolePortalReadController {
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
               LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
-               AND sa.status='ACTIVE' AND al.status='ACTIVE'
+               AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
+               AND al.status='ACTIVE'
                AND ms.status IN ('DRAFT','REJECTED')
              ORDER BY e.exam_name
             """,tenantId,p.userAccountId()),authorizedInstitutions));
@@ -352,7 +354,7 @@ public class RolePortalReadController {
         List<UUID> institutions=jdbc.queryForList("""
             SELECT DISTINCT sa.institution_id FROM app.staff_profile sp
               JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
-             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE' AND sa.status='ACTIVE'
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE' AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
                AND sa.institution_id IS NOT NULL
             """,UUID.class,tenantId,p.userAccountId());
         if(institutions.isEmpty()) throw new ResourceNotFoundException("No active staff allocation was found for this account.");
