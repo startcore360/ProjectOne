@@ -19,6 +19,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.edu360.api.files.FileObject;
+import com.edu360.api.files.FileObjectId;
+import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
@@ -38,15 +42,20 @@ public class IdCardService {
     private final IdCardRenderer renderer;
     private final ObjectMapper mapper;
     private final String signingSecret;
+    private final FileObjectRepository fileObjects;
+    private final LocalFileStorage fileStorage;
 
     public IdCardService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             AuditLogService audit, IdCardRenderer renderer, ObjectMapper mapper,
+            FileObjectRepository fileObjects, LocalFileStorage fileStorage,
             @Value("${edu360.documents.signing-secret:}") String signingSecret) {
         this.jdbc = jdbc;
         this.permissions = permissions;
         this.audit = audit;
         this.renderer = renderer;
         this.mapper = mapper;
+        this.fileObjects = fileObjects;
+        this.fileStorage = fileStorage;
         this.signingSecret = signingSecret;
     }
 
@@ -401,7 +410,7 @@ public class IdCardService {
                 canExport ? "ID_CARD_EXPORT" : "ID_CARD_REPLACEMENT_REQUEST",
                 "ID_CARD_ISSUANCE", issuanceId, card.institutionId(), null,
                 Map.of("cardNumber", card.cardNumber()), 1, "P", "SUCCESS"));
-        return renderer.toSvg(cardData(card), card.qrToken());
+        return renderer.toSvg(cardData(principal.tenantId(),card), card.qrToken());
     }
 
     @Transactional
@@ -422,7 +431,7 @@ public class IdCardService {
         audit.record(new AuditEntry(AuditEventType.EXPORT, "ID_CARD_EXPORT",
                 "ID_CARD_ISSUANCE", cards.getFirst().issuanceId(), institutionId, null,
                 Map.of("recordCount", cards.size()), cards.size(), "P", "SUCCESS"));
-        return renderer.toPdf(cards.stream().map(this::cardData).toList(),
+        return renderer.toPdf(cards.stream().map(card -> cardData(principal.tenantId(),card)).toList(),
                 cards.stream().map(Card::qrToken).toList());
     }
 
@@ -572,10 +581,32 @@ public class IdCardService {
                 rs -> rs.next() ? rs.getString(1) : "", tenantId, institutionId);
     }
 
-    private IdCardRenderer.CardData cardData(Card card) {
+    private IdCardRenderer.CardData cardData(UUID tenantId,Card card) {
         return new IdCardRenderer.CardData(card.cardNumber(), card.fullName(), card.profileCode(),
                 card.institutionName(), card.issueDate().toString(),
-                card.expiryDate() == null ? null : card.expiryDate().toString(), card.layout(), card.fieldsConfigJson());
+                card.expiryDate() == null ? null : card.expiryDate().toString(), card.layout(),
+                card.fieldsConfigJson(),photoDataUri(tenantId,card));
+    }
+
+    private String photoDataUri(UUID tenantId,Card card) {
+        UUID photoFileId=jdbc.query("""
+            SELECT photo_file_id FROM app.student_profile
+             WHERE ?='STUDENT' AND tenant_id=? AND institution_id=? AND student_profile_id=?
+            UNION ALL
+            SELECT photo_file_id FROM app.staff_profile
+             WHERE ?='STAFF' AND tenant_id=? AND staff_profile_id=?
+            LIMIT 1
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,
+            card.subjectType(),tenantId,card.institutionId(),card.profileId(),
+            card.subjectType(),tenantId,card.profileId());
+        FileObject photo=null;
+        if(photoFileId!=null) photo=fileObjects.findById(new FileObjectId(tenantId,photoFileId)).orElse(null);
+        if(photo==null) photo=fileObjects.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+                tenantId,card.userId(),"PROFILE_PHOTO","ACTIVE","CLEAN").orElse(null);
+        if(photo==null||!"ACTIVE".equals(photo.getStatus())||!"CLEAN".equals(photo.getScanStatus())
+                || !java.util.Set.of("image/jpeg","image/png").contains(photo.getContentType())) return null;
+        byte[] bytes=fileStorage.read(photo.getStorageKey());
+        return "data:"+photo.getContentType()+";base64,"+Base64.getEncoder().encodeToString(bytes);
     }
 
     private void authorize(TenantPrincipal principal, UUID institutionId, String action, RbacTarget target) {
