@@ -277,7 +277,7 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
                 UNION ALL
                 SELECT e.institution_id,e.proposed_by_user_id AS owner_user_id,e.status,e.audience_kind,e.audience_target_id
                   FROM app.community_event_gallery_item g
-                  JOIN app.community_event e ON e.tenant_id=g.tenant_id AND e.community_event_id=g.community_event_id
+                  JOIN app.event e ON e.tenant_id=g.tenant_id AND e.community_event_id=g.community_event_id
                  WHERE g.tenant_id=? AND g.file_id=? AND e.institution_id=?
                    AND NOT EXISTS(SELECT 1 FROM app.community_event_gallery_student_tag t
                      WHERE t.tenant_id=e.tenant_id AND t.gallery_item_id=g.gallery_item_id
