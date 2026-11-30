@@ -118,10 +118,10 @@ CREATE TABLE app.staff_salary_assignment_decision (
 );
 
 CREATE OR REPLACE FUNCTION app.fn_salary_decision_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'SALARY_DECISION_IMMUTABLE: Approval decisions are append-only.' USING ERRCODE='23514';
-END $;
+END $$;
 CREATE TRIGGER trg_salary_assignment_decision_immutable
   BEFORE UPDATE OR DELETE ON app.staff_salary_assignment_decision
   FOR EACH ROW EXECUTE FUNCTION app.fn_salary_decision_immutable();
@@ -130,7 +130,7 @@ CREATE INDEX ix_salary_assignment_effective ON app.staff_salary_assignment
   (tenant_id,institution_id,staff_profile_id,effective_from DESC);
 
 CREATE OR REPLACE FUNCTION app.fn_salary_assignment_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$$
 BEGIN
   RAISE EXCEPTION 'SALARY_REVISION_IMMUTABLE: Salary revisions cannot be changed or removed; create a new approved revision.'
     USING ERRCODE='23514';
