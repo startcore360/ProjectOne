@@ -359,6 +359,14 @@ public class T10DomainService {
         return Map.of("templateCode",r.templateCode(),"channel",r.channel(),"status","SAVED");
     }
 
+    static String renderMessageTemplate(String template,Map<String,Object> values) {
+        if(template==null) throw new IllegalArgumentException("Message template body is required.");
+        return template.replace("{{child_name}}",Objects.toString(values.get("child_name"),""))
+            .replace("{{class_name}}",Objects.toString(values.get("class_name"),""))
+            .replace("{{program_name}}",Objects.toString(values.get("program_name"),""))
+            .replace("{{semester_name}}",Objects.toString(values.get("semester_name"),""));
+    }
+
     @Transactional
     public Map<String,Object> dispatchGroup(UUID tenant,TenantPrincipal p,CommunicationDispatchController.GroupDispatchRequest r) {
         allow(tenant,p.userAccountId(),"MESSAGE_SEND",r.institutionId());
@@ -456,11 +464,7 @@ public class T10DomainService {
                 if(!optedOut) permitted.add(channel);
             }
             if(permitted.isEmpty()) { skipped++; continue; }
-            String message=(String)template.get("body");
-            message=message.replace("{{child_name}}",Objects.toString(recipient.get("child_name"),""))
-                .replace("{{class_name}}",Objects.toString(recipient.get("class_name"),""))
-                .replace("{{program_name}}",Objects.toString(recipient.get("program_name"),""))
-                .replace("{{semester_name}}",Objects.toString(recipient.get("semester_name"),""));
+            String message=renderMessageTemplate((String)template.get("body"),recipient);
             List<String> configured=permitted.stream().filter(channel->dispatchProviders.stream()
                 .anyMatch(provider->provider.supports(channel)&&provider.isConfigured(channel))).toList();
             UUID campaign=UUID.randomUUID();
