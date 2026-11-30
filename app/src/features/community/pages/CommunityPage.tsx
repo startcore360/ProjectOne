@@ -44,12 +44,12 @@ export default function CommunityPage() {
   const [eventEnds, setEventEnds] = useState("");
   const [eventAudience, setEventAudience] = useState("");
   const [eventCapacity, setEventCapacity] = useState("");
-  const [wordFilter, setWordFilter] = useState("");
+  const [wordFilter, setWordFilter] = useState("");\n  const [pinReason, setPinReason] = useState("");\n  const [moderationReason, setModerationReason] = useState("");\n  const [postComments, setPostComments] = useState<Record<string, Array<{comment_text:string;created_at:string}>>>({});\n  const [expandedPost, setExpandedPost] = useState("");
 
   const canDirect = actions.includes("COMMUNITY_POST_DIRECT");
   const canSubmit = actions.includes("COMMUNITY_POST_SUBMIT");
   const canComment = actions.includes("COMMUNITY_LIKE_COMMENT");
-  const canModerate = actions.includes("COMMUNITY_COMMENT_HIDE");
+  const canModerate = actions.includes("COMMUNITY_COMMENT_HIDE");\n  const canApprovePost = actions.includes("COMMUNITY_POST_APPROVE");
   const canProposeEvent = actions.includes("EVENT_PROPOSE");
   const canApproveEvent = actions.includes("EVENT_APPROVE");
   const canRsvp = actions.includes("EVENT_RSVP");
@@ -104,7 +104,7 @@ export default function CommunityPage() {
       const fileIds=fileRows.map((row)=>row.fileId??row.file_id).filter((id):id is string=>Boolean(id));
       if(fileIds.length!==selectedFiles.length) throw new Error("The uploaded file reference was not returned.");
       const [kind,target]=audienceChoice.split("|");
-      const result=await communityApi.createPost(tenant,{institutionId:institution,text:postText.trim(),audienceKind:kind,audienceTargetId:target||null,fileIds,studentTags:[],direct:direct&&canDirect,photoConsentDeclaration:photoConsent});
+      const result=await communityApi.createPost(tenant,{institutionId:institution,text:postText.trim(),audienceKind:kind,audienceTargetId:target||null,fileIds,studentTags:[],direct:canDirect&&(!canSubmit||direct),photoConsentDeclaration:photoConsent});
       setPostText("");setSelectedFiles([]);setPhotoConsent(false);
       setSuccess((result as {message?:string}).message??"Your post was submitted. The next step is shown in its status; contact your Admin if you need help.");
       await load();
@@ -115,7 +115,7 @@ export default function CommunityPage() {
     } finally {setBusy(false);}
   };
 
-  const like = async (post:CommunityPost) => {
+  const showComments = async (post:CommunityPost) => {\n    if(!tenant||!institution)return;\n    if(expandedPost===post.community_post_id){setExpandedPost("");return;}\n    try{const rows=await communityApi.comments(tenant,institution,post.community_post_id);setPostComments((old)=>({...old,[post.community_post_id]:rows}));setExpandedPost(post.community_post_id);}\n    catch{setError("Comments could not be loaded for this post. Refresh and retry; contact your institution Admin if it continues.");}\n  };\n  const like = async (post:CommunityPost) => {
     if(!tenant||!institution)return;setBusy(true);setError("");setSuccess("");
     try{await communityApi.like(tenant,institution,post.community_post_id);await load();}
     catch{setError("Your reaction could not be saved. Refresh and retry; contact your institution Admin if it continues.");}
@@ -173,7 +173,7 @@ export default function CommunityPage() {
           {canDirect&&canSubmit&&<CheckboxField id="community-post-direct" label="Publish directly" checked={direct} onChange={(e)=>setDirect(e.target.checked)} hint="Leave unchecked to submit for approval." />}
           <TextField id="community-post-files" label="Photos or files" type="file" multiple onChange={(e)=>setSelectedFiles(Array.from(e.target.files??[]))} />
           {selectedFiles.length>0&&<CheckboxField id="community-photo-consent" checked={photoConsent} onChange={(e)=>setPhotoConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="This confirmation is recorded in the audit log. Tagged students are checked separately against recorded guardian consent." />}
-          <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {direct&&canDirect?"Publish post":"Submit for approval"} </Button>
+          <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {canDirect&&(!canSubmit||direct)?"Publish post":"Submit for approval"} </Button>
         </Panel>}
         {!canDirect&&!canSubmit&&<Notice tone="info" inline>You can read the posts available to your audience. Publishing is not enabled for your current role; contact your institution Admin if you need it.</Notice>}
         {posts.length===0?<EmptyState title="No posts yet" description="Posts shared with your permitted audiences will appear here." icon="message-circle" />:
@@ -234,6 +234,10 @@ export default function CommunityPage() {
         {queue.length===0?<EmptyState title="Queue is clear" description="New reports and configured word-filter matches will appear here." icon="shield-check"/>:
           queue.map((item,index)=><div key={`${item.object_type}-${item.object_id}`} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
             <strong>{readable(item.object_type)} awaiting review</strong><p>{item.flag_reason} · {formatDate(item.created_at)}</p>
+            <TextField id={`moderation-reason-${index}`} label="Moderation decision reason" value={moderationReason} onChange={(e)=>setModerationReason(e.target.value)} maxLength={1000}/>
+            {item.object_type==="REPORT"&&<div style={{display:"flex",gap:8}}><Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"ACTIONED",moderationReason).then(()=>{setModerationReason("");return load();}).catch(()=>setError("The report outcome could not be saved. Contact your institution Admin."))}>Action report</Button><Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"DISMISSED",moderationReason).then(()=>{setModerationReason("");return load();}).catch(()=>setError("The report outcome could not be saved. Contact your institution Admin."))}>Dismiss report</Button></div>}
+            {item.object_type==="COMMENT"&&<Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.object_id,moderationReason,true).then(()=>{setModerationReason("");return load();}).catch(()=>setError("The comment could not be hidden. Contact your institution Admin."))}>Hide comment</Button>}
+            {item.object_type==="POST"&&<Button size="sm" variant="danger" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.rejectPost(tenant,institution,item.object_id,moderationReason).then(()=>{setModerationReason("");return load();}).catch(()=>setError("The post could not be rejected. Contact your institution Admin."))}>Reject post</Button>}
           </div>)}
         <div style={{marginTop:16,display:"grid",gap:8}}>
           <TextField id="community-word-filter" label="Add a moderation word filter" value={wordFilter} onChange={(e)=>setWordFilter(e.target.value)} maxLength={100}/>
