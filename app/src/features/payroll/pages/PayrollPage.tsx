@@ -349,7 +349,7 @@ export default function PayrollPage() {
       <PageHeader title="Salary and payroll"
         description={`Set up staff salary rules, prepare a monthly payroll preview and securely share payslips for this ${orgLabel}.`}
         actions={<SelectField id="payroll-institution" label="Institution" value={institutionId}
-          onChange={(event) => { setInstitutionId(event.target.value); setPreview(null); setPayslips([]); }}
+          onChange={(event) => { setInstitutionId(event.target.value); setPreview(null); setPayslips([]); setSelectedStaffId(""); setSalaryHistory([]); }}
           options={institutions.map((item) => ({ value: item.institutionId, label: item.institutionName }))} />} />
       {error && <ErrorState title="Payroll could not be loaded" message={error} action={<Button variant="secondary" onClick={() => institutionId ? void loadInstitutionData(institutionId) : undefined}>Try again</Button>} />}
       {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
