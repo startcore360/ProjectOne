@@ -117,8 +117,8 @@ public class RolePortalReadController {
     @GetMapping("/teacher/timetable")
     public ResponseEntity<List<Map<String,Object>>> teacherTimetable(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId);
-        authorizeTeacherAcrossOwnInstitutions(tenantId,p,"TIMETABLE_VIEW");
-        return ResponseEntity.ok(jdbc.queryForList("""
+        List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"TIMETABLE_VIEW");
+        return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
             WITH own_staff AS (
                 SELECT sa.staff_assignment_id,sa.institution_id
                   FROM app.staff_profile sp
@@ -150,13 +150,13 @@ public class RolePortalReadController {
             UNION
             SELECT * FROM substitute_slots
             ORDER BY start_time
-            """,tenantId,p.userAccountId(),tenantId,tenantId));
+            """,tenantId,p.userAccountId(),tenantId,tenantId),authorizedInstitutions));;
     }
 
     @GetMapping("/teacher/attendance-to-mark")
     public ResponseEntity<List<Map<String,Object>>> teacherAttendanceToMark(@PathVariable UUID tenantId, Authentication auth) {
-        TenantPrincipal p=principal(auth,tenantId); authorizeTeacherAcrossOwnInstitutions(tenantId,p,"ATTENDANCE_MARK");
-        return ResponseEntity.ok(jdbc.queryForList("""
+        TenantPrincipal p=principal(auth,tenantId); List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"ATTENDANCE_MARK");
+        return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
             WITH own_staff AS (
                 SELECT sa.staff_assignment_id
                   FROM app.staff_profile sp
@@ -181,13 +181,13 @@ public class RolePortalReadController {
                               AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date)
              ) AND ses.attendance_session_id IS NULL
              ORDER BY ts.start_time
-            """,tenantId,p.userAccountId(),tenantId));
+            """,tenantId,p.userAccountId(),tenantId),authorizedInstitutions));;
     }
 
     @GetMapping("/teacher/homework-to-check")
     public ResponseEntity<List<Map<String,Object>>> teacherHomework(@PathVariable UUID tenantId, Authentication auth) {
-        TenantPrincipal p=principal(auth,tenantId); authorizeTeacherAcrossOwnInstitutions(tenantId,p,"ASSIGNMENT_EVALUATE");
-        return ResponseEntity.ok(jdbc.queryForList("""
+        TenantPrincipal p=principal(auth,tenantId); List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"ASSIGNMENT_EVALUATE");
+        return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
             SELECT a.assignment_id AS item_key,a.institution_id,a.section_id,a.title,a.due_at,
                    COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED') AS awaiting_check
               FROM app.staff_profile sp
@@ -200,13 +200,13 @@ public class RolePortalReadController {
              GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at
             HAVING COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED')>0
              ORDER BY a.due_at
-            """,tenantId,p.userAccountId()));
+            """,tenantId,p.userAccountId()),authorizedInstitutions));;
     }
 
     @GetMapping("/teacher/marks-due")
     public ResponseEntity<List<Map<String,Object>>> teacherMarksDue(@PathVariable UUID tenantId, Authentication auth) {
-        TenantPrincipal p=principal(auth,tenantId); authorizeTeacherAcrossOwnInstitutions(tenantId,p,"MARKS_ENTER");
-        return ResponseEntity.ok(jdbc.queryForList("""
+        TenantPrincipal p=principal(auth,tenantId); List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"MARKS_ENTER");
+        return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
             SELECT DISTINCT ms.marks_submission_id AS item_key,ms.institution_id,ms.exam_id,ms.section_id,ms.status
               FROM app.staff_profile sp
               JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
@@ -216,7 +216,7 @@ public class RolePortalReadController {
                AND sa.status='ACTIVE' AND al.status='ACTIVE'
                AND ms.status IN ('DRAFT','REJECTED')
              ORDER BY ms.exam_id
-            """,tenantId,p.userAccountId()));
+            """,tenantId,p.userAccountId()),authorizedInstitutions));;
     }
 
     @GetMapping("/guardian/children/{studentId}/attendance")
@@ -311,7 +311,7 @@ public class RolePortalReadController {
         if(!Boolean.TRUE.equals(enabled)) throw new UnauthorizedException("Student portal access is turned off for this Class. Contact your School Admin.");
     }
 
-    private void authorizeTeacherAcrossOwnInstitutions(UUID tenantId,TenantPrincipal p,String action) {
+    private List<UUID> authorizedTeacherInstitutions(UUID tenantId,TenantPrincipal p,String action) {
         if (p.userType() != UserType.STAFF) throw new UnauthorizedException("Staff account required.");
         List<UUID> institutions=jdbc.queryForList("""
             SELECT DISTINCT sa.institution_id FROM app.staff_profile sp
@@ -321,9 +321,14 @@ public class RolePortalReadController {
             """,UUID.class,tenantId,p.userAccountId());
         if(institutions.isEmpty()) throw new ResourceNotFoundException("No active staff allocation was found for this account.");
         RbacPrincipal rbac = new RbacPrincipal(tenantId,p.userAccountId());
-        boolean allowed = institutions.stream().anyMatch(institution ->
-                permissions.can(rbac,action,RbacScope.institution(institution),RbacTarget.NONE).allowed());
-        if (!allowed) permissions.authorize(rbac,action,RbacScope.institution(institutions.get(0)),RbacTarget.NONE);
+        List<UUID> allowed = institutions.stream().filter(institution ->
+                permissions.can(rbac,action,RbacScope.institution(institution),RbacTarget.NONE).allowed()).toList();
+        if (allowed.isEmpty()) permissions.authorize(rbac,action,RbacScope.institution(institutions.get(0)),RbacTarget.NONE);
+        return allowed;
+    }
+
+    private List<Map<String,Object>> filterTeacherInstitutions(List<Map<String,Object>> rows,List<UUID> allowed) {
+        return rows.stream().filter(row -> allowed.contains(row.get("institution_id"))).toList();
     }
 
     private void authorize(UUID tenantId,TenantPrincipal p,String action,UUID institutionId) {
