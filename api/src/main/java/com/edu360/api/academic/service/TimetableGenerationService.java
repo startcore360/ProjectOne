@@ -858,7 +858,7 @@ public class TimetableGenerationService {
         }
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<Map<String, Object>> substituteSuggestions(UUID tenantId, TenantPrincipal actor,
             UUID institutionId, UUID subjectAllocationId, LocalDate date, int periodNo) {
         UUID department = activeDepartment(tenantId, actor);
