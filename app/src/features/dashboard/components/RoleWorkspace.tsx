@@ -91,9 +91,12 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
             setSummary(null);
           }
         }
-      } catch {
+      } catch (error) {
         if (active) {
-          setLoadError("We could not load your live numbers just now. Nothing is lost. Press Refresh data. If it still fails, ask your School Admin or contact EDU 360 support from the Support page.");
+          const status = (error as { response?: { status?: number } })?.response?.status;
+          setLoadError(status === 403
+            ? "You don't have access to these dashboard figures. Contact your Admin if you need access."
+            : "Could not load this. Try again, or contact your Admin.");
           setSummary(null);
           setInstitutionSummary(null);
         }
