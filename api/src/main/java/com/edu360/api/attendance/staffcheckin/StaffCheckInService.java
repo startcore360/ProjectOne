@@ -200,6 +200,10 @@ public class StaffCheckInService implements AttendanceVerifier {
                 request.photoFileId(), request.livenessFrames()));
         BigDecimal distanceMeters = verification.distanceMeters();
         double livenessConfidence = verification.confidence().doubleValue();
+        if (!verification.accepted()) {
+            throw new BusinessRuleViolationException("ATTENDANCE_VERIFICATION_FAILED",
+                    verification.userMessage() == null ? "Attendance verification could not be completed." : verification.userMessage());
+        }
         boolean livenessPassed = !verification.provisional();
         String status = livenessPassed ? STATUS_PRESENT : STATUS_PROVISIONAL;
 
