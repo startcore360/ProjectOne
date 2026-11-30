@@ -250,6 +250,7 @@ public class RolePortalReadController {
                         ELSE ROUND(100.0*COUNT(*) FILTER (WHERE ae.status='PRESENT')/
                           COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')),2) END AS attendance_percentage
               FROM app.student_enrollment e JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.institution_id=e.institution_id AND ae.enrollment_id=e.enrollment_id
+              JOIN app.attendance_session ses ON ses.tenant_id=ae.tenant_id AND ses.institution_id=e.institution_id AND ses.attendance_session_id=ae.attendance_session_id AND ses.held_status='HELD'
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
             """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
     }
@@ -324,7 +325,7 @@ public class RolePortalReadController {
     private void assertStudentLoginAllowed(UUID tenantId,StudentProfile s) {
         Boolean enabled=jdbc.queryForObject("""
             SELECT CASE WHEN sec.class_id IS NULL THEN true ELSE COALESCE(sc.student_login_enabled,false) END
-              FROM app.student_enrollment e JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id
+              FROM app.student_enrollment e JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id AND sec.institution_id=e.institution_id
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
              ORDER BY e.started_on DESC LIMIT 1
