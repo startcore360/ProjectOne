@@ -87,7 +87,7 @@ export default function PayrollPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenantId]);
+  }, [tenantId, allowed]);
 
   useEffect(() => {
     if (!tenantId) return;
