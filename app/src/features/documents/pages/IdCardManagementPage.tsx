@@ -314,7 +314,7 @@ export default function IdCardManagementPage() {
 
       {canProcessReplacement && <Panel title="Replacement request queue" description="Approve or reject replacement requests after the backend revalidates the paid, non-void fee receipt.">
         <div className="space-y-3">
-          {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
+          {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-subtle)] p-3">
             <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-[var(--color-text-muted)]">{request.reason} · {request.status}</p></div>
             {request.status === "REQUESTED" && <div className="flex gap-2"><Button size="sm" onClick={() => void decideReplacement(request, true)} busy={busy}>Approve</Button><Button size="sm" variant="danger" onClick={() => void decideReplacement(request, false)} busy={busy}>Reject</Button></div>}
           </div>)}
