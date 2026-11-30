@@ -12,6 +12,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -27,10 +29,13 @@ import com.edu360.api.files.StoredFile;
 public class PayrollSelfServiceController {
     private final PayrollSensitiveAccessService sensitiveAccess;
     private final FileService files;
+    private final StaffPayoutBankAccountService bankAccounts;
 
-    public PayrollSelfServiceController(PayrollSensitiveAccessService sensitiveAccess, FileService files) {
+    public PayrollSelfServiceController(PayrollSensitiveAccessService sensitiveAccess, FileService files,
+            StaffPayoutBankAccountService bankAccounts) {
         this.sensitiveAccess = sensitiveAccess;
         this.files = files;
+        this.bankAccounts = bankAccounts;
     }
 
     @GetMapping
@@ -53,6 +58,23 @@ public class PayrollSelfServiceController {
                                     .filename(stored.filename(), StandardCharsets.UTF_8).build().toString())
                     .body(stored.content().readAllBytes());
         }
+    }
+
+    @GetMapping("/bank-account")
+    public ResponseEntity<List<StaffPayoutBankAccountService.OwnBankAccountView>> myBankAccounts(
+            @PathVariable UUID tenantId, Authentication authentication) {
+        TenantPrincipal principal=principal(tenantId,authentication);
+        return ResponseEntity.ok(bankAccounts.ownAccounts(tenantId,principal));
+    }
+
+    @PostMapping("/bank-account/{institutionId}/change")
+    public ResponseEntity<StaffPayoutBankAccountService.BankChangeSubmitted> requestBankAccountChange(
+            @PathVariable UUID tenantId,@PathVariable UUID institutionId,
+            @RequestBody StaffPayoutBankAccountService.BankChangeCommand request,
+            Authentication authentication) {
+        TenantPrincipal principal=principal(tenantId,authentication);
+        return ResponseEntity.status(201).body(bankAccounts.requestChange(
+                tenantId,principal,institutionId,request));
     }
 
     private static TenantPrincipal principal(UUID tenantId, Authentication authentication) {
