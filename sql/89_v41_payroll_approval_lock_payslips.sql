@@ -55,6 +55,34 @@ CREATE TABLE app.payroll_unlock_request (
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  CHECK(length(btrim(reason))>0), CHECK(decided_by IS NULL OR decided_by<>requested_by)
 );
+CREATE OR REPLACE FUNCTION app.fn_payroll_unlock_request_guard() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF TG_OP='DELETE' THEN
+   RAISE EXCEPTION 'PAYROLL_UNLOCK_AUDIT_IMMUTABLE: Unlock requests cannot be removed.' USING ERRCODE='23514';
+ END IF;
+ IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+    OR NEW.payroll_unlock_request_id IS DISTINCT FROM OLD.payroll_unlock_request_id
+    OR NEW.payroll_run_id IS DISTINCT FROM OLD.payroll_run_id
+    OR NEW.institution_id IS DISTINCT FROM OLD.institution_id
+    OR NEW.reason IS DISTINCT FROM OLD.reason
+    OR NEW.requested_by IS DISTINCT FROM OLD.requested_by
+    OR NEW.requested_at IS DISTINCT FROM OLD.requested_at
+    OR NEW.approval_request_id IS DISTINCT FROM OLD.approval_request_id THEN
+   RAISE EXCEPTION 'PAYROLL_UNLOCK_REASON_IMMUTABLE: The unlock reason and requester cannot be changed.' USING ERRCODE='23514';
+ END IF;
+ IF OLD.status IN ('APPROVED','REJECTED','USED') AND NEW.status<>OLD.status THEN
+   IF NOT (OLD.status='APPROVED' AND NEW.status='USED') THEN
+     RAISE EXCEPTION 'PAYROLL_UNLOCK_DECISION_IMMUTABLE: This unlock decision is final.' USING ERRCODE='23514';
+   END IF;
+ END IF;
+ IF OLD.status='PENDING' AND NEW.status NOT IN ('APPROVED','REJECTED') THEN
+   RAISE EXCEPTION 'PAYROLL_UNLOCK_INVALID_TRANSITION: Decide a pending unlock once.' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_payroll_unlock_request_guard BEFORE UPDATE OR DELETE ON app.payroll_unlock_request
+ FOR EACH ROW EXECUTE FUNCTION app.fn_payroll_unlock_request_guard();
+
 CREATE TABLE app.payroll_payslip (
  tenant_id uuid NOT NULL, payroll_payslip_id uuid NOT NULL, payroll_run_id uuid NOT NULL,
  payroll_line_id uuid NOT NULL, institution_id uuid NOT NULL, staff_profile_id uuid NOT NULL,
@@ -77,15 +105,26 @@ BEGIN
    v_tenant:=NEW.tenant_id;
    IF TG_TABLE_NAME='payroll_adjustment' THEN v_line:=NEW.payroll_line_id; ELSE v_run:=NEW.payroll_run_id; END IF;
  END IF;
+ IF TG_OP='UPDATE' AND TG_TABLE_NAME='payroll_line'
+    AND (NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+      OR NEW.institution_id IS DISTINCT FROM OLD.institution_id
+      OR NEW.payroll_run_id IS DISTINCT FROM OLD.payroll_run_id
+      OR NEW.staff_profile_id IS DISTINCT FROM OLD.staff_profile_id) THEN
+   RAISE EXCEPTION 'PAYROLL_LINE_IDENTITY_IMMUTABLE: A payroll line cannot be moved to another staff member or month.' USING ERRCODE='23514';
+ END IF;
+ IF TG_OP='UPDATE' AND TG_TABLE_NAME='payroll_adjustment'
+    AND (NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+      OR NEW.institution_id IS DISTINCT FROM OLD.institution_id
+      OR NEW.payroll_line_id IS DISTINCT FROM OLD.payroll_line_id) THEN
+   RAISE EXCEPTION 'PAYROLL_ADJUSTMENT_IDENTITY_IMMUTABLE: An adjustment cannot be moved to another staff line.' USING ERRCODE='23514';
+ END IF;
  IF v_line IS NOT NULL THEN
    SELECT payroll_run_id INTO v_run FROM app.payroll_line WHERE tenant_id=v_tenant AND payroll_line_id=v_line;
  END IF;
  SELECT status INTO v_status FROM app.payroll_run WHERE tenant_id=v_tenant AND payroll_run_id=v_run;
  IF v_status IS NULL THEN RAISE EXCEPTION 'PAYROLL_RUN_REQUIRED: Payroll run is unavailable.' USING ERRCODE='23503'; END IF;
- IF v_status<>'DRAFT' AND NOT EXISTS (
-   SELECT 1 FROM app.payroll_unlock_request u WHERE u.tenant_id=v_tenant AND u.payroll_run_id=v_run AND u.status='APPROVED'
- ) THEN
-   RAISE EXCEPTION 'PAYROLL_MONTH_LOCKED: This payroll has been submitted; request an audited unlock with a reason before changing it.' USING ERRCODE='23514';
+ IF v_status<>'DRAFT' THEN
+   RAISE EXCEPTION 'PAYROLL_MONTH_LOCKED: This payroll has been submitted; an approved unlock must return it to draft before any line or adjustment can change.' USING ERRCODE='23514';
  END IF;
  IF TG_OP='DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END $$;
@@ -108,6 +147,16 @@ CREATE TRIGGER trg_payroll_salary_view_audit_immutable BEFORE UPDATE OR DELETE O
 
 CREATE OR REPLACE FUNCTION app.fn_payroll_state_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+ IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id
+    OR NEW.institution_id IS DISTINCT FROM OLD.institution_id
+    OR NEW.payroll_month IS DISTINCT FROM OLD.payroll_month
+    OR NEW.created_by IS DISTINCT FROM OLD.created_by THEN
+   RAISE EXCEPTION 'PAYROLL_RUN_IDENTITY_IMMUTABLE: A payroll run cannot be moved to another institution, month or creator.' USING ERRCODE='23514';
+ END IF;
+ IF OLD.status IN ('LOCKED','PAID') AND NEW.status=OLD.status
+    AND (to_jsonb(NEW)-'row_version') IS DISTINCT FROM (to_jsonb(OLD)-'row_version') THEN
+   RAISE EXCEPTION 'PAYROLL_MONTH_LOCKED: Request an audited unlock with a reason before changing a locked month.' USING ERRCODE='23514';
+ END IF;
  IF OLD.status IN ('LOCKED','PAID') AND NEW.status<>OLD.status THEN
    IF NOT EXISTS (SELECT 1 FROM app.payroll_unlock_request u WHERE u.tenant_id=OLD.tenant_id AND u.payroll_run_id=OLD.payroll_run_id AND u.status='APPROVED') THEN
      RAISE EXCEPTION 'PAYROLL_MONTH_LOCKED: Request an unlock with a reason; the request and decision are audited.' USING ERRCODE='23514';
