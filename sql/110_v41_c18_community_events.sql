@@ -203,7 +203,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS
 DECLARE v_type text; v_institution uuid; v_tenant uuid;
 BEGIN
  IF NEW.calendar_event_id IS NOT NULL THEN
-  IF NEW.status<>'APPROVED' OR NEW.approved_by_user_id IS NULL OR NEW.approved_by_user_id=NEW.proposed_by_user_id THEN
+  IF NEW.status NOT IN('APPROVED','COMPLETED') OR NEW.approved_by_user_id IS NULL OR NEW.approved_by_user_id=NEW.proposed_by_user_id THEN
    RAISE EXCEPTION 'COMMUNITY_EVENT_APPROVAL_REQUIRED: event must be approved by another user before calendar publication'
     USING ERRCODE='23514';
   END IF;
