@@ -9,41 +9,72 @@ ALTER TABLE app.academic_calendar_event DROP CONSTRAINT IF EXISTS ck_academic_ca
 ALTER TABLE app.academic_calendar_event ADD CONSTRAINT ck_academic_calendar_event_r3
  CHECK(source_level<>'INSTITUTION' OR (institution_id IS NOT NULL AND event_type IN('LOCAL_HOLIDAY','LOCAL_EVENT','COMMUNITY_EVENT')));
 
-CREATE TABLE app.community_event (
- tenant_id uuid NOT NULL, community_event_id uuid NOT NULL, institution_id uuid NOT NULL,
- proposed_by_user_id uuid NOT NULL, title text NOT NULL, description text NOT NULL DEFAULT '',
- starts_at timestamptz NOT NULL, ends_at timestamptz NOT NULL, place text NOT NULL,
- audience_kind text NOT NULL, audience_target_id uuid, capacity integer,
- fee_amount numeric(12,2), registration_form jsonb,
- status text NOT NULL DEFAULT 'PROPOSED',
- approval_request_id uuid, approved_by_user_id uuid, approved_at timestamptz, approval_reason text,
- calendar_event_id uuid, completed_at timestamptz,
- created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
- updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL, row_version integer NOT NULL DEFAULT 1,
- PRIMARY KEY(tenant_id,community_event_id),
- UNIQUE(tenant_id,institution_id,community_event_id),
- FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,proposed_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,approved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,calendar_event_id) REFERENCES app.academic_calendar_event(tenant_id,academic_calendar_event_id) ON DELETE RESTRICT,
- CHECK(char_length(title) BETWEEN 1 AND 200),
- CHECK(char_length(description)<=10000),
- CHECK(char_length(place) BETWEEN 1 AND 300),
- CHECK(ends_at>starts_at),
- CHECK(audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS')),
- CHECK((audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL) OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL)),
- CHECK(capacity IS NULL OR capacity BETWEEN 1 AND 100000),
- CHECK(fee_amount IS NULL OR fee_amount>=0),
- CHECK(registration_form IS NULL OR jsonb_typeof(registration_form)='object'),
- CHECK(status IN('PROPOSED','PENDING_APPROVAL','APPROVED','REJECTED','CANCELLED','COMPLETED')),
- CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL)),
- CHECK(approved_by_user_id IS NULL OR approved_by_user_id<>proposed_by_user_id),
- CHECK(approval_reason IS NULL OR char_length(approval_reason) BETWEEN 1 AND 1000),
- CHECK((status IN('APPROVED','COMPLETED'))=(calendar_event_id IS NOT NULL)),
- CHECK(row_version>=1)
-);
-CREATE INDEX ix_community_event_list ON app.community_event(tenant_id,institution_id,status,starts_at);
+-- Extend the existing event record. C18 reuses app.event and the academic calendar.
+ALTER TABLE app.event
+ ADD COLUMN community_event_id uuid,
+ ADD COLUMN place text,
+ ADD COLUMN audience_kind text,
+ ADD COLUMN audience_target_id uuid,
+ ADD COLUMN capacity integer,
+ ADD COLUMN fee_amount numeric(12,2),
+ ADD COLUMN registration_form jsonb,
+ ADD COLUMN approved_by_user_id uuid,
+ ADD COLUMN approved_at timestamptz,
+ ADD COLUMN approval_reason text,
+ ADD COLUMN calendar_event_id uuid,
+ ADD COLUMN completed_at timestamptz;
+UPDATE app.event SET community_event_id=event_id,place=venue;
+ALTER TABLE app.event ALTER COLUMN community_event_id SET NOT NULL;
+ALTER TABLE app.event DROP CONSTRAINT ck_event_status;
+ALTER TABLE app.event ADD CONSTRAINT ck_event_status
+ CHECK(status IN('PROPOSED','PENDING_APPROVAL','APPROVED','REJECTED','CANCELLED','COMPLETED'));
+ALTER TABLE app.event ADD CONSTRAINT uq_community_event_institution UNIQUE(tenant_id,institution_id,community_event_id);
+ALTER TABLE app.event ADD CONSTRAINT fk_community_event_approver
+ FOREIGN KEY(tenant_id,approved_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT;
+ALTER TABLE app.event ADD CONSTRAINT fk_community_event_calendar
+ FOREIGN KEY(tenant_id,calendar_event_id) REFERENCES app.academic_calendar_event(tenant_id,academic_calendar_event_id) ON DELETE RESTRICT;
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_audience
+ CHECK(audience_kind IS NULL OR audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS'));
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_audience_target
+ CHECK(audience_kind IS NULL OR
+  ((audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
+   OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL)));
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_capacity CHECK(capacity IS NULL OR capacity BETWEEN 1 AND 100000);
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_fee CHECK(fee_amount IS NULL OR fee_amount>=0);
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_form CHECK(registration_form IS NULL OR jsonb_typeof(registration_form)='object');
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_approval_pair
+ CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL));
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_approver_not_proposer
+ CHECK(approved_by_user_id IS NULL OR approved_by_user_id<>proposed_by_user_id);
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_approval_reason
+ CHECK(approval_reason IS NULL OR char_length(approval_reason) BETWEEN 1 AND 1000);
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_calendar_link
+ CHECK(audience_kind IS NULL OR ((status IN('APPROVED','COMPLETED'))=(calendar_event_id IS NOT NULL)));
+ALTER TABLE app.event ADD CONSTRAINT ck_community_event_duration
+ CHECK(audience_kind IS NULL OR ends_at>starts_at);
+CREATE OR REPLACE FUNCTION app.fn_community_event_alias_guard()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+  IF NEW.event_id IS NULL THEN NEW.event_id:=COALESCE(NEW.community_event_id,gen_random_uuid()); END IF;
+  IF NEW.community_event_id IS NULL THEN NEW.community_event_id:=NEW.event_id; END IF;
+  IF NEW.venue IS NULL THEN NEW.venue:=NEW.place; END IF;
+  IF NEW.place IS NULL THEN NEW.place:=NEW.venue; END IF;
+ ELSE
+  IF NEW.community_event_id IS NULL THEN NEW.community_event_id:=NEW.event_id; END IF;
+  IF NEW.event_id IS NULL THEN NEW.event_id:=NEW.community_event_id; END IF;
+  IF NEW.place IS DISTINCT FROM OLD.place THEN NEW.venue:=NEW.place;
+  ELSIF NEW.venue IS DISTINCT FROM OLD.venue THEN NEW.place:=NEW.venue; END IF;
+ END IF;
+ IF NEW.event_id IS DISTINCT FROM NEW.community_event_id THEN
+  RAISE EXCEPTION 'COMMUNITY_EVENT_ID_MISMATCH: event identifiers must remain aligned' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_event_alias_guard BEFORE INSERT OR UPDATE ON app.event
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_alias_guard();
+CREATE INDEX ix_community_event_list ON app.event(tenant_id,institution_id,status,starts_at);
+CREATE INDEX ix_community_event_audience ON app.event(tenant_id,institution_id,audience_kind,audience_target_id,status,starts_at);
 CREATE INDEX ix_community_event_audience ON app.community_event(tenant_id,institution_id,audience_kind,audience_target_id,status,starts_at);
 
 CREATE TABLE app.community_event_rsvp (
