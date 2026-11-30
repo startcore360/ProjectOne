@@ -122,6 +122,10 @@ CREATE TABLE IF NOT EXISTS app.grievance_escalation_policy (
 ALTER TABLE app.grievance_case
  ADD COLUMN IF NOT EXISTS escalation_due_at timestamptz,
  ADD COLUMN IF NOT EXISTS escalated_at timestamptz;
+ALTER TABLE app.grievance_action DROP CONSTRAINT IF EXISTS grievance_action_action_type_check;
+ALTER TABLE app.grievance_action ADD CONSTRAINT grievance_action_action_type_check
+ CHECK(action_type IN ('ASSIGNED','INVESTIGATION_STARTED','HEARING_SCHEDULED','NOTICE_ISSUED',
+  'MINUTES_RECORDED','PENALTY_ISSUED','RESOLVED','DISMISSED','ESCALATED'));
 CREATE INDEX IF NOT EXISTS ix_grievance_escalation_due
  ON app.grievance_case(tenant_id,institution_id,escalation_due_at)
  WHERE escalated_at IS NULL AND status NOT IN ('RESOLVED','DISMISSED');
