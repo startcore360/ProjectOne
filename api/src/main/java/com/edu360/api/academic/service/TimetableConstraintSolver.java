@@ -234,7 +234,8 @@ public final class TimetableConstraintSolver {
                     .filter(r -> demand.requiredRoomKind() == null || demand.requiredRoomKind().equals(r.kind()))
                     .sorted(Comparator.comparing(r -> r.roomId().toString())).toList();
         } else if (demand.requiredRoomKind() == null || demand.requiredRoomKind().isBlank()) {
-            roomChoices = List.of(new Room(null, null));
+            roomChoices = new ArrayList<>(rooms);
+            roomChoices.add(new Room(null, null));
         } else {
             roomChoices = rooms.stream().filter(r -> demand.requiredRoomKind().equals(r.kind()))
                     .sorted(Comparator.comparing(r -> r.roomId().toString())).toList();
@@ -448,7 +449,7 @@ public final class TimetableConstraintSolver {
 
         private int penalty(Unit unit, Candidate candidate) {
             Demand demand = unit.demand();
-            int penalty = 0;
+            int penalty = candidate.roomId() == null && demand.requiredRoomKind() == null ? 2 : 0;
             int day = candidate.cells().get(0).dayOfWeek();
             int dayLoad = teacherDaily.getOrDefault(new TeacherDay(demand.teacherId(), day), 0);
             penalty += dayLoad * 2;
