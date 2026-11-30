@@ -226,12 +226,13 @@ public class GuardianLinkController {
                   FROM app.result r
                   JOIN app.exam ex ON ex.tenant_id=r.tenant_id AND ex.exam_id=r.exam_id
                   JOIN app.result_publication rp ON rp.tenant_id=r.tenant_id AND rp.exam_id=r.exam_id
-                   AND rp.institution_id=r.institution_id AND (rp.section_id IS NULL OR rp.section_id=?)
+                   AND rp.institution_id=r.institution_id
                   JOIN app.student_enrollment e ON e.tenant_id=r.tenant_id AND e.enrollment_id=r.enrollment_id
                  WHERE r.tenant_id=? AND r.institution_id=? AND e.student_profile_id=?
+                   AND (rp.section_id IS NULL OR rp.section_id=e.section_id)
                    AND r.status='PUBLISHED' AND rp.status='PUBLISHED'
                  ORDER BY rp.published_at DESC
-                """,sectionId,tenantId,institutionId,student.getStudentProfileId());
+                """,tenantId,institutionId,student.getStudentProfileId());
             case "fees" -> jdbc.queryForList("""
                 SELECT i.student_installment_id AS item_key,i.installment_no,i.due_date,i.billed_amount,i.status,v.net_due
                   FROM app.student_fee_account fa
@@ -290,11 +291,12 @@ public class GuardianLinkController {
                        r.semester_gpa,r.cgpa,rp.published_at
                   FROM app.result r JOIN app.exam ex ON ex.tenant_id=r.tenant_id AND ex.exam_id=r.exam_id
                   JOIN app.result_publication rp ON rp.tenant_id=r.tenant_id AND rp.exam_id=r.exam_id
-                   AND rp.institution_id=r.institution_id AND (rp.section_id IS NULL OR rp.section_id=?)
+                   AND rp.institution_id=r.institution_id
                   JOIN app.student_enrollment e ON e.tenant_id=r.tenant_id AND e.enrollment_id=r.enrollment_id
                  WHERE r.tenant_id=? AND r.institution_id=? AND e.student_profile_id=?
+                   AND (rp.section_id IS NULL OR rp.section_id=e.section_id)
                    AND r.status='PUBLISHED' AND rp.status='PUBLISHED' ORDER BY rp.published_at DESC
-                """,e.get("section_id"),tenantId,child.getInstitutionId(),studentId));
+                """,tenantId,child.getInstitutionId(),studentId));
         }
         if ("fees".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
             SELECT i.student_installment_id AS item_key,i.installment_no,i.due_date,i.billed_amount,i.status,v.net_due
