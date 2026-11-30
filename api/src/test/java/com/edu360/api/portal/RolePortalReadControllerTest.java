@@ -1,0 +1,85 @@
+package com.edu360.api.portal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.guardian.GuardianChildReadGuard;
+import com.edu360.api.identity.StudentProfile;
+import com.edu360.api.identity.StudentProfileRepository;
+import com.edu360.api.identity.UserType;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+
+class RolePortalReadControllerTest {
+    private final UUID tenant = UUID.randomUUID();
+    private final UUID user = UUID.randomUUID();
+    private final UUID institution = UUID.randomUUID();
+    private final UUID child = UUID.randomUUID();
+    private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
+    private final PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+    private final StudentProfileRepository students = mock(StudentProfileRepository.class);
+    private final GuardianChildReadGuard guardianGuard = mock(GuardianChildReadGuard.class);
+    private final RolePortalReadController controller = new RolePortalReadController(jdbc,permissions,students,guardianGuard);
+    private TenantPrincipal student;
+    private Authentication authentication;
+    private StudentProfile profile;
+
+    @BeforeEach
+    void setUp() {
+        student = new TenantPrincipal(tenant,user,UserType.STUDENT,"Student",false);
+        authentication = new UsernamePasswordAuthenticationToken(student,null);
+        profile = mock(StudentProfile.class);
+        when(profile.getStudentProfileId()).thenReturn(child);
+        when(profile.getInstitutionId()).thenReturn(institution);
+        when(profile.getStatus()).thenReturn("ACTIVE");
+        when(students.findByTenantIdAndUserAccountId(tenant,user)).thenReturn(java.util.Optional.of(profile));
+    }
+
+    @Test
+    void studentResultsAreDerivedFromAuthenticatedProfileAndRequirePublication() {
+        when(jdbc.queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(child))).thenReturn(List.of());
+        controller.studentResults(tenant,authentication);
+        verify(permissions).authorize(any(),eq("RESULT_VIEW_OWN"),any(),any());
+        verify(jdbc).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(child));
+        verify(jdbc).queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(child));
+    }
+
+    @Test
+    void guardianForgedStudentReferenceIsRefusedBeforeAnyDataQuery() {
+        TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
+        when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child))
+                .thenThrow(new ResourceNotFoundException("This child is not linked to your guardian account."));
+        assertThrows(ResourceNotFoundException.class,() -> controller.guardianResults(tenant,child,guardianAuth));
+        verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
+        verify(jdbc,never()).queryForList(any(String.class),any(Object[].class));
+        verify(permissions,never()).authorize(any(),any(),any(),any());
+    }
+
+    @Test
+    void studentProfileMustBeResolvedFromAuthenticatedUserNotARequestId() {
+        TenantPrincipal wrongType = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        Authentication wrongAuth = new UsernamePasswordAuthenticationToken(wrongType,null);
+        assertThrows(com.edu360.api.exception.UnauthorizedException.class,
+                () -> controller.studentResults(tenant,wrongAuth));
+        verify(students,never()).findByTenantIdAndUserAccountId(eq(tenant),eq(user));
+    }
+}
