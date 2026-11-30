@@ -291,13 +291,13 @@ describe("RoleWorkspace", () => {
     expect(screen.queryByText("College South")).not.toBeInTheDocument();
   });
 
-  it("leaves roles without a scoped dashboard API on explicit placeholders", async () => {
+  it("keeps Professor Today free of generic metrics until personal feeds exist", () => {
     renderWorkspace("PROFESSOR");
 
-    await waitFor(() => {
-      expect(screen.getAllByText("—").length).toBeGreaterThan(0);
-    });
-    expect(screen.getByText("Live data not connected for this metric")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /My leave balance/i })).toHaveAttribute("href", "/self-service");
+    expect(screen.queryByText("Live data not connected for this metric")).not.toBeInTheDocument();
+    expect(screen.queryByText("Leave balance")).not.toBeInTheDocument();
+    expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
     expect(dashboardService.getSummary).not.toHaveBeenCalled();
   });
   it("shows only the teacher's personal leave and C13 check-in destinations", async () => {
