@@ -35,7 +35,7 @@ public final class PayrollCalculationService {
         BigDecimal basic = money(input.monthlyBasic().multiply(proration));
         BigDecimal earnings = componentTotal(input.earnings(), input.monthlyBasic(), proration);
         BigDecimal deductions = componentTotal(input.deductions(), input.monthlyBasic(), proration);
-        BigDecimal monthlyRecurringGross = input.monthlyBasic().add(sum(input.earnings()));
+        BigDecimal monthlyRecurringGross = input.monthlyBasic().add(componentTotal(input.earnings(), input.monthlyBasic(), BigDecimal.ONE));
         BigDecimal dailyLossRate = monthlyRecurringGross.divide(BigDecimal.valueOf(input.workingDays()), 0, RoundingMode.HALF_UP);
         BigDecimal lossDays = eligible.subtract(paid);
         BigDecimal lossOfPay = money(dailyLossRate.multiply(lossDays));
@@ -59,10 +59,6 @@ public final class PayrollCalculationService {
         return money(total);
     }
 
-    private static BigDecimal sum(List<SalaryComponent> components) {
-        return components.stream().map(c -> c.percentageOfBasic()
-                ? ZERO : c.value()).reduce(ZERO, BigDecimal::add);
-    }
 
     private static BigDecimal money(BigDecimal amount) {
         return amount.setScale(MONEY_SCALE, RoundingMode.HALF_UP);
