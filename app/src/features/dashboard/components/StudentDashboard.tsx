@@ -1,3 +1,4 @@
+import { Icon } from "../../../components/ui/Icon";
 import { PageHeader } from "../../../design-system/components";
 import { renderGreeting } from "../../../utils/greeting";
 import { RolePortalFeed } from "./RolePortalFeed";
@@ -29,12 +30,12 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
 
       <div className="app-content-grid">
         <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="PUBLISHED SLOTS · YOUR CURRENT ENROLLMENT" />
-        <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage="You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing." description="PUBLISHED ASSIGNMENTS · YOUR SECTION ONLY" />
+        <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description="PUBLISHED ASSIGNMENTS · YOUR SECTION ONLY" />
         <RolePortalFeed title="Class notices" endpoint={base + "/notices"} emptyTitle="No class notices" emptyMessage={`There are no published notices for your ${classLabel}. Contact your ${teacherLabel} for urgent information.`} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`} />
       </div>
 
       <div className="app-content-grid">
-        <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage="No held attendance sessions have been recorded for your enrollment. Contact your Class Teacher or Faculty if this seems incorrect." description="YOUR ATTENDANCE · TERM TO DATE" />
+        <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage={`No held attendance sessions have been recorded for your enrollment. Contact your ${teacherLabel} if this seems incorrect.`} description="YOUR ATTENDANCE · TERM TO DATE" />
         <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="APPROVED AND PUBLISHED ASSESSMENTS ONLY" />
         {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="YOUR OWN FEE ACCOUNT" />}
       </div>
