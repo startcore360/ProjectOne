@@ -21,7 +21,7 @@ class PayrollControllerTest {
                 mock(PayrollPayslipService.class),mock(PayrollSensitiveAccessService.class),
                 mock(PayrollAdjustmentService.class),mock(StatutoryComponentService.class),
                 mock(SalaryTemplateService.class),mock(com.edu360.api.files.FileService.class),
-                mock(SalaryAssignmentService.class));
+                mock(SalaryAssignmentService.class),mock(StaffPayoutBankAccountService.class));
         UUID tenant=UUID.randomUUID(), institution=UUID.randomUUID();
         Authentication authentication=mock(Authentication.class);
         when(authentication.getPrincipal()).thenReturn(new Object());
