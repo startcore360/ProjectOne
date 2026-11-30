@@ -7,7 +7,7 @@ import type { DashboardSetupStep } from "../api/dashboardService";
  * really set up, ticks them from live data, and points at the first step still open. Hidden once
  * everything is done so it never nags.
  */
-export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
+export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: DashboardSetupStep[]; institutionType?: "SCHOOL" | "COLLEGE" }) {
   const navigate = useNavigate();
   const done = steps.filter((step) => step.done).length;
   if (steps.length === 0 || done === steps.length) return null;
@@ -16,7 +16,7 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
 
   return (
     <Panel
-      title="Get your school ready"
+      title={institutionType === "COLLEGE" ? "Get your college ready" : "Get your school ready"}
       description={`${done} of ${steps.length} steps done. Do them in this order. Each step opens the right screen.`}
     >
       <div className="app-panel__body">
@@ -33,6 +33,19 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "var(--space-2)" }}>
           {steps.map((step) => {
             const isNext = next?.key === step.key;
+            const collegeLabels: Record<string, string> = {
+              classes: "Programs and semesters",
+              subjects: "Courses",
+              staff: "Faculty",
+              students: "Students",
+            };
+            const schoolLabels: Record<string, string> = {
+              classes: "Classes and sections",
+              subjects: "Subjects",
+              staff: "Staff",
+              students: "Students",
+            };
+            const label = (institutionType === "COLLEGE" ? collegeLabels : schoolLabels)[step.key] ?? step.label;
             return (
               <li
                 key={step.key}
