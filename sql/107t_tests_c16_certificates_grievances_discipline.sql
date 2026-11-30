@@ -33,6 +33,11 @@ BEGIN
  THEN
   RAISE EXCEPTION 'C16-107 grievance escalation timestamp missing';
  END IF;
+ IF to_regprocedure('app.fn_guard_certificate_self_approval()') IS NULL
+ OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.certificate_request'::regclass
+  AND tgname='trg_guard_certificate_self_approval' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C16-107 certificate self-approval guard missing';
+ END IF;
  IF to_regprocedure('app.fn_public_id_card_verify(character)') IS NULL THEN
   RAISE EXCEPTION 'C16-107 public ID-card verification function missing';
  END IF;
