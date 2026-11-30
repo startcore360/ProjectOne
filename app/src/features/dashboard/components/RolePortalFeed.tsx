@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button, Panel } from "../../../design-system/components";
 import api from "../../../services/axios";
 
@@ -11,8 +12,8 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
-export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, description }:{
-  title:string; endpoint:string; emptyTitle:string; emptyMessage:string; description:string;
+export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, description, actionHref, actionLabel }:{
+  title:string; endpoint:string; emptyTitle:string; emptyMessage:string; description:string; actionHref?:string; actionLabel?:string;
 }) {
   const [rows,setRows]=useState<FeedRow[]>([]);
   const [loading,setLoading]=useState(true);
@@ -53,7 +54,7 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
           {rows.map((row,index)=>{
             const titleText=displayValue(row.title ?? row.examName ?? row.subjectName ?? row.sectionName ?? row.receiptLabel ?? "Portal item");
             const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id)$/i.test(key) && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
-            return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}</li>;
+            return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && <Link className="app-action-tile" to={actionHref}>{actionLabel ?? "Open"}</Link>}</li>;
           })}
         </ul>
       )}
