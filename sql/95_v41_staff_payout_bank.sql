@@ -58,13 +58,11 @@ DECLARE
   v_subject uuid;
   v_subject_type text;
   v_process text;
-  v_status text;
-  v_final_decided_at timestamptz;
 BEGIN
   SELECT b.created_by,b.institution_id,ar.requested_by_user_id,ar.institution_id,
-         ar.subject_id,ar.subject_type,ar.process_code,ar.status,ar.final_decided_at
+         ar.subject_id,ar.subject_type,ar.process_code
     INTO v_created_by,v_institution,v_requester,v_approval_institution,
-         v_subject,v_subject_type,v_process,v_status,v_final_decided_at
+         v_subject,v_subject_type,v_process
     FROM app.staff_payout_bank_revision b
     JOIN app.approval_request ar ON ar.tenant_id=b.tenant_id
      AND ar.approval_request_id=b.approval_request_id
@@ -79,10 +77,6 @@ BEGIN
   END IF;
   IF NEW.decided_by=v_created_by OR NEW.decided_by=v_requester THEN
     RAISE EXCEPTION 'STAFF_PAYOUT_BANK_SELF_APPROVAL: The requester cannot approve their own payout account change.'
-      USING ERRCODE='23514';
-  END IF;
-  IF v_status<>NEW.decision OR v_final_decided_at IS NULL THEN
-    RAISE EXCEPTION 'STAFF_PAYOUT_BANK_APPROVAL_PENDING: Only a final shared-inbox decision can activate a bank revision.'
       USING ERRCODE='23514';
   END IF;
   RETURN NEW;
