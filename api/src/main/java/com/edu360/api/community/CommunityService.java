@@ -145,7 +145,10 @@ public class CommunityService {
 
     @Transactional
     public void pin(RbacPrincipal p, UUID institution, UUID post, boolean pinned, String reason) {
-        authorize(p,institution,"COMMUNITY_POST_APPROVE",post);
+        UUID author=jdbc.query("select author_user_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,post);
+        if(author==null) throw new ResourceNotFoundException("The post could not be found.");
+        permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Add a reason for this pin change.");
         int changed=jdbc.update("update app.community_post set is_pinned=?,pinned_by_user_id=?,pinned_at=?,pin_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",
                 pinned,pinned?p.userAccountId():null,pinned?Instant.now():null,pinned?reason:null,p.userAccountId(),p.tenantId(),institution,post);
@@ -217,7 +220,10 @@ public class CommunityService {
 
     @Transactional
     public void rejectModeratedPost(RbacPrincipal p,UUID institution,UUID post,String reason){
-        authorize(p,institution,"COMMUNITY_POST_APPROVE",post);
+        UUID author=jdbc.query("select author_user_id from app.community_post where tenant_id=? and institution_id=? and community_post_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,p.tenantId(),institution,post);
+        if(author==null) throw new ResourceNotFoundException("The post could not be found.");
+        permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("Provide a reason before rejecting this post.");
         int n=jdbc.update("update app.community_post set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED' and author_user_id<>?",
                 p.userAccountId(),Instant.now(),reason.trim(),p.userAccountId(),p.tenantId(),institution,post,p.userAccountId());
@@ -340,8 +346,8 @@ public class CommunityService {
                 p.tenantId(),institution,event);
         if(organisers.isEmpty()) throw new ResourceNotFoundException("The event is unavailable.");
         boolean organiser=p.userAccountId().equals(organisers.get(0))
-                &&permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.of(event)).allowed();
-        boolean approver=permissions.can(p,"EVENT_APPROVE",RbacScope.institution(institution),RbacTarget.of(event)).allowed();
+                &&permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.NONE).allowed();
+        boolean approver=permissions.can(p,"EVENT_APPROVE",RbacScope.institution(institution),RbacTarget.of(organisers.get(0))).allowed();
         if(!organiser&&!approver) throw new UnauthorizedException("Only this event's organiser or an event approver can manage attendance and gallery items. Contact your Admin if access is needed.");
     }
 
