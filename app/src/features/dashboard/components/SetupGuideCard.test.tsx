@@ -9,11 +9,11 @@ const steps = [
   { key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Set the fee structure." },
 ];
 
-function renderCard(list = steps) {
+function renderCard(list = steps, institutionType: "SCHOOL" | "COLLEGE" = "SCHOOL") {
   return render(
     <MemoryRouter>
       <Routes>
-        <Route path="/" element={<SetupGuideCard steps={list} />} />
+        <Route path="/" element={<SetupGuideCard steps={list} institutionType={institutionType} />} />
         <Route path="/tenants/students" element={<p>Students screen</p>} />
       </Routes>
     </MemoryRouter>,
@@ -33,6 +33,14 @@ describe("SetupGuideCard", () => {
     renderCard();
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
     expect(screen.getByText("Students screen")).toBeInTheDocument();
+  });
+
+  it("uses college Program, Semester, Course and Faculty wording", () => {
+    renderCard(steps, "COLLEGE");
+    expect(screen.getByText("Get your college ready")).toBeInTheDocument();
+    expect(screen.getByText("Programs and semesters")).toBeInTheDocument();
+    expect(screen.getByText("Courses")).toBeInTheDocument();
+    expect(screen.getByText("Faculty")).toBeInTheDocument();
   });
 
   it("disappears when every step is done", () => {
