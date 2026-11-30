@@ -422,7 +422,7 @@ public class GrievanceService {
 
     private String actionCode(String type) {
         return switch (type) {
-            case "ASSIGNED" -> "GRIEVANCE_CASE_ASSIGN";
+            case "ASSIGNED", "ESCALATED" -> "GRIEVANCE_CASE_ASSIGN";
             case "HEARING_SCHEDULED", "NOTICE_ISSUED", "MINUTES_RECORDED" -> "GRIEVANCE_HEARING_MANAGE";
             case "PENALTY_ISSUED", "RESOLVED", "DISMISSED" -> "GRIEVANCE_CASE_RESOLVE";
             default -> "GRIEVANCE_CASE_VIEW";
