@@ -378,11 +378,11 @@ public class TimetableGenerationService {
         UUID runId = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.timetable_generation_run
-             (tenant_id,generation_run_id,institution_id,academic_session_id,valid_from,valid_to,
+             (tenant_id,generation_run_id,institution_id,department_id,academic_session_id,valid_from,valid_to,
               scope_type,scope_section_id,scope_teacher_id,seed,inputs_hash,soft_score,status,
               placed_period_count,unplaced_period_count,report_json,completed_at,created_by,updated_by)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'DRAFT',?,?,?,?,?,?)
-            """, tenantId, runId, input.institutionId(), input.academicSessionId(), input.validFrom(), input.validTo(),
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'DRAFT',?,?,?,?,?,?)
+            """, tenantId, runId, input.institutionId(), departmentFilter, input.academicSessionId(), input.validFrom(), input.validTo(),
                 scopeType, requestedSection, requestedTeacher, input.seed(), hash, solved.softScore(),
                 solved.placements().size(), solved.unplaced().size(), reportJson, java.time.Instant.now(),
                 actor.userAccountId(), actor.userAccountId());
@@ -404,12 +404,10 @@ public class TimetableGenerationService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getRun(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID runId) {
-        UUID department = departmentForRun(tenantId, institutionId, runId);
-        authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", department);
         Map<String, Object> run;
         try {
             run = jdbc.queryForMap("""
-                SELECT generation_run_id,institution_id,academic_session_id,valid_from,valid_to,scope_type,
+                SELECT generation_run_id,institution_id,department_id,academic_session_id,valid_from,valid_to,scope_type,
                        scope_section_id,scope_teacher_id,seed,inputs_hash,soft_score,status,
                        placed_period_count,unplaced_period_count,report_json,created_at,completed_at
                   FROM app.timetable_generation_run
@@ -418,6 +416,7 @@ public class TimetableGenerationService {
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("The timetable draft was not found. Refresh the timetable page and try again.");
         }
+        authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", (UUID) run.get("department_id"));
         run.put("slots", jdbc.queryForList("""
             SELECT timetable_slot_id,section_id,subject_group_id,subject_allocation_id,teacher_id,
                    room_id,day_of_week,period_no,start_time,end_time,status
@@ -444,7 +443,7 @@ public class TimetableGenerationService {
         String scopeType = String.valueOf(run.get("scope_type"));
         UUID sectionId = (UUID) run.get("scope_section_id");
         UUID teacherId = (UUID) run.get("scope_teacher_id");
-        UUID departmentId = departmentForRun(tenantId, institutionId, runId);
+        UUID departmentId = (UUID) run.get("department_id");
         authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", departmentId);
         if (!"DRAFT".equals(run.get("status"))) {
             throw rule("TIMETABLE_RUN_NOT_DRAFT", "Only a saved timetable draft can be published. Choose the latest draft or create a new version.");
