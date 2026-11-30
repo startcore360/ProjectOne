@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
@@ -17,7 +18,7 @@ vi.mock("../../institution-admin/api/institutionService", () => ({
   institutionService: { listInstitutions: vi.fn() },
 }));
 
-function renderAt(path: string, page: React.ReactNode) {
+function renderAt(path: string, page: ReactNode) {
   const store = configureStore({ reducer: { auth: authReducer } });
   store.dispatch(setUser({
     id: "staff-user", displayName: "Staff", roleCode: "STAFF", roleName: "Staff",
@@ -43,7 +44,7 @@ describe("C13 staff attendance screens", () => {
     vi.mocked(api.get).mockResolvedValue({ data: {
       date: "2026-11-30", counts: { late: 1, absent: 0, onLeave: 2, notYetIn: 4 }, rows: [],
     } } as never);
-    renderAt("/institution-1/register", <StaffAttendanceRegisterPage />);
+    renderAt("/institutions/:institutionId/register", <StaffAttendanceRegisterPage />);
     expect(screen.getByText(/Loading attendance register/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("No attendance rows yet")).toBeInTheDocument());
     expect(screen.getByText("Not yet in")).toBeInTheDocument();
@@ -60,7 +61,7 @@ describe("C13 staff attendance screens", () => {
 
   it("shows a recoverable error state for monthly report failures", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("Network unavailable"));
-    renderAt("/institution-1/report", <StaffAttendanceMonthlyReportPage />);
+    renderAt("/institutions/:institutionId/report", <StaffAttendanceMonthlyReportPage />);
     await waitFor(() => expect(screen.getByText("Network unavailable")).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
@@ -76,7 +77,7 @@ describe("C13 staff attendance screens", () => {
       weeklyOffDays: [7], alternateSaturdayOff: false, alternateSaturdayAnchor: null,
       shiftStart: "08:00", shiftEnd: "16:00", timezone: "Asia/Kolkata",
     } } as never);
-    renderAt("/institution-1/rules", <StaffAttendanceRulesPage />);
+    renderAt("/institutions/:institutionId/rules", <StaffAttendanceRulesPage />);
     await screen.findByDisplayValue("Asia/Kolkata");
     fireEvent.click(screen.getByRole("button", { name: "Save attendance rules" }));
     await waitFor(() => expect(api.put).toHaveBeenCalled());
