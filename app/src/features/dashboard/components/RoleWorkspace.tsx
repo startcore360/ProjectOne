@@ -207,7 +207,15 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
         if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
         const formatted = formatMetric(spec.key, base.value);
-        return [{ ...spec, ...formatted, status: "SUCCESS" }];
+        const institutionId = summary?.institutionId;
+        const scopedHref = institutionId && spec.key === "staffAttendanceToday"
+          ? "/university/institutions/" + institutionId + "/staff-attendance/register"
+          : institutionId && spec.key === "staffOnLeave"
+            ? "/university/institutions/" + institutionId + "/leave-calendar"
+            : institutionId && spec.key === "substitutesNeededToday"
+              ? "/university/institutions/" + institutionId + "/staff-attendance/register"
+              : spec.href;
+        return [{ ...spec, ...formatted, href: scopedHref, status: "SUCCESS" }];
       })
     : content.metrics.map((label, index) => ({
         key: "placeholder-" + index,
