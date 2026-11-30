@@ -215,7 +215,7 @@ BEGIN
    WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='WAITLISTED'
    ORDER BY waitlist_position,registered_at FOR UPDATE SKIP LOCKED LIMIT 1;
   IF FOUND THEN
-   UPDATE app.event_rsvp SET status='CONFIRMED',waitlist_position=NULL,updated_at=now()
+   UPDATE app.event_rsvp SET status='CONFIRMED',waitlist_position=NULL,updated_at=now(),updated_by=NEW.updated_by
     WHERE tenant_id=v_next.tenant_id AND event_rsvp_id=v_next.event_rsvp_id;
    INSERT INTO app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind)
     VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,NEW.community_event_id,v_next.user_id,'WAITLIST_PROMOTED');
