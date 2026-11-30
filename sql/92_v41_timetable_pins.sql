@@ -56,8 +56,22 @@ CREATE INDEX ix_timetable_pin_session
 
 CREATE OR REPLACE FUNCTION app.fn_timetable_pin_scope_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $$
-DECLARE v_section uuid; v_group uuid; v_session uuid;
+DECLARE v_section uuid; v_group uuid; v_session uuid; v_target_session uuid;
 BEGIN
+ IF NEW.section_id IS NOT NULL THEN
+  SELECT academic_session_id INTO v_target_session FROM app.section
+   WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id AND section_id=NEW.section_id;
+ ELSE
+  SELECT co.academic_session_id INTO v_target_session FROM app.subject_group sg
+   JOIN app.course_offering co ON co.tenant_id=sg.tenant_id AND co.institution_id=sg.institution_id
+    AND co.course_offering_id=sg.course_offering_id
+   WHERE sg.tenant_id=NEW.tenant_id AND sg.institution_id=NEW.institution_id
+    AND sg.subject_group_id=NEW.subject_group_id;
+ END IF;
+ IF NOT FOUND OR v_target_session IS DISTINCT FROM NEW.academic_session_id THEN
+  RAISE EXCEPTION 'TIMETABLE_PIN_TARGET_SESSION: choose a class/group in the selected academic session'
+   USING ERRCODE='23514';
+ END IF;
  IF NEW.subject_allocation_id IS NULL THEN RETURN NEW; END IF;
  SELECT section_id,subject_group_id,co.academic_session_id
   INTO v_section,v_group,v_session
