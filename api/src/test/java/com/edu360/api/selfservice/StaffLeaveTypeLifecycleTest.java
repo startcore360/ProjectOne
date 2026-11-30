@@ -79,13 +79,13 @@ class StaffLeaveTypeLifecycleTest {
         when(jdbc.update(contains("UPDATE app.leave_type"), any(Object[].class))).thenReturn(1);
         when(jdbc.update(contains("UPDATE app.staff_leave_policy"), any(Object[].class))).thenReturn(3);
         StaffLeaveTypeResponse inactive = new StaffLeaveTypeResponse(
-                leaveTypeId, institutionId, "SPECIAL_LEAVE", "Special leave", true, false, false, "INACTIVE");
+                leaveTypeId, institutionId, "SPECIAL_LEAVE", "Special leave", true, false, false, "RETIRED");
         when(jdbc.queryForObject(anyString(), any(RowMapper.class), any(Object[].class))).thenReturn(inactive);
 
         StaffLeaveTypeResponse result = service.deactivateLeaveType(tenantId, actorId, institutionId, leaveTypeId);
 
         assertThat(result.status()).isEqualTo("INACTIVE");
-        verify(jdbc).update(contains("UPDATE app.leave_type SET status='INACTIVE'"), any(Object[].class));
+        verify(jdbc).update(contains("UPDATE app.leave_type SET status='RETIRED'"), any(Object[].class));
         verify(jdbc).update(contains("UPDATE app.staff_leave_policy SET is_active=false"), any(Object[].class));
         verify(jdbc, never()).update(contains("DELETE"), any(Object[].class));
     }
