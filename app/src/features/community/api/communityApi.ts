@@ -8,8 +8,8 @@ export type CommunityPost = {
 };
 export type CommunityEvent = {
   community_event_id: string; proposed_by_user_id: string; title: string; description: string; starts_at: string; ends_at: string;
-  place: string; audience_kind: string; capacity: number | null; status: string;
-  fee_amount: number | null; calendar_event_id: string | null; confirmed_rsvp_count: number; waitlist_count: number; my_rsvp_status?: string | null; my_rsvp_status?: string | null;
+  place: string; audience_kind: string; audience_target_id: string | null; capacity: number | null; status: string;
+  fee_amount: number | null; calendar_event_id: string | null; confirmed_rsvp_count: number; waitlist_count: number; my_rsvp_status?: string | null;
 };
 
 const base = (tenant: string) => `/tenants/${tenant}/community`;
