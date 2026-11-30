@@ -136,7 +136,9 @@ export default function IdCardManagementPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const issued = await documentsApi.issueIdCardBatch(tenantId, { institutionId, audienceKind: batchAudienceKind, audienceId: batchAudienceId, templateId, expiryDate: expiryDate || null });
-      setNotice("Issued " + issued.length + " identity cards for the selected " + (batchAudienceKind === "CLASS" ? "class." : "section."));
+      const pdf = await documentsApi.idCardsPdf(tenantId, institutionId, issued.map(card => card.issuanceId));
+      downloadBlob(pdf, "edu360-identity-card-batch.pdf");
+      setNotice("Issued and prepared a PDF for " + issued.length + " student identity cards in the selected " + (batchAudienceKind === "CLASS" ? "class." : "section."));
       await load();
     } catch (cause) { setError(messageOf(cause, "The identity-card batch could not be issued. Check active enrollment and template access, then contact your Admin.")); }
     finally { setBusy(false); }
@@ -162,7 +164,7 @@ export default function IdCardManagementPage() {
       const replacement = await documentsApi.requestReplacement(tenantId, card.issuanceId, {
         reason: reason.trim(), feeReceiptId: feeReceiptId.trim(),
       });
-      setNotice(`Replacement request ${replacement.replacementId} submitted.`);
+      setNotice("Your replacement request was submitted for review.");
       await load();
     } catch (cause) { setError(messageOf(cause, "Unable to submit the replacement request.")); }
     finally { setBusy(false); }
@@ -285,7 +287,7 @@ export default function IdCardManagementPage() {
       {canProcessReplacement && <Panel title="Replacement request queue" description="Approve or reject replacement requests after the backend revalidates the paid, non-void fee receipt.">
         <div className="space-y-3">
           {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
-            <div><p className="font-medium">{request.replacementId}</p><p className="text-sm text-slate-600">{request.reason} · {request.status}</p></div>
+            <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-slate-600">{request.reason} · {request.status}</p></div>
             {request.status === "REQUESTED" && <div className="flex gap-2"><Button size="sm" onClick={() => void decideReplacement(request, true)} busy={busy}>Approve</Button><Button size="sm" variant="danger" onClick={() => void decideReplacement(request, false)} busy={busy}>Reject</Button></div>}
           </div>)}
           {replacements.length === 0 && <p className="text-sm text-slate-500">No replacement requests loaded.</p>}
