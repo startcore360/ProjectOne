@@ -23,6 +23,7 @@ export interface RoleWorkspaceProps {
 }
 
 type InstitutionSummary = { total: number; active: number };
+type LiveMetric = { label: string; value: string; context: string; icon: IconName; href: string };
 
 // The dashboard summary endpoint is explicitly tenant-wide. It is accurate for the
 // single-institution School and College tenants, but must not be used for a university
@@ -34,7 +35,7 @@ const SINGLE_INSTITUTION_SUMMARY_ROLES = new Set([
   "PRINCIPAL_COLLEGE",
 ]);
 
-const ADMIN_ROLES = new Set(["UNIVERSITY_ADMIN", "COLLEGE_ADMIN", "SCHOOL_ADMIN"]);
+const ADMIN_ROLES = new Set(["UNIVERSITY_ADMIN", "COLLEGE_ADMIN", "SCHOOL_ADMIN", "MANAGEMENT"]);
 const PRINCIPAL_ROLES = new Set(["PRINCIPAL_COLLEGE", "SCHOOL_PRINCIPAL"]);
 
 const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
@@ -136,43 +137,44 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const workspaceQuickActions = pendingApprovalCount > 0
     ? [...quickActions, { label: "Approval inbox", href: "/approvals", description: "Review approval requests assigned to your active role" }]
     : quickActions;
-  const showHero = !NO_HERO_ROLES.has(role.code);
+  const showHero = !NO_HERO_ROLES.has(role.code) && !isLeadershipDashboard;
 
-  const liveMetrics: Array<{ label: string; value: string; context: string; icon: IconName }> = (() => {
+  const liveMetrics: LiveMetric[] = (() => {
     if (summary && SINGLE_INSTITUTION_SUMMARY_ROLES.has(role.code)) {
-      const tiles: Array<{ label: string; value: string; context: string; icon: IconName }> = [];
+      const tiles: LiveMetric[] = [];
       if (summary.totalStudents != null) {
-        tiles.push({ label: "Students", value: String(summary.totalStudents), context: "Active students on roll", icon: "users" });
+        tiles.push({ label: "Students", value: String(summary.totalStudents), context: "Active students on roll", icon: "users", href: "/tenants/students" });
       }
       if (summary.totalStaff != null) {
-        tiles.push({ label: "Teachers and staff", value: String(summary.totalStaff), context: "Active staff records", icon: "users" });
+        tiles.push({ label: "Teachers and staff", value: String(summary.totalStaff), context: "Active staff records", icon: "users", href: "/university/staff" });
       }
       if (summary.money) {
         tiles.push(
-          { label: "Fees collected this month", value: rupees(summary.money.collectedThisMonth), context: `${rupees(summary.money.collectedTotal)} collected so far`, icon: "chart" },
-          { label: "Fees waiting", value: rupees(summary.money.pending), context: "Issued, not yet due", icon: "clock" },
-          { label: "Fees overdue", value: rupees(summary.money.overdue), context: summary.money.overdue > 0 ? "Past the due date. Send reminders from Fees." : "Nothing is overdue", icon: "clock" },
+          { label: "Fees collected this month", value: rupees(summary.money.collectedThisMonth), context: `${rupees(summary.money.collectedTotal)} collected so far`, icon: "chart", href: "/finance/invoices" },
+          { label: "Fees waiting", value: rupees(summary.money.pending), context: "Issued, not yet due", icon: "clock", href: "/finance/invoices" },
+          { label: "Fees overdue", value: rupees(summary.money.overdue), context: summary.money.overdue > 0 ? "Past the due date. Send reminders from Fees." : "Nothing is overdue", icon: "clock", href: "/finance/invoices" },
         );
       }
       tiles.push(
-        { label: "Active users", value: String(summary.activeUsers), context: "Active accounts in this institution", icon: "users" },
-        { label: "Active sections", value: String(summary.activeSections), context: "Configured active sections", icon: "layers" },
-        { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text" },
+        { label: "Active users", value: String(summary.activeUsers), context: "Active accounts in this institution", icon: "users", href: "/university/users" },
+        { label: "Active sections", value: String(summary.activeSections), context: "Configured active sections", icon: "layers", href: "/university/setup/structure" },
+        { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text", href: "/approvals" },
       );
       return tiles;
     }
     if (institutionSummary && role.code === "UNIVERSITY_ADMIN") {
       return [
-        { label: "Institutions", value: String(institutionSummary.total), context: "Institutions in your university scope", icon: "building" },
-        { label: "Active institutions", value: String(institutionSummary.active), context: "Institutions currently active", icon: "check-circle" },
+        { label: "Institutions", value: String(institutionSummary.total), context: "All colleges in your university scope", icon: "building", href: "/university/institutions" },
+        { label: "Active institutions", value: String(institutionSummary.active), context: "Active colleges in your university scope", icon: "check-circle", href: "/university/institutions" },
         { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text" },
       ];
     }
     return content.metrics.map((label, index) => ({
       label,
       value: "—",
-      context: loading ? "Loading from the dashboard API…" : loadError ? "Live data unavailable" : index === 0 ? "Live data not connected for this metric" : "Awaiting an implemented, permission-scoped API",
+      context: loading ? "Loading from the dashboard API…" : loadError ? "Could not load this. Try again, or contact your Admin." : index === 0 ? "Live data not connected for this metric" : "Awaiting an implemented, permission-scoped API",
       icon: index === 1 ? "clock" : index === 2 ? "chart" : "home",
+      href: "/dashboard",
     }));
   })();
 
@@ -213,14 +215,15 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <div className="app-panel__body">
           <div className="kpi-grid">
             {liveMetrics.map((metric) => (
-              <Kpi
-                key={metric.label}
-                label={metric.label}
-                value={metric.value}
-                context={metric.context}
-                icon={metric.icon}
-                showSparkline={false}
-              />
+              <Link key={metric.label} to={metric.href} className="app-dashboard__metric-link" aria-label={`${metric.label}: ${metric.value}. Open ${metric.label} list`}>
+                <Kpi
+                  label={metric.label}
+                  value={metric.value}
+                  context={metric.context}
+                  icon={metric.icon}
+                  showSparkline={false}
+                />
+              </Link>
             ))}
           </div>
           {isLeadershipDashboard && (
