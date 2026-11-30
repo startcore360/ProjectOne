@@ -27,6 +27,10 @@ BEGIN
  IF to_regprocedure('app.fn_community_event_promote_waitlist()') IS NULL THEN
   RAISE EXCEPTION 'C18_110_WAITLIST_PROMOTION_FUNCTION_MISSING';
  END IF;
+ SELECT pg_get_functiondef('app.fn_community_event_gallery_guard()'::regprocedure) INTO v_definition;
+ IF position('COMPLETED' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_GALLERY_MUST_WAIT_FOR_EVENT_COMPLETION';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_gallery_item'::regclass
   AND tgname='trg_community_event_gallery_scan_guard' AND NOT tgisinternal)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event_gallery_student_tag'::regclass
