@@ -180,7 +180,7 @@ public class OwnerSummaryService {
         Set<UUID> assigned = TenantContext.currentInstitutionIds();
         if (assigned.size() == 1) return assigned.iterator().next();
         if (!"ALL".equals(TenantContext.currentInstitutionScope())) return null;
-        List<UUID> institutions = jdbc.query(
+        List<UUID> institutions = jdbc.getJdbcOperations().query(
                 "SELECT institution_id FROM app.institution WHERE tenant_id=? AND status='ACTIVE' ORDER BY institution_id",
                 (rs, row) -> rs.getObject(1, UUID.class), tenantId);
         return institutions.size() == 1 ? institutions.get(0) : null;
