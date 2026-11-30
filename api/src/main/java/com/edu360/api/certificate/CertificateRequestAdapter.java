@@ -70,10 +70,13 @@ public class CertificateRequestAdapter implements YearEndCertificatePort {
                     "noDuesResult", "DUES_PENDING",
                     "message", "The existing No-Dues override was recorded. The request still follows the certificate issuance workflow.");
         }
+        boolean duesPending = "NO_DUES_PENDING".equals(request.status());
         return Map.of("certificateRequestId", request.certificateRequestId(),
                 "requestType", "TRANSFER_CERTIFICATE", "status", request.status(),
-                "noDuesResult", "NO_DUES_PENDING".equals(request.status()) ? "DUES_PENDING" : "CHECKED",
-                "message", "The transfer-certificate request was added to the existing Certificates workflow.");
+                "noDuesResult", duesPending ? "DUES_PENDING" : "CHECKED",
+                "message", duesPending
+                        ? "The request is saved, but certificate approval and issue are blocked by outstanding or unconfirmed No-Dues items. Clear them or record the existing reasoned override in Certificates, then continue with the approval and issue steps."
+                        : "The transfer-certificate request was added to the existing Certificates workflow. Complete its approval and issue steps before applying withdrawal.");
     }
 
     @Override
