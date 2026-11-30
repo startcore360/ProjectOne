@@ -260,11 +260,11 @@ CREATE TRIGGER trg_community_tag_consent_guard BEFORE INSERT OR UPDATE ON app.co
 
 CREATE OR REPLACE FUNCTION app.fn_community_scan_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
-DECLARE v_scan text; v_status text; v_institution uuid;
+DECLARE v_scan text; v_status text; v_institution uuid; v_purpose text;
 BEGIN
- SELECT scan_status,status,institution_id INTO v_scan,v_status,v_institution FROM app.file_object
+ SELECT scan_status,status,institution_id,purpose INTO v_scan,v_status,v_institution,v_purpose FROM app.file_object
   WHERE tenant_id=NEW.tenant_id AND file_id=NEW.file_id;
- IF v_scan IS DISTINCT FROM 'CLEAN' OR v_status IS DISTINCT FROM 'ACTIVE' OR v_institution IS DISTINCT FROM NEW.institution_id THEN
+ IF v_scan IS DISTINCT FROM 'CLEAN' OR v_status IS DISTINCT FROM 'ACTIVE' OR v_institution IS DISTINCT FROM NEW.institution_id OR v_purpose IS DISTINCT FROM 'COMMUNITY_MEDIA' THEN
   RAISE EXCEPTION 'COMMUNITY_FILE_SCAN_PENDING: the attachment is hidden because its file scan is not CLEAN. Next: wait for the scanner to complete and retry. Contact your institution Admin if the scan remains pending'
    USING ERRCODE='23514';
  END IF;
