@@ -50,7 +50,12 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: D
               classes: "Class and Section",
               subjects: "Subject",
               staff: "Staff added",
-              students: "Students",
+              staff_category: "Staff category set",
+              principal_approver: "Principal’s approver assigned",
+              attendance_location: "Attendance location set",
+              leave_policy: "Leave policy set",
+              fees: "First fee structure",
+              students: "Students added",
             };
             const label = (institutionType === "COLLEGE" ? collegeLabels : schoolLabels)[step.key] ?? step.label;
             return (
