@@ -4,11 +4,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.http.ResponseEntity;\nimport org.springframework.http.MediaType;\nimport org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import com.edu360.api.config.PrincipalExtractor;\nimport com.edu360.api.config.TenantPrincipal;\nimport com.edu360.api.files.FileService;\nimport com.edu360.api.files.FileUploadResponse;
+import com.edu360.api.config.PrincipalExtractor;
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.files.FileService;
+import com.edu360.api.files.FileUploadResponse;
 import com.edu360.api.rbac.RbacPrincipal;
 
 import jakarta.validation.Valid;
