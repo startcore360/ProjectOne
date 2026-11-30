@@ -72,6 +72,12 @@ BEGIN
  IF to_regclass('app.v_library_overdue') IS NULL OR to_regclass('app.v_transport_route_manifest') IS NULL THEN
   RAISE EXCEPTION 'C16-106 overdue list or driver manifest view missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
+  AND table_name='library_fine_waiver' AND column_name='approval_request_id')
+ OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'
+  AND table_name='library_fine' AND column_name='waived_amount') THEN
+  RAISE EXCEPTION 'C16-106 library waiver approval link or waived balance missing';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.library_fine_waiver'::regclass
   AND pg_get_constraintdef(oid) LIKE '%decided_by_user_id%requested_by_user_id%') THEN
   RAISE EXCEPTION 'C16-106 fine waiver must require a different approver';
