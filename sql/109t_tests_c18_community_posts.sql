@@ -58,7 +58,9 @@ BEGIN
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
    AND tgname='trg_community_post_moderation_log' AND NOT tgisinternal)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post_report'::regclass
-   AND tgname='trg_community_report_moderation_log' AND NOT tgisinternal) THEN
+   AND tgname='trg_community_report_moderation_log' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment_report'::regclass
+   AND tgname='trg_community_comment_report_moderation_log' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_MODERATION_OUTCOME_LOG_HOOKS_MISSING';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
