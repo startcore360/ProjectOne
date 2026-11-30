@@ -125,7 +125,14 @@ BEGIN
   VALUES(p_tenant_id,v_id,p_institution_id,p_staff_user_id,p_day,
    CASE WHEN v_capture.staff_attendance_checkin_id IS NOT NULL THEN v_capture.captured_at END,
    CASE WHEN v_capture.staff_attendance_checkin_id IS NOT NULL THEN v_capture.staff_attendance_checkin_id END,
-   p_shift_start,p_shift_end,v_status,p_actor,p_actor);
+   p_shift_start,p_shift_end,v_status,p_actor,p_actor)
+  ON CONFLICT (tenant_id,institution_id,staff_user_id,attendance_date) DO NOTHING
+  RETURNING staff_daily_attendance_id INTO v_id;
+  IF v_id IS NULL THEN
+   SELECT staff_daily_attendance_id INTO v_id FROM app.staff_daily_attendance
+    WHERE tenant_id=p_tenant_id AND institution_id=p_institution_id
+     AND staff_user_id=p_staff_user_id AND attendance_date=p_day;
+  END IF;
  END IF;
  RETURN v_id;
 END $fn$;
