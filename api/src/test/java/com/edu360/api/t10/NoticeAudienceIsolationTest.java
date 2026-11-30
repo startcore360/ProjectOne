@@ -20,6 +20,46 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class NoticeAudienceIsolationTest {
     @Test
+    void nonGuardianAudienceQueryIsBoundToTenantInstitutionAndActiveUserScope() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        T10DomainService service = new T10DomainService(jdbc,
+                mock(PermissionEvaluatorService.class), mock(AuditLogService.class));
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), student = UUID.randomUUID();
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+        TenantPrincipal principal = new TenantPrincipal(tenant, student, UserType.STUDENT, "Student", false);
+
+        assertThat(service.listNotices(tenant, principal, institution)).isEmpty();
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).queryForList(sql.capture(), args.capture());
+        assertThat(sql.getValue()).contains("n.tenant_id=?", "n.institution_id=?",
+                "n.audience_kind='INSTITUTION'", "n.audience_kind='STAFF' AND ?='STAFF'",
+                "sp.tenant_id=n.tenant_id", "sp.institution_id=n.institution_id",
+                "sa.institution_id=n.institution_id");
+        assertThat(args.getValue()).contains(tenant, institution, student);
+    }
+
+    @Test
+    void guardianAudienceCannotMatchClassWithoutAnActiveLinkInSameTenantAndInstitution() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        T10DomainService service = new T10DomainService(jdbc,
+                mock(PermissionEvaluatorService.class), mock(AuditLogService.class));
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), guardian = UUID.randomUUID();
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+        TenantPrincipal parent = new TenantPrincipal(tenant, guardian, UserType.GUARDIAN, "Parent", false);
+
+        service.listNotices(tenant, parent, institution);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(), any(Object[].class));
+        assertThat(sql.getValue()).contains("gl.tenant_id=n.tenant_id", "gl.status='ACTIVE'",
+                "gp.user_account_id=?", "sp.institution_id=n.institution_id",
+                "se.institution_id=sp.institution_id", "sec.class_id=n.audience_id");
+        assertThat(sql.getValue()).doesNotContain("gl.status<>'BLOCKED'");
+    }
+
+    @Test
     void guardianNoticeQueryRequiresOwnActiveLinkAndMatchingInstitutionAndChildAcademicScope() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         T10DomainService service = new T10DomainService(jdbc,
