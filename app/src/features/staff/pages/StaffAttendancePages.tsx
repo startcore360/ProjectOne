@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useParams } from "react-router-dom";
 import {
   Button, EmptyState, ErrorState, MetricCard, Notice, PageHeader, Panel,
-  PermissionDeniedState, Spinner, TextField,
+  PermissionDeniedState, Spinner, TextAreaField, TextField,
 } from "../../../design-system/components";
 import api from "../../../services/axios";
 import { getApiErrorMessage, getPermissionDenialDetails } from "../../../services/apiHelper";
@@ -71,6 +71,10 @@ export function StaffAttendanceCheckInPage() {
   const [error, setError] = useState<unknown>(null);
   const [feedback, setFeedback] = useState("");
   const [result, setResult] = useState<CheckInResult | null>(null);
+  const [correctionDate, setCorrectionDate] = useState(new Date().toISOString().slice(0,10));
+  const [correctionIn, setCorrectionIn] = useState("");
+  const [correctionOut, setCorrectionOut] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("");
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -133,6 +137,23 @@ export function StaffAttendanceCheckInPage() {
     finally { setBusy(false); }
   };
 
+  const requestCorrection = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || busy || (!correctionIn && !correctionOut) || !correctionReason.trim()) return;
+    setBusy(true); setError(null); setFeedback("");
+    try {
+      await api.post('/api/tenants/' + tenantId + '/me/attendance-corrections', {
+        attendanceDate: correctionDate,
+        checkInAt: correctionIn ? new Date(`${correctionDate}T${correctionIn}`).toISOString() : null,
+        checkOutAt: correctionOut ? new Date(`${correctionDate}T${correctionOut}`).toISOString() : null,
+        reason: correctionReason.trim(),
+      });
+      setFeedback("Attendance correction request submitted to the approval inbox.");
+      setCorrectionReason("");
+    } catch (e) { setError(e); }
+    finally { setBusy(false); }
+  };
+
   const checkOut = async () => {
     if (!tenantId || busy) return;
     setBusy(true); setError(null); setFeedback(""); setResult(null);
@@ -170,6 +191,15 @@ export function StaffAttendanceCheckInPage() {
           <Button variant="secondary" onClick={() => void checkOut()} disabled={busy}>{busy ? "Saving…" : "Check out"}</Button>
         </Panel>
       </div>
+      <Panel title="Request an attendance correction" description="If a School day check-in or check-out is missing or incorrect, submit the corrected time and reason. The Principal or configured higher authority reviews it in the shared approval inbox.">
+        <form className="staff-attendance-policy-grid" onSubmit={(event) => void requestCorrection(event)}>
+          <TextField id="correctionDate" label="Attendance date" type="date" value={correctionDate} onChange={(e) => setCorrectionDate(e.target.value)} required />
+          <TextField id="correctionCheckIn" label="Correct check-in time" type="time" value={correctionIn} onChange={(e) => setCorrectionIn(e.target.value)} />
+          <TextField id="correctionCheckOut" label="Correct check-out time" type="time" value={correctionOut} onChange={(e) => setCorrectionOut(e.target.value)} />
+          <TextAreaField id="correctionReason" label="Reason for correction" rows={3} value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} required />
+          <div className="staff-attendance-form-actions"><Button type="submit" disabled={busy || (!correctionIn && !correctionOut) || correctionReason.trim().length < 10}>{busy ? "Submitting…" : "Submit correction request"}</Button></div>
+        </form>
+      </Panel>
       <p className="muted">If you are denied access, cannot use location services, or your institution area appears incorrect, contact your School Admin or College Admin.</p>
     </div>
   );
