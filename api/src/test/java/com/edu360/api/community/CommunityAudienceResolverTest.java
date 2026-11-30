@@ -40,7 +40,7 @@ class CommunityAudienceResolverTest {
 
     @Test
     void schoolStudentIsDeniedBeforeAnyAudienceLookup(){
-        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"SCHOOL_STUDENT",ScopeType.INSTITUTION);
+        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"STUDENT_SCHOOL",ScopeType.INSTITUTION);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
 
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),INSTITUTION))
@@ -51,7 +51,7 @@ class CommunityAudienceResolverTest {
 
     @Test
     void collegeStudentGetsInstitutionAudienceOnlyFromTheirVerifiedEnrollment(){
-        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"COLLEGE_STUDENT",ScopeType.INSTITUTION);
+        TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"STUDENT_COLLEGE",ScopeType.INSTITUTION);
         when(permissions.can(any(),anyString(),any(RbacScope.class),any(RbacTarget.class))).thenReturn(PermissionDecision.allow());
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,1,0);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
