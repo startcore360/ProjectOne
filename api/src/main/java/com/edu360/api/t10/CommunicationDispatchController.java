@@ -17,6 +17,18 @@ public class CommunicationDispatchController {
     @PostMapping("/dispatch") public Map<String,Object> dispatch(@PathVariable UUID tenantId,@RequestBody DispatchRequest request,Authentication auth) {
         return service.dispatch(tenantId,principal(auth,tenantId),request);
     }
+    @PostMapping("/dispatch/groups")
+    public Map<String,Object> dispatchGroup(@PathVariable UUID tenantId,@RequestBody GroupDispatchRequest request,Authentication auth) {
+        return service.dispatchGroup(tenantId,principal(auth,tenantId),request);
+    }
+    @GetMapping("/templates")
+    public List<Map<String,Object>> templates(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.messageTemplates(tenantId,principal(auth,tenantId),institutionId);
+    }
+    @PostMapping("/templates")
+    public Map<String,Object> saveTemplate(@PathVariable UUID tenantId,@RequestBody TemplateRequest request,Authentication auth) {
+        return service.saveMessageTemplate(tenantId,principal(auth,tenantId),request);
+    }
     @PostMapping("/dispatch/{dispatchId}/outcome") public Map<String,Object> outcome(@PathVariable UUID tenantId,@PathVariable UUID dispatchId,@RequestBody OutcomeRequest request,Authentication auth) {
         return service.recordDispatchOutcome(tenantId,principal(auth,tenantId),request.institutionId(),dispatchId,request.status(),request.failureReason(),request.carrierMessageId());
     }
@@ -29,5 +41,7 @@ public class CommunicationDispatchController {
         return p;
     }
     public record DispatchRequest(UUID institutionId,UUID recipientUserId,String phone,String email,String subject,String body,List<String> channels,boolean urgent) {}
+    public record GroupDispatchRequest(UUID institutionId,String groupType,String audienceKind,UUID audienceId,UUID templateId,List<String> channels) {}
+    public record TemplateRequest(UUID institutionId,String templateCode,String channel,String subject,String body) {}
     public record OutcomeRequest(UUID institutionId,String status,String failureReason,String carrierMessageId) {}
 }
