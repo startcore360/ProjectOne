@@ -440,6 +440,9 @@ export default function PayrollPage() {
               </div>
 
               <Panel title="Assign salary to a staff member" description="A submitted salary change remains pending until a different authorised person approves it in the Approvals inbox.">
+                <Notice tone="info" inline>
+                  Salary changes are requests, not immediate edits. The requester cannot approve their own change. Review decisions in the <Link to="/approvals">Approvals inbox</Link>.
+                </Notice>
                 <form className="payroll-form-grid payroll-form-grid--wide" onSubmit={submitSalaryAssignment}>
                   <SelectField id="salary-staff" label="Staff member" value={selectedStaffId}
                     onChange={(e) => setSelectedStaffId(e.target.value)}
@@ -553,7 +556,7 @@ export default function PayrollPage() {
             <Panel title="Bank export" description="Export whole-rupee net payments for a locked month. Every staff row is audited.">
               {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Bank export is not ready" description="Lock the payroll month before exporting bank payments." /> :
                 <div className="payroll-bank-export">
-                  <Notice tone="info" inline>Bank export requires complete staff bank details. If a bank record is missing, the export is stopped rather than producing an incomplete payment file.</Notice>
+                  <Notice tone="warning" inline>Bank export also needs the institution staff-bank-details source to be connected. Until it is available, the export will explain what setup is missing rather than produce an incomplete payment file.</Notice>
                   <Button onClick={exportBank} busy={working}>Download bank CSV</Button>
                 </div>}
             </Panel>
