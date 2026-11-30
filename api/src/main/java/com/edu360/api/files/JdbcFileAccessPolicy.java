@@ -278,9 +278,13 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
             return false;
         }
         if (owner==null || owner.institutionId()==null || owner.staffProfileId()==null) return false;
-        if (principal.userAccountId().equals(owner.staffUserId())) return true;
-        if (permissions==null) return false;
         RbacPrincipal caller=new RbacPrincipal(principal.tenantId(),principal.userAccountId());
+        if (principal.userAccountId().equals(owner.staffUserId())) {
+            return permissions != null && permissions.can(caller,"SELF_SERVICE_VIEW",
+                    permissions.targetScope(caller,owner.institutionId(),null),
+                    RbacTarget.of(principal.userAccountId())).allowed();
+        }
+        if (permissions==null) return false;
         if (permissions.isOwnerPost(caller)) {
             if (payrollOwnerAccess==null) return false;
             try {
