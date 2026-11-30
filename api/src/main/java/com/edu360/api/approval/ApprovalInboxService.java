@@ -415,11 +415,11 @@ public class ApprovalInboxService {
         if ("SALARY_CHANGE_REQUEST".equalsIgnoreCase(subjectType)
                 && (processCode != null && processCode.toUpperCase(java.util.Locale.ROOT).startsWith("SALARY_CHANGE_"))) {
             // Closest existing Action Register permission; no new action code is introduced by C6.
-            return "PAYROLL_VERIFY";
+            return "PAYROLL_APPROVE_TOTALS";
         }
         if ("PAYROLL_RUN".equalsIgnoreCase(subjectType)
                 || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(subjectType)) {
-            return "PAYROLL_VERIFY";
+            return "PAYROLL_APPROVE_TOTALS";
         }
         if (isStaffAttendanceCheckinReview(request)) {
             return "STAFF_ATTENDANCE_CHECKIN_REVIEW";
