@@ -88,6 +88,7 @@ CREATE TABLE app.community_comment (
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL, row_version integer NOT NULL DEFAULT 1,
  PRIMARY KEY(tenant_id,community_comment_id),
+ UNIQUE(tenant_id,institution_id,community_comment_id),
  FOREIGN KEY(tenant_id,institution_id,community_post_id) REFERENCES app.community_post(tenant_id,institution_id,community_post_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,author_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,hidden_by_user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
