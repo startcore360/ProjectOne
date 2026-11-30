@@ -390,7 +390,7 @@ public class GuardianLinkController {
                AND ts.day_of_week=extract(isodow from current_date)
                AND coalesce(ssp.user_account_id,osp.user_account_id)=?
                AND NOT EXISTS (SELECT 1 FROM app.attendance_session ats WHERE ats.tenant_id=ts.tenant_id
-                 AND ats.timetable_slot_id=ts.timetable_slot_id AND ats.attendance_date=current_date AND ats.held_status='HELD')
+                 AND ats.timetable_slot_id=ts.timetable_slot_id AND ats.attendance_date=current_date)
              ORDER BY ts.period_no
             """,tenantId,scope,actor.userAccountId()));
         if ("homework-to-check".equals(feed)) return ResponseEntity.ok(jdbc.queryForList("""
