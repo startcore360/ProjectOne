@@ -29,17 +29,17 @@ public class PayrollOrchestrationService {
     private static final int MONEY_SCALE = 2;
 
     private final JdbcTemplate jdbc;
-    private final PermissionEvaluatorService permissions;
+    private final PayrollOwnerAccessGuard access;
     private final PayrollAttendanceReadPort attendance;
     private final PayrollLeaveReadPort leave;
     private final InstitutionWorkingDayReadPort workingCalendar;
     private final PayrollCalculationService calculator;
 
-    public PayrollOrchestrationService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
+    public PayrollOrchestrationService(JdbcTemplate jdbc, PayrollOwnerAccessGuard access,
             PayrollAttendanceReadPort attendance, PayrollLeaveReadPort leave,
             InstitutionWorkingDayReadPort workingCalendar, PayrollCalculationService calculator) {
         this.jdbc = jdbc;
-        this.permissions = permissions;
+        this.access = access;
         this.attendance = attendance;
         this.leave = leave;
         this.workingCalendar = workingCalendar;
@@ -50,13 +50,7 @@ public class PayrollOrchestrationService {
     public PayrollRunPreview createDraft(UUID tenantId, TenantPrincipal principal,
             UUID institutionId, YearMonth month) {
         RbacPrincipal caller = new RbacPrincipal(tenantId, principal.userAccountId());
-        if (permissions.isOwnerPost(caller)) {
-            permissions.authorize(caller, "STAFF_RECORD_MANAGE",
-                    RbacScope.institution(institutionId), RbacTarget.of(principal.userAccountId()));
-        } else {
-            permissions.authorize(caller, "PAYROLL_GENERATE",
-                    RbacScope.institution(institutionId), RbacTarget.NONE);
-        }
+        access.authorize(caller, institutionId, "STAFF_RECORD_MANAGE", "PAYROLL_GENERATE", RbacTarget.NONE);
         if (institutionId == null || month == null) {
             throw new IllegalArgumentException("Choose an institution and payroll month.");
         }
@@ -81,13 +75,7 @@ public class PayrollOrchestrationService {
     @Transactional(readOnly = true)
     public PayrollRunPreview preview(UUID tenantId, TenantPrincipal principal, UUID institutionId, YearMonth month) {
         RbacPrincipal caller = new RbacPrincipal(tenantId, principal.userAccountId());
-        if (permissions.isOwnerPost(caller)) {
-            permissions.authorize(caller, "STAFF_RECORD_VIEW",
-                    RbacScope.institution(institutionId), RbacTarget.of(principal.userAccountId()));
-        } else {
-            permissions.authorize(caller, "PAYROLL_VERIFY",
-                    RbacScope.institution(institutionId), RbacTarget.NONE);
-        }
+        access.authorize(caller, institutionId, "STAFF_RECORD_VIEW", "PAYROLL_VERIFY", RbacTarget.NONE);
         UUID runId = jdbc.query("""
                 SELECT payroll_run_id FROM app.payroll_run
                  WHERE tenant_id=? AND institution_id=? AND payroll_month=?
