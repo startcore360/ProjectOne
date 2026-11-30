@@ -33,6 +33,10 @@ BEGIN
  THEN
   RAISE EXCEPTION 'C16-107 grievance escalation timestamp missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.grievance_action'::regclass
+  AND conname='ck_grievance_action_type_c16' AND pg_get_constraintdef(oid) LIKE '%ESCALATED%') THEN
+  RAISE EXCEPTION 'C16-107 grievance escalation action type is not allowed';
+ END IF;
  IF to_regprocedure('app.fn_guard_certificate_self_approval()') IS NULL
  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.certificate_request'::regclass
   AND tgname='trg_guard_certificate_self_approval' AND NOT tgisinternal) THEN
