@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { FileDrop } from "../../../components/common/FileDrop";
+import { getApiErrorMessage } from "../../../services/apiHelper";
 import {
   Button,
   DateField,
@@ -29,6 +31,11 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
   const [unit, setUnit] = useState<"FULL_DAY" | "HALF_DAY">("FULL_DAY");
   const [halfDayPart, setHalfDayPart] = useState<"FIRST_HALF" | "SECOND_HALF">("FIRST_HALF");
   const [reason, setReason] = useState("");
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentFileId, setDocumentFileId] = useState("");
+  const [documentFilename, setDocumentFilename] = useState("");
+  const [documentScanStatus, setDocumentScanStatus] = useState("");
+  const [documentUploading, setDocumentUploading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -75,7 +82,24 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
       return;
     }
     setSubmitting(true);
+    let attachedDocumentId = documentFileId;
+    let scanStatus = documentScanStatus;
     try {
+      if (documentFile && !attachedDocumentId) {
+        setDocumentUploading(true);
+        const uploaded = await selfServiceApi.uploadLeaveDocument(tenantId, documentFile);
+        if (uploaded.status !== "ACTIVE" || !["CLEAN", "PENDING"].includes(uploaded.scanStatus)) {
+          setSubmitError("The supporting document did not pass security checks. Choose another PDF, JPG or PNG file, or contact your Admin or EDU 360 support.");
+          setDocumentFileId("");
+          setDocumentScanStatus(uploaded.scanStatus);
+          return;
+        }
+        attachedDocumentId = uploaded.fileId;
+        scanStatus = uploaded.scanStatus;
+        setDocumentFileId(uploaded.fileId);
+        setDocumentFilename(uploaded.originalFilename);
+        setDocumentScanStatus(uploaded.scanStatus);
+      }
       await selfServiceApi.submitLeaveRequest(tenantId, {
         leaveTypeId,
         startDate,
@@ -83,16 +107,21 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
         unit,
         ...(unit === "HALF_DAY" ? { halfDayPart } : {}),
         reason: reason.trim(),
+        ...(attachedDocumentId ? { documentFileId: attachedDocumentId } : {}),
       });
-      setSuccess("Your leave request was submitted to the configured approver. Check Leave Requests for updates; contact your Admin if the status does not change.");
+      setSuccess(scanStatus === "PENDING"
+        ? "Your leave request was submitted. The supporting document is attached and awaiting security scanning; the Admin or current approver can download it after the scan is clear. Check Leave Requests for updates or contact your Admin if the status does not change."
+        : "Your leave request was submitted to the configured approver. Check Leave Requests for updates; contact your Admin if the status does not change.");
       setReason("");
+      setDocumentFile(null);
       onSubmitted();
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status;
       setSubmitError(status === 403
         ? "Your account is not allowed to submit this leave request. Ask your Admin to review your access, or contact EDU 360 support."
-        : "Your leave request could not be submitted. Check the dates and policy requirements, then try again; contact your Admin or EDU 360 support if it continues.");
+        : getApiErrorMessage(error) || "Your leave request could not be submitted. Check the dates and policy requirements, then try again; contact your Admin or EDU 360 support.");
     } finally {
+      setDocumentUploading(false);
       setSubmitting(false);
     }
   }
@@ -144,9 +173,27 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
           </div>
           <TextAreaField id="staff-leave-reason" label="Reason" value={reason}
             onChange={(event) => setReason(event.target.value)} rows={3} required
-            maxLength={1000} hint="Do not include sensitive medical details in the reason. Attach supporting documents through the institution's approved process if the policy requires them." />
+            maxLength={1000} hint="Do not include sensitive medical details in the reason. Attach evidence here when the leave policy requires it." />
+          <FileDrop label="Supporting document (optional)" onFile={(file) => {
+            setDocumentFile(file);
+            setDocumentFileId("");
+            setDocumentFilename("");
+            setDocumentScanStatus("");
+            setSubmitError("");
+          }} accept=".pdf,.jpg,.jpeg,.png" maxBytes={10_485_760}
+            helpText="PDF, JPG or PNG. The file is scanned before it can be downloaded by an Admin or approver. Maximum 10 MiB." />
+          {documentUploading && <Notice tone="info" inline>The supporting document is being uploaded and scanned. Keep this page open; contact your Admin if the upload does not finish.</Notice>}
+          {documentFileId && documentScanStatus === "PENDING" && <Notice tone="info" inline>
+            {documentFilename} is attached and awaiting security scanning. The Admin or current approver can download it after the scan is clear.
+          </Notice>}
+          {documentFileId && documentScanStatus === "CLEAN" && <Notice tone="success" inline>
+            {documentFilename} passed the security scan and is ready to be attached to your leave request.
+          </Notice>}
+          {documentFileId && documentScanStatus !== "PENDING" && documentScanStatus !== "CLEAN" && <Notice tone="danger" inline>
+            The supporting document is not available. Choose another file or contact your Admin or EDU 360 support.
+          </Notice>}
           <div>
-            <Button type="submit" disabled={submitting}>{submitting ? "Submitting…" : "Submit leave request"}</Button>
+            <Button type="submit" disabled={submitting || documentUploading}>{documentUploading ? "Uploading document…" : submitting ? "Submitting…" : "Submit leave request"}</Button>
           </div>
         </form>
       )}
