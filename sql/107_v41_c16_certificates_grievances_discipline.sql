@@ -133,6 +133,28 @@ CREATE POLICY p_institution ON app.grievance_escalation_policy AS RESTRICTIVE
 GRANT SELECT,INSERT,UPDATE ON app.grievance_escalation_policy TO edu_app;
 GRANT SELECT ON app.grievance_escalation_policy TO edu_report;
 
+CREATE OR REPLACE FUNCTION app.fn_grievance_escalation_deadline()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+DECLARE due_days integer;
+BEGIN
+ SELECT escalation_after_days INTO due_days FROM app.grievance_escalation_policy
+  WHERE tenant_id=NEW.tenant_id AND institution_id=NEW.institution_id AND active=true;
+ IF due_days IS NOT NULL AND NEW.escalation_due_at IS NULL THEN
+  NEW.escalation_due_at:=NEW.submitted_at+make_interval(days=>due_days);
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER trg_grievance_escalation_deadline
+ BEFORE INSERT ON app.grievance_case
+ FOR EACH ROW EXECUTE FUNCTION app.fn_grievance_escalation_deadline();
+CREATE OR REPLACE VIEW app.v_grievance_escalation_due
+WITH (security_invoker=true) AS
+ SELECT grievance_case_id,institution_id,case_number,status,submitted_at,escalation_due_at
+ FROM app.grievance_case
+ WHERE escalation_due_at<=now() AND escalated_at IS NULL
+  AND status NOT IN ('RESOLVED','DISMISSED');
+GRANT SELECT ON app.v_grievance_escalation_due TO edu_app,edu_report;
+
 -- Existing grievance case confidentiality is not weakened: these fields live on the guarded
 -- case row; no new case read policy or action code is introduced.
 UPDATE app.grievance_case g
