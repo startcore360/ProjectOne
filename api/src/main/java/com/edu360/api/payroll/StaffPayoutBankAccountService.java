@@ -224,7 +224,7 @@ public class StaffPayoutBankAccountService {
                      AND d.approval_request_id=b.approval_request_id AND d.decision='APPROVED'
                     WHERE b.tenant_id=l.tenant_id AND b.institution_id=l.institution_id
                       AND b.staff_profile_id=l.staff_profile_id
-                      AND b.effective_from<=(r.payroll_month + interval '1 month - 1 day')::date
+                      AND b.effective_from<=(r.payroll_month + interval '1 month' - interval '1 day')::date
                     ORDER BY b.effective_from DESC,b.revision_no DESC LIMIT 1
                   ) b ON true
                  WHERE l.tenant_id=? AND l.institution_id=? AND l.payroll_run_id=?
