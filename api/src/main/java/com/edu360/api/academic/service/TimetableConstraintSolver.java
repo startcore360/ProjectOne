@@ -62,7 +62,9 @@ public final class TimetableConstraintSolver {
         List<Room> safeRooms = rooms == null ? List.of() : rooms;
         List<Pin> safePins = pins == null ? List.of() : pins;
         List<Existing> safeExisting = existing == null ? List.of() : existing;
-        Search search = new Search(seed, safeLimits, safeExisting);
+        Duration effectiveLimit = timeLimit == null || timeLimit.isZero() || timeLimit.isNegative() ? Duration.ofSeconds(20) : (timeLimit.compareTo(Duration.ofSeconds(20)) > 0 ? Duration.ofSeconds(20) : timeLimit);
+        long deadlineNanos = System.nanoTime() + effectiveLimit.toNanos();
+        Search search = new Search(seed, safeLimits, safeExisting, deadlineNanos);
         List<Unit> units = buildUnits(safeDemands, safeCells, safeLimits, safeRooms, safePins, seed);
         units = units.stream().sorted(Comparator
                 .comparingInt((Unit u) -> u.candidates().stream().mapToInt(List::size).sum())
@@ -72,7 +74,8 @@ public final class TimetableConstraintSolver {
                 .thenComparingInt(Unit::firstOrdinal)).toList();
         search.search(units, 0, new ArrayList<>(), new ArrayList<>(), 0);
         List<Placement> improvedPlacements = localImprove(search.bestPlacements, safeDemands,
-                safeCells, safeLimits, safeRooms, safePins, safeExisting);
+                safeCells, safeLimits, safeRooms, safePins, safeExisting, deadlineNanos);
+        if (System.nanoTime() >= deadlineNanos) search.timedOut = true;
         List<Unplaced> unplaced = search.bestUnplaced;
         if (search.timedOut && search.bestScore == Integer.MAX_VALUE) {
             unplaced = safeDemands.stream().flatMap(d -> java.util.stream.IntStream.rangeClosed(1, d.periodsPerWeek())
@@ -88,13 +91,14 @@ public final class TimetableConstraintSolver {
     /** Deterministic hill-climb pass over single-period lessons after the bounded search. */
     private List<Placement> localImprove(List<Placement> initial, List<Demand> demands,
             Map<UUID, List<Cell>> cellsByAllocation, Map<UUID, TeacherLimit> limits,
-            List<Room> rooms, List<Pin> pins, List<Existing> existing) {
+            List<Room> rooms, List<Pin> pins, List<Existing> existing, long deadlineNanos) {
         List<Placement> current = new ArrayList<>(initial);
         Map<UUID, Demand> byAllocation = new HashMap<>();
         for (Demand demand : demands) byAllocation.put(demand.allocationId(), demand);
         for (int pass = 0; pass < 3; pass++) {
             boolean changed = false;
             for (int index = 0; index < current.size(); index++) {
+                if (System.nanoTime() >= deadlineNanos) return List.copyOf(current);
                 Placement original = current.get(index);
                 Demand demand = byAllocation.get(original.allocationId());
                 if (demand == null || demand.needsDoublePeriod()
@@ -317,6 +321,7 @@ public final class TimetableConstraintSolver {
         private final Set<TeacherPeriod> occupiedTeachers = new HashSet<>();
         private final Set<RoomPeriod> occupiedRooms = new HashSet<>();
         private final List<Existing> occupiedTimeSlots = new ArrayList<>();
+        private final long deadlineNanos;
         private final Map<TeacherDay, Integer> teacherDaily = new HashMap<>();
         private final Map<UUID, Integer> teacherWeekly = new HashMap<>();
         private final Map<AllocationDay, Integer> allocationDaily = new HashMap<>();
@@ -326,9 +331,10 @@ public final class TimetableConstraintSolver {
         private int nodes;
         private boolean timedOut;
 
-        private Search(long seed, Map<UUID, TeacherLimit> limits, List<Existing> existing) {
+        private Search(long seed, Map<UUID, TeacherLimit> limits, List<Existing> existing, long deadlineNanos) {
             this.seed = seed;
             this.limits = limits;
+            this.deadlineNanos = deadlineNanos;
             occupiedTimeSlots.addAll(existing);
             for (Existing slot : existing) {
                 if (slot.sectionId() != null || slot.subjectGroupId() != null) {
@@ -346,7 +352,8 @@ public final class TimetableConstraintSolver {
 
         private void search(List<Unit> units, int index, List<Placement> placements,
                 List<Unplaced> unplaced, int score) {
-            if (nodes++ >= 100_000) {
+            nodes++;
+            if (System.nanoTime() >= deadlineNanos) {
                 timedOut = true;
                 return;
             }
