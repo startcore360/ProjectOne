@@ -21,9 +21,9 @@ describe("GuardianChildSwitcher", () => {
 
   it("displays active linked children and keeps the selected child read-only", async () => {
     get.mockResolvedValue({ data: [
-      { studentProfileId: "active-child", institutionId: "i1", institutionType: "SCHOOL", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
-      { studentProfileId: "second-active-child", institutionId: "i2", institutionType: "COLLEGE", studentCode: "STU-2", fullName: "Mira Rao", status: "ACTIVE" },
-      { studentProfileId: "blocked-child", institutionId: "i3", institutionType: "SCHOOL", studentCode: "STU-3", fullName: "Blocked Child", status: "BLOCKED" },
+      { studentProfileId: "active-child", institutionId: "i1", institutionType: "SCHOOL", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE", primaryGuardian: true },
+      { studentProfileId: "second-active-child", institutionId: "i2", institutionType: "COLLEGE", studentCode: "STU-2", fullName: "Mira Rao", status: "ACTIVE", primaryGuardian: true },
+      { studentProfileId: "blocked-child", institutionId: "i3", institutionType: "SCHOOL", studentCode: "STU-3", fullName: "Blocked Child", status: "BLOCKED", primaryGuardian: false },
     ] });
     const onChange = vi.fn();
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={onChange} />);
@@ -45,7 +45,7 @@ describe("GuardianChildSwitcher", () => {
 
   it("offers retry when the guardian child request fails", async () => {
     get.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ data: [
-      { studentProfileId: "active-child", institutionId: "i1", institutionType: "SCHOOL", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE" },
+      { studentProfileId: "active-child", institutionId: "i1", institutionType: "SCHOOL", studentCode: "STU-1", fullName: "Aarav Rao", status: "ACTIVE", primaryGuardian: true },
     ] }).mockResolvedValue({ data: [] });
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Linked children could not be loaded");
@@ -69,7 +69,7 @@ describe("GuardianChildSwitcher", () => {
 
   it("uses Program and Semester and Faculty wording for a college child", async () => {
     get.mockResolvedValue({ data: [
-      { studentProfileId: "college-child", institutionId: "i2", institutionType: "COLLEGE", studentCode: "COL-1", fullName: "Mira Rao", status: "ACTIVE" },
+      { studentProfileId: "college-child", institutionId: "i2", institutionType: "COLLEGE", studentCode: "COL-1", fullName: "Mira Rao", status: "ACTIVE", primaryGuardian: true },
     ] });
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="college-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("heading", { name: "Mira Rao" })).toBeInTheDocument();
@@ -80,7 +80,7 @@ describe("GuardianChildSwitcher", () => {
   it("links to C8 payment and receipt screens only when payment permission exists", async () => {
     get.mockImplementation((url:string) => {
       if (url.endsWith("/guardian/children")) return Promise.resolve({ data: [
-        { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE" },
+        { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:true },
       ] });
       if (url.endsWith("/fees")) return Promise.resolve({ data: [
         { item_key:"fee-key",installment_no:1,billed_amount:500,status:"UNPAID" },
@@ -96,6 +96,22 @@ describe("GuardianChildSwitcher", () => {
     );
     expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/finance/payments");
     expect(await screen.findByRole("link", { name: "Open receipt" })).toHaveAttribute("href", "/finance/payments?paymentId=payment-123");
+  });
+
+  it("hides fees and receipts for an active but non-primary guardian link", async () => {
+    get.mockImplementation((url:string) => {
+      if (url.endsWith("/guardian/children")) return Promise.resolve({ data: [
+        { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:false },
+      ] });
+      return Promise.resolve({ data: [] });
+    });
+    renderGuardian(
+      <GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />,
+      ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN","FEE_VIEW_OWN","FEE_PAY_ONLINE"],
+    );
+    expect(await screen.findByRole("heading", { name: "Aarav Rao" })).toBeInTheDocument();
+    expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
+    expect(screen.queryByText("Receipts")).not.toBeInTheDocument();
   });
 
 });
