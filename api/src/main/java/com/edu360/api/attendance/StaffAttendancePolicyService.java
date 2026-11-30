@@ -159,7 +159,7 @@ public class StaffAttendancePolicyService {
             jdbc.update("""
                 UPDATE app.institution_attendance_location
                    SET latitude=?,longitude=?,radius_meters=?,gps_accuracy_threshold_meters=?,
-                       timezone=?,retention_days=?,updated_at=now(),updated_by=?,row_version=row_version+1
+                       timezone=?,retention_days=?,updated_at=now(),updated_by=?
                  WHERE tenant_id=? AND institution_id=?
                 """, request.latitude(), request.longitude(), request.radiusMeters(),
                     request.gpsAccuracyThresholdMeters(), request.timezone(), request.retentionDays(),
