@@ -432,6 +432,10 @@ public class CommunityService {
     public UUID addGalleryItem(RbacPrincipal p,UUID institution,UUID event,UUID file,String caption,boolean photoConsentDeclaration){
         authorizeEventManager(p,institution,event);
         if(!photoConsentDeclaration) throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","Confirm that every child in these photos has consent or none is identifiable. The gallery item was not added.");
+        String contentType=jdbc.queryForObject("select content_type from app.file_object where tenant_id=? and file_id=? and institution_id=? and status='ACTIVE' and scan_status='CLEAN'",
+                String.class,p.tenantId(),file,institution);
+        if(contentType==null||!contentType.toLowerCase(Locale.ROOT).startsWith("image/"))
+            throw new BusinessRuleViolationException("COMMUNITY_GALLERY_IMAGE_REQUIRED","The gallery accepts only CLEAN image files. Choose an image that passed scanning; contact your institution Admin if the file type is incorrect.");
         UUID id=UUID.randomUUID(); Instant now=Instant.now();
         jdbc.update("insert into app.community_event_gallery_item(tenant_id,gallery_item_id,institution_id,community_event_id,file_id,caption,created_by) values(?,?,?,?,?,?,?)",
                 p.tenantId(),id,institution,event,file,caption,p.userAccountId());
