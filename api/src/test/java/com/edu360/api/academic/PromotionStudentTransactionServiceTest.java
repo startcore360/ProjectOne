@@ -126,12 +126,12 @@ class PromotionStudentTransactionServiceTest {
         PromotionRunItem applied=item("PROMOTE");applied.setExecutionStatus("SUCCEEDED");applied.setNewEnrollmentId(UUID.randomUUID());
         applied.setPreviousOutcome("IN_PROGRESS");applied.setPreviousEndedOn(null);
         when(items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenant,runId,itemId)).thenReturn(Optional.of(applied));
-        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1,0,0);
         BusinessRuleViolationException error=assertThrows(BusinessRuleViolationException.class,
                 ()->service.undoOne(tenant,runId,itemId,actor));
-        assertTrue(error.getMessage().contains("attendance record"));
-        assertTrue(error.getMessage().contains("mark record"));
-        assertTrue(error.getMessage().contains("invoice installment"));
+        assertTrue(error.getMessage().contains("1 attendance record(s)"));
+        assertFalse(error.getMessage().contains("mark record"));
+        assertFalse(error.getMessage().contains("invoice installment"));
         verify(enrollments,never()).save(any(StudentEnrollment.class));
     }
 
