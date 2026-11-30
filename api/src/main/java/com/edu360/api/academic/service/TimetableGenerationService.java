@@ -856,6 +856,17 @@ public class TimetableGenerationService {
         if (wrongRoom != null && wrongRoom > 0) {
             throw rule("TIMETABLE_ROOM_REQUIREMENT", "One or more draft lessons do not use the required room type. Assign a suitable room and try again.");
         }
+        Integer inactiveRooms = jdbc.queryForObject("""
+            SELECT count(*) FROM app.timetable_slot ts
+              LEFT JOIN app.room rm ON rm.tenant_id=ts.tenant_id AND rm.institution_id=ts.institution_id
+               AND rm.room_id=ts.room_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
+               AND ts.room_id IS NOT NULL
+               AND (rm.room_id IS NULL OR rm.status<>'ACTIVE' OR rm.name IS NULL OR rm.kind IS NULL)
+            """, Integer.class, tenantId, institutionId, runId);
+        if (inactiveRooms != null && inactiveRooms > 0) {
+            throw rule("TIMETABLE_ROOM_CHANGED", "A room in this draft is no longer active or fully classified. Ask your institution Admin to review the room and generate a new draft.");
+        }
     }
 
     @Transactional
