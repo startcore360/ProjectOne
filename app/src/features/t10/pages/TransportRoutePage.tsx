@@ -75,7 +75,7 @@ export default function TransportRoutePage() {
   async function submit(event: FormEvent, task: () => Promise<unknown>, success: string) {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
-    try { await task(); setNotice(success + " Check the updated route or allocation register; contact your Admin if the change does not appear."); await load(); }
+    try { const result = await task(); const resultMessage = result && typeof result === "object" && "message" in result ? String((result as { message?: unknown }).message ?? success) : success + " Check the updated route or allocation register; contact your Admin if the change does not appear."; setNotice(resultMessage); await load(); }
     catch { setError("The transport operation failed. Check the selected route, stops, passenger and vehicle seat limit, then contact your Admin if it continues."); }
     finally { setBusy(false); }
   }
