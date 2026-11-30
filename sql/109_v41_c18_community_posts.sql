@@ -206,7 +206,7 @@ BEGIN
     AND old.consent_scope=NEW.consent_scope AND old.consent_status='GRANTED') INTO v_linked;
  END IF;
  IF NOT v_linked THEN
-  RAISE EXCEPTION 'GUARDIAN_CONSENT_AUTHORITY_REQUIRED: only a linked guardian may grant consent or withdraw their own prior grant'
+  RAISE EXCEPTION 'GUARDIAN_CONSENT_AUTHORITY_REQUIRED: consent was not recorded because the account is not the linked guardian. Next: ask a linked guardian to grant or withdraw their own consent. Contact your institution Admin if the guardian link is incorrect'
    USING ERRCODE='42501';
  END IF;
  RETURN NEW;
@@ -223,7 +223,7 @@ BEGIN
   WHERE p.tenant_id=NEW.tenant_id AND p.community_post_id=NEW.community_post_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'COMMUNITY_POST_NOT_FOUND' USING ERRCODE='23503'; END IF;
  IF NOT app.fn_community_has_photo_consent(v_tenant,v_institution,NEW.student_profile_id,'COMMUNITY') THEN
-  RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: recorded guardian consent is required before tagging a student photo'
+  RAISE EXCEPTION 'CHILD_PHOTO_CONSENT_REQUIRED: the student photo tag was blocked because current guardian consent is missing. Next: ask a linked guardian to grant consent or remove the tag. Contact your institution Admin if the guardian link is incorrect'
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -238,7 +238,7 @@ BEGIN
  SELECT scan_status,status,institution_id INTO v_scan,v_status,v_institution FROM app.file_object
   WHERE tenant_id=NEW.tenant_id AND file_id=NEW.file_id;
  IF v_scan IS DISTINCT FROM 'CLEAN' OR v_status IS DISTINCT FROM 'ACTIVE' OR v_institution IS DISTINCT FROM NEW.institution_id THEN
-  RAISE EXCEPTION 'COMMUNITY_FILE_SCAN_PENDING: attachments are available only after a CLEAN scan'
+  RAISE EXCEPTION 'COMMUNITY_FILE_SCAN_PENDING: the attachment is hidden because its file scan is not CLEAN. Next: wait for the scanner to complete and retry. Contact your institution Admin if the scan remains pending'
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -254,7 +254,7 @@ BEGIN
    AND s.institution_id=NEW.institution_id AND s.status='ACTIVE'
    AND position(lower(s.full_name) in lower(NEW.post_text))>0
  ) THEN
-  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: remove the student full name before publishing an institution-wide post'
+  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: the institution-wide post was blocked because it contains an active student's full name. Next: remove the student's full name and resubmit. Contact your institution Admin if you need help'
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -267,7 +267,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status THEN
   IF NEW.moderation_reason IS NULL OR char_length(btrim(NEW.moderation_reason))=0 THEN
-   RAISE EXCEPTION 'COMMUNITY_MODERATION_REASON_REQUIRED' USING ERRCODE='23514';
+   RAISE EXCEPTION 'COMMUNITY_MODERATION_REASON_REQUIRED: the visibility change was not saved because a moderation reason is missing. Next: enter a reason and retry. Contact your institution Admin if moderation access is incorrect' USING ERRCODE='23514';
   END IF;
   INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
   VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'COMMENT',NEW.community_comment_id,
@@ -283,7 +283,7 @@ RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS
 BEGIN
  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status='REJECTED' THEN
   IF NEW.approval_reason IS NULL OR NEW.approved_by_user_id IS NULL THEN
-   RAISE EXCEPTION 'COMMUNITY_REJECTION_REASON_REQUIRED' USING ERRCODE='23514';
+   RAISE EXCEPTION 'COMMUNITY_REJECTION_REASON_REQUIRED: the post was not rejected because an approval reason is missing. Next: enter the rejection reason in the approval inbox. Contact your institution Admin if the request cannot be updated' USING ERRCODE='23514';
   END IF;
   INSERT INTO app.community_moderation_log(tenant_id,moderation_log_id,institution_id,object_type,object_id,outcome,actor_user_id,reason)
   VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,'POST',NEW.community_post_id,'REJECTED',NEW.approved_by_user_id,NEW.approval_reason);
@@ -335,7 +335,7 @@ BEGIN
   WHERE tenant_id=NEW.tenant_id AND author_user_id=NEW.author_user_id
    AND created_at>now()-interval '1 minute';
  IF v_count>=10 THEN
-  RAISE EXCEPTION 'COMMUNITY_COMMENT_RATE_LIMIT: wait before posting another comment' USING ERRCODE='P0001';
+  RAISE EXCEPTION 'COMMUNITY_COMMENT_RATE_LIMIT: the comment was not added because the per-person posting limit was reached. Next: wait one minute and retry. Contact your institution Admin if the limit appears incorrect' USING ERRCODE='P0001';
  END IF;
  RETURN NEW;
 END $$;
