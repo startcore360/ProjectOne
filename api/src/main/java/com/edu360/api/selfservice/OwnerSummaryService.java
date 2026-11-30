@@ -359,7 +359,7 @@ public class OwnerSummaryService {
         boolean category = flag("staffCategory", "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE' AND sp.staff_category IS NOT NULL", p)
                 && (staff == null || staff == 0 || (uncategorised != null && uncategorised == 0));
         boolean approver = institutionId != null && flag("principalApprover",
-                "SELECT count(*) FROM app.leave_approver_setting WHERE tenant_id=:tenantId AND institution_id=:institutionId AND subject_role='PRINCIPAL' AND status='ACTIVE'", p);
+                "SELECT count(*) FROM app.leave_approver_setting WHERE tenant_id=:tenantId AND institution_id=:institutionId AND subject_role='PRINCIPAL' AND status='ACTIVE' AND effective_from<=now()", p);
         boolean location = institutionId != null && flag("attendanceLocation",
                 "SELECT count(*) FROM app.institution_attendance_location WHERE tenant_id=:tenantId AND institution_id=:institutionId", p);
         boolean leavePolicy = flag("leavePolicy", "SELECT count(*) FROM app.staff_leave_policy WHERE tenant_id=:tenantId AND is_active=true" + institutionFilter("institution_id", institutionId), p);
@@ -378,7 +378,7 @@ public class OwnerSummaryService {
         }
         steps.add(new SetupStep("staff", college ? "Faculty added" : "Staff added", staff != null && staff > 0, "/university/staff", "Add staff and complete their profiles."));
         steps.add(new SetupStep("staff_category", "Staff category set", category, "/university/staff", "Classify teaching, non-teaching and contract staff."));
-        steps.add(new SetupStep("principal_approver", "Principal's leave approver assigned", approver, institutionList, "Choose who reviews the Principal's own leave in Institutions."));
+        steps.add(new SetupStep("principal_approver", "Principal's leave approver assigned", approver, institutionList, "Choose who reviews the Principal's own leave in Institutions. Contact your University Admin if the setting is unavailable."));
         steps.add(new SetupStep("attendance_location", "Attendance location set", location,
                 institutionId == null ? institutionList : "/university/institutions/" + institutionId + "/staff-attendance/rules",
                 "Set the institution's GPS attendance area and time zone."));
