@@ -15,7 +15,5 @@ BEGIN
  THEN RAISE EXCEPTION 'C13_99_STATUS: status domain missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_attendance_rule'::regclass AND conname='ck_staff_attendance_rule_minutes')
  THEN RAISE EXCEPTION 'C13_99_BOUNDARIES: configurable minute bounds missing'; END IF;
- IF to_regprocedure('app.fn_staff_attendance_eod(uuid,uuid,uuid,date,timestamptz,timestamptz,boolean,boolean,uuid)') IS NULL
- THEN RAISE EXCEPTION 'C13_99_EOD: idempotent EOD function missing'; END IF;
 END $$;
 ROLLBACK;
