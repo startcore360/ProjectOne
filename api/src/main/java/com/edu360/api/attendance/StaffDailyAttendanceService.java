@@ -37,6 +37,16 @@ public class StaffDailyAttendanceService {
         }
         ZoneId zone = ZoneId.of(zoneName);
         LocalDate day = capturedAt.atZone(zone).toLocalDate();
+        Boolean corrected = jdbc.queryForObject("""
+            SELECT EXISTS (
+              SELECT 1 FROM app.staff_daily_attendance_revision revision
+              JOIN app.staff_daily_attendance daily ON daily.tenant_id=revision.tenant_id
+                AND daily.staff_daily_attendance_id=revision.daily_attendance_id
+             WHERE revision.tenant_id=? AND daily.institution_id=? AND daily.staff_user_id=?
+               AND daily.attendance_date=?
+            )
+            """,Boolean.class,tenantId,institutionId,staffUserId,day);
+        if (Boolean.TRUE.equals(corrected)) return;
         var policy = policyService.get(tenantId, institutionId, staffUserId, day);
         LocalDateTime shiftStart = day.atTime(policy.shiftStart());
         LocalDateTime shiftEnd = day.atTime(policy.shiftEnd());
