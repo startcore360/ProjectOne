@@ -83,7 +83,7 @@ public class OwnerSummaryService {
         boolean canViewStudents = allowed(rbac, "STUDENT_SEARCH", institutionId);
         boolean canViewStaff = allowed(rbac, "STAFF_RECORD_VIEW", institutionId);
         Long students = canViewStudents ? safe("students", () -> count(
-                "SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p)) : null;
+                "SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p)) : null;
         Long staff = canViewStaff ? safe("staff", () -> staffCount(p, institutionId)) : null;
         boolean canSeeMoney = allowed(rbac, "LEDGER_VIEW", institutionId);
         Money money = canSeeMoney ? safe("money", () -> money(p)) : null;
@@ -94,9 +94,9 @@ public class OwnerSummaryService {
         metrics.put("students", students == null ? (canViewStudents ? MetricResult.error() : MetricResult.denied()) : MetricResult.success(students));
         metrics.put("staff", staff == null ? (canViewStaff ? MetricResult.error() : MetricResult.denied()) : MetricResult.success(staff));
         add(metrics, "pendingAdmissions", rbac, "APPLICATION_VERIFY", institutionId,
-                () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId), p));
+                () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId, p), p));
         add(metrics, "documentsPending", rbac, "APPLICATION_VERIFY", institutionId,
-                () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId), p));
+                () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId, p), p));
         add(metrics, "staffAttendanceToday", rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId,
                 () -> staffAttendanceCounts(tenantId, institutionId));
         add(metrics, "studentAttendanceToday", rbac, "ATTENDANCE_VIEW", institutionId,
@@ -104,7 +104,7 @@ public class OwnerSummaryService {
         add(metrics, "pendingApprovals", rbac, "APPROVALS_INBOX", institutionId,
                 () -> pendingApprovals(tenantId, caller));
         add(metrics, "resultsAwaitingApproval", rbac, "RESULT_PUBLISH", institutionId,
-                () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId), p));
+                () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId, p), p));
         add(metrics, "staffOnLeave", rbac, "STAFF_RECORD_VIEW", institutionId,
                 () -> staffAway(tenantId, institutionId, "ON_LEAVE"));
         add(metrics, "substitutesNeededToday", rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId,
@@ -126,14 +126,14 @@ public class OwnerSummaryService {
         MapSqlParameterSource p = new MapSqlParameterSource("tenantId", tenantId);
         if (institutionId != null) p.addValue("institutionId", institutionId);
         return switch (key) {
-            case "students" -> gated(rbac, "STUDENT_SEARCH", institutionId, () -> count("SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p));
+            case "students" -> gated(rbac, "STUDENT_SEARCH", institutionId, () -> count("SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p));
             case "staff" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> staffCount(p, institutionId));
-            case "pendingAdmissions" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId), p));
-            case "documentsPending" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId), p));
+            case "pendingAdmissions" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId, p), p));
+            case "documentsPending" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId, p), p));
             case "staffAttendanceToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAttendanceCounts(tenantId, institutionId));
             case "studentAttendanceToday" -> gated(rbac, "ATTENDANCE_VIEW", institutionId, () -> studentAttendance(p, institutionId));
             case "pendingApprovals" -> gated(rbac, "APPROVALS_INBOX", institutionId, () -> pendingApprovals(tenantId, caller));
-            case "resultsAwaitingApproval" -> gated(rbac, "RESULT_PUBLISH", institutionId, () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId), p));
+            case "resultsAwaitingApproval" -> gated(rbac, "RESULT_PUBLISH", institutionId, () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId, p), p));
             case "staffOnLeave" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> staffAway(tenantId, institutionId, "ON_LEAVE"));
             case "substitutesNeededToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAway(tenantId, institutionId, null));
             case "feesCollectedThisMonth" -> feeGated(rbac, institutionId, () -> collectedThisMonth(p));
@@ -212,8 +212,15 @@ public class OwnerSummaryService {
         }
     }
 
-    private static String institutionFilter(String column, UUID institutionId) {
-        return institutionId == null ? "" : " AND " + column + "=:institutionId";
+    private String institutionFilter(String column, UUID institutionId, MapSqlParameterSource parameters) {
+        if (institutionId != null) return " AND " + column + "=:institutionId";
+        if ("LIST".equals(TenantContext.currentInstitutionScope())) {
+            Set<UUID> assigned = TenantContext.currentInstitutionIds();
+            if (assigned.isEmpty()) return " AND 1=0";
+            parameters.addValue("institutionIds", assigned);
+            return " AND " + column + " IN (:institutionIds)";
+        }
+        return "";
     }
 
     private long staffCount(MapSqlParameterSource p, UUID institutionId) {
@@ -280,7 +287,7 @@ public class OwnerSummaryService {
                 AND e.academic_year=s.academic_year
              WHERE s.tenant_id=:tenantId AND s.attendance_date=:today
                AND s.held_status='HELD'
-            """ + institutionFilter("s.institution_id", institutionId), p);
+            """ + institutionFilter("s.institution_id", institutionId, p), p);
         return Map.of("present", ((Number) row.get("present")).longValue(),
                 "absent", ((Number) row.get("absent")).longValue(),
                 "onLeave", ((Number) row.get("on_leave")).longValue(),
@@ -294,7 +301,7 @@ public class OwnerSummaryService {
              WHERE tenant_id=:tenantId
                AND collection_date >= date_trunc('month', CURRENT_DATE)::date
                AND collection_date < (date_trunc('month', CURRENT_DATE) + interval '1 month')::date
-            """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId")), p);
+            """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId"), p), p);
         return row.get("amount");
     }
 
@@ -303,7 +310,7 @@ public class OwnerSummaryService {
             SELECT count(*) AS invoices, COALESCE(SUM(outstanding_amount),0) AS amount
               FROM app.v_fee_invoice
              WHERE tenant_id=:tenantId AND due_date=CURRENT_DATE AND outstanding_amount>0
-            """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId")), p);
+            """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId"), p), p);
         return Map.of("invoices", ((Number) row.get("invoices")).longValue(), "amount", row.get("amount"));
     }
 
@@ -312,7 +319,7 @@ public class OwnerSummaryService {
             SELECT count(*) AS invoices, COALESCE(SUM(outstanding_amount),0) AS amount
               FROM app.v_fee_invoice
              WHERE tenant_id=:tenantId AND status='OVERDUE' AND outstanding_amount>0
-            """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId")), p);
+            """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId"), p), p);
         return Map.of("invoices", ((Number) row.get("invoices")).longValue(), "amount", row.get("amount"));
     }
 
@@ -329,7 +336,7 @@ public class OwnerSummaryService {
                 ON c.tenant_id=:tenantId
                AND c.collection_date>=m.month_start
                AND c.collection_date<(m.month_start+interval '1 month')::date
-            """ + institutionFilter("c.institution_id", (UUID) p.getValue("institutionId")) + """
+            """ + institutionFilter("c.institution_id", (UUID) p.getValue("institutionId"), p) + """
              GROUP BY m.month_start ORDER BY m.month_start
             """, p);
     }
@@ -340,14 +347,14 @@ public class OwnerSummaryService {
                        COALESCE(SUM(outstanding_amount) FILTER (WHERE status = 'ISSUED'), 0) AS pending,
                        COALESCE(SUM(outstanding_amount) FILTER (WHERE status = 'OVERDUE'), 0) AS overdue
                   FROM app.v_fee_invoice WHERE tenant_id=:tenantId
-                """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId")), p);
+                """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId"), p), p);
         BigDecimal thisMonth = jdbc.queryForObject("""
                 SELECT COALESCE(SUM(collected_amount), 0)
                   FROM app.v_fee_collection_detail
                  WHERE tenant_id=:tenantId
                    AND collection_date >= date_trunc('month', CURRENT_DATE)::date
                    AND collection_date < (date_trunc('month', CURRENT_DATE) + interval '1 month')::date
-                """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId")), p, BigDecimal.class);
+                """ + institutionFilter("institution_id", (UUID) p.getValue("institutionId"), p), p, BigDecimal.class);
         return new Money(thisMonth, (BigDecimal) row.get("collected"),
                 (BigDecimal) row.get("pending"), (BigDecimal) row.get("overdue"));
     }
@@ -362,7 +369,7 @@ public class OwnerSummaryService {
         boolean college = "COLLEGE".equalsIgnoreCase(institutionType);
         boolean subjects = flag("subjects", "SELECT count(*) FROM app.subject WHERE tenant_id=:tenantId AND status='ACTIVE'", p);
         boolean timetable = flag("timetable", "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=:tenantId", p);
-        boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')" + institutionFilter("institution_id", institutionId), p);
+        boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')" + institutionFilter("institution_id", institutionId, p), p);
         boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED'", p);
         Long uncategorised = safe("staffCategoryMissing", () -> count(
                 "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE' AND sp.staff_category IS NULL", p));
@@ -372,18 +379,18 @@ public class OwnerSummaryService {
                 "SELECT count(*) FROM app.leave_approver_setting WHERE tenant_id=:tenantId AND institution_id=:institutionId AND subject_role='PRINCIPAL' AND status='ACTIVE' AND effective_from<=now()", p);
         boolean location = institutionId != null && flag("attendanceLocation",
                 "SELECT count(*) FROM app.institution_attendance_location WHERE tenant_id=:tenantId AND institution_id=:institutionId", p);
-        boolean leavePolicy = flag("leavePolicy", "SELECT count(*) FROM app.staff_leave_policy WHERE tenant_id=:tenantId AND is_active=true" + institutionFilter("institution_id", institutionId), p);
+        boolean leavePolicy = flag("leavePolicy", "SELECT count(*) FROM app.staff_leave_policy WHERE tenant_id=:tenantId AND is_active=true" + institutionFilter("institution_id", institutionId, p), p);
         String structurePath = "/university/setup/structure";
         String institutionList = "/university/institutions";
         String institutionDetail = institutionId == null ? institutionList : institutionList + "/" + institutionId;
         String leavePolicyPath = institutionId == null ? institutionList : institutionDetail + "/leave-policy";
         steps.add(new SetupStep("year", "Academic year", year, structurePath, "Create the current academic year."));
         if (college) {
-            steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p), structurePath, "Add the college's programs."));
-            steps.add(new SetupStep("semester", "Semester", flag("semester", "SELECT count(*) FROM app.semester WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId), p), structurePath, "Add the semesters used by each program."));
+            steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the college's programs."));
+            steps.add(new SetupStep("semester", "Semester", flag("semester", "SELECT count(*) FROM app.semester WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the semesters used by each program."));
             steps.add(new SetupStep("subjects", "Courses", subjects, structurePath, "Add the courses taught in each program and semester."));
         } else {
-            steps.add(new SetupStep("classes", "Class and Section", activeSections != null ? activeSections > 0 : flag("sections", "SELECT count(*) FROM app.section WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId), p), structurePath, "Add classes and their sections."));
+            steps.add(new SetupStep("classes", "Class and Section", activeSections != null ? activeSections > 0 : flag("sections", "SELECT count(*) FROM app.section WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add classes and their sections."));
             steps.add(new SetupStep("subjects", "Subjects", subjects, structurePath, "Add the subjects taught in each class."));
         }
         steps.add(new SetupStep("staff", college ? "Faculty added" : "Staff added", staff != null && staff > 0, "/university/staff", "Add staff and complete their profiles."));
