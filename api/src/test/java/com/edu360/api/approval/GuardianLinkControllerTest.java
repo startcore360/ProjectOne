@@ -36,6 +36,7 @@ import com.edu360.api.identity.StudentProfile;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.guardian.dto.GuardianChildResponse;
 import com.edu360.api.rbac.ScopeType;
+import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.tenant.TenantContext;
 
 /** Guardian link controller over the real services and evaluator (R3); the institution comes from the student. */
@@ -57,6 +58,7 @@ class GuardianLinkControllerTest {
         controller = new GuardianLinkController(t.guardian);
         portalJdbc = mock(JdbcTemplate.class);
         portalPermissions = mock(PermissionEvaluatorService.class);
+        when(portalPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
         portalStudents = mock(StudentProfileRepository.class);
         portalController = new GuardianLinkController(t.guardian, portalJdbc, portalPermissions, portalStudents);
         inst = t.institution("COLLEGE", "ACTIVE");
