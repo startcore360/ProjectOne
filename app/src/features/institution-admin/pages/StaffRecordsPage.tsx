@@ -480,6 +480,17 @@ export default function StaffRecordsPage() {
                     <TextField id="staff-edit-national" label="National ID (last four only)" maxLength={4} value={profileDraft.nationalIdLast4 ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, nationalIdLast4: e.target.value.replace(/\D/g, "") })} disabled={!canManage} />
                     <SelectField id="staff-edit-status" label="Employment status" value={profileDraft.employmentStatus ?? "ACTIVE"} onChange={(e) => setProfileDraft({ ...profileDraft, employmentStatus: e.target.value })} disabled={!canManage}
                       options={[{ value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }, { value: "LEFT", label: "Left service" }]} />
+                    <SelectField id="staff-edit-category" label="Staff leave category"
+                      value={profileDraft.staffCategory ?? ""}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, staffCategory: e.target.value as StaffProfilePayload["staffCategory"] })}
+                      disabled={!canManage}
+                      hint="Set this explicitly. Do not infer it from the designation. Leave requests and accruals are blocked until it is set."
+                      options={[
+                        { value: "", label: "Set the staff category first" },
+                        { value: "TEACHING", label: "Teaching" },
+                        { value: "NON_TEACHING", label: "Non-teaching" },
+                        { value: "CONTRACT", label: "Contract" },
+                      ]} />
                     <DateField id="staff-edit-joined" label="Joined on" value={profileDraft.joinedOn ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, joinedOn: e.target.value })} disabled={!canManage} />
                     <DateField id="staff-edit-left" label="Left on" value={profileDraft.leftOn ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, leftOn: e.target.value })} disabled={!canManage} />
                   </div>
@@ -646,6 +657,16 @@ export default function StaffRecordsPage() {
             <DateField id="new-staff-dob" label="Date of birth" value={draft.dateOfBirth ?? ""} onChange={(e) => setDraft({ ...draft, dateOfBirth: e.target.value })} />
             <TextField id="new-staff-national-id" label="National ID (last four only)" maxLength={4} value={draft.nationalIdLast4 ?? ""} onChange={(e) => setDraft({ ...draft, nationalIdLast4: e.target.value.replace(/\D/g, "") })} />
             <DateField id="new-staff-joined-on" label="Joined on" value={draft.joinedOn ?? ""} onChange={(e) => setDraft({ ...draft, joinedOn: e.target.value })} />
+            <SelectField id="new-staff-category" label="Staff leave category"
+              value={draft.staffCategory ?? ""}
+              onChange={(e) => setDraft({ ...draft, staffCategory: e.target.value as StaffProfilePayload["staffCategory"] })}
+              options={[
+                { value: "", label: "Set the staff category first" },
+                { value: "TEACHING", label: "Teaching" },
+                { value: "NON_TEACHING", label: "Non-teaching" },
+                { value: "CONTRACT", label: "Contract" },
+              ]}
+              hint="Set this explicitly. Leave requests and accruals are blocked until the category is set." />
           </div>
           <footer className="app-modal__footer">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</Button>
