@@ -69,6 +69,14 @@ class OwnerSummaryServiceTest {
         assertThat(extras.money().overdue()).isEqualByComparingTo("50");
         assertThat(extras.setup()).hasSize(12);
         assertThat(extras.setup().stream().filter(step -> step.key().equals("staff_category")).findFirst().orElseThrow().done()).isTrue();
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("attendance_location")).findFirst().orElseThrow().path())
+                .contains("/staff-attendance/rules");
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("principal_approver")).findFirst().orElseThrow().path())
+                .isEqualTo("/university/institutions");
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("leave_policy")).findFirst().orElseThrow().path())
+                .endsWith("/leave-policy");
+        assertThat(extras.setup().stream().filter(step -> step.key().equals("fees")).findFirst().orElseThrow().path())
+                .isEqualTo("/finance/structures");
         assertThat(extras.metrics()).containsKeys("pendingAdmissions", "documentsPending", "staffAttendanceToday",
                 "studentAttendanceToday", "pendingApprovals", "resultsAwaitingApproval", "staffOnLeave", "substitutesNeededToday");
     }
