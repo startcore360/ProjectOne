@@ -28,6 +28,7 @@ import com.edu360.api.identity.StudentProfileRepository;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.PermissionDecision;
+import com.edu360.api.rbac.RbacScope;
 
 class RolePortalReadControllerTest {
     private final UUID tenant = UUID.randomUUID();
@@ -51,6 +52,7 @@ class RolePortalReadControllerTest {
         when(profile.getStudentProfileId()).thenReturn(child);
         when(profile.getInstitutionId()).thenReturn(institution);
         when(profile.getStatus()).thenReturn("ACTIVE");
+        when(permissions.ownScope(any())).thenReturn(RbacScope.institution(institution));
         when(students.findByTenantIdAndUserAccountId(tenant,user)).thenReturn(java.util.Optional.of(profile));
         when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(institution),eq(child))).thenReturn(true);
     }
