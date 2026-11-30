@@ -94,8 +94,8 @@ describe("GuardianChildSwitcher", () => {
       <GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />,
       ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN","FEE_VIEW_OWN","FEE_PAY_ONLINE"],
     );
-    expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/finance/payments");
-    expect(await screen.findByRole("link", { name: "Open receipt" })).toHaveAttribute("href", "/finance/payments?paymentId=payment-123");
+    expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/guardian/payments");
+    expect(await screen.findByRole("link", { name: "Open receipt" })).toHaveAttribute("href", "/guardian/payments?paymentId=payment-123");
   });
 
   it("hides fees and receipts for an active but non-primary guardian link", async () => {
