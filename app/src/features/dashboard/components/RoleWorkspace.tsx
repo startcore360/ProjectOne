@@ -137,7 +137,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const workspaceQuickActions = pendingApprovalCount > 0
     ? [...quickActions, { label: "Approval inbox", href: "/approvals", description: "Review approval requests assigned to your active role" }]
     : quickActions;
-  const showHero = !NO_HERO_ROLES.has(role.code) && !isLeadershipDashboard;
+  const showHero = !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
 
   const liveMetrics: LiveMetric[] = (() => {
     if (summary && SINGLE_INSTITUTION_SUMMARY_ROLES.has(role.code)) {
@@ -166,7 +166,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       return [
         { label: "Institutions", value: String(institutionSummary.total), context: "All colleges in your university scope", icon: "building", href: "/university/institutions" },
         { label: "Active institutions", value: String(institutionSummary.active), context: "Active colleges in your university scope", icon: "check-circle", href: "/university/institutions" },
-        { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text" },
+        { label: "Approvals assigned", value: String(pendingApprovalCount), context: "Pending items in your approval inbox", icon: "file-text", href: "/approvals" },
       ];
     }
     return content.metrics.map((label, index) => ({
