@@ -155,8 +155,15 @@ public class PayrollOrchestrationService {
             var result = calculator.calculate(new PayrollCalculationService.PayrollInput(
                     mix.basicMonthly(), mix.earnings(), mix.deductions(), workingCount, eligible,
                     present, half, paidLeave, ZERO, ZERO));
-            String note = "Paid days include present days, half-days counted as half, and approved paid leave. "
-                    + "Unpaid days are deducted using the institution's working-day calendar.";
+            String note = "Basic pay for this month: " + RupeeFormat.format(result.basicAmount())
+                    + "; other earnings: " + RupeeFormat.format(result.gross().subtract(result.basicAmount()))
+                    + "; paid time: " + result.paidDays().stripTrailingZeros().toPlainString()
+                    + " days (present days, half-days counted as half, and approved paid leave). "
+                    + "Component deductions: " + RupeeFormat.format(result.componentDeductions())
+                    + "; loss of pay: " + result.lossOfPayDays().stripTrailingZeros().toPlainString()
+                    + " days at " + RupeeFormat.format(result.roundedDailyLossRate())
+                    + " per working day = " + RupeeFormat.format(result.lossOfPayAmount())
+                    + "; take-home pay: " + RupeeFormat.format(result.net()) + ".";
             jdbc.update("""
                     INSERT INTO app.payroll_line
                       (tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
