@@ -75,7 +75,7 @@ export type ApprovalRequestSummary = {
   processCode: string;
   status: string;
   currentStepNo: number;
-  subject: { type: string; id: string; display?: string | null };
+  subject: { type: string; id: string; display?: string | null; documentFileId?: string | null; documentScanStatus?: string | null };
   steps: ApprovalStepItem[];
 };
 
