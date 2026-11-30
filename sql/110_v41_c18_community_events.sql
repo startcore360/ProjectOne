@@ -36,9 +36,9 @@ ALTER TABLE app.event ADD CONSTRAINT fk_community_event_calendar
 ALTER TABLE app.event ADD CONSTRAINT ck_community_event_audience
  CHECK(audience_kind IS NULL OR audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS'));
 ALTER TABLE app.event ADD CONSTRAINT ck_community_event_audience_target
- CHECK(audience_kind IS NULL OR
-  ((audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
-   OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL)));
+ CHECK((audience_kind IS NULL AND audience_target_id IS NULL)
+  OR (audience_kind IS NOT NULL AND audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
+  OR (audience_kind IS NOT NULL AND audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL));
 ALTER TABLE app.event ADD CONSTRAINT ck_community_event_capacity CHECK(capacity IS NULL OR capacity BETWEEN 1 AND 100000);
 ALTER TABLE app.event ADD CONSTRAINT ck_community_event_fee CHECK(fee_amount IS NULL OR fee_amount>=0);
 ALTER TABLE app.event ADD CONSTRAINT ck_community_event_form CHECK(registration_form IS NULL OR jsonb_typeof(registration_form)='object');
