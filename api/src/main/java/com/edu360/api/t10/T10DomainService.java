@@ -416,7 +416,7 @@ public class T10DomainService {
         if("PARENT".equals(r.groupType())) {
             recipients=jdbc.queryForList("""
                 SELECT DISTINCT gp.user_account_id AS recipient_user_id,ua.email,ua.mobile,
-                       sp.full_name AS child_name,COALESCE(sc.class_name,'') AS class_name,
+                       sp.full_name AS child_name,COALESCE(NULLIF(concat_ws(' · ',sc.class_name,sec.section_name),''),'') AS class_name,
                        COALESCE(pr.program_name,'') AS program_name,COALESCE(sem.label,'') AS semester_name
                   FROM app.student_guardian_link gl
                   JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
