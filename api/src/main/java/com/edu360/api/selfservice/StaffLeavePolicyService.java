@@ -203,24 +203,13 @@ public class StaffLeavePolicyService {
                            p.carry_forward_limit
                       FROM app.leave_balance lb
                       JOIN app.staff_profile sp ON sp.tenant_id=lb.tenant_id AND sp.staff_profile_id=lb.staff_profile_id
-                      JOIN LATERAL (
-                          SELECT sa.designation FROM app.staff_assignment sa
-                           WHERE sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
-                             AND sa.institution_id=lb.institution_id AND sa.status='ACTIVE'
-                             AND sa.effective_from<=? AND (sa.effective_to IS NULL OR sa.effective_to>=?)
-                           ORDER BY sa.effective_from DESC LIMIT 1
-                      ) sa ON true
                       JOIN app.staff_leave_policy p ON p.tenant_id=lb.tenant_id
                        AND p.institution_id=lb.institution_id AND p.leave_type_id=lb.leave_type_id
                        AND p.leave_year_start_month=? AND p.is_active
-                       AND p.staff_category=
-                         CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                              WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
-                              ELSE 'NON_TEACHING' END
+                       AND p.staff_category=sp.staff_category
                      WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=?
                        AND lb.leave_type_id=? AND lb.balance_state='ACTIVE' AND sp.employment_status='ACTIVE'
-                    """, Date.valueOf(yearEnd), Date.valueOf(yearEnd), startMonth,
-                    tenantId, institutionId, leaveYear, leaveTypeId);
+                    """, startMonth, tenantId, institutionId, leaveYear, leaveTypeId);
 
             for (Map<String, Object> row : balances) {
                 BigDecimal available = ((BigDecimal) row.get("available_days")).max(BigDecimal.ZERO);
@@ -280,13 +269,26 @@ public class StaffLeavePolicyService {
         if ("APPLIED".equals(status)) return;
 
         String entitlementColumn = "MONTHLY_ACCRUAL".equals(runKind) ? "days_per_month" : "days_per_year";
+        Integer uncategorized = jdbc.queryForObject("""
+                SELECT count(*)
+                  FROM app.staff_profile sp
+                  JOIN app.staff_assignment a ON a.tenant_id=sp.tenant_id
+                   AND a.staff_profile_id=sp.staff_profile_id AND a.institution_id=?
+                 WHERE sp.tenant_id=? AND sp.employment_status='ACTIVE' AND sp.staff_category IS NULL
+                   AND a.status='ACTIVE' AND a.effective_from<=?
+                   AND (a.effective_to IS NULL OR a.effective_to>=?)
+                """, Integer.class, institutionId, tenantId, Date.valueOf(periodEnd), Date.valueOf(periodStart));
+        if (uncategorized != null && uncategorized > 0) {
+            throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
+                    "Set the staff category first for every active staff member before running accrual. Ask your institution Admin to update the staff profiles.");
+        }
         String query = """
                 SELECT sp.staff_profile_id,sp.joined_on,p.staff_category,p.days_per_year,p.days_per_month,
-                       p.leave_year_start_month,sa.designation,sa.effective_from AS assignment_start
+                       p.leave_year_start_month,sa.effective_from AS assignment_start
                   FROM app.staff_leave_policy p
                   JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
                   JOIN LATERAL (
-                      SELECT a.designation,a.effective_from FROM app.staff_assignment a
+                      SELECT a.effective_from FROM app.staff_assignment a
                        WHERE a.tenant_id=sp.tenant_id AND a.staff_profile_id=sp.staff_profile_id
                          AND a.institution_id=p.institution_id AND a.status='ACTIVE'
                          AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
@@ -297,10 +299,7 @@ public class StaffLeavePolicyService {
                    AND (?='MONTHLY_ACCRUAL' OR p.leave_year_start_month=?)
                    AND sp.employment_status='ACTIVE'
                    AND (sp.joined_on IS NULL OR sp.joined_on<=?)
-                   AND p.staff_category=
-                     CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
-                          WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
-                          ELSE 'NON_TEACHING' END
+                   AND p.staff_category=sp.staff_category
                 """.formatted(entitlementColumn);
         List<Map<String, Object>> staff = jdbc.queryForList(query,
                 Date.valueOf(periodEnd), Date.valueOf(periodEnd), tenantId, institutionId, leaveTypeId,
@@ -420,6 +419,19 @@ public class StaffLeavePolicyService {
                                 WHERE tenant_id=? AND institution_id=? AND leave_year=?
                                   AND balance_state='REVIEW_REQUIRED')
                 """, Boolean.class, tenantId, institutionId, leaveYear);
+        Integer uncategorized = jdbc.queryForObject("""
+                SELECT count(*)
+                  FROM app.leave_balance lb
+                  JOIN app.staff_profile sp ON sp.tenant_id=lb.tenant_id
+                   AND sp.staff_profile_id=lb.staff_profile_id
+                 WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=?
+                   AND lb.balance_state='ACTIVE' AND sp.employment_status='ACTIVE'
+                   AND sp.staff_category IS NULL
+                """, Integer.class, tenantId, institutionId, leaveYear);
+        if (uncategorized != null && uncategorized > 0) {
+            throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
+                    "Set the staff category first for staff with balances in this leave year before previewing carry-forward. Ask your institution Admin to update the staff profiles.");
+        }
         if (Boolean.TRUE.equals(reviewRequired)) {
             throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",
                     "Some balances in this leave year need Admin review because duplicate records were found. No carry-forward was calculated; contact your institution Admin.");
