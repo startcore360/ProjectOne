@@ -14,7 +14,7 @@ import { documentsApi, type CertificateIssuance, type CertificatePrepared, type 
 
 const inputClass = "w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)]";
 const labelClass = "mb-1 block text-sm font-medium text-[var(--color-text)]";
-const defaultTemplate = `<main style="font-family:Georgia,serif;max-width:760px;margin:48px auto;padding:48px;border:8px double #1e3a8a;text-align:center;color:#172554"><h1>OFFICIAL CERTIFICATE</h1><h2>{{institutionName}}</h2><p>This certifies</p><h1>{{studentName}}</h1><p>Programme: {{programName}}</p><p>{{certificateType}} · {{certificateNumber}}</p><p>Issued: {{issueDate}}</p><p>{{verificationUrl}}</p></main>`;
+const defaultTemplate = `<main style="font-family:Georgia,serif;max-width:760px;margin:48px auto;padding:48px;border:8px double #1e3a8a;text-align:center;color:#172554"><h1>OFFICIAL CERTIFICATE</h1><h2>{{institutionName}}</h2><p>This certifies</p><h1>{{studentName}}</h1><p>{{academicGroupLabel}}: {{academicGroup}}</p><p>{{certificateType}} · {{certificateNumber}}</p><p>Issued: {{issueDate}}</p><p>{{verificationUrl}}</p></main>`;
 
 export default function CertificateRequestPage() {
   const tenantId = useAppSelector(s => s.auth.user?.tenantId);
@@ -167,7 +167,7 @@ export default function CertificateRequestPage() {
       <div className="grid gap-3 md:grid-cols-2"><label><span className={labelClass}>Template name</span><input className={inputClass} required value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
       <label><span className={labelClass}>Type</span><select className={inputClass} value={templateType} onChange={e=>setTemplateType(e.target.value)}><option value="BONAFIDE">Bonafide</option><option value="TRANSFER_CERTIFICATE">Transfer certificate</option><option value="CONDUCT">Conduct</option><option value="DEGREE">Degree</option></select></label></div>
       <label><span className={labelClass}>Template HTML</span><textarea className={inputClass+" min-h-56 font-mono"} value={templateHtml} onChange={e=>setTemplateHtml(e.target.value)}/></label>
-      <p className="text-xs text-[var(--color-text-muted)]">Tokens: {"{{studentName}}"}, {"{{programName}}"}, {"{{certificateNumber}}"}, {"{{certificateType}}"}, {"{{institutionName}}"}, {"{{issueDate}}"}, {"{{verificationUrl}}"}.</p>
+      <p className="text-xs text-[var(--color-text-muted)]">Tokens: {"{{studentName}}"}, {"{{academicGroupLabel}}"}, {"{{academicGroup}}"}, {"{{programName}}"}, {"{{certificateNumber}}"}, {"{{certificateType}}"}, {"{{institutionName}}"}, {"{{issueDate}}"}, {"{{verificationUrl}}"}.</p>
       <Button type="submit" busy={busy}>Create template</Button></form></Panel>}
     {canDepartmentClearance&&<Panel title="Department equipment clearance" description="Each active college department must record zero outstanding equipment before automated No-Dues can clear.">
       <form className="app-form-grid" onSubmit={recordDepartmentClearance}>
