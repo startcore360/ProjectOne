@@ -31,6 +31,7 @@ describe("TimetableGenerationReview", () => {
  it("reviews named periods and swaps them through the clash-checked endpoint", async () => {
   render(<TimetableGenerationPanel {...props}/>);
   await screen.findByText("Asha Rao · Teacher");
+  for(let step=0;step<4;step++) fireEvent.click(screen.getByRole("button",{name:"Continue"}));
   fireEvent.click(screen.getByRole("button",{name:"Generate draft timetable"}));
   expect(await screen.findByText("The draft is complete.")).toBeInTheDocument();
   expect(screen.getByText(/Mathematics · Class 8A · Asha Rao · Monday P1/)).toBeInTheDocument();
