@@ -240,7 +240,7 @@ public class StaffCheckInService implements AttendanceVerifier {
             }
             throw ex;
         }
-        if (dailyAttendanceService != null) {
+        if (dailyAttendanceService != null && STATUS_PRESENT.equals(status)) {
             dailyAttendanceService.recordCheckIn(tenantId, institutionId, userId, checkinId, now, userId);
         }
 
