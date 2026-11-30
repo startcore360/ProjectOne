@@ -43,7 +43,7 @@ export default function MessageComposerPage() {
         if (active) setUsersLoading(false);
       });
     return () => { active = false; };
-  }, [tenant]);
+  }, [tenant, institution]);
 
   const loadHistory = useCallback(async () => {
     if (!tenant || !institution || !actions.includes("DELIVERY_FAILURES_VIEW")) { setHistoryLoading(false); return; }
