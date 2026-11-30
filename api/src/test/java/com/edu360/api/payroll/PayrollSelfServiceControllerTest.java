@@ -24,7 +24,7 @@ class PayrollSelfServiceControllerTest {
         TenantPrincipal principal=new TenantPrincipal(tenant,user,null,null,false);
         PayrollSensitiveAccessService sensitive=org.mockito.Mockito.mock(PayrollSensitiveAccessService.class);
         FileService files=org.mockito.Mockito.mock(FileService.class);
-        PayrollSelfServiceController controller=new PayrollSelfServiceController(sensitive,files);
+        PayrollSelfServiceController controller=new PayrollSelfServiceController(sensitive,files,org.mockito.Mockito.mock(StaffPayoutBankAccountService.class));
         when(sensitive.ownPayslips(tenant,principal)).thenReturn(List.of());
 
         var response=controller.myPayslips(tenant,new UsernamePasswordAuthenticationToken(principal,null));
@@ -56,7 +56,8 @@ class PayrollSelfServiceControllerTest {
         UUID tenant=UUID.randomUUID();
         PayrollSensitiveAccessService sensitive=org.mockito.Mockito.mock(PayrollSensitiveAccessService.class);
         PayrollSelfServiceController controller=new PayrollSelfServiceController(
-                sensitive,org.mockito.Mockito.mock(FileService.class));
+                sensitive,org.mockito.Mockito.mock(FileService.class),
+                org.mockito.Mockito.mock(StaffPayoutBankAccountService.class));
 
         assertThrows(UnauthorizedException.class,()->controller.myPayslips(tenant,
                 new UsernamePasswordAuthenticationToken("platform-user",null)));
