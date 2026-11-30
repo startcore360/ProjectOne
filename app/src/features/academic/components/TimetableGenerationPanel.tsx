@@ -4,7 +4,7 @@ import api from "../../../services/axios";
 import { Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
 
-type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;sectionName:string|null;groupName:string|null;status:string;label:string};
+type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;sectionName?:string|null;groupName?:string|null;status:string;label:string};
 type TeacherOption = {staff_profile_id:string;full_name:string;staff_assignment_id:string;designation:string};
 type Requirement = {requirement_id:string;subject_allocation_id:string;periods_per_week:number;max_per_day:number|null;needs_double_period:boolean;preferred_part_of_day:string;required_room_kind:string|null;subject_name:string;teacher_name:string;section_name:string|null;group_name:string|null};
 type Availability = {teacher_availability_id:string;staff_profile_id:string;full_name:string;working_days:number[]|string;unavailable_slots:Array<{dayOfWeek:number;periodNo:number}>|string;max_periods_per_day:number;max_periods_per_week:number};
