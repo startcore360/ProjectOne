@@ -88,7 +88,7 @@ public class OwnerSummaryService {
         boolean canSeeMoney = allowed(rbac, "LEDGER_VIEW", institutionId);
         Money money = canSeeMoney ? safe("money", () -> money(p)) : null;
         List<SetupStep> setup = institutionId != null && allowed(rbac, "STRUCTURE_MANAGE", institutionId)
-                ? setup(p, tenantId, institutionId, students, staff, activeSections) : null;
+                ? setup(p, tenantId, institutionId, students, staff) : null;
 
         Map<String, MetricResult> metrics = new LinkedHashMap<>();
         metrics.put("students", students == null ? (canViewStudents ? MetricResult.error() : MetricResult.denied()) : MetricResult.success(students));
@@ -366,7 +366,7 @@ public class OwnerSummaryService {
     }
 
     private List<SetupStep> setup(MapSqlParameterSource p, UUID tenantId, UUID institutionId,
-            Long students, Long staff, Long activeSections) {
+            Long students, Long staff) {
         List<SetupStep> steps = new ArrayList<>();
         boolean year = flag("year", "SELECT count(*) FROM app.academic_session WHERE tenant_id=:tenantId AND status='ACTIVE' AND (institution_id=:institutionId OR institution_id IS NULL)", p);
         String institutionType = institutionId == null ? "SCHOOL" : safe("institutionType", () ->
