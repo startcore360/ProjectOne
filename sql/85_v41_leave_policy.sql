@@ -47,10 +47,40 @@ CREATE TABLE app.staff_leave_policy (
     CONSTRAINT uq_staff_leave_policy_tid UNIQUE (tenant_id, staff_leave_policy_id)
 );
 
+ALTER TABLE app.leave_balance
+    ADD COLUMN balance_state text NOT NULL DEFAULT 'ACTIVE';
+ALTER TABLE app.leave_balance
+    ADD CONSTRAINT ck_leave_balance_state
+    CHECK (balance_state IN ('ACTIVE','MERGED','REVIEW_REQUIRED'));
+
+CREATE TABLE app.leave_balance_duplicate_report (
+    tenant_id uuid NOT NULL,
+    report_id uuid NOT NULL,
+    source_leave_balance_id uuid NOT NULL,
+    institution_id uuid,
+    staff_profile_id uuid NOT NULL,
+    leave_type_id uuid NOT NULL,
+    leave_year smallint NOT NULL,
+    credited_days numeric(5,1) NOT NULL,
+    used_days numeric(5,1) NOT NULL,
+    credited_by uuid NOT NULL,
+    source_created_at timestamptz NOT NULL,
+    source_created_by uuid NOT NULL,
+    source_updated_at timestamptz NOT NULL,
+    source_updated_by uuid NOT NULL,
+    source_row_version integer NOT NULL,
+    resolution_status text NOT NULL,
+    resolution_note text NOT NULL,
+    detected_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT pk_leave_balance_duplicate_report PRIMARY KEY (tenant_id,report_id),
+    CONSTRAINT uq_leave_balance_duplicate_report_source UNIQUE (tenant_id,source_leave_balance_id),
+    CONSTRAINT ck_leave_balance_duplicate_report_status CHECK (resolution_status IN ('MERGED','REVIEW_REQUIRED')),
+    CONSTRAINT fk_leave_balance_duplicate_report_tenant FOREIGN KEY (tenant_id)
+        REFERENCES app.tenant_local (tenant_id) ON DELETE RESTRICT
+);
+
 CREATE UNIQUE INDEX uq_staff_leave_policy_scope
     ON app.staff_leave_policy (tenant_id, institution_id, staff_category, leave_type_id);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_leave_balance_staff_type_year
-    ON app.leave_balance (tenant_id, staff_profile_id, leave_type_id, leave_year);
 CREATE INDEX ix_staff_leave_policy_active
     ON app.staff_leave_policy (tenant_id, institution_id, staff_category)
     WHERE is_active;
@@ -73,6 +103,19 @@ CREATE POLICY p_institution ON app.staff_leave_policy AS RESTRICTIVE
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON app.staff_leave_policy TO edu_app;
 GRANT SELECT ON app.staff_leave_policy TO edu_report;
+
+GRANT SELECT,INSERT,UPDATE ON app.leave_balance_duplicate_report TO edu_app;
+GRANT SELECT ON app.leave_balance_duplicate_report TO edu_report;
+ALTER TABLE app.leave_balance_duplicate_report ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.leave_balance_duplicate_report FORCE ROW LEVEL SECURITY;
+CREATE POLICY p_tenant ON app.leave_balance_duplicate_report
+    USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
+    WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+CREATE POLICY p_institution ON app.leave_balance_duplicate_report AS RESTRICTIVE
+    USING (institution_id IS NULL OR current_setting('app.institution_scope',true)='ALL'
+        OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]))
+    WITH CHECK (institution_id IS NULL OR current_setting('app.institution_scope',true)='ALL'
+        OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
 
 -- Provision the seven standard staff leave types for each existing institution.
 -- The institution creator is the existing actor stamp; no synthetic user or credential is created.
@@ -142,6 +185,99 @@ WHERE lt.audience = 'STAFF'
   AND lt.status = 'ACTIVE'
   AND upper(lt.leave_code) IN ('CASUAL','SICK','EARNED','MATERNITY','PATERNITY','MATERNITY_PATERNITY','COMP_OFF','DUTY','LOSS_OF_PAY')
 ON CONFLICT (tenant_id, institution_id, staff_category, leave_type_id) DO NOTHING;
+
+-- Snapshot every duplicate source row before reconciliation. Rows that cannot be
+-- safely combined remain in the live table with REVIEW_REQUIRED state; no source
+-- ledger row is deleted. Safe groups keep one ACTIVE canonical row and retain the
+-- original duplicate rows as MERGED history.
+CREATE OR REPLACE FUNCTION app.fn_reconcile_leave_balance_duplicates()
+RETURNS void
+LANGUAGE plpgsql
+AS $fn$
+DECLARE
+    v_group record;
+    v_ids uuid[];
+    v_canonical uuid;
+BEGIN
+    FOR v_group IN
+        SELECT tenant_id,staff_profile_id,leave_type_id,leave_year,
+               count(*) AS row_count,
+               count(DISTINCT institution_id)
+                 + CASE WHEN count(*) FILTER (WHERE institution_id IS NULL)>0 THEN 1 ELSE 0 END
+                 AS institution_variants,
+               sum(credited_days) AS total_credited,
+               sum(used_days) AS total_used
+          FROM app.leave_balance
+         WHERE balance_state='ACTIVE'
+         GROUP BY tenant_id,staff_profile_id,leave_type_id,leave_year
+        HAVING count(*)>1
+    LOOP
+        SELECT array_agg(leave_balance_id ORDER BY created_at,leave_balance_id)
+          INTO v_ids
+          FROM app.leave_balance
+         WHERE tenant_id=v_group.tenant_id
+           AND staff_profile_id=v_group.staff_profile_id
+           AND leave_type_id=v_group.leave_type_id
+           AND leave_year=v_group.leave_year
+           AND balance_state='ACTIVE';
+
+        INSERT INTO app.leave_balance_duplicate_report (
+            tenant_id,report_id,source_leave_balance_id,institution_id,staff_profile_id,
+            leave_type_id,leave_year,credited_days,used_days,credited_by,
+            source_created_at,source_created_by,source_updated_at,source_updated_by,
+            source_row_version,resolution_status,resolution_note
+        )
+        SELECT tenant_id,gen_random_uuid(),leave_balance_id,institution_id,staff_profile_id,
+               leave_type_id,leave_year,credited_days,used_days,credited_by,
+               created_at,created_by,updated_at,updated_by,row_version,
+               CASE WHEN v_group.institution_variants=1
+                          AND v_group.total_credited<=9999.9
+                          AND v_group.total_used<=v_group.total_credited
+                    THEN 'MERGED' ELSE 'REVIEW_REQUIRED' END,
+               CASE WHEN v_group.institution_variants=1
+                          AND v_group.total_credited<=9999.9
+                          AND v_group.total_used<=v_group.total_credited
+                    THEN 'Original source row retained here; values included in the canonical balance sum.'
+                    ELSE 'Institution scope or aggregate amount is ambiguous; source rows retained for Admin/DBA review.'
+               END
+          FROM app.leave_balance
+         WHERE tenant_id=v_group.tenant_id
+           AND staff_profile_id=v_group.staff_profile_id
+           AND leave_type_id=v_group.leave_type_id
+           AND leave_year=v_group.leave_year
+           AND balance_state='ACTIVE'
+        ON CONFLICT (tenant_id,source_leave_balance_id) DO NOTHING;
+
+        IF v_group.institution_variants=1
+           AND v_group.total_credited<=9999.9
+           AND v_group.total_used<=v_group.total_credited THEN
+            v_canonical := v_ids[1];
+            UPDATE app.leave_balance
+               SET credited_days=v_group.total_credited,
+                   used_days=v_group.total_used,
+                   updated_at=now()
+             WHERE tenant_id=v_group.tenant_id AND leave_balance_id=v_canonical;
+            UPDATE app.leave_balance
+               SET balance_state='MERGED',updated_at=now()
+             WHERE tenant_id=v_group.tenant_id AND leave_balance_id=ANY(v_ids[2:array_length(v_ids,1)]);
+        ELSE
+            UPDATE app.leave_balance
+               SET balance_state='REVIEW_REQUIRED',updated_at=now()
+             WHERE tenant_id=v_group.tenant_id
+               AND staff_profile_id=v_group.staff_profile_id
+               AND leave_type_id=v_group.leave_type_id
+               AND leave_year=v_group.leave_year
+               AND balance_state='ACTIVE';
+        END IF;
+    END LOOP;
+END;
+$fn$;
+
+SELECT app.fn_reconcile_leave_balance_duplicates();
+
+CREATE UNIQUE INDEX uq_leave_balance_staff_type_year_active
+    ON app.leave_balance (tenant_id,staff_profile_id,leave_type_id,leave_year)
+    WHERE balance_state='ACTIVE';
 
 -- Replace the legacy hard ceiling (used_days <= credited_days) with a policy-aware
 -- guard. Negative balances are possible only when the matching institution/category policy
