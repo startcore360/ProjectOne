@@ -141,6 +141,23 @@ class FileServiceTest {
     }
 
     @Test
+    void leaveDocumentUploadUsesStaffLeaveApplyPermissionAndScanner() {
+        allowUpload();
+        MockMultipartFile upload = new MockMultipartFile("file", "supporting.pdf", "application/pdf",
+                "%PDF-1.7 supporting evidence".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+
+        FileUploadResponse response = service.upload(principal, upload, "LEAVE_DOCUMENT", null);
+
+        assertThat(response.scanStatus()).isEqualTo("PENDING");
+        verify(permissions).authorize(any(), eq("STAFF_LEAVE_APPLY"), any(), any());
+        verify(scanner).scan(any());
+        ArgumentCaptor<FileObject> saved = ArgumentCaptor.forClass(FileObject.class);
+        verify(repository).save(saved.capture());
+        assertThat(saved.getValue().getPurpose()).isEqualTo("LEAVE_DOCUMENT");
+        assertThat(saved.getValue().getScanStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
     void studyMaterialDownloadUsesDedicatedViewAction() {
         UUID institutionId = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
