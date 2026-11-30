@@ -80,7 +80,7 @@ describe("GuardianChildSwitcher", () => {
   it("links to C8 payment and receipt screens only when payment permission exists", async () => {
     get.mockImplementation((url:string) => {
       if (url.endsWith("/guardian/children")) return Promise.resolve({ data: [
-        { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:true },
+        { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:true,primaryGuardian:true },
       ] });
       if (url.endsWith("/fees")) return Promise.resolve({ data: [
         { item_key:"fee-key",installment_no:1,billed_amount:500,status:"UNPAID" },
