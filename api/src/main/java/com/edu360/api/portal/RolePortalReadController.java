@@ -198,7 +198,7 @@ public class RolePortalReadController {
                               AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date)
              ) AND ses.attendance_session_id IS NULL
              ORDER BY ts.start_time
-            """,tenantId,p.userAccountId(),tenantId),authorizedInstitutions));;
+            """,tenantId,p.userAccountId(),tenantId),authorizedInstitutions));
     }
 
     @GetMapping("/teacher/homework-to-check")
@@ -221,7 +221,7 @@ public class RolePortalReadController {
              GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at,sc.class_name,sem.label,sec.section_name
             HAVING COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED')>0
              ORDER BY a.due_at
-            """,tenantId,p.userAccountId()),authorizedInstitutions));;
+            """,tenantId,p.userAccountId()),authorizedInstitutions));
     }
 
     @GetMapping("/teacher/marks-due")
@@ -237,7 +237,7 @@ public class RolePortalReadController {
                AND sa.status='ACTIVE' AND al.status='ACTIVE'
                AND ms.status IN ('DRAFT','REJECTED')
              ORDER BY ms.exam_id
-            """,tenantId,p.userAccountId()),authorizedInstitutions));;
+            """,tenantId,p.userAccountId()),authorizedInstitutions));
     }
 
     @GetMapping("/guardian/children/{studentId}/attendance")
