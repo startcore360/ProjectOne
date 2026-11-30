@@ -34,7 +34,8 @@ public final class PayrollCalculationService {
         BigDecimal proration = eligible.divide(BigDecimal.valueOf(input.workingDays()), 8, RoundingMode.HALF_UP);
         BigDecimal basic = money(input.monthlyBasic().multiply(proration));
         BigDecimal earnings = componentTotal(input.earnings(), input.monthlyBasic(), proration);
-        BigDecimal deductions = componentTotal(input.deductions(), input.monthlyBasic(), proration);
+        BigDecimal paidProration = paid.divide(BigDecimal.valueOf(input.workingDays()), 8, RoundingMode.HALF_UP);
+        BigDecimal deductions = componentTotal(input.deductions(), input.monthlyBasic(), paidProration);
         BigDecimal monthlyRecurringGross = input.monthlyBasic().add(componentTotal(input.earnings(), input.monthlyBasic(), BigDecimal.ONE));
         BigDecimal dailyLossRate = monthlyRecurringGross.divide(BigDecimal.valueOf(input.workingDays()), 0, RoundingMode.HALF_UP);
         BigDecimal lossDays = eligible.subtract(paid);
