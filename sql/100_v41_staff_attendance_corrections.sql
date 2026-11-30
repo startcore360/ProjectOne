@@ -90,6 +90,33 @@ CREATE TABLE IF NOT EXISTS app.staff_daily_attendance_revision (
  CONSTRAINT ck_staff_daily_attendance_revision_times CHECK (check_out_at IS NULL OR check_in_at IS NOT NULL AND check_out_at>=check_in_at),
  CONSTRAINT ck_staff_daily_attendance_revision_number CHECK (revision_no>=1)
 );
+CREATE OR REPLACE FUNCTION app.fn_staff_daily_attendance_revision_scope_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $scope$
+DECLARE v_daily app.staff_daily_attendance%ROWTYPE; v_request app.staff_attendance_correction_request%ROWTYPE;
+BEGIN
+ SELECT * INTO v_daily FROM app.staff_daily_attendance
+  WHERE tenant_id=NEW.tenant_id AND staff_daily_attendance_id=NEW.daily_attendance_id;
+ IF NOT FOUND OR v_daily.institution_id<>NEW.institution_id
+    OR v_daily.staff_user_id<>NEW.staff_user_id OR v_daily.attendance_date<>NEW.attendance_date THEN
+  RAISE EXCEPTION 'STAFF_ATTENDANCE_REVISION_SCOPE_MISMATCH';
+ END IF;
+ SELECT * INTO v_request FROM app.staff_attendance_correction_request
+  WHERE tenant_id=NEW.tenant_id AND correction_request_id=NEW.correction_request_id;
+ IF NOT FOUND OR v_request.institution_id<>NEW.institution_id
+    OR v_request.staff_user_id<>NEW.staff_user_id OR v_request.attendance_date<>NEW.attendance_date THEN
+  RAISE EXCEPTION 'STAFF_ATTENDANCE_REVISION_REQUEST_MISMATCH';
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM app.staff_attendance_correction_decision
+                 WHERE tenant_id=NEW.tenant_id AND correction_request_id=NEW.correction_request_id
+                   AND decision='APPROVED') THEN
+  RAISE EXCEPTION 'STAFF_ATTENDANCE_REVISION_REQUIRES_APPROVAL';
+ END IF;
+ RETURN NEW;
+END $scope$;
+DROP TRIGGER IF EXISTS trg_staff_daily_attendance_revision_scope_guard ON app.staff_daily_attendance_revision;
+CREATE TRIGGER trg_staff_daily_attendance_revision_scope_guard
+ BEFORE INSERT ON app.staff_daily_attendance_revision
+ FOR EACH ROW EXECUTE FUNCTION app.fn_staff_daily_attendance_revision_scope_guard();
 DROP TRIGGER IF EXISTS trg_staff_daily_attendance_revision_immutable ON app.staff_daily_attendance_revision;
 CREATE TRIGGER trg_staff_daily_attendance_revision_immutable BEFORE UPDATE OR DELETE ON app.staff_daily_attendance_revision FOR EACH ROW EXECUTE FUNCTION app.fn_staff_attendance_correction_append_only();
 CREATE INDEX IF NOT EXISTS ix_staff_daily_attendance_revision_current
