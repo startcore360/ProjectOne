@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS app.staff_daily_attendance (
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL, row_version integer NOT NULL DEFAULT 1,
  CONSTRAINT pk_staff_daily_attendance PRIMARY KEY (tenant_id,staff_daily_attendance_id),
- CONSTRAINT uq_staff_daily_attendance_day UNIQUE (tenant_id,institution_id,staff_user_id,attendance_date),
+ CONSTRAINT uq_staff_daily_attendance_day UNIQUE (tenant_id,staff_user_id,attendance_date),
  CONSTRAINT fk_staff_daily_attendance_institution FOREIGN KEY (tenant_id,institution_id)
   REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  CONSTRAINT fk_staff_daily_attendance_staff FOREIGN KEY (tenant_id,staff_user_id)
@@ -130,7 +130,7 @@ BEGIN
    CASE WHEN v_capture.staff_attendance_checkin_id IS NOT NULL THEN v_capture.captured_at END,
    CASE WHEN v_capture.staff_attendance_checkin_id IS NOT NULL THEN v_capture.staff_attendance_checkin_id END,
    p_shift_start,p_shift_end,v_status,p_actor,p_actor)
-  ON CONFLICT (tenant_id,institution_id,staff_user_id,attendance_date) DO NOTHING
+  ON CONFLICT (tenant_id,staff_user_id,attendance_date) DO NOTHING
   RETURNING staff_daily_attendance_id INTO v_id;
   IF v_id IS NULL THEN
    SELECT staff_daily_attendance_id INTO v_id FROM app.staff_daily_attendance
