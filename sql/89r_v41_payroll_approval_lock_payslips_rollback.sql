@@ -27,6 +27,7 @@ DROP TRIGGER trg_payroll_salary_view_audit_immutable ON app.payroll_salary_view_
 DROP FUNCTION app.fn_payroll_sensitive_audit_immutable();
 DROP TABLE app.payroll_run_decision;
 DROP FUNCTION app.fn_payroll_run_decision_immutable();
+DROP INDEX uq_payroll_unlock_open_run;
 DROP TABLE app.payroll_salary_view_audit;
 DROP TABLE app.payroll_payslip;
 DROP TABLE app.payroll_unlock_request;
