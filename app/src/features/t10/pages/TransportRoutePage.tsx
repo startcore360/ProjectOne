@@ -17,7 +17,7 @@ export default function TransportRoutePage() {
   const [routes, setRoutes] = useState<TransportRoute[]>([]);
   const [allocations, setAllocations] = useState<TransportAllocation[]>([]);
   const [passengers, setPassengers] = useState<UserSummary[]>([]);
-  const [manifest, setManifest] = useState<Array<{ stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; driver_name: string; vehicle_number: string }>>([]);
+  const [manifest, setManifest] = useState<Array<{ stop_id: string; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; student_name: string | null; parent_phone: string | null; pickup_stop_id: string | null; drop_stop_id: string | null; driver_name: string; vehicle_number: string }>>([]);
   const [manifestRoute, setManifestRoute] = useState("");
   const [stops, setStops] = useState<RouteStop[]>([]);
   const [selectedRoute, setSelectedRoute] = useState("");
@@ -78,6 +78,9 @@ export default function TransportRoutePage() {
     catch { setError("The transport operation failed. Check the route, stop, passenger and capacity."); }
     finally { setBusy(false); }
   }
+
+  const manifestStops = Array.from(new Map(manifest.map((item) => [item.stop_id, item])).values())
+    .sort((a, b) => a.stop_order - b.stop_order);
 
   function updateStop(index: number, field: keyof StopDraft, value: string) {
     setStopDrafts((current) => current.map((stop, i) => i === index
@@ -164,16 +167,52 @@ export default function TransportRoutePage() {
       <p>Capacity is enforced transactionally by the database. A full route rejects additional allocations.</p>
     </section>}
 
-    {manifest.length > 0 && <section className="app-panel">
-      <h2>Driver manifest — {manifestRoute}</h2>
-      <p>Driver: {manifest[0]?.driver_name ?? "Unassigned"} · Vehicle: {manifest[0]?.vehicle_number ?? "Unassigned"}. Use this route-ordered manifest for pickup and drop-off.</p>
-      <div className="app-table-wrap"><table><thead><tr><th>Stop</th><th>Pickup</th><th>Drop</th><th>Passenger</th></tr></thead>
-        <tbody>{manifest.map((item, index) => <tr key={`${item.stop_order}-${item.passenger_user_id ?? index}`}>
-          <td>{item.stop_order + 1}. {item.stop_name}</td><td>{item.pickup_time ?? "—"}</td><td>{item.drop_time ?? "—"}</td>
-          <td>{passengers.find((person) => person.userAccountId === item.passenger_user_id)?.displayName ?? (item.passenger_user_id ? "Assigned passenger" : "No passenger")}</td>
-        </tr>)}</tbody></table></div>
-      <button type="button" onClick={() => window.print()}>Print driver manifest</button>
-    </section>}
+    {manifest.length > 0 && <>
+      <section className="app-panel">
+        <h2>Driver manifest — {manifestRoute}</h2>
+        <p>Driver: {manifest[0]?.driver_name ?? "Unassigned"} · Vehicle: {manifest[0]?.vehicle_number ?? "Unassigned"}. Print a route-only sheet for the driver.</p>
+        <div className="app-table-wrap"><table><thead><tr><th>Stop</th><th>Pickup</th><th>Drop</th><th>Students</th></tr></thead>
+          <tbody>{manifestStops.map((stop) => {
+            const atStop = manifest.filter((item) => item.stop_id === stop.stop_id && item.passenger_user_id);
+            const pickup = atStop.filter((item) => item.pickup_stop_id === stop.stop_id);
+            const drop = atStop.filter((item) => item.drop_stop_id === stop.stop_id);
+            return <tr key={stop.stop_id}><td>{stop.stop_order + 1}. {stop.stop_name}</td>
+              <td>{stop.pickup_time ?? "—"}{pickup.map((item) => <div key={item.passenger_user_id}>{item.student_name ?? "Assigned student"}</div>)}</td>
+              <td>{stop.drop_time ?? "—"}{drop.map((item) => <div key={item.passenger_user_id}>{item.student_name ?? "Assigned student"}</div>)}</td>
+              <td>{atStop.map((item) => item.student_name ?? "Assigned student").filter((name,index,all) => all.indexOf(name)===index).join(", ") || "—"}</td>
+            </tr>;
+          })}</tbody></table></div>
+        <button type="button" onClick={() => window.print()}>Print driver manifest</button>
+      </section>
+      <section id="driver-manifest-print" className="manifest-print-only" aria-label="Print-only driver manifest">
+        <h1>Driver Route Manifest</h1>
+        <p><strong>Route:</strong> {manifestRoute}</p>
+        <p><strong>Driver:</strong> {manifest[0]?.driver_name ?? "Unassigned"} <strong>Vehicle:</strong> {manifest[0]?.vehicle_number ?? "Unassigned"}</p>
+        <table><thead><tr><th>Stop order and name</th><th>Pickup students</th><th>Drop students</th>{canManage && <th>Parent phone (staff use)</th>}</tr></thead>
+          <tbody>{manifestStops.map((stop) => {
+            const atStop = manifest.filter((item) => item.stop_id === stop.stop_id && item.passenger_user_id);
+            const pickup = atStop.filter((item) => item.pickup_stop_id === stop.stop_id);
+            const drop = atStop.filter((item) => item.drop_stop_id === stop.stop_id);
+            const contacts = atStop.filter((item) => item.parent_phone).map((item) => item.parent_phone).filter((phone,index,all) => all.indexOf(phone)===index);
+            return <tr key={stop.stop_id}>
+              <td>{stop.stop_order + 1}. {stop.stop_name}<div>Pickup: {stop.pickup_time ?? "—"} · Drop: {stop.drop_time ?? "—"}</div></td>
+              <td>{pickup.map((item) => item.student_name ?? "Assigned student").join(", ") || "—"}</td>
+              <td>{drop.map((item) => item.student_name ?? "Assigned student").join(", ") || "—"}</td>
+              {canManage && <td>{contacts.join(", ") || "No verified guardian contact on file"}</td>}
+            </tr>;
+          })}</tbody></table>
+      </section>
+      <style>{`
+        .manifest-print-only { display: none; }
+        @media print {
+          body * { visibility: hidden !important; }
+          #driver-manifest-print, #driver-manifest-print * { visibility: visible !important; }
+          #driver-manifest-print { display: block !important; position: absolute; left: 0; top: 0; width: 100%; padding: 12mm; color: #111; background: #fff; font: 11pt Arial, sans-serif; }
+          #driver-manifest-print table { width: 100%; border-collapse: collapse; }
+          #driver-manifest-print th, #driver-manifest-print td { border: 1px solid #333; padding: 6px; text-align: left; vertical-align: top; }
+        }
+      `}</style>
+    </>}
     {canManage && <section className="app-panel">
       <h2>Passenger allocations</h2>
       <div className="app-table-wrap"><table><thead><tr><th>Route</th><th>Stop</th><th>Passenger</th><th>Stop fee</th><th>Status</th><th>Action</th></tr></thead>
