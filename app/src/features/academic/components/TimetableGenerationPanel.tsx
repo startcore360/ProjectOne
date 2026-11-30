@@ -4,7 +4,7 @@ import api from "../../../services/axios";
 import { Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
 
-type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;sectionName:string|null;status:string;label:string};
+type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;sectionName:string|null;groupName:string|null;status:string;label:string};
 type TeacherOption = {staff_profile_id:string;full_name:string;staff_assignment_id:string;designation:string};
 type Requirement = {requirement_id:string;subject_allocation_id:string;periods_per_week:number;max_per_day:number|null;needs_double_period:boolean;preferred_part_of_day:string;required_room_kind:string|null;subject_name:string;teacher_name:string;section_name:string|null;group_name:string|null};
 type Availability = {teacher_availability_id:string;staff_profile_id:string;full_name:string;working_days:number[]|string;unavailable_slots:Array<{dayOfWeek:number;periodNo:number}>|string;max_periods_per_day:number;max_periods_per_week:number};
@@ -27,7 +27,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [requirements,setRequirements]=useState<Requirement[]>([]),[availability,setAvailability]=useState<Availability[]>([]),[pins,setPins]=useState<Pin[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]),[generationAllocations,setGenerationAllocations]=useState<AllocationOption[]>([]);
  const [allocationId,setAllocationId]=useState(""),[periods,setPeriods]=useState("4"),[maxPerDay,setMaxPerDay]=useState("2"),[doublePeriod,setDoublePeriod]=useState(false),[preferred,setPreferred]=useState("ANY"),[roomKind,setRoomKind]=useState("");
  const [teacherId,setTeacherId]=useState(""),[workingDays,setWorkingDays]=useState<number[]>([1,2,3,4,5]),[maxDaily,setMaxDaily]=useState("6"),[maxWeekly,setMaxWeekly]=useState("30"),[unavailable,setUnavailable]=useState<Unavailable[]>([]),[unavailableDay,setUnavailableDay]=useState("1"),[unavailablePeriod,setUnavailablePeriod]=useState("1");
- const [pinSection,setPinSection]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
+ const [pinTargetType,setPinTargetType]=useState("SECTION"),[pinTargetId,setPinTargetId]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
  const [validFrom,setValidFrom]=useState(localDate()),[validTo,setValidTo]=useState(""),[seed,setSeed]=useState("41027"),[scopeType,setScopeType]=useState("ALL"),[scopeId,setScopeId]=useState("");
  const [run,setRun]=useState<Run|null>(null),[confirmPublish,setConfirmPublish]=useState(false);
  const [substituteAllocation,setSubstituteAllocation]=useState(""),[substituteDate,setSubstituteDate]=useState(localDate());
@@ -35,6 +35,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const allocationOptions=generationAllocations.length>0?generationAllocations:allocations;
  const activeAllocations=useMemo(()=>allocationOptions.filter(a=>a.status==="ACTIVE"),[allocationOptions]);
  const sectionOptions=useMemo(()=>sections.length>0?sections:Array.from(new Map(activeAllocations.filter(a=>a.sectionId).map(a=>[a.sectionId!,{sectionId:a.sectionId!,sectionName:a.sectionName??a.label}])).values()),[sections,activeAllocations]);
+ const groupOptions=useMemo(()=>Array.from(new Map(activeAllocations.filter(a=>a.subjectGroupId).map(a=>[a.subjectGroupId!,{subjectGroupId:a.subjectGroupId!,groupName:a.groupName??a.label}])).values()),[activeAllocations]);
+ const pinTargets=pinTargetType==="SECTION"?sectionOptions:groupOptions;
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
 
@@ -79,7 +81,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   setUnavailable(rows=>rows.some(p=>p.dayOfWeek===next.dayOfWeek&&p.periodNo===next.periodNo)?rows:[...rows,next]);}
  async function addPin(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");
-  try{await api.post(apiPath(tenantId)+"/pins",{institutionId,academicSessionId,sectionId:pinSection,subjectGroupId:null,
+  try{await api.post(apiPath(tenantId)+"/pins",{institutionId,academicSessionId,
+   sectionId:pinTargetType==="SECTION"?pinTargetId:null,subjectGroupId:pinTargetType==="GROUP"?pinTargetId:null,
    subjectAllocationId:pinAllocation||null,roomId:null,dayOfWeek:Number(pinDay),periodNo:Number(pinPeriod),label:pinLabel});
    await reload();setFeedback("Fixed period saved for future drafts.");}
   catch(ex){setError(err(ex,"Unable to save the fixed period."));}finally{setBusy(false);}
@@ -158,17 +161,21 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   <Panel title="3. Fixed periods and blocked time" description="Pin an allocated lesson or block a class period for assembly, sports or another fixed event.">
    <form onSubmit={addPin} className="app-form">
     <div className="app-form-grid">
-     <SelectField id="c7-pin-section" label="Class / section" required value={pinSection} onChange={e=>setPinSection(e.target.value)}>
-      <option value="">Choose a class</option>{sectionOptions.map(s=><option key={s.sectionId} value={s.sectionId}>{s.sectionName}</option>)}
+     <SelectField id="c7-pin-target-type" label="Teaching group type" value={pinTargetType} onChange={e=>{setPinTargetType(e.target.value);setPinTargetId("");setPinAllocation("");}}>
+      <option value="SECTION">Class or section</option><option value="GROUP">Elective group</option>
+     </SelectField>
+     <SelectField id="c7-pin-section" label={pinTargetType==="SECTION"?"Class / section":"Elective group"} required value={pinTargetId} onChange={e=>setPinTargetId(e.target.value)}>
+      <option value="">Choose a teaching group</option>{pinTargets.map(s=><option key={pinTargetType==="SECTION"?s.sectionId:s.subjectGroupId}
+       value={pinTargetType==="SECTION"?s.sectionId:s.subjectGroupId}>{pinTargetType==="SECTION"?s.sectionName:s.groupName}</option>)}
      </SelectField>
      <SelectField id="c7-pin-allocation" label="Pin a lesson (optional)" value={pinAllocation} onChange={e=>setPinAllocation(e.target.value)}>
-      <option value="">Block this period for a fixed event</option>{activeAllocations.filter(a=>a.sectionId===pinSection).map(a=><option key={a.subjectAllocationId} value={a.subjectAllocationId}>{a.label}</option>)}
+      <option value="">Block this period for a fixed event</option>{activeAllocations.filter(a=>pinTargetType==="SECTION"?a.sectionId===pinTargetId:a.subjectGroupId===pinTargetId).map(a=><option key={a.subjectAllocationId} value={a.subjectAllocationId}>{a.label}</option>)}
      </SelectField>
      <SelectField id="c7-pin-day" label="Day" value={pinDay} onChange={e=>setPinDay(e.target.value)}>{DAYS.map((d,i)=><option key={d} value={i+1}>{d}</option>)}</SelectField>
      <SelectField id="c7-pin-period" label="Period" value={pinPeriod} onChange={e=>setPinPeriod(e.target.value)}>{PERIODS.map(p=><option key={p} value={p}>Period {p}</option>)}</SelectField>
      <TextField id="c7-pin-label" label="Reason / event" required value={pinLabel} onChange={e=>setPinLabel(e.target.value)}/>
     </div>
-    <div className="app-inline-actions"><Button type="submit" busy={busy} disabled={busy||!pinSection}>Save fixed period</Button></div>
+    <div className="app-inline-actions"><Button type="submit" busy={busy} disabled={busy||!pinTargetId}>Save fixed period</Button></div>
    </form>
    <DataTable headers={["Class","Day","Period","Fixed item","Action"]} empty={pins.length===0} emptyMessage="No fixed periods saved.">
     {pins.map(p=><tr key={p.timetable_pin_id}><td>{p.target_name}</td><td>{DAYS[p.day_of_week-1]}</td><td>{p.period_no}</td><td>{p.pin_label}</td><td><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void removePin(p.timetable_pin_id)}>Remove</Button></td></tr>)}
