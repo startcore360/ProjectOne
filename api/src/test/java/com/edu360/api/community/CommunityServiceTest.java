@@ -94,6 +94,18 @@ class CommunityServiceTest {
     }
 
     @Test
+    void moderationQueueReturnsReportedContentContextWithoutExposingIdsToTheUi(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of());
+        service().moderationQueue(new RbacPrincipal(tenant,user),institution);
+        ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+        verify(jdbc).queryForList(sql.capture(),any(Object[].class));
+        assertThat(sql.getValue()).contains("target_type","target_id","content_excerpt")
+                .contains("community_post_report").contains("community_comment_report")
+                .contains("x.institution_id=r.institution_id");
+    }
+
+    @Test
     void eventListAppliesServerResolvedAudienceInTheSqlQuery(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
         Map<String,Object> event=new java.util.HashMap<>();
