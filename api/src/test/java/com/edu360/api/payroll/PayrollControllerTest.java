@@ -14,6 +14,25 @@ import com.edu360.api.exception.UnauthorizedException;
 
 class PayrollControllerTest {
     @Test
+    @DisplayName("Platform principals are denied before any payout bank account read")
+    void platformPrincipalCannotReadBankAccounts() {
+        StaffPayoutBankAccountService bankAccounts=mock(StaffPayoutBankAccountService.class);
+        PayrollController controller=new PayrollController(
+                mock(PayrollOrchestrationService.class),mock(PayrollWorkflowService.class),
+                mock(PayrollPayslipService.class),mock(PayrollSensitiveAccessService.class),
+                mock(PayrollAdjustmentService.class),mock(StatutoryComponentService.class),
+                mock(SalaryTemplateService.class),mock(com.edu360.api.files.FileService.class),
+                mock(SalaryAssignmentService.class),bankAccounts);
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID();
+        Authentication authentication=mock(Authentication.class);
+        when(authentication.getPrincipal()).thenReturn(new Object());
+
+        assertThrows(UnauthorizedException.class,()->controller.bankAccounts(
+                tenant,institution,authentication));
+        org.mockito.Mockito.verifyNoInteractions(bankAccounts);
+    }
+
+    @Test
     @DisplayName("Platform principals cannot enter tenant payroll endpoints")
     void platformPrincipalIsDeniedBeforeAnyPayrollRead() {
         PayrollController controller=new PayrollController(
