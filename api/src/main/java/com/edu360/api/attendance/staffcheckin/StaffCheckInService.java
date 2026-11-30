@@ -128,6 +128,7 @@ public class StaffCheckInService implements AttendanceVerifier {
     private final StaffCheckinApproverResolver approverResolver;
     private final AuditLogService audit;
     private final StaffCheckinDeniedAttemptAuditor deniedAttempts;
+    private com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService;
 
     public StaffCheckInService(PermissionEvaluatorService permissions, LivenessVerifier livenessVerifier,
             StaffProfileRepository staffProfiles, StaffAssignmentRepository staffAssignments,
@@ -152,6 +153,12 @@ public class StaffCheckInService implements AttendanceVerifier {
         this.approvalRouting = approvalRouting;
         this.approverResolver = approverResolver;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDailyAttendanceService(
+            com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService) {
+        this.dailyAttendanceService = dailyAttendanceService;
     }
 
     // ------------------------------------------------------------------------------- submit
@@ -233,6 +240,9 @@ public class StaffCheckInService implements AttendanceVerifier {
             }
             throw ex;
         }
+        if (dailyAttendanceService != null) {
+            dailyAttendanceService.recordCheckIn(tenantId, institutionId, userId, checkinId, now, userId);
+        }
 
         Map<String, Object> newValues = new LinkedHashMap<>();
         newValues.put("status", status);
@@ -281,6 +291,23 @@ public class StaffCheckInService implements AttendanceVerifier {
         return new VerificationResult(true, !passed, passed ? "GPS_PHOTO_VERIFIED" : "LIVENESS_REVIEW_REQUIRED",
                 passed ? "Location and photo verified." : "Photo needs review before attendance is confirmed.",
                 distanceMeters, BigDecimal.valueOf(confidence).setScale(4, RoundingMode.HALF_UP));
+    }
+
+    /** One daily-table check-out; migration-76 capture columns remain untouched. */
+    @Transactional
+    public com.edu360.api.attendance.StaffDailyAttendanceService.CheckOutResult checkOut(
+            UUID tenantId, TenantPrincipal principal) {
+        UUID userId = principal.userAccountId();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, userId);
+        permissions.authorize(actor, SUBMIT_ACTION, permissions.ownScope(actor), RbacTarget.NONE);
+        StaffProfile staff = staffProfiles.findByIdTenantIdAndUserAccountId(tenantId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Staff profile not found"));
+        StaffAssignment assignment = activeAssignment(tenantId, staff.getId().getStaffProfileId());
+        UUID institutionId = assignment.getInstitutionId();
+        if (institutionId == null) throw new BusinessRuleViolationException("STAFF_INSTITUTION_REQUIRED",
+                "A staff institution assignment is required to check out.");
+        if (dailyAttendanceService == null) throw new IllegalStateException("Daily attendance service is unavailable.");
+        return dailyAttendanceService.checkOut(tenantId, institutionId, userId, userId);
     }
 
     // ------------------------------------------------------------------------------- own reads
