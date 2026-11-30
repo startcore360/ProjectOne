@@ -257,7 +257,7 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> events(RbacPrincipal p,UUID institution){
         requireInstitution(p,institution); List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status in('APPROVED','COMPLETED') order by starts_at",p.tenantId(),institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status in('APPROVED','COMPLETED') order by starts_at",p.tenantId(),institution);
         return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
     }
 
@@ -305,11 +305,16 @@ public class CommunityService {
     }
 
     @Transactional
-    public UUID addGalleryItem(RbacPrincipal p,UUID institution,UUID event,UUID file,String caption){
+    public UUID addGalleryItem(RbacPrincipal p,UUID institution,UUID event,UUID file,String caption,boolean photoConsentDeclaration){
         authorizeEventManager(p,institution,event);
-        UUID id=UUID.randomUUID();
+        if(!photoConsentDeclaration) throw new BusinessRuleViolationException("PHOTO_DECLARATION_REQUIRED","Confirm that every child in these photos has consent or none is identifiable. The gallery item was not added.");
+        UUID id=UUID.randomUUID(); Instant now=Instant.now();
         jdbc.update("insert into app.community_event_gallery_item(tenant_id,gallery_item_id,institution_id,community_event_id,file_id,caption,created_by) values(?,?,?,?,?,?,?)",
                 p.tenantId(),id,institution,event,file,caption,p.userAccountId());
+        String action=permissions.can(p,"EVENT_PROPOSE",RbacScope.institution(institution),RbacTarget.of(event)).allowed()
+                ?"EVENT_PROPOSE":"EVENT_APPROVE";
+        audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_EVENT_PHOTO_DECLARATION",id,institution,
+                null,Map.of("confirmed",true,"actor",p.userAccountId().toString(),"recorded_at",now.toString()),1,"P","SUCCESS"));
         return id;
     }
 
