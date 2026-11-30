@@ -137,7 +137,7 @@ export default function LibraryCatalogPage() {
   const policyValue = policy;
   return <main className="app-page">
     <PageHeader title="Library Operations" description="Manage the catalogue, circulation, reservations and member-specific fines for this institution. Borrower rules distinguish students and staff." />
-    {!canView && <p role="alert" className="text-amber-700 dark:text-amber-300">You do not have permission to view library operations for this institution. Ask your Admin to grant the appropriate library access.</p>}
+    {!canView && <p role="alert" className="text-[var(--color-status-warning-fg)]">You do not have permission to view library operations for this institution. Ask your Admin to grant the appropriate library access.</p>}
     {loading && <p role="status">Loading library data…</p>}{busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">A library operation is being saved…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
