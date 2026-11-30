@@ -93,11 +93,21 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
             int startMonth = ((Number) policy.get("leave_year_start_month")).intValue();
             int leaveYear = startDate.getMonthValue() >= startMonth ? startDate.getYear() : startDate.getYear() - 1;
             boolean canGoNegative = Boolean.TRUE.equals(policy.get("can_go_negative"));
+            Boolean balanceReviewRequired = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM app.leave_balance
+                                    WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=?
+                                      AND leave_year=? AND balance_state='REVIEW_REQUIRED')
+                    """, Boolean.class, tenantId, leave.get("for_staff_profile_id"),
+                    leave.get("leave_type_id"), leaveYear);
+            if (Boolean.TRUE.equals(balanceReviewRequired)) {
+                throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",
+                        "This leave balance has duplicate records that need Admin review before approval. Contact your institution Admin.");
+            }
             Map<String, Object> balance = null;
             try {
                 balance = jdbc.queryForMap("""
                         SELECT leave_balance_id,credited_days,used_days FROM app.leave_balance
-                         WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
+                         WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE'
                          FOR UPDATE
                         """, tenantId, leave.get("for_staff_profile_id"), leave.get("leave_type_id"), leaveYear);
             } catch (EmptyResultDataAccessException ignored) {
@@ -110,7 +120,7 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                           (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
                            credited_days,used_days,credited_by,created_by,updated_by)
                         VALUES (?,?,?,?,?,?,0,0,?,?,?)
-                        ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year) DO NOTHING
+                        ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year) WHERE balance_state='ACTIVE' DO NOTHING
                         """, tenantId, balanceId, leave.get("institution_id"), leave.get("for_staff_profile_id"),
                         leave.get("leave_type_id"), leaveYear, actorId, actorId, actorId);
                 balance = jdbc.queryForMap("""
