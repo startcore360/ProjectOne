@@ -22,6 +22,7 @@ END $$;
 -- hides the same populated row under a different tenant or institution scope.
 DO $fixture$
 DECLARE
+  n integer;
   t uuid := '11111111-1111-4111-8111-111111111111';
   i uuid := '11111111-1111-4111-8111-111111111112';
   u uuid := '11111111-1111-4111-8111-111111111113';
