@@ -23,7 +23,7 @@ export default function CommunityPage() {
   const [audiences, setAudiences] = useState<Audience[]>([]);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [events, setEvents] = useState<CommunityEvent[]>([]);
-  const [queue, setQueue] = useState<Array<{ object_type: string; object_id: string; flag_reason: string; status: string; created_at: string }>>([]);
+  const [queue, setQueue] = useState<Array<{ object_type: string; object_id: string; flag_reason: string; status: string; created_at: string }>>([]);\n  const [hiddenComments, setHiddenComments] = useState<Array<{community_comment_id:string;comment_text:string;hidden_at:string;hide_reason:string}>>([]);
   const [children, setChildren] = useState<Array<{student_profile_id:string;full_name:string;community_consent:boolean;event_gallery_consent:boolean}>>([]);
   const [consentReason, setConsentReason] = useState("");
   const [section, setSection] = useState<Section>("feed");
@@ -91,7 +91,7 @@ export default function CommunityPage() {
       setAudiences(audienceRows); setPosts(feedRows); setEvents(eventRows); setChildren(childRows);
       if (!audienceChoice && audienceRows.length) setAudienceChoice(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
       if (!eventAudience && audienceRows.length) setEventAudience(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
-      if (canModerate) setQueue(await communityApi.moderation(tenant,institution));
+      if (canModerate) { const [items, hidden] = await Promise.all([communityApi.moderation(tenant,institution),communityApi.hiddenComments(tenant,institution)]); setQueue(items); setHiddenComments(hidden); }
     } catch (e) {
       const status=(e as {response?:{status?:number}})?.response?.status;
       setDenied(status===403);
@@ -352,6 +352,13 @@ export default function CommunityPage() {
             {item.object_type==="COMMENT"&&<Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.object_id,moderationReason,true).then(()=>{setModerationReason("");return load();}).catch(()=>setError("The comment could not be hidden. Contact your institution Admin."))}>Hide comment</Button>}
             {item.object_type==="POST"&&<Button size="sm" variant="danger" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.rejectPost(tenant,institution,item.object_id,moderationReason).then(()=>{setModerationReason("");return load();}).catch(()=>setError("The post could not be rejected. Contact your institution Admin."))}>Reject post</Button>}
           </div>)}
+        <div style={{marginTop:18}}>
+          <strong>Hidden comments retained for review</strong>
+          {hiddenComments.length===0?<p>No hidden comments are awaiting review.</p>:hiddenComments.map((item)=><div key={item.community_comment_id} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+            <p>{item.comment_text}</p><p>Hidden: {formatDate(item.hidden_at)} · Reason: {item.hide_reason}</p>
+            <Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.community_comment_id,moderationReason,false).then(()=>{setModerationReason("");return load();}).catch(()=>setError("The comment could not be restored. Contact your institution Admin."))}>Unhide comment</Button>
+          </div>)}
+        </div>
         <div style={{marginTop:16,display:"grid",gap:8}}>
           <TextField id="community-word-filter" label="Add a moderation word filter" value={wordFilter} onChange={(e)=>setWordFilter(e.target.value)} maxLength={100}/>
           <Button size="sm" disabled={busy||wordFilter.trim().length<2} onClick={()=>void addWordFilter()}>Save word filter</Button>
