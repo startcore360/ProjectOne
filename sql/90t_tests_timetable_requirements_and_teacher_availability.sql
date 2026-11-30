@@ -6,6 +6,9 @@ BEGIN
     OR to_regclass('app.teacher_availability') IS NULL THEN
   RAISE EXCEPTION 'C7_90_TABLES: requirement or availability table missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.subject_weekly_requirement'::regclass AND conname='ck_subject_weekly_requirement_room') THEN
+  RAISE EXCEPTION 'C7_90_ROOM_KIND: optional required room kind must use the room catalogue';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.subject_weekly_requirement'::regclass AND conname='uq_subject_weekly_requirement_scope') THEN
   RAISE EXCEPTION 'C7_90_REQUIREMENT_UNIQUENESS: one weekly requirement per allocation is required';
  END IF;
