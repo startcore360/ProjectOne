@@ -230,7 +230,7 @@ public class TimetableService {
         String statusFilter=buildView?"AND ts.status IN ('DRAFT','PUBLISHED')":"AND ts.status='PUBLISHED'";
         String sql="""
             SELECT ts.timetable_slot_id,ts.institution_id,ts.academic_session_id,ts.section_id,ts.subject_group_id,
-                   ts.subject_allocation_id,ts.period_no,sp.user_account_id AS teacher_id,sp.full_name AS teacher_name,
+                   ts.subject_allocation_id,ts.period_no,staff_sa.staff_profile_id AS teacher_id,sp.full_name AS teacher_name,
                    sa.course_offering_id,ts.room_id,COALESCE(r.name,ts.room_label) AS room_number,NULL::text AS building,ts.day_of_week,ts.start_time,ts.end_time,
                    ts.is_online,ts.valid_from,ts.valid_to,ts.status,ts.row_version,
                    ml.meeting_link_id,ml.provider,ml.occurrence_date,ml.status AS meeting_status
