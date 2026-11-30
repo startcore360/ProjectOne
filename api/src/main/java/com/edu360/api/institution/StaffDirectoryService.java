@@ -650,6 +650,17 @@ public class StaffDirectoryService {
         };
     }
 
+    private static String normalizeStaffCategory(String staffCategory) {
+        String normalized = trimToNull(staffCategory);
+        if (normalized == null) return null;
+        normalized = normalized.toUpperCase();
+        if (!STAFF_CATEGORIES.contains(normalized)) {
+            throw new BusinessRuleViolationException("INVALID_STAFF_CATEGORY",
+                    "Choose Teaching, Non-teaching or Contract as the staff category. Correct the value or contact your Admin.");
+        }
+        return normalized;
+    }
+
     private static void validateProfile(String fullName, String email, String mobile, String nationalIdLast4,
             String statusValue, LocalDate joinedOn, LocalDate leftOn) {
         if (fullName == null || fullName.isBlank() || fullName.trim().length() > 150) {
