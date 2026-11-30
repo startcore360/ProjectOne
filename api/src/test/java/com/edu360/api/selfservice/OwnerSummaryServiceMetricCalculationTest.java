@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -14,9 +15,11 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 
 import com.edu360.api.approval.ApprovalInboxService;
@@ -89,6 +92,22 @@ class OwnerSummaryServiceMetricCalculationTest {
         assertThat(students.status()).isEqualTo("SUCCESS");
         assertThat(((Map<?, ?>) students.value()).get("present")).isEqualTo(24L);
         assertThat(((Map<?, ?>) students.value()).get("absent")).isEqualTo(3L);
+    }
+
+    @Test
+    void staffCountUsesOnlyTheInstitutionIdsInTheActiveListScope() {
+        UUID secondInstitutionId = UUID.randomUUID();
+        TenantContext.set(tenantId, null, null, "LIST", Set.of(institutionId, secondInstitutionId),
+                "COLLEGE_ADMIN", ScopeType.INSTITUTION);
+        ArgumentCaptor<SqlParameterSource> parameters = ArgumentCaptor.forClass(SqlParameterSource.class);
+
+        var result = service.computeMetric(tenantId, caller, "staff");
+
+        assertThat(result.value()).isEqualTo(6L);
+        verify(jdbc).queryForObject(org.mockito.ArgumentMatchers.contains("sa.institution_id IN (:institutionIds)"),
+                parameters.capture(), eq(Long.class));
+        assertThat((Set<UUID>) parameters.getValue().getValue("institutionIds"))
+                .containsExactlyInAnyOrder(institutionId, secondInstitutionId);
     }
 
     @Test
