@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -82,6 +82,16 @@ describe("RoleWorkspace", () => {
   });
 
 
+
+  it("shows a plain page error and retries the dashboard request", async () => {
+    vi.mocked(dashboardService.getSummary)
+      .mockRejectedValueOnce({ response: { status: 503 } })
+      .mockResolvedValueOnce({ data: { activeUsers: 4, activeSections: 2 } } as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    expect(await screen.findByText("Could not load this. Try again, or contact your Admin.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Refresh data/i }));
+    await waitFor(() => expect(screen.getByText("4")).toBeInTheDocument());
+  });
 
   it("loads the live tenant summary for College Admin", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { activeUsers: 27, activeSections: 9 } } as never);
