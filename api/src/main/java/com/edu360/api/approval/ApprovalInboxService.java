@@ -409,6 +409,12 @@ public class ApprovalInboxService {
                 || "RESULT_WITHDRAW_STANDALONE".equalsIgnoreCase(processCode)) {
             return "RESULT_WITHDRAW_APPROVE";
         }
+        if ("CONCESSION".equalsIgnoreCase(subjectType) || "CONCESSION".equalsIgnoreCase(processCode)
+                || "LIBRARY_FINE_WAIVER".equalsIgnoreCase(subjectType)
+                || "LIBRARY_FINE_WAIVER".equalsIgnoreCase(processCode)) {
+            // C16 library fine waivers reuse PO-T04's existing fee concession approval authority.
+            return "CONCESSION_APPROVE";
+        }
         if ("CERTIFICATE_REQUEST".equalsIgnoreCase(subjectType) || "CERTIFICATE_REQUEST".equalsIgnoreCase(processCode)) {
             return "CERTIFICATE_APPROVE";
         }
@@ -523,6 +529,7 @@ public class ApprovalInboxService {
         } else if (isAttendanceProcess(request) || isStaffLeaveApproval(request)
                 || isStaffAttendanceCheckinReview(request)
                 || ("CONCESSION".equalsIgnoreCase(request.getProcessCode()) && "CONCESSION".equalsIgnoreCase(request.getSubjectType()))
+                || ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getProcessCode()) && "LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType()))
                 || "SCHOLARSHIP_LIST".equalsIgnoreCase(request.getProcessCode())
                 || "FEE_STRUCTURE".equalsIgnoreCase(request.getProcessCode())
                 || "RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(request.getSubjectType())
@@ -619,6 +626,16 @@ public class ApprovalInboxService {
                       AND rp.result_publication_id=w.result_publication_id
                     JOIN app.exam e ON e.tenant_id=rp.tenant_id AND e.exam_id=rp.exam_id
                     WHERE w.tenant_id=? AND w.result_withdrawal_request_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Library fine waiver · ',b.title,' · ',w.reason)
+                      FROM app.library_fine_waiver w
+                      JOIN app.library_fine f ON f.id=w.fine_id AND f.tenant_id=w.tenant_id
+                      JOIN app.book_circulation c ON c.id=f.circulation_id AND c.tenant_id=f.tenant_id
+                      JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
+                     WHERE w.tenant_id=? AND w.id=?
                     """,String.class,tenantId,request.getSubjectId());
             }
             if ("CERTIFICATE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
