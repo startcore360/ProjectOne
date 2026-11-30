@@ -210,7 +210,7 @@ public class TimetableGenerationService {
                AND (sec.section_id IS NULL OR sec.status='ACTIVE')
                AND (sg.subject_group_id IS NULL OR sg.status='ACTIVE')
                AND (?::uuid IS NULL OR pr.department_id=?)
-             ORDER BY sub.subject_name,target_name,sp.full_name
+             ORDER BY sub.subject_name,target_name,sp.full_name,sa.subject_allocation_id
             """, tenantId, institutionId, academicSessionId, sessionEnd, sessionStart, department, department);
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> row : rows) {
