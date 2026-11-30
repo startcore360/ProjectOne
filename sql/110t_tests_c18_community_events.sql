@@ -60,6 +60,10 @@ BEGIN
   AND tgname='trg_community_event_calendar_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_110_CALENDAR_APPROVAL_GUARD_MISSING';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_event'::regclass
+  AND tgname='trg_community_event_moderation_log' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_110_EVENT_REJECTION_MODERATION_LOG_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
   AND conname='community_event_approved_by_user_id_check') THEN
   -- PostgreSQL auto-names CHECK constraints; use the actual definition as a stable contract fallback.
