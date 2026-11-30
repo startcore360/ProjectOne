@@ -16,6 +16,7 @@ import {
   NO_HERO_ROLES,
 } from "../../role-previews/roleDashboardCatalog";
 import { greeting, renderGreeting } from "../../../utils/greeting";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 
 export interface RoleWorkspaceProps {
   name: string;
@@ -35,12 +36,14 @@ const SCOPED_SUMMARY_ROLES = new Set([
 
 const ADMIN_ROLES = new Set(["UNIVERSITY_ADMIN", "COLLEGE_ADMIN", "SCHOOL_ADMIN", "MANAGEMENT"]);
 const PRINCIPAL_ROLES = new Set(["PRINCIPAL_COLLEGE", "SCHOOL_PRINCIPAL"]);
+const TEACHING_ROLES = new Set(["CLASS_TEACHER", "SUBJECT_TEACHER", "PROFESSOR", "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR"]);
 
 const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
 
 export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const pendingApprovalCount = useAppSelector(selectPendingApprovalCount);
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  const activeInstitutionId = useActiveInstitutionId();
   // The server applies the authenticated tenant and institution RLS scope to every metric.
   // Institution-scoped roles load only their own figures; tenant-wide counts are omitted for LIST scope.
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -131,6 +134,15 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         { label: "Results", href: "/academic/report-cards", description: "Review academic outcomes and publication readiness" },
         { label: "Notices", href: "/notices", description: "Institution-wide announcements and notices" },
       ]
+    : TEACHING_ROLES.has(role.code)
+      ? [
+          { label: "Today’s timetable", href: "/academic/timetable", description: "Open the existing timetable view for your assigned teaching work" },
+          { label: "Mark student attendance", href: "/academic/attendance", description: "Mark learners present, absent or on approved leave; this is separate from your own staff check-in" },
+          { label: "Homework to check", href: "/academic/assignments", description: "Open the existing assignments and homework workspace" },
+          { label: "Marks due", href: "/academic/marks", description: "Open the marks-entry workspace for your assigned assessments" },
+          { label: "My leave balance", href: "/self-service", description: "View your own C5 staff leave balance and requests" },
+          ...(activeInstitutionId ? [{ label: "My check-in", href: "/university/institutions/" + activeInstitutionId + "/staff-attendance/check-in", description: "Open the C13 staff check-in and check-out screen" }] : []),
+        ]
     : role.code === "SCHOOL_ADMIN"
       ? [
           { label: "Classes & sections", href: "/university/setup/structure", description: "School academic structure and sections" },
@@ -208,7 +220,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
             : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
               : undefined);
         const moneyMetric = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"].includes(spec.key);
-        if (!base && moneyMetric && !metricOverrides[spec.key]) return [];
+        if ((!base || base.status === "DENIED") && moneyMetric && !metricOverrides[spec.key]) return [];
         if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
         if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
         const formatted = formatMetric(spec.key, base.value);
@@ -350,6 +362,10 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
       {summary?.setup && !(summary.totalStudents === 0 && summary.totalStaff === 0) && (
         <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
+      )}
+
+      {TEACHING_ROLES.has(role.code) && (
+        <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
       )}
 
       {content.panels.length > 0 && (
