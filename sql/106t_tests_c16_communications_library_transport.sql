@@ -19,6 +19,16 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.notice_bulletin'::regclass AND conname='ck_notice_audience_kind') THEN
   RAISE EXCEPTION 'C16-106 supported notice audience constraint missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.notice_bulletin'::regclass
+  AND conname='ck_notice_audience_kind' AND pg_get_constraintdef(oid) LIKE '%PARENTS%'
+  AND pg_get_constraintdef(oid) LIKE '%STAFF%' AND pg_get_constraintdef(oid) LIKE '%SECTION%'
+  AND pg_get_constraintdef(oid) LIKE '%PROGRAM%') THEN
+  RAISE EXCEPTION 'C16-106 notice audience choices are incomplete';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='notice_bulletin' AND column_name='approved_by_user_id')
+ OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='notice_bulletin' AND column_name='expires_at') THEN
+  RAISE EXCEPTION 'C16-106 notice approval and expiry fields missing';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.notice_target'::regclass AND conname='fk_notice_target_scope') THEN
   RAISE EXCEPTION 'C16-106 tenant/institution scoped notice target FK missing';
  END IF;
