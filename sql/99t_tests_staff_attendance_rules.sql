@@ -9,6 +9,8 @@ BEGIN
  THEN RAISE EXCEPTION 'C13_99_RLS: daily attendance must FORCE RLS'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_daily_attendance'::regclass AND conname='uq_staff_daily_attendance_day')
  THEN RAISE EXCEPTION 'C13_99_IDEMPOTENCY: one row per tenant staff day is required'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='staff_daily_attendance' AND column_name='is_finalized')
+ THEN RAISE EXCEPTION 'C13_99_FINALIZATION: finalization marker missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_daily_attendance'::regclass AND conname='ck_staff_daily_attendance_status')
  THEN RAISE EXCEPTION 'C13_99_STATUS: status domain missing'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_attendance_rule'::regclass AND conname='ck_staff_attendance_rule_minutes')
