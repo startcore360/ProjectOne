@@ -8,7 +8,9 @@ BEGIN
 END $$;
 DROP TRIGGER trg_staff_payout_bank_decision_immutable ON app.staff_payout_bank_decision;
 DROP TRIGGER trg_staff_payout_bank_revision_immutable ON app.staff_payout_bank_revision;
+DROP TRIGGER trg_staff_payout_bank_decision_guard ON app.staff_payout_bank_decision;
 DROP TABLE app.staff_payout_bank_decision;
 DROP TABLE app.staff_payout_bank_revision;
+DROP FUNCTION app.fn_staff_payout_bank_decision_guard();
 DROP FUNCTION app.fn_staff_payout_bank_immutable();
 COMMIT;
