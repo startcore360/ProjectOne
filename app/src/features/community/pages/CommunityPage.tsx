@@ -24,6 +24,8 @@ export default function CommunityPage() {
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [queue, setQueue] = useState<Array<{ object_type: string; object_id: string; flag_reason: string; status: string; created_at: string }>>([]);
+  const [children, setChildren] = useState<Array<{student_profile_id:string;full_name:string;community_consent:boolean;event_gallery_consent:boolean}>>([]);
+  const [consentReason, setConsentReason] = useState("");
   const [section, setSection] = useState<Section>("feed");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,7 @@ export default function CommunityPage() {
   const canProposeEvent = actions.includes("EVENT_PROPOSE");
   const canApproveEvent = actions.includes("EVENT_APPROVE");
   const canRsvp = actions.includes("EVENT_RSVP");
+  const isParent = activeRole === "PARENT_SCHOOL" || activeRole === "PARENT_COLLEGE";
   const school = institutionType === "SCHOOL" || activeRole.includes("SCHOOL");
 
   const audienceOptions = useMemo(() => audiences.map((a, index) => ({
@@ -81,10 +84,11 @@ export default function CommunityPage() {
     if (!tenant || !institution) { setLoading(false); setError("Choose an institution assigned to your current role. Contact your Admin if the institution is missing."); return; }
     setLoading(true); setError(""); setDenied(false);
     try {
-      const [audienceRows, feedRows, eventRows] = await Promise.all([
+      const [audienceRows, feedRows, eventRows, childRows] = await Promise.all([
         communityApi.audiences(tenant,institution), communityApi.feed(tenant,institution), communityApi.events(tenant,institution),
+        isParent ? communityApi.photoConsents(tenant,institution) : Promise.resolve([]),
       ]);
-      setAudiences(audienceRows); setPosts(feedRows); setEvents(eventRows);
+      setAudiences(audienceRows); setPosts(feedRows); setEvents(eventRows); setChildren(childRows);
       if (!audienceChoice && audienceRows.length) setAudienceChoice(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
       if (!eventAudience && audienceRows.length) setEventAudience(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
       if (canModerate) setQueue(await communityApi.moderation(tenant,institution));
@@ -95,7 +99,7 @@ export default function CommunityPage() {
         ? "Your current role cannot access this Community area. Contact your institution Admin if you believe this is incorrect."
         : "Community could not be loaded. Check your connection and retry; contact your institution Admin if the problem continues.");
     } finally { setLoading(false); }
-  },[tenant,institution,canModerate,audienceChoice,eventAudience]);
+  },[tenant,institution,canModerate,isParent,audienceChoice,eventAudience]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
@@ -198,6 +202,15 @@ export default function CommunityPage() {
     finally{setBusy(false);}
   };
 
+  const updatePhotoConsent = async (studentId:string,scope:"COMMUNITY"|"EVENT_GALLERY",status:"GRANTED"|"WITHDRAWN") => {
+    if(!tenant||!institution)return;
+    if(status==="WITHDRAWN"&&!consentReason.trim()){setError("Add a reason before withdrawing photo consent.");return;}
+    setBusy(true);setError("");
+    try{await communityApi.recordPhotoConsent(tenant,institution,studentId,scope,status,status==="WITHDRAWN"?consentReason.trim():undefined);setConsentReason("");setSuccess(status==="GRANTED"?"Photo consent was recorded for this child. You can withdraw it later.":"Photo consent was withdrawn. New tagged photos will be blocked unless consent is granted again.");await load();}
+    catch{setError("Photo consent could not be recorded. Only a linked, verified guardian can grant or withdraw consent; contact your institution Admin if the link is incorrect.");}
+    finally{setBusy(false);}
+  };
+
   const addWordFilter = async () => {
     if(!tenant||!institution||wordFilter.trim().length<2){setError("Enter a filter term of at least two characters.");return;}
     setBusy(true);try{await communityApi.setWordFilter(tenant,institution,wordFilter.trim(),true);setWordFilter("");setSuccess("The moderation filter was saved. Matching posts and comments are flagged for review, not silently removed.");}
@@ -229,6 +242,23 @@ export default function CommunityPage() {
       {loading?<Panel title="Loading Community"><Spinner label="Loading posts, audiences and events" /></Panel>:null}
 
       {!loading&&section==="feed"&&<>
+        {isParent&&<Panel title="Children's photo consent" description="Only linked, verified guardians can grant or withdraw consent. Consent changes are recorded with who and when.">
+          {children.length===0?<EmptyState title="No linked children" description="No active guardian links were found for this institution. Contact your institution Admin if a link is missing." icon="users"/>:
+            children.map((child)=><div key={child.student_profile_id} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+              <strong>{child.full_name}</strong>
+              <p>Community photos: {child.community_consent?"Consent recorded":"No current consent"}</p>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                <Button size="sm" variant="secondary" disabled={busy||child.community_consent} onClick={()=>void updatePhotoConsent(child.student_profile_id,"COMMUNITY","GRANTED")}>Allow Community photos</Button>
+                <Button size="sm" variant="tertiary" disabled={busy||!child.community_consent||!consentReason.trim()} onClick={()=>void updatePhotoConsent(child.student_profile_id,"COMMUNITY","WITHDRAWN")}>Withdraw Community consent</Button>
+              </div>
+              <p>Event gallery photos: {child.event_gallery_consent?"Consent recorded":"No current consent"}</p>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                <Button size="sm" variant="secondary" disabled={busy||child.event_gallery_consent} onClick={()=>void updatePhotoConsent(child.student_profile_id,"EVENT_GALLERY","GRANTED")}>Allow event gallery photos</Button>
+                <Button size="sm" variant="tertiary" disabled={busy||!child.event_gallery_consent||!consentReason.trim()} onClick={()=>void updatePhotoConsent(child.student_profile_id,"EVENT_GALLERY","WITHDRAWN")}>Withdraw gallery consent</Button>
+              </div>
+            </div>)}
+          <TextField id="community-consent-reason" label="Reason for withdrawal (required to withdraw)" value={consentReason} onChange={(e)=>setConsentReason(e.target.value)} maxLength={1000}/>
+        </Panel>}
         {(canDirect||canSubmit)&&<Panel title="Create a post" description="Share text, photos or files with an audience you are authorised to reach.">
           <TextAreaField id="community-post-text" label="Post" value={postText} onChange={(e)=>setPostText(e.target.value)} rows={4} maxLength={10000} hint="Do not include a child's full name in an institution-wide post." />
           <SelectField id="community-post-audience" label="Audience" value={audienceChoice} onChange={(e)=>setAudienceChoice(e.target.value)} options={audienceOptions} />
