@@ -102,7 +102,7 @@ public class PayrollSensitiveAccessService {
                 """,rs->rs.next()?new PayslipView(rs.getObject("payroll_payslip_id",UUID.class),
                     rs.getObject("file_object_id",UUID.class),rs.getObject("staff_profile_id",UUID.class),
                     rs.getString("staff_code"),rs.getString("full_name"),
-                    YearMonth.from(rs.getDate("payroll_month").toLocalDate())):null,
+                    YearMonth.from(rs.getDate("payroll_month").toLocalDate()),institutionId):null,
                 tenantId,institutionId,runId,staffProfileId);
         if(row==null) throw new ResourceNotFoundException(
                 "Your payslip is not available for this month yet. Contact your institution Admin.");
