@@ -286,7 +286,7 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
-CREATE TRIGGER trg_community_public_student_name_guard BEFORE INSERT OR UPDATE OF status,post_text
+CREATE TRIGGER trg_community_public_student_name_guard BEFORE INSERT OR UPDATE
  ON app.community_post FOR EACH ROW EXECUTE FUNCTION app.fn_community_public_student_name_guard();
 
 CREATE OR REPLACE FUNCTION app.fn_community_comment_moderation_log()
@@ -403,6 +403,8 @@ CREATE OR REPLACE FUNCTION app.fn_community_flag_text()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 DECLARE v_institution uuid; v_text text; v_id uuid; v_type text; v_word text;
 BEGIN
+ IF TG_OP='UPDATE' AND TG_TABLE_NAME='community_post' AND NEW.post_text IS NOT DISTINCT FROM OLD.post_text THEN RETURN NEW; END IF;
+ IF TG_OP='UPDATE' AND TG_TABLE_NAME='community_comment' AND NEW.comment_text IS NOT DISTINCT FROM OLD.comment_text THEN RETURN NEW; END IF;
  IF TG_TABLE_NAME='community_post' THEN
   v_institution:=NEW.institution_id; v_text:=NEW.post_text; v_id:=NEW.community_post_id; v_type:='POST';
  ELSE
@@ -421,7 +423,7 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
-CREATE TRIGGER trg_community_post_word_filter AFTER INSERT OR UPDATE OF post_text ON app.community_post
+CREATE TRIGGER trg_community_post_word_filter AFTER INSERT OR UPDATE ON app.community_post
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_flag_text();
 CREATE TRIGGER trg_community_comment_word_filter AFTER INSERT OR UPDATE OF comment_text ON app.community_comment
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_flag_text();
