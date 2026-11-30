@@ -607,7 +607,7 @@ public class T10DomainService {
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryFines(UUID tenant,TenantPrincipal p,UUID institution) {
-        allow(tenant,p.userAccountId(),"FINE_COLLECT",institution);
+        allowAny(tenant,p.userAccountId(),institution,"FINE_COLLECT","CONCESSION_REQUEST","CONCESSION_APPROVE");
         return jdbc.queryForList("""
             SELECT f.id,f.circulation_id,f.amount,f.amount_paid,f.waived_amount,
                    (f.amount-f.amount_paid-f.waived_amount) AS outstanding,f.status,f.assessed_at,c.borrower_user_id,b.title
