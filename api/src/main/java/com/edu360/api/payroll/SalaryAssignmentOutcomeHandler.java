@@ -13,9 +13,9 @@ import com.edu360.api.exception.BusinessRuleViolationException;
 /** Makes an immutable salary revision effective only after its shared-inbox decision. */
 @Component
 public class SalaryAssignmentOutcomeHandler implements ApprovalOutcomeHandler {
-    public static final String SUBJECT_TYPE = "STAFF_SALARY_ASSIGNMENT";
-    public static final String PROCESS_SCHOOL = "STAFF_SALARY_CHANGE_SCHOOL";
-    public static final String PROCESS_COLLEGE = "STAFF_SALARY_CHANGE_COLLEGE";
+    public static final String SUBJECT_TYPE = "SALARY_CHANGE_REQUEST";
+    public static final String PROCESS_SCHOOL = "SALARY_CHANGE_SCHOOL";
+    public static final String PROCESS_COLLEGE = "SALARY_CHANGE_COLLEGE";
     private final JdbcTemplate jdbc;
 
     public SalaryAssignmentOutcomeHandler(JdbcTemplate jdbc) { this.jdbc = jdbc; }
