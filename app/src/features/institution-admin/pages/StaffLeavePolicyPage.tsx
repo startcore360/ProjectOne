@@ -288,7 +288,7 @@ export default function StaffLeavePolicyPage() {
               <div key={item.leaveTypeId} className="app-card app-stack">
                 <div className="app-inline-form">
                   <strong>{item.leaveCode}</strong>
-                  <span>{item.status === "ACTIVE" ? "Active" : "Inactive"}{item.isDefault ? " · Standard type" : " · Custom type"}</span>
+                  <span>{item.status === "ACTIVE" ? "Active" : "Retired"}{item.isDefault ? " · Standard type" : " · Custom type"}</span>
                 </div>
                 <TextField id={"leave-name-" + item.leaveTypeId} label="Leave type name"
                   value={typeNameDrafts[item.leaveTypeId] ?? item.leaveName}
@@ -301,7 +301,7 @@ export default function StaffLeavePolicyPage() {
                     <Button variant="danger" onClick={() => void deactivateLeaveType(item)} disabled={typeSaving}>
                       Deactivate
                     </Button>
-                  ) : <Notice tone="info" inline>Inactive. Historical leave and balances are retained.</Notice>}
+                  ) : <Notice tone="info" inline>Retired. Historical leave and balances are retained.</Notice>}
                 </div>
               </div>
             ))}
