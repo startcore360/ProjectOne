@@ -93,6 +93,13 @@ run edu360_v4_test 79_v41_academic_period_structures.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/79t_tests_academic_period_structures.sql" > /dev/null
 run edu360_v4_test 80_v41_rooms_and_subject_categories.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/80t_tests_rooms_and_subject_categories.sql" > /dev/null
+# Exercise C2 rollback ownership with migration 65 present, then reapply in numeric order.
+run edu360_v4_test 80r_v41_rooms_and_subject_categories_rollback.sql > /dev/null
+run edu360_v4_test 79r_v41_academic_period_structures_rollback.sql > /dev/null
+run edu360_v4_test 79_v41_academic_period_structures.sql > /dev/null
+run edu360_v4_test 80_v41_rooms_and_subject_categories.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/79t_tests_academic_period_structures.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/80t_tests_rooms_and_subject_categories.sql" > /dev/null
 run edu360_v4_test 81_v41_student_onboarding.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/81t_v41_student_onboarding.sql" > /dev/null
 run edu360_v4_test 82_v41_student_documents.sql > /dev/null
@@ -197,6 +204,10 @@ run edu360_v4_ref 77_v41_import_sign_in_sheet.sql > /dev/null
 run edu360_v4_ref 78_v41_email_outbox.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/77t_tests_import_sign_in_sheet.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/78t_tests_email_outbox.sql" > /dev/null
+run edu360_v4_ref 79_v41_academic_period_structures.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/79t_tests_academic_period_structures.sql" > /dev/null
+run edu360_v4_ref 80_v41_rooms_and_subject_categories.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/80t_tests_rooms_and_subject_categories.sql" > /dev/null
 run edu360_v4_ref 79_v41_academic_period_structures.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/79t_tests_academic_period_structures.sql" > /dev/null
 run edu360_v4_ref 80_v41_rooms_and_subject_categories.sql > /dev/null
