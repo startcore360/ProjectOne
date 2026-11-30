@@ -102,12 +102,12 @@ public class StaffDailyAttendanceService {
         LocalDate day = now.atZone(zone).toLocalDate();
         var policy = policyService.get(tenantId, institutionId, staffUserId, day);
         List<DailyRow> rows = jdbc.query("""
-            SELECT check_in_at,check_out_at,shift_start_at,shift_end_at,status
+            SELECT check_in_at,check_out_at,shift_start_at,shift_end_at,status,
+                   EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
+                            WHERE revision.tenant_id=staff_daily_attendance.tenant_id
+                              AND revision.daily_attendance_id=staff_daily_attendance.staff_daily_attendance_id) AS has_correction
               FROM app.staff_daily_attendance
              WHERE tenant_id=? AND institution_id=? AND staff_user_id=? AND attendance_date=?
-               AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
-                                WHERE revision.tenant_id=staff_daily_attendance.tenant_id
-                                  AND revision.daily_attendance_id=staff_daily_attendance.staff_daily_attendance_id)
              FOR UPDATE
             """, (rs, n) -> new DailyRow(
                 rs.getObject("check_in_at", java.time.OffsetDateTime.class) == null ? null
@@ -118,15 +118,19 @@ public class StaffDailyAttendanceService {
                     : rs.getObject("shift_start_at", java.time.OffsetDateTime.class).toLocalDateTime(),
                 rs.getObject("shift_end_at", java.time.OffsetDateTime.class) == null ? null
                     : rs.getObject("shift_end_at", java.time.OffsetDateTime.class).toLocalDateTime(),
-                rs.getString("status")), tenantId, institutionId, staffUserId, day);
+                rs.getString("status"),rs.getBoolean("has_correction")), tenantId, institutionId, staffUserId, day);
         if (rows.isEmpty() || rows.get(0).checkInAt() == null) {
             throw new BusinessRuleViolationException("CHECKOUT_WITHOUT_CHECKIN",
                     "You do not have a check-in recorded for this attendance day. Please contact your institution Admin.");
         }
         DailyRow row = rows.get(0);
+        if (row.hasCorrection()) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CORRECTED_USE_CORRECTION_REQUEST",
+                    "This attendance day has an approved correction. Submit another correction request for further changes.");
+        }
         if (row.checkOutAt() != null) {
             throw new BusinessRuleViolationException("ALREADY_CHECKED_OUT",
-                    "You have already checked out for this School day.");
+                    "You have already checked out for this attendance day.");
         }
         long worked = Math.min(1440, Math.max(0, Duration.between(row.checkInAt(), now).toMinutes()));
         LocalDateTime localNow = LocalDateTime.ofInstant(now, zone);
@@ -146,6 +150,9 @@ public class StaffDailyAttendanceService {
                    updated_at=now(),updated_by=?,row_version=row_version+1
              WHERE tenant_id=? AND institution_id=? AND staff_user_id=? AND attendance_date=?
                AND check_out_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
+                                WHERE revision.tenant_id=staff_daily_attendance.tenant_id
+                                  AND revision.daily_attendance_id=staff_daily_attendance.staff_daily_attendance_id)
             """, now, worked, calculated.name(), actorId, tenantId, institutionId, staffUserId, day);
         if (changed != 1) {
             throw new BusinessRuleViolationException("ALREADY_CHECKED_OUT",
@@ -163,6 +170,6 @@ public class StaffDailyAttendanceService {
     }
 
     record DailyRow(Instant checkInAt, Instant checkOutAt,
-            LocalDateTime shiftStart, LocalDateTime shiftEnd, String status) {}
+            LocalDateTime shiftStart, LocalDateTime shiftEnd, String status, boolean hasCorrection) {}
     public record CheckOutResult(Instant checkedOutAt, int workedMinutes, String status) {}
 }
