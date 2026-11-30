@@ -78,24 +78,52 @@ CREATE TRIGGER trg_community_event_alias_guard BEFORE INSERT OR UPDATE ON app.ev
 CREATE INDEX ix_community_event_list ON app.event(tenant_id,institution_id,status,starts_at);
 CREATE INDEX ix_community_event_audience ON app.event(tenant_id,institution_id,audience_kind,audience_target_id,status,starts_at);
 
-CREATE TABLE app.community_event_rsvp (
- tenant_id uuid NOT NULL, community_event_rsvp_id uuid NOT NULL, institution_id uuid NOT NULL,
- community_event_id uuid NOT NULL, user_id uuid NOT NULL,
- status text NOT NULL DEFAULT 'WAITLISTED', waitlist_position bigint,
- registered_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
- cancelled_at timestamptz,
- PRIMARY KEY(tenant_id,community_event_rsvp_id),
- UNIQUE(tenant_id,community_event_id,user_id),
+-- Extend the existing RSVP table with the C18 waitlist state; no parallel RSVP store.
+ALTER TABLE app.event_rsvp
+ ADD COLUMN community_event_id uuid,
+ ADD COLUMN user_id uuid,
+ ADD COLUMN waitlist_position bigint,
+ ADD COLUMN cancelled_at timestamptz;
+UPDATE app.event_rsvp
+ SET community_event_id=event_id,user_id=user_account_id,
+     cancelled_at=CASE WHEN status='CANCELLED' THEN updated_at ELSE NULL END;
+ALTER TABLE app.event_rsvp ALTER COLUMN community_event_id SET NOT NULL;
+ALTER TABLE app.event_rsvp ALTER COLUMN user_id SET NOT NULL;
+ALTER TABLE app.event_rsvp DROP CONSTRAINT ck_event_rsvp_status;
+ALTER TABLE app.event_rsvp ADD CONSTRAINT ck_event_rsvp_status
+ CHECK(status IN('REGISTERED','CONFIRMED','WAITLISTED','CANCELLED'));
+ALTER TABLE app.event_rsvp ADD CONSTRAINT uq_community_event_rsvp_user
+ UNIQUE(tenant_id,community_event_id,user_id);
+ALTER TABLE app.event_rsvp ADD CONSTRAINT fk_community_event_rsvp_event
  FOREIGN KEY(tenant_id,institution_id,community_event_id)
-  REFERENCES app.event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT,
- FOREIGN KEY(tenant_id,user_id) REFERENCES app.user_account(tenant_id,user_account_id) ON DELETE RESTRICT,
- CHECK(status IN('CONFIRMED','WAITLISTED','CANCELLED')),
- CHECK((status='WAITLISTED')=(waitlist_position IS NOT NULL)),
- CHECK((status='CANCELLED')=(cancelled_at IS NOT NULL))
-);
-CREATE INDEX ix_community_event_waitlist ON app.community_event_rsvp(tenant_id,community_event_id,waitlist_position)
+ REFERENCES app.event(tenant_id,institution_id,community_event_id) ON DELETE RESTRICT;
+ALTER TABLE app.event_rsvp ADD CONSTRAINT ck_community_event_rsvp_waitlist_position
+ CHECK((status='WAITLISTED')=(waitlist_position IS NOT NULL));
+CREATE INDEX ix_community_event_waitlist ON app.event_rsvp(tenant_id,community_event_id,waitlist_position)
  WHERE status='WAITLISTED';
-CREATE INDEX ix_community_event_confirmed ON app.community_event_rsvp(tenant_id,community_event_id,status);
+CREATE INDEX ix_community_event_confirmed ON app.event_rsvp(tenant_id,community_event_id,status);
+
+CREATE OR REPLACE FUNCTION app.fn_community_event_rsvp_alias_guard()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='INSERT' THEN
+  IF NEW.event_id IS NULL THEN NEW.event_id:=COALESCE(NEW.community_event_id,gen_random_uuid()); END IF;
+  IF NEW.community_event_id IS NULL THEN NEW.community_event_id:=NEW.event_id; END IF;
+  IF NEW.user_account_id IS NULL THEN NEW.user_account_id:=NEW.user_id; END IF;
+  IF NEW.user_id IS NULL THEN NEW.user_id:=NEW.user_account_id; END IF;
+ ELSE
+  IF NEW.community_event_id IS NULL THEN NEW.community_event_id:=NEW.event_id; END IF;
+  IF NEW.event_id IS NULL THEN NEW.event_id:=NEW.community_event_id; END IF;
+  IF NEW.user_id IS NULL THEN NEW.user_id:=NEW.user_account_id; END IF;
+  IF NEW.user_account_id IS NULL THEN NEW.user_account_id:=NEW.user_id; END IF;
+ END IF;
+ IF NEW.event_id IS DISTINCT FROM NEW.community_event_id OR NEW.user_account_id IS DISTINCT FROM NEW.user_id THEN
+  RAISE EXCEPTION 'COMMUNITY_EVENT_RSVP_ID_MISMATCH: RSVP identifiers must remain aligned' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER trg_community_event_rsvp_alias_guard BEFORE INSERT OR UPDATE ON app.event_rsvp
+ FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_rsvp_alias_guard();
 
 CREATE TABLE app.community_event_notification (
  tenant_id uuid NOT NULL, notification_id uuid NOT NULL, institution_id uuid NOT NULL,
@@ -162,7 +190,7 @@ BEGIN
   RAISE EXCEPTION 'COMMUNITY_EVENT_NOT_OPEN: the RSVP was not accepted because the event is not approved. Next: choose an approved event in your calendar. Contact your institution Admin if the event status is incorrect' USING ERRCODE='23514';
  END IF;
  IF TG_OP='INSERT' OR (TG_OP='UPDATE' AND NEW.status='WAITLISTED' AND OLD.status<>'WAITLISTED') THEN
-  SELECT count(*) INTO v_count FROM app.community_event_rsvp
+  SELECT count(*) INTO v_count FROM app.event_rsvp
    WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='CONFIRMED'
     AND community_event_rsvp_id<>NEW.community_event_rsvp_id;
   IF v_capacity IS NULL OR v_count<v_capacity THEN
@@ -176,19 +204,19 @@ BEGIN
  NEW.updated_at:=now();
  RETURN NEW;
 END $$;
-CREATE TRIGGER trg_community_event_rsvp_capacity BEFORE INSERT OR UPDATE OF status ON app.community_event_rsvp
+CREATE TRIGGER trg_community_event_rsvp_capacity BEFORE INSERT OR UPDATE OF status ON app.event_rsvp
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_event_rsvp_capacity();
 
 CREATE OR REPLACE FUNCTION app.fn_community_event_promote_waitlist()
 RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE v_next app.community_event_rsvp%ROWTYPE;
+DECLARE v_next app.event_rsvp%ROWTYPE;
 BEGIN
  IF OLD.status='CONFIRMED' AND NEW.status='CANCELLED' THEN
   SELECT * INTO v_next FROM app.community_event_rsvp
    WHERE tenant_id=NEW.tenant_id AND community_event_id=NEW.community_event_id AND status='WAITLISTED'
    ORDER BY waitlist_position,registered_at FOR UPDATE SKIP LOCKED LIMIT 1;
   IF FOUND THEN
-   UPDATE app.community_event_rsvp SET status='CONFIRMED',waitlist_position=NULL,updated_at=now()
+   UPDATE app.event_rsvp SET status='CONFIRMED',waitlist_position=NULL,updated_at=now()
     WHERE tenant_id=v_next.tenant_id AND community_event_rsvp_id=v_next.community_event_rsvp_id;
    INSERT INTO app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind)
     VALUES(NEW.tenant_id,gen_random_uuid(),NEW.institution_id,NEW.community_event_id,v_next.user_id,'WAITLIST_PROMOTED');
@@ -270,7 +298,7 @@ CREATE TRIGGER trg_community_event_moderation_log AFTER UPDATE OF status ON app.
 DO $$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['community_event_rsvp','community_event_notification',
+ FOREACH t IN ARRAY ARRAY['community_event_notification',
   'community_event_attendance','community_event_gallery_item','community_event_gallery_student_tag'] LOOP
   EXECUTE format('ALTER TABLE app.%I ENABLE ROW LEVEL SECURITY',t);
   EXECUTE format('ALTER TABLE app.%I FORCE ROW LEVEL SECURITY',t);
@@ -278,11 +306,10 @@ BEGIN
   EXECUTE format('CREATE POLICY p_institution ON app.%I AS RESTRICTIVE USING (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[])) WITH CHECK (institution_id IS NULL OR current_setting(''app.institution_scope'',true)=''ALL'' OR institution_id=ANY(string_to_array(NULLIF(current_setting(''app.institution_ids'',true),''''),'','')::uuid[]))',t);
  END LOOP;
 END $$;
-GRANT SELECT,INSERT,UPDATE ON app.community_event_rsvp TO edu_app;
 GRANT SELECT,INSERT,UPDATE ON app.community_event_notification TO edu_app;
 GRANT SELECT,INSERT,UPDATE ON app.community_event_attendance TO edu_app;
 GRANT SELECT,INSERT ON app.community_event_gallery_item,app.community_event_gallery_student_tag TO edu_app;
-GRANT SELECT ON app.community_event_rsvp,app.community_event_notification,
+GRANT SELECT ON app.event_rsvp,app.community_event_notification,
  app.community_event_attendance,app.community_event_gallery_item,app.community_event_gallery_student_tag TO edu_report;
 
 COMMIT;
