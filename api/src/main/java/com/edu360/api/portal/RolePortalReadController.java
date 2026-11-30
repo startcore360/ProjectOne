@@ -282,13 +282,15 @@ public class RolePortalReadController {
 
     @GetMapping("/guardian/children/{studentId}/fees")
     public ResponseEntity<List<Map<String,Object>>> guardianFees(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
-        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"FEE_VIEW_OWN");
+        StudentProfile s=linkedChild(tenantId,auth,studentId); TenantPrincipal p=principal(auth,tenantId);
+        requirePrimaryGuardianFeeLink(tenantId,p,s); authorizeOwn(tenantId,p,"FEE_VIEW_OWN");
         return ResponseEntity.ok(feeDues(tenantId,s));
     }
 
     @GetMapping("/guardian/children/{studentId}/receipts")
     public ResponseEntity<List<Map<String,Object>>> guardianReceipts(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
-        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"FEE_VIEW_OWN");
+        StudentProfile s=linkedChild(tenantId,auth,studentId); TenantPrincipal p=principal(auth,tenantId);
+        requirePrimaryGuardianFeeLink(tenantId,p,s); authorizeOwn(tenantId,p,"FEE_VIEW_OWN");
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT r.receipt_id AS item_key,p.payment_id AS payment_key,r.receipt_label,r.amount,r.issued_at,r.status
               FROM app.student_fee_account fa JOIN app.payment p ON p.tenant_id=fa.tenant_id AND p.institution_id=? AND p.student_fee_account_id=fa.student_fee_account_id
@@ -296,6 +298,23 @@ public class RolePortalReadController {
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND p.status='PAID' AND r.status='ISSUED'
              ORDER BY r.issued_at DESC
             """,s.getInstitutionId(),tenantId,s.getStudentProfileId()));
+    }
+
+    private void requirePrimaryGuardianFeeLink(UUID tenantId,TenantPrincipal guardian,StudentProfile child) {
+        Boolean primary = jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1
+                  FROM app.student_guardian_link gl
+                  JOIN app.guardian_profile gp
+                    ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
+                 WHERE gl.tenant_id=? AND gl.student_profile_id=?
+                   AND gl.status='ACTIVE' AND gl.is_primary=true
+                   AND gp.user_account_id=?
+            )
+            """,Boolean.class,tenantId,child.getStudentProfileId(),guardian.userAccountId());
+        if (!Boolean.TRUE.equals(primary)) {
+            throw new ResourceNotFoundException("Fee information is not available for this linked child.");
+        }
     }
 
     private List<Map<String,Object>> publishedResults(UUID tenantId,StudentProfile s) {
