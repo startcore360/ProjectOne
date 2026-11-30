@@ -1,0 +1,155 @@
+package com.edu360.api.payroll;
+
+import java.time.YearMonth;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+
+@Service
+public class PayrollSensitiveAccessService {
+    private final JdbcTemplate jdbc;
+    private final PayrollOwnerAccessGuard access;
+    private final PayrollSensitiveAccessAudit audit;
+    private final PermissionEvaluatorService permissions;
+    private PayrollBankDetailsReadPort bankDetails;
+
+    public PayrollSensitiveAccessService(JdbcTemplate jdbc, PayrollOwnerAccessGuard access,
+            PayrollSensitiveAccessAudit audit, PermissionEvaluatorService permissions) {
+        this.jdbc=jdbc; this.access=access; this.audit=audit; this.permissions=permissions;
+    }
+
+    @Autowired(required=false)
+    public void setBankDetailsReadPort(PayrollBankDetailsReadPort port) { this.bankDetails=port; }
+
+    @Transactional(readOnly=true)
+    public List<SalaryAssignmentView> salaryAssignments(UUID tenantId,TenantPrincipal principal,
+            UUID institutionId,UUID staffProfileId) {
+        RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
+        access.authorizeSalaryView(caller,institutionId,staffProfileId);
+        List<SalaryAssignmentView> rows=jdbc.query("""
+                SELECT a.staff_salary_assignment_id,a.effective_from,a.basic_amount,a.change_reason,
+                       COALESCE(d.decision,'PENDING') AS decision
+                  FROM app.staff_salary_assignment a
+                  LEFT JOIN app.staff_salary_assignment_decision d
+                    ON d.tenant_id=a.tenant_id AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
+                 WHERE a.tenant_id=? AND a.institution_id=? AND a.staff_profile_id=?
+                 ORDER BY a.effective_from DESC,a.revision_no DESC
+                """,(rs,row)->new SalaryAssignmentView(
+                    rs.getObject("staff_salary_assignment_id",UUID.class),
+                    rs.getDate("effective_from").toLocalDate(),rs.getBigDecimal("basic_amount"),
+                    rs.getString("decision"),rs.getString("change_reason")),
+                tenantId,institutionId,staffProfileId);
+        audit.record(tenantId,institutionId,staffProfileId,principal.userAccountId(),"SALARY_ASSIGNMENT");
+        return rows;
+    }
+
+    @Transactional
+    public List<PayslipView> adminPayslips(UUID tenantId,TenantPrincipal principal,
+            UUID institutionId,UUID runId) {
+        List<PayslipView> rows=jdbc.query("""
+                SELECT p.payroll_payslip_id,p.file_object_id,p.staff_profile_id,sp.staff_code,sp.full_name,
+                       r.payroll_month
+                  FROM app.payroll_payslip p
+                  JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id AND sp.staff_profile_id=p.staff_profile_id
+                  JOIN app.payroll_run r ON r.tenant_id=p.tenant_id AND r.payroll_run_id=p.payroll_run_id
+                 WHERE p.tenant_id=? AND p.institution_id=? AND p.payroll_run_id=?
+                 ORDER BY sp.staff_code
+                """,(rs,row)->new PayslipView(rs.getObject("payroll_payslip_id",UUID.class),
+                    rs.getObject("file_object_id",UUID.class),rs.getObject("staff_profile_id",UUID.class),
+                    rs.getString("staff_code"),rs.getString("full_name"),
+                    YearMonth.from(rs.getDate("payroll_month").toLocalDate())),
+                tenantId,institutionId,runId);
+        for(PayslipView row:rows) {
+            access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
+                    institutionId,row.staffProfileId());
+            audit.record(tenantId,institutionId,row.staffProfileId(),principal.userAccountId(),"PAYSLIP");
+        }
+        return rows;
+    }
+
+    @Transactional
+    public PayslipView ownPayslip(UUID tenantId,TenantPrincipal principal,UUID institutionId,UUID runId) {
+        RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
+        permissions.authorize(caller,"SELF_SERVICE_VIEW",RbacScope.institution(institutionId),
+                RbacTarget.of(principal.userAccountId()));
+        UUID staffProfileId=jdbc.query("""
+                SELECT staff_profile_id FROM app.staff_profile
+                 WHERE tenant_id=? AND user_account_id=? AND status='ACTIVE'
+                """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,principal.userAccountId());
+        if(staffProfileId==null) throw new ResourceNotFoundException(
+                "No staff payslip is available for this account. Contact your institution Admin.");
+        PayslipView row=jdbc.query("""
+                SELECT p.payroll_payslip_id,p.file_object_id,p.staff_profile_id,sp.staff_code,sp.full_name,
+                       r.payroll_month
+                  FROM app.payroll_payslip p
+                  JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id AND sp.staff_profile_id=p.staff_profile_id
+                  JOIN app.payroll_run r ON r.tenant_id=p.tenant_id AND r.payroll_run_id=p.payroll_run_id
+                 WHERE p.tenant_id=? AND p.institution_id=? AND p.payroll_run_id=? AND p.staff_profile_id=?
+                """,rs->rs.next()?new PayslipView(rs.getObject("payroll_payslip_id",UUID.class),
+                    rs.getObject("file_object_id",UUID.class),rs.getObject("staff_profile_id",UUID.class),
+                    rs.getString("staff_code"),rs.getString("full_name"),
+                    YearMonth.from(rs.getDate("payroll_month").toLocalDate())):null,
+                tenantId,institutionId,runId,staffProfileId);
+        if(row==null) throw new ResourceNotFoundException(
+                "Your payslip is not available for this month yet. Contact your institution Admin.");
+        audit.record(tenantId,institutionId,staffProfileId,principal.userAccountId(),"PAYSLIP");
+        return row;
+    }
+
+    @Transactional
+    public BankExport bankCsv(UUID tenantId,TenantPrincipal principal,UUID institutionId,UUID runId) {
+        if(bankDetails==null) throw new BusinessRuleViolationException("BANK_DETAILS_SOURCE_UNAVAILABLE",
+                "Staff bank details are not connected yet. Ask your institution Admin to complete the bank-details setup.");
+        List<BankLine> lines=jdbc.query("""
+                SELECT l.staff_profile_id,sp.staff_code,sp.full_name,l.net_amount
+                  FROM app.payroll_line l JOIN app.staff_profile sp
+                    ON sp.tenant_id=l.tenant_id AND sp.staff_profile_id=l.staff_profile_id
+                 WHERE l.tenant_id=? AND l.institution_id=? AND l.payroll_run_id=?
+                 ORDER BY sp.staff_code
+                """,(rs,row)->new BankLine(rs.getObject("staff_profile_id",UUID.class),
+                    rs.getString("staff_code"),rs.getString("full_name"),rs.getBigDecimal("net_amount")),
+                tenantId,institutionId,runId);
+        StringBuilder csv=new StringBuilder("Staff code,Staff name,Account holder,Bank name,Account number,IFSC,Net pay (INR)\r\n");
+        for(BankLine line:lines) {
+            access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
+                    institutionId,line.staffProfileId());
+            PayrollBankDetailsReadPort.BankDetails bank=bankDetails.findForStaff(
+                    tenantId,institutionId,line.staffProfileId()).orElseThrow(()->
+                    new BusinessRuleViolationException("STAFF_BANK_DETAILS_MISSING",
+                        "Bank details are missing for one or more staff members. Complete the bank details and try the export again."));
+            audit.record(tenantId,institutionId,line.staffProfileId(),principal.userAccountId(),"BANK_EXPORT");
+            csv.append(csv(line.staffCode())).append(',')
+                .append(csv(line.staffName())).append(',')
+                .append(csv(bank.accountHolder())).append(',')
+                .append(csv(bank.bankName())).append(',')
+                .append(csv(bank.accountNumber())).append(',')
+                .append(csv(bank.ifscCode())).append(',')
+                .append(csv(RupeeFormat.formatForPdf(line.netAmount()))).append("\r\n");
+        }
+        return new BankExport("payroll-bank-"+runId+".csv",csv.toString());
+    }
+
+    private static String csv(String value) {
+        String text=value==null?"":value;
+        return "\""+text.replace("\"","\\"")+"\u0022";
+    }
+
+    public record SalaryAssignmentView(UUID revisionId,java.time.LocalDate effectiveFrom,
+            java.math.BigDecimal basicAmount,String approvalStatus,String changeReason) {}
+    public record PayslipView(UUID payslipId,UUID fileId,UUID staffProfileId,String staffCode,
+            String staffName,YearMonth month) {}
+    public record BankExport(String filename,String csv) {}
+    private record BankLine(UUID staffProfileId,String staffCode,String staffName,java.math.BigDecimal netAmount) {}
+}
