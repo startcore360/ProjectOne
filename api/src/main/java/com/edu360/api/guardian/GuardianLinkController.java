@@ -34,14 +34,30 @@ import com.edu360.api.guardian.dto.LinkGuardianRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @RestController
-@RequiredArgsConstructor
 @Tag(name = "Guardian Links", description = "Endpoints for student guardian linkages and change approval [GUARDIAN_LINK, GUARDIAN_CHANGE_REQUEST, GUARDIAN_CHANGE_APPROVE]")
 public class GuardianLinkController {
 
-    private final GuardianLinkService guardianLinkService;\n    private final JdbcTemplate jdbc;\n    private final PermissionEvaluatorService permissions;\n    private final StudentProfileRepository students;
+    private final GuardianLinkService guardianLinkService;
+    private final JdbcTemplate jdbc;
+    private final PermissionEvaluatorService permissions;
+    private final StudentProfileRepository students;
+
+    @Autowired
+    public GuardianLinkController(GuardianLinkService guardianLinkService, JdbcTemplate jdbc,
+            PermissionEvaluatorService permissions, StudentProfileRepository students) {
+        this.guardianLinkService = guardianLinkService;
+        this.jdbc = jdbc;
+        this.permissions = permissions;
+        this.students = students;
+    }
+
+    /** Compatibility constructor for guardian-link unit tests. */
+    public GuardianLinkController(GuardianLinkService guardianLinkService) {
+        this(guardianLinkService, null, null, null);
+    }
 
     @GetMapping({
             "/v1/tenants/{tenantId}/guardian/children",
