@@ -219,6 +219,7 @@ public class GuardianLinkController {
                          ORDER BY rf.computed_at DESC LIMIT 1) AS attendance_percentage
                   FROM app.attendance_entry WHERE tenant_id=? AND institution_id=? AND enrollment_id=?
                     AND status<>'NOT_HELD'
+                HAVING count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE'))>0
                 """,tenantId,institutionId,enrollmentId,tenantId,institutionId,enrollmentId);
             case "results" -> jdbc.queryForList("""
                 SELECT ex.exam_name,r.total_marks,r.max_total_marks,r.percentage,r.overall_outcome,
@@ -283,6 +284,7 @@ public class GuardianLinkController {
                          WHERE rf.tenant_id=? AND rf.institution_id=? AND rf.enrollment_id=?
                          ORDER BY rf.computed_at DESC LIMIT 1) AS attendance_percentage
                   FROM app.attendance_entry WHERE tenant_id=? AND institution_id=? AND enrollment_id=?
+                HAVING count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE'))>0
                 """,tenantId,child.getInstitutionId(),e.get("enrollment_id"),tenantId,child.getInstitutionId(),e.get("enrollment_id")));
             return ResponseEntity.ok(jdbc.queryForList("""
                 SELECT ex.exam_name,r.total_marks,r.max_total_marks,r.percentage,r.overall_outcome,
