@@ -190,7 +190,7 @@ public class CommunityService {
         return jdbc.queryForList("select p.community_post_id,p.author_user_id,p.post_text,p.status,p.audience_kind,p.audience_target_id,p.published_at,p.created_at,p.is_pinned,"+
                 "(select count(*) from app.community_post_reaction r where r.tenant_id=p.tenant_id and r.community_post_id=p.community_post_id) as likes,"+
                 "(select count(*) from app.community_comment c where c.tenant_id=p.tenant_id and c.community_post_id=p.community_post_id and c.status='VISIBLE') as comments, "+
-                "coalesce((select jsonb_agg(jsonb_build_object('file_id',a.file_id,'original_filename',f.original_filename,'content_type',f.content_type)) from app.community_post_attachment a join app.file_object f on f.tenant_id=a.tenant_id and f.file_id=a.file_id where a.tenant_id=p.tenant_id and a.community_post_id=p.community_post_id),'[]'::jsonb) as attachments "+
+                "coalesce((select jsonb_agg(jsonb_build_object('file_id',a.file_id,'original_filename',f.original_filename,'content_type',f.content_type)) from app.community_post_attachment a join app.file_object f on f.tenant_id=a.tenant_id and f.file_id=a.file_id where a.tenant_id=p.tenant_id and a.community_post_id=p.community_post_id and not exists(select 1 from app.community_post_student_tag t where t.tenant_id=p.tenant_id and t.community_post_id=p.community_post_id and not app.fn_community_has_photo_consent(t.tenant_id,p.institution_id,t.student_profile_id,'COMMUNITY'))),'[]'::jsonb) as attachments "+
                 "from app.community_post p where p.tenant_id=? and p.institution_id=? and p.status='PUBLISHED' and ("+predicate+") "+
                 "order by p.is_pinned desc,p.published_at desc limit ?",parameters.toArray());
     }
