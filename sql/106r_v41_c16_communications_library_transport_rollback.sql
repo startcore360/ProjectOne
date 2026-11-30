@@ -12,6 +12,20 @@ ALTER TABLE app.transport_route DROP COLUMN IF EXISTS driver_user_id;
 ALTER TABLE app.vehicle DROP COLUMN IF EXISTS driver_user_id;
 
 DROP VIEW IF EXISTS app.v_library_overdue;
+CREATE OR REPLACE VIEW app.v_student_library_dues_flag WITH (security_invoker=true) AS
+ SELECT c.tenant_id,c.institution_id,c.borrower_user_id AS student_id,
+        bool_or(c.returned_at IS NULL OR c.status IN ('ISSUED','OVERDUE','LOST')
+          OR COALESCE(f.outstanding,0)>0) AS has_library_dues,
+        COALESCE(sum(COALESCE(f.outstanding,0) +
+          CASE WHEN c.returned_at IS NULL
+               THEN app.fn_library_fine_amount(c.tenant_id,c.institution_id,c.due_date)
+               ELSE 0 END),0)::numeric(12,2) AS outstanding_fine_balance
+ FROM app.book_circulation c
+ LEFT JOIN (SELECT circulation_id,sum(amount-amount_paid) AS outstanding
+            FROM app.library_fine WHERE status='OUTSTANDING' GROUP BY circulation_id) f
+   ON f.circulation_id=c.id
+ GROUP BY c.tenant_id,c.institution_id,c.borrower_user_id;
+GRANT SELECT ON app.v_student_library_dues_flag TO edu_app,edu_report;
 DROP INDEX IF EXISTS app.ix_book_circulation_overdue;
 ALTER TABLE app.book_circulation DROP CONSTRAINT IF EXISTS ck_book_circulation_renewal_count;
 ALTER TABLE app.book_circulation DROP COLUMN IF EXISTS renewal_count;
