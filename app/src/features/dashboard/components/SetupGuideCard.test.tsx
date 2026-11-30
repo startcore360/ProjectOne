@@ -24,6 +24,8 @@ describe("SetupGuideCard", () => {
   it("shows progress and points at the first open step", () => {
     renderCard();
     expect(screen.getByText(/1 of 3 steps done/i)).toBeInTheDocument();
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.getByText("Next")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: /setup progress/i })).toHaveAttribute("aria-valuenow", "33");
     expect(screen.getAllByRole("button", { name: "Do this next" })).toHaveLength(1);
     expect(screen.getByText("Upload one file.")).toBeInTheDocument();
