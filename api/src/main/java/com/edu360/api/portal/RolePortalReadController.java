@@ -192,9 +192,13 @@ public class RolePortalReadController {
               LEFT JOIN app.attendance_session ses ON ses.tenant_id=ts.tenant_id
                    AND ses.timetable_slot_id=ts.timetable_slot_id AND ses.attendance_date=CURRENT_DATE
              WHERE (
-                EXISTS (SELECT 1 FROM app.subject_allocation al
+                (EXISTS (SELECT 1 FROM app.subject_allocation al
                          WHERE al.tenant_id=ts.tenant_id AND al.institution_id=ts.institution_id AND al.subject_allocation_id=ts.subject_allocation_id
                            AND al.staff_assignment_id=os.staff_assignment_id AND al.status='ACTIVE')
+                 AND NOT EXISTS (SELECT 1 FROM app.substitute_assignment active_sub
+                            WHERE active_sub.tenant_id=ts.tenant_id AND active_sub.institution_id=ts.institution_id
+                              AND active_sub.subject_allocation_id=ts.subject_allocation_id
+                              AND CURRENT_DATE BETWEEN active_sub.start_date AND active_sub.end_date))
                 OR EXISTS (SELECT 1 FROM app.substitute_assignment sub
                             WHERE sub.tenant_id=ts.tenant_id AND sub.institution_id=ts.institution_id AND sub.subject_allocation_id=ts.subject_allocation_id
                               AND sub.substitute_staff_assignment_id=os.staff_assignment_id
