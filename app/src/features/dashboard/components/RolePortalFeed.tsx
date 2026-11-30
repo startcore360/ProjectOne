@@ -36,7 +36,7 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
   useEffect(()=>{ void load(); },[load]);
 
   return (
-    <Panel title={title} description={description}>
+    <Panel title={title} description={`${description} · READ ONLY`}>
       {loading && <div role="status" aria-busy="true" className="app-dashboard__data-status">Loading {title.toLowerCase()}…</div>}
       {!loading && error && (
         <div role="alert" className="app-dashboard__data-status">
