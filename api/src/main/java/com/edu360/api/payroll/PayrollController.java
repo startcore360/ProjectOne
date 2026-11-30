@@ -33,11 +33,12 @@ public class PayrollController {
     private final SalaryTemplateService templates;
     private final FileService files;
     private final SalaryAssignmentService salaryAssignments;
+    private final StaffPayoutBankAccountService bankAccounts;
 
     public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow,
             PayrollPayslipService payslips, PayrollSensitiveAccessService sensitiveAccess,
             PayrollAdjustmentService adjustments, StatutoryComponentService components, SalaryTemplateService templates,
-            FileService files, SalaryAssignmentService salaryAssignments) {
+            FileService files, SalaryAssignmentService salaryAssignments, StaffPayoutBankAccountService bankAccounts) {
         this.payroll = payroll;
         this.workflow = workflow;
         this.payslips = payslips;
@@ -47,6 +48,7 @@ public class PayrollController {
         this.templates = templates;
         this.files = files;
         this.salaryAssignments = salaryAssignments;
+        this.bankAccounts = bankAccounts;
     }
 
     @PostMapping("/drafts")
@@ -167,6 +169,19 @@ public class PayrollController {
                                 .filename(export.filename(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
                 .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
                 .body(export.csv().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/bank-accounts")
+    public ResponseEntity<java.util.List<StaffPayoutBankAccountService.AdminBankAccountView>> bankAccounts(
+            @PathVariable UUID tenantId,@PathVariable UUID institutionId,Authentication authentication) {
+        return ResponseEntity.ok(bankAccounts.adminAccounts(tenantId,principal(tenantId,authentication),institutionId));
+    }
+
+    @GetMapping("/bank-accounts/missing")
+    public ResponseEntity<java.util.List<StaffPayoutBankAccountService.AdminBankAccountView>> missingBankAccounts(
+            @PathVariable UUID tenantId,@PathVariable UUID institutionId,Authentication authentication) {
+        return ResponseEntity.ok(bankAccounts.adminAccounts(tenantId,principal(tenantId,authentication),institutionId)
+                .stream().filter(row->"MISSING".equals(row.status())).toList());
     }
 
     @GetMapping("/salary-templates")
