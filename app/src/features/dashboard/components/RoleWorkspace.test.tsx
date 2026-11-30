@@ -191,6 +191,13 @@ describe("RoleWorkspace", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: /Students: 4/ })).toBeInTheDocument());
   });
 
+  it("shows a denied page state without offering a futile retry", async () => {
+    vi.mocked(dashboardService.getSummary).mockRejectedValueOnce({ response: { status: 403 } });
+    renderWorkspace("SCHOOL_ADMIN");
+    expect(await screen.findByText("You don't have access to these dashboard figures. Contact your Admin if you need access.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
   it("loads institution-scoped metrics for College Admin", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
       totalStudents: 27, totalStaff: 9,
