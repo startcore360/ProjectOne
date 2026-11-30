@@ -1352,7 +1352,8 @@ public class TimetableGenerationService {
             SELECT role_code FROM app.role_definition
              WHERE tenant_id=? AND role_definition_id=? AND status='ACTIVE'
             """, String.class, tenantId, assignment.getRoleDefinitionId());
-        if (roleCode == null || !roleCode.toUpperCase(java.util.Locale.ROOT).contains("ADMIN")) {
+        if (roleCode == null || !Set.of("SCHOOL_ADMIN", "COLLEGE_ADMIN", "UNIVERSITY_ADMIN")
+                .contains(roleCode.toUpperCase(java.util.Locale.ROOT))) {
             throw new UnauthorizedException("Only an institution Admin can confirm publication of an automatic timetable draft. Ask your institution Admin to review and confirm the draft.");
         }
     }
