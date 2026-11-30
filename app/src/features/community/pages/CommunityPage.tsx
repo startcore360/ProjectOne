@@ -39,6 +39,7 @@ export default function CommunityPage() {
   const [photoConsent, setPhotoConsent] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [commentText, setCommentText] = useState<Record<string,string>>({});
+  const [commentReportReason, setCommentReportReason] = useState<Record<string,string>>({});
   const [reportText, setReportText] = useState<Record<string,string>>({});
   const [selectedEvent, setSelectedEvent] = useState("");
   const [eventTitle, setEventTitle] = useState("");
@@ -166,6 +167,14 @@ export default function CommunityPage() {
     setBusy(true);setError("");try{await communityApi.report(tenant,institution,post.community_post_id,reason);setReportText((old)=>({...old,[post.community_post_id]:""}));setSuccess("Your report was sent to the moderation queue. A moderator will review it; contact your institution Admin if urgent.");}
     catch{setError("The report could not be sent. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
+
+  const reportComment = async (commentId:string) => {
+    const reason=commentReportReason[commentId]?.trim();if(!tenant||!institution||!reason){setError("Add a reason before reporting this comment.");return;}
+    setBusy(true);setError("");
+    try{await communityApi.reportComment(tenant,institution,commentId,reason);setCommentReportReason((old)=>({...old,[commentId]:""}));setSuccess("Your comment report was sent to moderation. A moderator will review it; contact your institution Admin if urgent.");await load();}
+    catch{setError("The comment report could not be sent. Refresh and retry; contact your institution Admin if it continues.");}
+    finally{setBusy(false);}
+  };
   const proposeEvent = async () => {
     if(!tenant||!institution||!eventTitle.trim()||!eventPlace.trim()||!eventStarts||!eventEnds||!eventAudience){setError("Complete the event title, date and time, place and audience.");return;}
     if(new Date(eventEnds)<=new Date(eventStarts)){setError("The event end time must be after its start time.");return;}
@@ -288,8 +297,23 @@ export default function CommunityPage() {
             <p><Badge>{readable(post.audience_kind)}</Badge> <span>{post.likes} likes · {post.comments} comments</span></p>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
               {canComment&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void like(post)}>Like</Button>}
-              {canModerate&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>{const reason=window.prompt("Reason for pinning this post");if(reason)void communityApi.pin(tenant,institution,post.community_post_id,true,reason).then(load).catch(()=>setError("The pin could not be saved. Contact your institution Admin."));}}>Pin</Button>}
+              <Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void showComments(post)}>{expandedPost===post.community_post_id?"Hide comments":"View comments"}</Button>
+              {canApprovePost&&<div style={{display:"grid",gap:6}}>
+                <TextField id={`community-pin-reason-${post.community_post_id}`} label={post.is_pinned?"Reason to unpin":"Reason to pin"} value={pinReason} onChange={(e)=>setPinReason(e.target.value)} maxLength={1000}/>
+                <Button size="sm" variant="secondary" disabled={busy||!pinReason.trim()} onClick={()=>void communityApi.pin(tenant,institution,post.community_post_id,!post.is_pinned,pinReason.trim()).then(()=>{setPinReason("");return load();}).catch(()=>setError("The pin change could not be saved. Check your approval permission; contact your institution Admin if it continues."))}>{post.is_pinned?"Unpin post":"Pin post"}</Button>
+              </div>}
             </div>
+            {expandedPost===post.community_post_id&&<div style={{display:"grid",gap:8,marginTop:12}}>
+              {(postComments[post.community_post_id]??[]).length===0?<EmptyState title="No comments yet" description="Comments for this post will appear here." icon="message-circle"/>:
+                (postComments[post.community_post_id]??[]).map((item)=><div key={item.community_comment_id} style={{padding:"8px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+                  <p>{item.comment_text}</p>
+                  <small>{formatDate(item.created_at)}</small>
+                  {canComment&&<div style={{display:"grid",gap:6,marginTop:6}}>
+                    <TextField id={`comment-report-${item.community_comment_id}`} label="Report this comment" value={commentReportReason[item.community_comment_id]??""} onChange={(e)=>setCommentReportReason((old)=>({...old,[item.community_comment_id]:e.target.value}))} maxLength={1000}/>
+                    <Button size="sm" variant="tertiary" disabled={busy||!(commentReportReason[item.community_comment_id]??"").trim()} onClick={()=>void reportComment(item.community_comment_id)}>Report comment</Button>
+                  </div>}
+                </div>)}
+            </div>}
             {canComment&&<div style={{display:"grid",gap:8,marginTop:12}}>
               <TextField id={`community-comment-${post.community_post_id}`} label="Add a comment" value={commentText[post.community_post_id]??""} onChange={(e)=>setCommentText((old)=>({...old,[post.community_post_id]:e.target.value}))} maxLength={3000} />
               <Button size="sm" disabled={busy||!(commentText[post.community_post_id]??"").trim()} onClick={()=>void comment(post)}>Comment</Button>
