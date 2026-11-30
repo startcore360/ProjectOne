@@ -130,7 +130,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const quickActions = PRINCIPAL_ROLES.has(role.code)
     ? [
         { label: "Attendance", href: "/academic/attendance", description: "Review attendance registers and exceptions" },
-        { label: "Results", href: "/academic/report-cards", description: "Review academic outcomes and publication readiness" },
+        { label: "Results", href: "/academic/results", description: "Review results and publication readiness" },
         { label: "Notices", href: "/notices", description: "Institution-wide announcements and notices" },
       ]
     : TEACHING_ROLES.has(role.code)
@@ -159,7 +159,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
     PRINCIPAL_ROLES.has(role.code) || role.code === "MANAGEMENT" ? [
       { key: "studentAttendanceToday", label: "Attendance today", icon: "users" as IconName, href: "/academic/attendance" },
-      { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text" as IconName, href: "/academic/report-cards" },
+      { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text" as IconName, href: "/academic/results" },
       { key: "overdueFees", label: "Overdue fees", icon: "clock" as IconName, href: "/finance/invoices" },
       { key: "staffOnLeave", label: "Staff on leave", icon: "users" as IconName, href: "/university/institutions" },
       { key: "pendingApprovals", label: "Pending approvals", icon: "file-text" as IconName, href: "/approvals" },
