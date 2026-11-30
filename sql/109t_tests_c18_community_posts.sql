@@ -1,6 +1,6 @@
 -- C18 / 109 SQL contract tests. Authored for sql/run_all.sh; intentionally not executed here.
 DO $$
-DECLARE t text; r record;
+DECLARE t text; v_definition text;
 BEGIN
  FOREACH t IN ARRAY ARRAY['community_post','community_post_attachment','community_photo_consent_event',
   'community_post_student_tag','community_post_reaction','community_comment','community_post_report','community_comment_report',
