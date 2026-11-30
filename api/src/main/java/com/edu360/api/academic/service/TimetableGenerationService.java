@@ -268,7 +268,8 @@ public class TimetableGenerationService {
         UUID department = activeDepartment(tenantId, actor);
         authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT DISTINCT sp.staff_profile_id,sp.full_name,st.staff_assignment_id,st.designation,st.department_id
+            SELECT staff_profile_id,full_name,designation,department_id FROM (
+             SELECT DISTINCT ON (sp.staff_profile_id) sp.staff_profile_id,sp.full_name,st.designation,st.department_id
               FROM app.subject_allocation sa
               JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
                AND co.course_offering_id=sa.course_offering_id
