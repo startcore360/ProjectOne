@@ -71,6 +71,8 @@ public final class TimetableConstraintSolver {
                 .thenComparing(u -> u.demand().allocationId().toString())
                 .thenComparingInt(Unit::firstOrdinal)).toList();
         search.search(units, 0, new ArrayList<>(), new ArrayList<>(), 0);
+        List<Placement> improvedPlacements = localImprove(search.bestPlacements, safeDemands,
+                safeCells, safeLimits, safeRooms, safePins, safeExisting);
         List<Unplaced> unplaced = search.bestUnplaced;
         if (search.timedOut && search.bestScore == Integer.MAX_VALUE) {
             unplaced = safeDemands.stream().flatMap(d -> java.util.stream.IntStream.rangeClosed(1, d.periodsPerWeek())
@@ -78,9 +80,124 @@ public final class TimetableConstraintSolver {
                             "The generator reached its fixed search limit before it could place this period. Reduce the generation scope or review the scheduling constraints.")))
                     .toList();
         }
-        return new Result(List.copyOf(search.bestPlacements), List.copyOf(unplaced),
-                search.bestScore == Integer.MAX_VALUE ? 0 : search.bestScore,
+        return new Result(List.copyOf(improvedPlacements), List.copyOf(unplaced),
+                improvedPlacements.isEmpty() ? 0 : score(improvedPlacements, safeDemands, safeLimits, safeExisting),
                 search.timedOut, search.nodes);
+    }
+
+    /** Deterministic hill-climb pass over single-period lessons after the bounded search. */
+    private List<Placement> localImprove(List<Placement> initial, List<Demand> demands,
+            Map<UUID, List<Cell>> cellsByAllocation, Map<UUID, TeacherLimit> limits,
+            List<Room> rooms, List<Pin> pins, List<Existing> existing) {
+        List<Placement> current = new ArrayList<>(initial);
+        Map<UUID, Demand> byAllocation = new HashMap<>();
+        for (Demand demand : demands) byAllocation.put(demand.allocationId(), demand);
+        for (int pass = 0; pass < 3; pass++) {
+            boolean changed = false;
+            for (int index = 0; index < current.size(); index++) {
+                Placement original = current.get(index);
+                Demand demand = byAllocation.get(original.allocationId());
+                if (demand == null || demand.needsDoublePeriod()
+                        || pins.stream().anyMatch(pin -> demand.allocationId().equals(pin.allocationId()))) continue;
+                int bestScore = score(current, demands, limits, existing);
+                Placement best = original;
+                List<Cell> cells = cellsByAllocation.getOrDefault(demand.allocationId(), List.of()).stream()
+                        .sorted(Comparator.comparingInt(Cell::dayOfWeek).thenComparingInt(Cell::periodNo)).toList();
+                for (Cell cell : cells) {
+                    if (cell.dayOfWeek() == original.dayOfWeek() && cell.periodNo() == original.periodNo()) continue;
+                    Placement candidate = new Placement(original.allocationId(), original.sectionId(), original.subjectGroupId(),
+                            original.teacherId(), original.roomId(), cell.dayOfWeek(), cell.periodNo(), cell.startTime(), cell.endTime());
+                    if (!canMove(index, candidate, demand, current, limits, rooms, pins, existing)) continue;
+                    current.set(index, candidate);
+                    int candidateScore = score(current, demands, limits, existing);
+                    if (candidateScore < bestScore) {
+                        bestScore = candidateScore;
+                        best = candidate;
+                    }
+                }
+                current.set(index, best);
+                if (!best.equals(original)) changed = true;
+            }
+            if (!changed) break;
+        }
+        return List.copyOf(current);
+    }
+
+    private boolean canMove(int movingIndex, Placement candidate, Demand demand, List<Placement> placements,
+            Map<UUID, TeacherLimit> limits, List<Room> rooms, List<Pin> pins, List<Existing> existing) {
+        TeacherLimit limit = limits.getOrDefault(demand.teacherId(),
+                new TeacherLimit(Set.of(1, 2, 3, 4, 5), Set.of(), 6, 30));
+        Cell cell = new Cell(candidate.dayOfWeek(), candidate.periodNo(), candidate.startTime(), candidate.endTime());
+        if (!limit.workingDays().contains(cell.dayOfWeek()) || limit.unavailableSlots().contains(key(cell))) return false;
+        if (candidate.roomId() != null && demand.requiredRoomKind() != null
+                && rooms.stream().noneMatch(room -> candidate.roomId().equals(room.roomId())
+                    && demand.requiredRoomKind().equals(room.kind()))) return false;
+        if (pins.stream().anyMatch(pin -> pin.allocationId() == null && pin.dayOfWeek()==cell.dayOfWeek()
+                && pin.periodNo()==cell.periodNo()
+                && (sameTarget(demand.sectionId(),demand.subjectGroupId(),pin.sectionId(),pin.subjectGroupId())
+                    || (pin.roomId()!=null && pin.roomId().equals(candidate.roomId()))))) return false;
+
+        int teacherDay = 0, teacherWeek = 0, allocationDay = 0;
+        for (Existing booked : existing) {
+            if (booked.teacherId() != null && booked.teacherId().equals(candidate.teacherId())) {
+                teacherWeek++;
+                if (booked.dayOfWeek()==candidate.dayOfWeek()) teacherDay++;
+            }
+            if (sameTarget(demand.sectionId(),demand.subjectGroupId(),booked.sectionId(),booked.subjectGroupId())
+                    && booked.dayOfWeek()==candidate.dayOfWeek() && overlaps(candidate.startTime(),candidate.endTime(),booked.startTime(),booked.endTime())) return false;
+            if (booked.dayOfWeek()==candidate.dayOfWeek() && overlaps(candidate.startTime(),candidate.endTime(),booked.startTime(),booked.endTime())
+                    && (candidate.teacherId().equals(booked.teacherId())
+                        || (candidate.roomId()!=null && candidate.roomId().equals(booked.roomId())))) return false;
+        }
+        for (int i=0;i<placements.size();i++) {
+            if (i==movingIndex) continue;
+            Placement other=placements.get(i);
+            if (other.teacherId().equals(candidate.teacherId())) {
+                teacherWeek++;
+                if (other.dayOfWeek()==candidate.dayOfWeek()) teacherDay++;
+            }
+            if (other.allocationId().equals(candidate.allocationId()) && other.dayOfWeek()==candidate.dayOfWeek()) allocationDay++;
+            if (other.dayOfWeek()==candidate.dayOfWeek() && overlaps(candidate.startTime(),candidate.endTime(),other.startTime(),other.endTime())
+                    && (candidate.teacherId().equals(other.teacherId())
+                        || (candidate.roomId()!=null && candidate.roomId().equals(other.roomId()))
+                        || sameTarget(candidate.sectionId(),candidate.subjectGroupId(),other.sectionId(),other.subjectGroupId()))) return false;
+        }
+        if (teacherDay+1>limit.maxPeriodsPerDay() || teacherWeek+1>limit.maxPeriodsPerWeek()) return false;
+        return demand.maxPerDay()==null || allocationDay+1<=demand.maxPerDay();
+    }
+
+    private int score(List<Placement> placements, List<Demand> demands,
+            Map<UUID, TeacherLimit> limits, List<Existing> existing) {
+        Map<UUID,Demand> byAllocation=new HashMap<>();
+        for(Demand demand:demands)byAllocation.put(demand.allocationId(),demand);
+        Map<TeacherDay,Integer> teacherDaily=new HashMap<>();
+        for(Existing slot:existing)if(slot.teacherId()!=null)
+            teacherDaily.merge(new TeacherDay(slot.teacherId(),slot.dayOfWeek()),1,Integer::sum);
+        Map<AllocationDay,Integer> allocationDaily=new HashMap<>();
+        int total=0;
+        for(Placement placement:placements){
+            Demand demand=byAllocation.get(placement.allocationId());
+            if(demand==null)continue;
+            int dayLoad=teacherDaily.getOrDefault(new TeacherDay(demand.teacherId(),placement.dayOfWeek()),0);
+            total+=dayLoad*2;
+            if(allocationDaily.getOrDefault(new AllocationDay(demand.allocationId(),placement.dayOfWeek()),0)>0)total+=12;
+            int middle=cellsMiddlePeriod(demand,placement);
+            if("MORNING".equals(demand.preferredPartOfDay())&&placement.periodNo()>middle)total+=6;
+            if("AFTERNOON".equals(demand.preferredPartOfDay())&&placement.periodNo()<=middle)total+=6;
+            teacherDaily.merge(new TeacherDay(demand.teacherId(),placement.dayOfWeek()),1,Integer::sum);
+            allocationDaily.merge(new AllocationDay(demand.allocationId(),placement.dayOfWeek()),1,Integer::sum);
+        }
+        return total;
+    }
+
+    private int cellsMiddlePeriod(Demand demand, Placement placement) {
+        return placement.periodNo()/2;
+    }
+
+    private boolean overlaps(String startA,String endA,String startB,String endB) {
+        if(startA==null||endA==null||startB==null||endB==null)return false;
+        return LocalTime.parse(startA).isBefore(LocalTime.parse(endB))
+                && LocalTime.parse(startB).isBefore(LocalTime.parse(endA));
     }
 
     private List<Unit> buildUnits(List<Demand> demands, Map<UUID, List<Cell>> cellsByAllocation,
