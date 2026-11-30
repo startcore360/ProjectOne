@@ -557,33 +557,26 @@ public class TimetableGenerationService {
     private void validateDraftConflicts(UUID tenantId, UUID institutionId, UUID runId, UUID sessionId,
             String scopeType, UUID sectionId, UUID teacherId, UUID departmentId, LocalDate from, LocalDate through) {
         Integer internal = jdbc.queryForObject("""
-            SELECT count(*) FROM (
-             SELECT teacher_id,day_of_week,period_no FROM app.timetable_slot
-              WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND teacher_id IS NOT NULL
-              GROUP BY teacher_id,day_of_week,period_no HAVING count(*)>1
-             UNION ALL
-             SELECT room_id,day_of_week,period_no FROM app.timetable_slot
-              WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND room_id IS NOT NULL
-              GROUP BY room_id,day_of_week,period_no HAVING count(*)>1
-             UNION ALL
-             SELECT section_id,day_of_week,period_no FROM app.timetable_slot
-              WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND section_id IS NOT NULL
-              GROUP BY section_id,day_of_week,period_no HAVING count(*)>1
-             UNION ALL
-             SELECT subject_group_id,day_of_week,period_no FROM app.timetable_slot
-              WHERE tenant_id=? AND institution_id=? AND generation_run_id=? AND subject_group_id IS NOT NULL
-              GROUP BY subject_group_id,day_of_week,period_no HAVING count(*)>1
-            ) conflicts
-            """, Integer.class,
-            tenantId, institutionId, runId, tenantId, institutionId, runId,
-            tenantId, institutionId, runId, tenantId, institutionId, runId);
+            SELECT count(*) FROM app.timetable_slot a
+              JOIN app.timetable_slot b ON b.tenant_id=a.tenant_id AND b.institution_id=a.institution_id
+               AND b.generation_run_id=a.generation_run_id AND b.timetable_slot_id>a.timetable_slot_id
+               AND b.day_of_week=a.day_of_week
+               AND tsrange(date '2000-01-03'+a.start_time,date '2000-01-03'+a.end_time,'[)')
+                   && tsrange(date '2000-01-03'+b.start_time,date '2000-01-03'+b.end_time,'[)')
+               AND (a.teacher_id=b.teacher_id OR (a.room_id IS NOT NULL AND a.room_id=b.room_id)
+                 OR (a.section_id IS NOT NULL AND a.section_id=b.section_id)
+                 OR (a.subject_group_id IS NOT NULL AND a.subject_group_id=b.subject_group_id))
+             WHERE a.tenant_id=? AND a.institution_id=? AND a.generation_run_id=?
+            """, Integer.class, tenantId, institutionId, runId);
         if (internal != null && internal > 0) throw rule("TIMETABLE_DRAFT_CONFLICT", "The draft contains overlapping teacher, room or class periods. Generate a new draft before publishing.");
         String replacement = replacementConflictPredicate(scopeType, departmentId);
         String clashSql = """
             SELECT count(*) FROM app.timetable_slot n JOIN app.timetable_slot o
               ON o.tenant_id=n.tenant_id AND o.institution_id=n.institution_id
              AND o.academic_session_id=n.academic_session_id AND o.day_of_week=n.day_of_week
-             AND o.period_no=n.period_no AND o.timetable_slot_id<>n.timetable_slot_id
+             AND tsrange(date '2000-01-03'+o.start_time,date '2000-01-03'+o.end_time,'[)')
+                 && tsrange(date '2000-01-03'+n.start_time,date '2000-01-03'+n.end_time,'[)')
+             AND o.timetable_slot_id<>n.timetable_slot_id
              AND o.status IN ('DRAFT','PUBLISHED')
              AND (o.teacher_id=n.teacher_id OR (n.room_id IS NOT NULL AND o.room_id=n.room_id)
                OR (n.section_id IS NOT NULL AND o.section_id=n.section_id)
@@ -813,8 +806,8 @@ public class TimetableGenerationService {
             UUID sessionId, LocalDate from, LocalDate through, String scopeType, UUID sectionScope,
             UUID teacherScope, UUID departmentScope) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT ts.section_id,ts.subject_group_id,ts.teacher_id,ts.room_id,ts.day_of_week,ts.period_no,ts.status,
-                   pr.department_id
+            SELECT ts.section_id,ts.subject_group_id,ts.teacher_id,ts.room_id,ts.day_of_week,ts.period_no,
+                   ts.start_time,ts.end_time,ts.status,pr.department_id
               FROM app.timetable_slot ts
               LEFT JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
                AND sa.subject_allocation_id=ts.subject_allocation_id
@@ -842,7 +835,8 @@ public class TimetableGenerationService {
             if (replacing) continue;
             result.add(new TimetableConstraintSolver.Existing(section, (UUID) row.get("subject_group_id"),
                     teacher, (UUID) row.get("room_id"), ((Number) row.get("day_of_week")).intValue(),
-                    ((Number) row.get("period_no")).intValue()));
+                    ((Number) row.get("period_no")).intValue(), row.get("start_time").toString(),
+                    row.get("end_time").toString()));
         }
         return result;
     }
