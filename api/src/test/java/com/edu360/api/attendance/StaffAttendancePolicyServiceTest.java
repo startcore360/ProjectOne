@@ -22,7 +22,6 @@ class StaffAttendancePolicyServiceTest {
 
     @Test
     void rejectsNonSaturdayAnchorAndInvalidThresholdBoundaries() {
-        var nonSaturday = valid();
         assertThatThrownBy(() -> StaffAttendancePolicyService.validate(
                 new StaffAttendancePolicyService.PolicyRequest(5,10,180,360,List.of(7),true,
                         LocalDate.of(2026,11,8),LocalTime.of(8,0),LocalTime.of(16,0),"Asia/Kolkata")))
