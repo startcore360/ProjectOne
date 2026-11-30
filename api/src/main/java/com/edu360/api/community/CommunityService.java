@@ -311,9 +311,16 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> moderationQueue(RbacPrincipal p,UUID institution){
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",null);
-        return jdbc.queryForList("select object_type,object_id,flag_reason,status,created_at from app.community_moderation_queue where tenant_id=? and institution_id=? and status='OPEN' " +
-                "union all select 'REPORT' as object_type,community_post_report_id as object_id,report_reason as flag_reason,status,created_at from app.community_post_report where tenant_id=? and institution_id=? and status='OPEN' " +
-                "union all select 'REPORT' as object_type,community_comment_report_id as object_id,report_reason as flag_reason,status,created_at from app.community_comment_report where tenant_id=? and institution_id=? and status='OPEN' order by created_at",
+        return jdbc.queryForList("select q.object_type,q.object_id,q.flag_reason,q.status,q.created_at,q.object_type as target_type,q.object_id as target_id,"+
+                "case when q.object_type='POST' then (select post_text from app.community_post x where x.tenant_id=q.tenant_id and x.institution_id=q.institution_id and x.community_post_id=q.object_id) "+
+                "else (select comment_text from app.community_comment x where x.tenant_id=q.tenant_id and x.institution_id=q.institution_id and x.community_comment_id=q.object_id) end as content_excerpt "+
+                "from app.community_moderation_queue q where q.tenant_id=? and q.institution_id=? and q.status='OPEN' "+
+                "union all select 'REPORT' as object_type,r.community_post_report_id as object_id,r.report_reason as flag_reason,r.status,r.created_at,'POST' as target_type,r.community_post_id as target_id,"+
+                "(select post_text from app.community_post x where x.tenant_id=r.tenant_id and x.institution_id=r.institution_id and x.community_post_id=r.community_post_id) as content_excerpt "+
+                "from app.community_post_report r where r.tenant_id=? and r.institution_id=? and r.status='OPEN' "+
+                "union all select 'REPORT' as object_type,r.community_comment_report_id as object_id,r.report_reason as flag_reason,r.status,r.created_at,'COMMENT' as target_type,r.community_comment_id as target_id,"+
+                "(select comment_text from app.community_comment x where x.tenant_id=r.tenant_id and x.institution_id=r.institution_id and x.community_comment_id=r.community_comment_id) as content_excerpt "+
+                "from app.community_comment_report r where r.tenant_id=? and r.institution_id=? and r.status='OPEN' order by created_at",
                 p.tenantId(),institution,p.tenantId(),institution,p.tenantId(),institution);
     }
 
