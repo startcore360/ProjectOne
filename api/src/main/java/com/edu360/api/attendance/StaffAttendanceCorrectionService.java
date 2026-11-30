@@ -65,7 +65,9 @@ public class StaffAttendanceCorrectionService {
                 || (request.checkInAt() == null && request.checkOutAt() == null)
                 || (request.checkOutAt() != null && request.checkInAt() == null)
                 || (request.checkOutAt() != null && request.checkInAt() != null
-                    && request.checkOutAt().isBefore(request.checkInAt()))) {
+                    && request.checkOutAt().isBefore(request.checkInAt()))
+                || (request.checkInAt() != null && request.checkInAt().isAfter(Instant.now()))
+                || (request.checkOutAt() != null && request.checkOutAt().isAfter(Instant.now()))) {
             throw new BusinessRuleViolationException("INVALID_ATTENDANCE_CORRECTION",
                     "Choose a School day, provide a corrected check-in time when correcting check-out, and enter a reason of 10 to 1000 characters.");
         }
