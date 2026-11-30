@@ -30,9 +30,19 @@ const humanize = (value: string) => value.replaceAll("_", " ").toLowerCase()
 export default function PayrollPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { can, loading: permissionsLoading } = useTenantAccess();
-  const allowed = can("STAFF_RECORD_MANAGE") || can("STAFF_RECORD_VIEW")
-    || can("SALARY_STRUCTURE_EDIT") || can("SALARY_INDIVIDUAL_VIEW")
-    || can("PAYROLL_GENERATE") || can("PAYROLL_VERIFY") || can("PAYROLL_APPROVE_TOTALS");
+  const activeRoleCode = useAppSelector((state) => state.tenantPermissions.current?.activeRoleCode);
+  const isOwnerPost = ["MANAGEMENT", "UNIVERSITY_ADMIN", "SCHOOL_ADMIN", "COLLEGE_ADMIN"].includes(activeRoleCode ?? "");
+  const canManageStructure = can("SALARY_STRUCTURE_EDIT") || (isOwnerPost && can("STAFF_RECORD_MANAGE"));
+  const canViewIndividualSalary = can("SALARY_INDIVIDUAL_VIEW") || (isOwnerPost && can("STAFF_RECORD_VIEW"));
+  const canRunPayroll = can("PAYROLL_GENERATE") || (isOwnerPost && can("STAFF_RECORD_MANAGE"));
+  const allowed = canManageStructure || canViewIndividualSalary;
+  const tabItems = [
+    ...(canManageStructure ? [{ id: "salary", label: "Salary setup" }] : []),
+    ...(canViewIndividualSalary && canRunPayroll ? [{ id: "run", label: "Payroll run" }] : []),
+    ...(canViewIndividualSalary ? [{ id: "payslips", label: "Payslips" }, { id: "bank", label: "Bank export" }] : []),
+  ];
+  const activeTab: TabId = tabItems.some((item) => item.id === tab)
+    ? tab : ((tabItems[0]?.id as TabId | undefined) ?? "salary");
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [institutionId, setInstitutionId] = useState("");
   const [tab, setTab] = useState<TabId>("salary");
