@@ -1,4 +1,20 @@
 BEGIN;
+
+-- Payslip PDF is a distinct protected file purpose; preserve the current allow-list.
+DO $purpose$
+DECLARE v_def text;
+BEGIN
+ SELECT pg_get_constraintdef(oid) INTO v_def FROM pg_constraint
+  WHERE conrelid='app.file_object'::regclass AND conname='ck_file_object_purpose';
+ IF v_def IS NULL OR position('ARRAY[' IN v_def)=0 THEN
+   RAISE EXCEPTION 'CK_FILE_OBJECT_PURPOSE_UNEXPECTED: %',coalesce(v_def,'<missing>');
+ END IF;
+ IF position('''PAYSLIP''' IN v_def)=0 THEN
+   ALTER TABLE app.file_object DROP CONSTRAINT ck_file_object_purpose;
+   EXECUTE 'ALTER TABLE app.file_object ADD CONSTRAINT ck_file_object_purpose '
+     || replace(v_def,'ARRAY[','ARRAY[''PAYSLIP''::text, ');
+ END IF;
+END $purpose$;
 ALTER TABLE app.payroll_run ADD COLUMN payment_reference text;
 ALTER TABLE app.payroll_run ADD COLUMN payment_date date;
 ALTER TABLE app.payroll_run ADD COLUMN finalised_by uuid;
