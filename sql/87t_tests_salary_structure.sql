@@ -48,6 +48,30 @@ BEGIN
   INSERT INTO app.staff_salary_assignment_decision(tenant_id,salary_assignment_decision_id,institution_id,
     staff_salary_assignment_id,approval_request_id,decision,decision_note,decided_by)
     VALUES(t,'11111111-1111-4111-8111-111111111117',i,r,a,'APPROVED','C6 SQL fixture decision',u);
+  INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
+    subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
+    VALUES(t,'11111111-1111-4111-8111-111111111118',i,'SALARY_CHANGE_SCHOOL','SALARY_CHANGE_REQUEST',
+      '11111111-1111-4111-8111-111111111119',u,'SCHOOL_ADMIN','PENDING',u,u),
+          (t,'11111111-1111-4111-8111-111111111120',i,'SALARY_CHANGE_SCHOOL','SALARY_CHANGE_REQUEST',
+      '11111111-1111-4111-8111-111111111121',u,'SCHOOL_ADMIN','PENDING',u,u);
+  INSERT INTO app.staff_salary_assignment(tenant_id,staff_salary_assignment_id,institution_id,staff_profile_id,
+    revision_no,effective_from,basic_amount,approval_request_id,change_reason,created_by)
+    VALUES(t,'11111111-1111-4111-8111-111111111119',i,s,2,DATE '2026-02-01',1500,
+      '11111111-1111-4111-8111-111111111118','Pending C6 SQL fixture',u),
+          (t,'11111111-1111-4111-8111-111111111121',i,s,3,DATE '2026-03-01',2000,
+      '11111111-1111-4111-8111-111111111120','Rejected C6 SQL fixture',u);
+  INSERT INTO app.staff_salary_assignment_decision(tenant_id,salary_assignment_decision_id,institution_id,
+    staff_salary_assignment_id,approval_request_id,decision,decision_note,decided_by)
+    VALUES(t,'11111111-1111-4111-8111-111111111122',i,
+      '11111111-1111-4111-8111-111111111121','11111111-1111-4111-8111-111111111120',
+      'REJECTED','Rejected C6 SQL fixture',u);
+  SELECT count(*) INTO n FROM app.staff_salary_assignment a
+    JOIN app.staff_salary_assignment_decision d
+      ON d.tenant_id=a.tenant_id AND d.institution_id=a.institution_id
+     AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
+     AND d.approval_request_id=a.approval_request_id AND d.decision='APPROVED'
+   WHERE a.tenant_id=t AND a.institution_id=i AND a.staff_profile_id=s;
+  IF n<>1 THEN RAISE EXCEPTION 'DB-C6-87-14: pending or rejected salary revisions became effective'; END IF;
 END
 $fixture$;
 
