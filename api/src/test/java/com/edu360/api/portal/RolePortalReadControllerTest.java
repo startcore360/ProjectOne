@@ -51,7 +51,7 @@ class RolePortalReadControllerTest {
         when(profile.getInstitutionId()).thenReturn(institution);
         when(profile.getStatus()).thenReturn("ACTIVE");
         when(students.findByTenantIdAndUserAccountId(tenant,user)).thenReturn(java.util.Optional.of(profile));
-        when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(child))).thenReturn(true);
+        when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(institution),eq(child))).thenReturn(true);
     }
 
     @Test
@@ -59,8 +59,8 @@ class RolePortalReadControllerTest {
         when(jdbc.queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(child))).thenReturn(List.of());
         controller.studentResults(tenant,authentication);
         verify(permissions).authorize(any(),eq("RESULT_VIEW_OWN"),any(),any());
-        verify(jdbc).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(child));
-        verify(jdbc).queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(child));
+        verify(jdbc).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(institution),eq(child));
+        verify(jdbc).queryForList(contains("r.status='PUBLISHED'"),eq(tenant),eq(institution),eq(child));
     }
 
     @Test
@@ -68,7 +68,16 @@ class RolePortalReadControllerTest {
         when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(child))).thenReturn(false);
         assertThrows(com.edu360.api.exception.UnauthorizedException.class,
                 () -> controller.studentResults(tenant,authentication));
-        verify(jdbc,never()).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(child));
+        verify(jdbc,never()).queryForList(contains("JOIN app.result_publication"),eq(tenant),eq(institution),eq(child));
+    }
+
+    @Test
+    void crossTenantPortalRequestIsRejectedBeforeProfileLookup() {
+        TenantPrincipal otherTenant = new TenantPrincipal(UUID.randomUUID(),user,UserType.STUDENT,"Student",false);
+        Authentication otherAuth = new UsernamePasswordAuthenticationToken(otherTenant,null);
+        assertThrows(com.edu360.api.exception.UnauthorizedException.class,
+                () -> controller.studentResults(tenant,otherAuth));
+        verify(students,never()).findByTenantIdAndUserAccountId(any(),any());
     }
 
     @Test
