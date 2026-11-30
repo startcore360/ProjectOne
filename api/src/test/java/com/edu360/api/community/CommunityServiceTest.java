@@ -60,6 +60,32 @@ class CommunityServiceTest {
     }
 
     @Test
+    void feedReturnsOnlyTheServerResolvedAudienceAndKeepsInstitutionScopeInTheQuery(){
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
+        UUID permittedSection=UUID.randomUUID(),otherSection=UUID.randomUUID();
+        com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
+                "LIST",java.util.Set.of(institution),"CLASS_TEACHER",com.edu360.api.rbac.ScopeType.INSTITUTION);
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
+        Map<String,Object> permitted=new java.util.HashMap<>();
+        permitted.put("community_post_id",UUID.randomUUID());permitted.put("audience_kind","SECTION");permitted.put("audience_target_id",permittedSection);
+        Map<String,Object> other=new java.util.HashMap<>();
+        other.put("community_post_id",UUID.randomUUID());other.put("audience_kind","SECTION");other.put("audience_target_id",otherSection);
+        when(audiences.resolve(any(),eq(institution))).thenReturn(List.of(
+                new CommunityAudienceResolver.Audience(institution,"SECTION",permittedSection)));
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(permitted,other));
+
+        try {
+            var result=service().feed(new RbacPrincipal(tenant,user),institution);
+            assertThat(result).containsExactly(permitted);
+            org.mockito.ArgumentCaptor<String> sql=org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(jdbc).queryForList(sql.capture(),any(Object[].class));
+            assertThat(sql.getValue()).contains("p.tenant_id=?").contains("p.institution_id=?");
+        } finally {
+            com.edu360.api.tenant.TenantContext.clear();
+        }
+    }
+
+    @Test
     void reportUsesTheLikeCommentPermissionMapping(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),post=UUID.randomUUID();
         Map<String,Object> audienceRow=new java.util.HashMap<>();
