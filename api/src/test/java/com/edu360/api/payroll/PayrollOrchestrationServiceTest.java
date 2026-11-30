@@ -28,7 +28,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 @ExtendWith(MockitoExtension.class)
 class PayrollOrchestrationServiceTest {
     @Mock org.springframework.jdbc.core.JdbcTemplate jdbc;
-    @Mock PermissionEvaluatorService permissions;
+    @Mock PayrollOwnerAccessGuard access;
     @Mock PayrollAttendanceReadPort attendance;
     @Mock PayrollLeaveReadPort leave;
     @Mock InstitutionWorkingDayReadPort calendar;
@@ -41,7 +41,6 @@ class PayrollOrchestrationServiceTest {
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), actor = UUID.randomUUID(), run = UUID.randomUUID();
         YearMonth month = YearMonth.of(2026, 11);
         TenantPrincipal principal = new TenantPrincipal(tenant, actor, null, null, false);
-        when(permissions.isOwnerPost(any())).thenReturn(false);
         when(jdbc.update(anyString(), eq(tenant), any(UUID.class), eq(institution), eq(month.atDay(1)), eq(actor)))
                 .thenReturn(0);
         when(jdbc.queryForObject(contains("SELECT payroll_run_id"), eq(UUID.class),
