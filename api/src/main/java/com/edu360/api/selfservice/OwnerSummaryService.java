@@ -77,19 +77,22 @@ public class OwnerSummaryService {
         MapSqlParameterSource p = new MapSqlParameterSource("tenantId", tenantId);
         UUID institutionId = dashboardInstitution(tenantId);
         if (institutionId != null) p.addValue("institutionId", institutionId);
-        Long students = safe("students", () -> count(
-                "SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p));
-        Long staff = safe("staff", () -> count(institutionId == null
-                ? "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'"
-                : "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p));
-
         RbacPrincipal rbac = new RbacPrincipal(tenantId, caller.userAccountId());
+        boolean canViewStudents = allowed(rbac, "STUDENT_SEARCH", institutionId);
+        boolean canViewStaff = allowed(rbac, "STAFF_RECORD_VIEW", institutionId);
+        Long students = canViewStudents ? safe("students", () -> count(
+                "SELECT count(*) FROM app.student_profile WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId), p)) : null;
+        Long staff = canViewStaff ? safe("staff", () -> count(institutionId == null
+                ? "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE'"
+                : "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE'", p)) : null;
         boolean canSeeMoney = allowed(rbac, "LEDGER_VIEW", institutionId);
         Money money = canSeeMoney ? safe("money", () -> money(p)) : null;
         List<SetupStep> setup = institutionId != null && allowed(rbac, "STRUCTURE_MANAGE", institutionId)
                 ? setup(p, tenantId, institutionId, students, staff, activeSections) : null;
 
         Map<String, MetricResult> metrics = new LinkedHashMap<>();
+        metrics.put("students", students == null ? (canViewStudents ? MetricResult.error() : MetricResult.denied()) : MetricResult.success(students));
+        metrics.put("staff", staff == null ? (canViewStaff ? MetricResult.error() : MetricResult.denied()) : MetricResult.success(staff));
         add(metrics, "pendingAdmissions", rbac, "APPLICATION_VERIFY", institutionId,
                 () -> count("SELECT count(*) FROM app.admission_application WHERE tenant_id=:tenantId AND verification_status='PENDING' AND status IN ('SUBMITTED','SCRUTINIZED')" + institutionFilter("institution_id", institutionId), p));
         add(metrics, "documentsPending", rbac, "STUDENT_DOCUMENT_VERIFY", institutionId,
