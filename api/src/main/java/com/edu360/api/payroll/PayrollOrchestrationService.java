@@ -172,7 +172,7 @@ public class PayrollOrchestrationService {
         }
     }
 
-    private List<SalaryRevision> approvedRevisions(UUID tenantId, UUID institutionId, UUID staffId, YearMonth month) {
+    List<SalaryRevision> approvedRevisions(UUID tenantId, UUID institutionId, UUID staffId, YearMonth month) {
         return jdbc.query("""
                 SELECT a.staff_salary_assignment_id,a.revision_no,a.effective_from,a.effective_to,a.basic_amount
                   FROM app.staff_salary_assignment a
@@ -298,7 +298,7 @@ public class PayrollOrchestrationService {
 
     private record StaffMember(UUID id, UUID userId, String staffCode, String fullName,
             LocalDate joinedOn, LocalDate leftOn, LocalDate assignmentFrom, LocalDate assignmentTo) {}
-    private record SalaryRevision(UUID id,int revisionNo,LocalDate effectiveFrom,LocalDate effectiveTo,BigDecimal basicAmount) {}
+    record SalaryRevision(UUID id,int revisionNo,LocalDate effectiveFrom,LocalDate effectiveTo,BigDecimal basicAmount) {}
     private record ComponentRule(String kind, BigDecimal amount, BigDecimal percentage) {}
     private record SalaryMix(BigDecimal basicMonthly, List<PayrollCalculationService.SalaryComponent> earnings,
             List<PayrollCalculationService.SalaryComponent> deductions) {}
