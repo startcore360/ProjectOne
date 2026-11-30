@@ -241,6 +241,7 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: /Staff on leave: 3/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Pending approvals: 5/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Substitutes needed today: 2/ })).toBeInTheDocument();
+    expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
   });
 
   it("loads the active institution's figures for a College Admin in a university group", async () => {
