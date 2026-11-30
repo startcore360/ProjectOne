@@ -130,8 +130,8 @@ public final class TimetableConstraintSolver {
                 if (second == null) continue;
                 for (Room room : roomChoices) {
                     if (matchesPin(first, room.roomId(), forcedPin)
-                            && !blockedByPin(demand, first, pins)
-                            && !blockedByPin(demand, second, pins)
+                            && !blockedByPin(demand, first, room.roomId(), pins)
+                            && !blockedByPin(demand, second, room.roomId(), pins)
                             && limit.workingDays().contains(first.dayOfWeek())
                             && limit.workingDays().contains(second.dayOfWeek())
                             && !limit.unavailableSlots().contains(key(first))
@@ -142,7 +142,7 @@ public final class TimetableConstraintSolver {
             } else {
                 for (Room room : roomChoices) {
                     if (matchesPin(first, room.roomId(), forcedPin)
-                            && !blockedByPin(demand, first, pins)
+                            && !blockedByPin(demand, first, room.roomId(), pins)
                             && limit.workingDays().contains(first.dayOfWeek())
                             && !limit.unavailableSlots().contains(key(first))) {
                         result.add(new Candidate(List.of(first), room.roomId()));
@@ -162,10 +162,11 @@ public final class TimetableConstraintSolver {
                 && (forcedPin.roomId() == null || Objects.equals(forcedPin.roomId(), roomId)));
     }
 
-    private boolean blockedByPin(Demand demand, Cell cell, List<Pin> pins) {
+    private boolean blockedByPin(Demand demand, Cell cell, UUID roomId, List<Pin> pins) {
         return pins.stream().anyMatch(p -> p.allocationId() == null
-                && sameTarget(demand.sectionId(), demand.subjectGroupId(), p.sectionId(), p.subjectGroupId())
-                && p.dayOfWeek() == cell.dayOfWeek() && p.periodNo() == cell.periodNo());
+                && p.dayOfWeek() == cell.dayOfWeek() && p.periodNo() == cell.periodNo()
+                && (sameTarget(demand.sectionId(), demand.subjectGroupId(), p.sectionId(), p.subjectGroupId())
+                    || (p.roomId() != null && p.roomId().equals(roomId))));
     }
 
     private boolean sameTarget(UUID sectionA, UUID groupA, UUID sectionB, UUID groupB) {
