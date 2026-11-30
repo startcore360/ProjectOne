@@ -255,6 +255,15 @@ export default function IdCardManagementPage() {
         </form>
       </Panel>}
 
+      {canIssue && <Panel title="Issue student cards by class or section" description="Create cards for currently enrolled students in one institution-scoped class or section.">
+        <div className="grid gap-3 md:grid-cols-2">
+          <label><span className={labelClass}>Audience type</span><select className={inputClass} value={batchAudienceKind} onChange={e => setBatchAudienceKind(e.target.value as "CLASS" | "SECTION")}><option value="CLASS">Class</option><option value="SECTION">Section</option></select></label>
+          <label><span className={labelClass}>Class or section</span><select className={inputClass} value={batchAudienceId} onChange={e => setBatchAudienceId(e.target.value)} disabled={busy || batchAudiences.length === 0}><option value="">Select a class or section</option>{batchAudiences.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+          <p className="text-sm text-slate-600 md:col-span-2">{batchAudiences.length === 0 ? "No active class or section is available in this institution." : "Only active student profiles with an active enrollment in this scope are included. A maximum of 500 cards can be issued per batch."}</p>
+          <div><Button onClick={() => void issueBatch()} busy={busy} disabled={!institutionId || !templateId || !batchAudienceId || batchAudiences.length === 0}>Issue batch</Button></div>
+        </div>
+      </Panel>}
+
       {(canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
