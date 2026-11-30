@@ -129,6 +129,21 @@ class RolePortalReadControllerTest {
     }
 
     @Test
+    void guardianPersonalReadCannotCrossTheActiveInstitutionScope() {
+        TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
+        when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child)).thenReturn(profile);
+        when(permissions.ownScope(any())).thenReturn(RbacScope.institution(UUID.randomUUID()));
+
+        assertThrows(com.edu360.api.exception.UnauthorizedException.class,
+                () -> controller.guardianResults(tenant,child,guardianAuth));
+
+        verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
+        verify(permissions,never()).authorize(any(),eq("RESULT_VIEW_OWN"),any(),any());
+        verify(jdbc,never()).queryForList(any(String.class),any(Object[].class));
+    }
+
+    @Test
     void guardianFeeReadRequiresTheExistingPrimaryGuardianRule() {
         TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
         Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
