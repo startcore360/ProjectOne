@@ -13,6 +13,7 @@ export default function TransportRoutePage() {
   const institution = useActiveInstitutionId();
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? []);
   const canManage = actions.includes("TRANSPORT_MANAGE");
+  const canView = canManage || actions.includes("DRIVER_ROUTE_VIEW");
 
   const [routes, setRoutes] = useState<TransportRoute[]>([]);
   const [allocations, setAllocations] = useState<TransportAllocation[]>([]);
@@ -37,15 +38,15 @@ export default function TransportRoutePage() {
   const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
-    if (!tenant || !institution) { setLoading(false); return; }
+    if (!tenant || !institution || !canView) { setLoading(false); return; }
     setLoading(true); setError(""); setRoutes([]); setAllocations([]); setStops([]);
     try {
       setRoutes(await t10Api.routes(tenant, institution));
       if (canManage) setAllocations(await t10Api.allocations(tenant, institution));
     } catch {
-      setError("Transport routes could not be loaded. Check institution permissions.");
+      setError("Transport routes could not be loaded. Check institution access or connection, then contact your Admin if the problem continues.");
     } finally { setLoading(false); }
-  }, [tenant, institution, canManage]);
+  }, [tenant, institution, canManage, canView]);
 
   const loadStops = useCallback(async (routeId: string) => {
     if (!tenant || !institution || !routeId) { setStops([]); setSelectedStop(""); return; }
@@ -58,7 +59,7 @@ export default function TransportRoutePage() {
     } catch {
       setStops([]);
       setSelectedStop("");
-      setError("Route stops could not be loaded.");
+      setError("Route stops could not be loaded. Check the selected route and your institution access, then contact your Admin.");
     }
   }, [tenant, institution]);
 
@@ -75,7 +76,7 @@ export default function TransportRoutePage() {
     event.preventDefault();
     setBusy(true); setError(""); setNotice("");
     try { await task(); setNotice(success); await load(); }
-    catch { setError("The transport operation failed. Check the route, stop, passenger and capacity."); }
+    catch { setError("The transport operation failed. Check the selected route, stops, passenger and vehicle seat limit, then contact your Admin if it continues."); }
     finally { setBusy(false); }
   }
 
