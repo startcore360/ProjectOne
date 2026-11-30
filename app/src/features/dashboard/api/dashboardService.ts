@@ -11,7 +11,7 @@ export type DashboardMoney = {
 };
 
 export type DashboardMetricResult<T = unknown> = {
-  status: "SUCCESS" | "ERROR" | "DENIED";
+  status: "SUCCESS" | "ERROR" | "DENIED" | "LOADING";
   value?: T | null;
   message?: string | null;
 };
