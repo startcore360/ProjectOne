@@ -1031,8 +1031,14 @@ public class TimetableGenerationService {
             case "DEPARTMENT" -> "";
             default -> "";
         };
-        if ("ALL".equals(scopeType) && departmentId == null) return " AND o.status<>'PUBLISHED'";
-        if (departmentId == null) return " AND o.status<>'PUBLISHED'";
+        if (departmentId == null) {
+            return switch (scopeType) {
+                case "ALL" -> " AND o.status<>'PUBLISHED'";
+                case "SECTION" -> " AND NOT (o.status='PUBLISHED' AND o.section_id=?)";
+                case "TEACHER" -> " AND NOT (o.status='PUBLISHED' AND o.teacher_id=?)";
+                default -> " AND o.status<>'PUBLISHED'";
+            };
+        }
         return " AND NOT (o.status='PUBLISHED'" + target
                 + " AND EXISTS(SELECT 1 FROM app.subject_allocation sa"
                 + " JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id AND co.course_offering_id=sa.course_offering_id"
