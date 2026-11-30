@@ -74,6 +74,8 @@ export const communityApi = {
     api.post(`${base(tenant)}/events/${event}/reminders`,null,{params:{institutionId:institution}}),
   attendees: async (tenant: string, institution: string, event: string) =>
     (await api.get<Array<{user_account_id:string;display_name:string;status:string}>>(`${base(tenant)}/events/${event}/attendees`,{params:{institutionId:institution}})).data,
+  markAttendance: async (tenant: string, institution: string, event: string, attendeeUserId: string, status: "PRESENT"|"ABSENT"|"EXCUSED") =>
+    api.post(`${base(tenant)}/events/${event}/attendance`,{attendeeUserId,status},{params:{institutionId:institution}}),
   completeEvent: async (tenant: string, institution: string, event: string) =>
     api.post(`${base(tenant)}/events/${event}/complete`,null,{params:{institutionId:institution}}),
   gallery: async (tenant: string, institution: string, event: string) =>
