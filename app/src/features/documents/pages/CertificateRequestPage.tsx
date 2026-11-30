@@ -116,12 +116,12 @@ export default function CertificateRequestPage() {
     if(!tenantId)return;const why=window.prompt("Reason for rejecting this certificate request:");if(!why?.trim())return;
     setBusy(true);setError("");setNotice("");
     try{await documentsApi.rejectCertificate(tenantId,r.certificateRequestId,why.trim());setNotice("Certificate request rejected and the reason was recorded. The requester can review the decision in the request list; contact your Admin if clarification is needed.");await load();}
-    catch(e){setError(messageOf(e,"Unable to reject certificate request."));}finally{setBusy(false);}
+    catch(e){setError(messageOf(e,"The certificate request was not rejected. Check that it is still pending and provide a decision reason, then contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function prepare(r:CertificateRequest){
     if(!tenantId)return;setBusy(true);setError("");setNotice("");
     try{const result=await documentsApi.prepareCertificate(tenantId,r.certificateRequestId);setPrepared(result);setVerificationCode(result.verificationCode);setNotice(`Certificate ${result.certificateNumber} was issued. Retain the verification code and use the public verification section below; contact your Admin if the code does not verify.`);const html=await documentsApi.printCertificate(tenantId,result.certificateIssuanceId);setPrintHtml(html);setPrintTitle(result.certificateNumber);await load();}
-    catch(e){setError(messageOf(e,"Unable to prepare certificate. Verify No-Dues and signing-key configuration."));}finally{setBusy(false);}
+    catch(e){setError(messageOf(e,"The certificate was not issued. Verify that the request is approved, No-Dues is clear or has an audited override, and the signing key is configured; contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function override(r:CertificateRequest){
     if(!tenantId)return;const why=window.prompt("Reason for overriding the No-Dues blocker:");if(!why?.trim())return;
@@ -149,7 +149,7 @@ export default function CertificateRequestPage() {
       });
       setNotice(`Department equipment clearance was recorded as ${result.status}. Recheck No-Dues before issuing a certificate; contact your Admin if the clearance does not appear.`);
       setClearanceNotes("");setOutstandingItems("0");
-    }catch(e){setError(messageOf(e,"Unable to record departmental equipment clearance."));}
+    }catch(e){setError(messageOf(e,"The departmental equipment clearance was not recorded. Check the student, department and clearance decision, then contact your Admin if it continues."));}
     finally{setBusy(false);}
   }
   async function verify(){
