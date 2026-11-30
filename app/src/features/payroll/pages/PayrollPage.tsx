@@ -80,14 +80,16 @@ export default function PayrollPage() {
   const staffCategoryLabel = "Staff category";
 
   const loadInstitutionData = useCallback(async (id: string) => {
-    if (!tenantId || !id) return;
+    if (!tenantId || !id || !allowed) { setLoading(false); return; }
     setLoading(true);
     setError("");
     try {
       const [componentRows, templateRows, staffRows] = await Promise.all([
-        payrollService.salaryComponents(tenantId, id),
-        payrollService.salaryTemplates(tenantId, id),
-        staffService.list(tenantId, ""),
+        canManageStructure ? payrollService.salaryComponents(tenantId, id) : Promise.resolve([]),
+        canManageStructure ? payrollService.salaryTemplates(tenantId, id) : Promise.resolve([]),
+        ((canManageStructure && canViewIndividualSalary) || canRunPayroll)
+          ? staffService.list(tenantId, "")
+          : Promise.resolve({ items: [] as StaffProfile[] }),
       ]);
       setComponents(componentRows);
       setTemplates(templateRows);
@@ -97,20 +99,20 @@ export default function PayrollPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenantId, allowed]);
+  }, [tenantId, id, allowed, canManageStructure, canViewIndividualSalary, canRunPayroll]);
 
   useEffect(() => {
-    if (!tenantId) return;
+    if (!tenantId || !allowed) { setLoading(false); return; }
     let active = true;
     institutionService.listInstitutions(tenantId).then((response) => {
       if (!active) return;
       const items = response.items ?? [];
       setInstitutions(items);
-      if (!institutionId && items.length) setInstitutionId(items[0].institutionId);
+      setInstitutionId((current) => current || items[0]?.institutionId || "");
     }).catch((err) => { if (active) setError(getApiErrorMessage(err)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [tenantId]);
+  }, [tenantId, allowed]);
 
   useEffect(() => {
     if (institutionId) void loadInstitutionData(institutionId);
