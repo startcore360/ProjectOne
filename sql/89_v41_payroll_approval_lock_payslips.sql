@@ -2,6 +2,10 @@ BEGIN;
 ALTER TABLE app.payroll_run ADD COLUMN payment_reference text;
 ALTER TABLE app.payroll_run ADD COLUMN payment_date date;
 ALTER TABLE app.payroll_run ADD COLUMN finalised_by uuid;
+ALTER TABLE app.payroll_run ADD COLUMN approval_request_id uuid;
+ALTER TABLE app.payroll_run ADD CONSTRAINT uq_payroll_run_approval UNIQUE(tenant_id,approval_request_id);
+ALTER TABLE app.payroll_run ADD CONSTRAINT fk_payroll_run_approval
+  FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
 ALTER TABLE app.payroll_line ADD COLUMN is_run_creator_payee boolean NOT NULL DEFAULT false;
 ALTER TABLE app.payroll_unlock_request ADD COLUMN approval_request_id uuid;
 ALTER TABLE app.payroll_unlock_request ADD CONSTRAINT uq_payroll_unlock_approval UNIQUE(tenant_id,approval_request_id);
