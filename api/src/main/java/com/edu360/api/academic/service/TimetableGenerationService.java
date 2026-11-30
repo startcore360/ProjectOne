@@ -747,9 +747,10 @@ public class TimetableGenerationService {
             SELECT count(*) FROM app.timetable_slot ts JOIN app.timetable_pin p
               ON p.tenant_id=ts.tenant_id AND p.institution_id=ts.institution_id
              AND p.academic_session_id=ts.academic_session_id AND p.status='ACTIVE'
-             AND p.subject_allocation_id IS NULL AND p.day_of_week=ts.day_of_week AND p.period_no=ts.period_no
-             AND p.section_id IS NOT DISTINCT FROM ts.section_id
-             AND p.subject_group_id IS NOT DISTINCT FROM ts.subject_group_id
+             AND p.day_of_week=ts.day_of_week AND p.period_no=ts.period_no
+             AND ((p.subject_allocation_id IS NULL AND p.section_id IS NOT DISTINCT FROM ts.section_id
+                   AND p.subject_group_id IS NOT DISTINCT FROM ts.subject_group_id)
+                  OR (p.subject_allocation_id IS NULL AND p.room_id IS NOT NULL AND p.room_id=ts.room_id))
              WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.generation_run_id=?
             """, Integer.class, tenantId, institutionId, runId);
         if (pinned != null && pinned > 0) throw rule("TIMETABLE_PIN_CONFLICT", "A generated period uses a class time reserved for a fixed event. Move the lesson or update the fixed period before publishing.");
