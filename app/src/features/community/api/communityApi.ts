@@ -14,6 +14,10 @@ export type CommunityEvent = {
 
 const base = (tenant: string) => `/tenants/${tenant}/community`;
 export const communityApi = {
+  photoConsents: async (tenant: string, institution: string) =>
+    (await api.get<Array<{student_profile_id:string;full_name:string;community_consent:boolean;event_gallery_consent:boolean}>>(`${base(tenant)}/photo-consents`,{params:{institutionId:institution}})).data,
+  recordPhotoConsent: async (tenant: string, institution: string, studentProfileId: string, scope: "COMMUNITY"|"EVENT_GALLERY", status: "GRANTED"|"WITHDRAWN", reason?: string) =>
+    api.post(`${base(tenant)}/photo-consents`,{studentProfileId,scope,status,reason},{params:{institutionId:institution}}),
   audiences: async (tenant: string, institution: string) =>
     (await api.get<Audience[]>(`${base(tenant)}/audiences`, { params: { institutionId: institution } })).data,
   feed: async (tenant: string, institution: string) =>
