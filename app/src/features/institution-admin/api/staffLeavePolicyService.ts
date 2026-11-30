@@ -8,7 +8,7 @@ export type StaffLeaveType = {
   tracksBalance: boolean;
   isLossOfPay: boolean;
   isDefault: boolean;
-  status: "ACTIVE" | "INACTIVE" | string;
+  status: "ACTIVE" | "RETIRED" | string;
 };
 
 export type StaffLeaveTypeCreateInput = {
