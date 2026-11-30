@@ -80,7 +80,7 @@ public class StaffDailyAttendanceService {
                 status,dayEnded,actorId,actorId);
         if (inserted == 0) {
             throw new BusinessRuleViolationException("DAILY_ATTENDANCE_ALREADY_RECORDED",
-                    "A daily attendance result already exists for this attendance day. Contact the School office for a correction.");
+                    "A daily attendance result already exists for this attendance day. Contact your institution Admin for a correction.");
         }
     }
 
@@ -115,7 +115,7 @@ public class StaffDailyAttendanceService {
                 rs.getString("status")), tenantId, institutionId, staffUserId, day);
         if (rows.isEmpty() || rows.get(0).checkInAt() == null) {
             throw new BusinessRuleViolationException("CHECKOUT_WITHOUT_CHECKIN",
-                    "You do not have a check-in recorded for this School day. Please contact the School office.");
+                    "You do not have a check-in recorded for this attendance day. Please contact your institution Admin.");
         }
         DailyRow row = rows.get(0);
         if (row.checkOutAt() != null) {
