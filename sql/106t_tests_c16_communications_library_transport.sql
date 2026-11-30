@@ -94,6 +94,11 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_transport_capacity_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C16-106 existing atomic seat-capacity guard missing';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.transport_allocation'::regclass AND conname='fk_allocation_pickup_stop_scope')
+ OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.transport_allocation'::regclass AND conname='fk_allocation_drop_stop_scope')
+ OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.transport_allocation'::regclass AND conname='ck_allocation_pickup_stop_matches') THEN
+  RAISE EXCEPTION 'C16-106 pickup/drop stops must be institution-scoped to the selected route';
+ END IF;
  fn:=pg_get_functiondef('app.fn_transport_capacity_guard()'::regprocedure);
  IF position('total_capacity' IN fn)=0 THEN RAISE EXCEPTION 'C16-106 capacity guard no longer checks vehicle/route capacity'; END IF;
  DELETE FROM app.library_member_fine_policy WHERE tenant_id=tenant AND institution_id=inst;
