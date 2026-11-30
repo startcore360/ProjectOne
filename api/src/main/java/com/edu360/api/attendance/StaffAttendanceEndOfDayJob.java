@@ -92,25 +92,11 @@ public class StaffAttendanceEndOfDayJob {
                 """, rs -> rs.next() ? new Capture(rs.getObject(1, UUID.class), rs.getTimestamp(2).toInstant()) : null,
                     institution.tenantId(), institution.institutionId(), staffId, day);
 
-            String status;
             Instant checkIn = capture == null ? null : capture.capturedAt();
-            int workedMinutes = 0;
-            if (holiday) status = "HOLIDAY";
-            else if (weeklyOff) status = "WEEKLY_OFF";
-            else if (leave) status = "ON_LEAVE";
-            else if (checkIn == null) {
-                status = "ABSENT";
-            } else {
-                LocalDateTime localCheckIn = LocalDateTime.ofInstant(checkIn, zone);
-                long minutes = Math.max(0, Duration.between(checkIn,
-                        now.isBefore(shiftEndInstant) ? now : shiftEndInstant).toMinutes());
-                workedMinutes = (int) Math.min(1440, minutes);
-                boolean late = localCheckIn.isAfter(shiftStart.plusMinutes(
-                        (long) policy.graceMinutes() + policy.lateAfterMinutes()));
-                if (workedMinutes < policy.halfDayMinutes()) status = "ABSENT";
-                else if (workedMinutes < policy.minimumFullDayMinutes()) status = "HALF_DAY";
-                else status = late ? "LATE" : "PRESENT";
-            }
+            var calculated = calculateFinalStatus(policy, day, now, zone, checkIn, holiday, weeklyOff, leave);
+            if (calculated.isEmpty()) { unchanged++; continue; }
+            String status = calculated.get().status();
+            int workedMinutes = calculated.get().workedMinutes();
             int updated = jdbc.update("""
                 UPDATE app.staff_daily_attendance
                    SET worked_minutes=?,status=?,is_finalized=true,calculated_at=now(),
@@ -139,6 +125,25 @@ public class StaffAttendanceEndOfDayJob {
         return new int[] {created, finalized, unchanged};
     }
 
+    static java.util.Optional<FinalizedDay> calculateFinalStatus(
+            StaffAttendancePolicyService.Policy policy, LocalDate day, Instant now, ZoneId zone,
+            Instant checkIn, boolean holiday, boolean weeklyOff, boolean approvedLeave) {
+        Instant shiftEnd = day.atTime(policy.shiftEnd()).atZone(zone).toInstant();
+        if (now.isBefore(shiftEnd)) return java.util.Optional.empty();
+        if (holiday) return java.util.Optional.of(new FinalizedDay("HOLIDAY",0));
+        if (weeklyOff) return java.util.Optional.of(new FinalizedDay("WEEKLY_OFF",0));
+        if (approvedLeave) return java.util.Optional.of(new FinalizedDay("ON_LEAVE",0));
+        if (checkIn == null) return java.util.Optional.of(new FinalizedDay("ABSENT",0));
+        LocalDateTime shiftStart = day.atTime(policy.shiftStart());
+        LocalDateTime localCheckIn = LocalDateTime.ofInstant(checkIn,zone);
+        int minutes = (int)Math.min(1440,Math.max(0,Duration.between(checkIn,shiftEnd).toMinutes()));
+        if (minutes < policy.halfDayMinutes()) return java.util.Optional.of(new FinalizedDay("ABSENT",minutes));
+        if (minutes < policy.minimumFullDayMinutes()) return java.util.Optional.of(new FinalizedDay("HALF_DAY",minutes));
+        boolean late = localCheckIn.isAfter(shiftStart.plusMinutes((long)policy.graceMinutes()+policy.lateAfterMinutes()));
+        return java.util.Optional.of(new FinalizedDay(late ? "LATE" : "PRESENT",minutes));
+    }
+
+    record FinalizedDay(String status, int workedMinutes) {}
     public record InstitutionZone(UUID tenantId, UUID institutionId, String timezone) {}
     private record Capture(UUID checkinId, Instant capturedAt) {}
 }
