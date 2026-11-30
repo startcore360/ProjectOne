@@ -125,6 +125,13 @@ public class TimetableGenerationController {
         return service.getRun(tenantId, principal(auth, tenantId), institutionId, runId);
     }
 
+    @PutMapping("/runs/{runId}/swap")
+    public Map<String, Object> swap(@PathVariable UUID tenantId, @PathVariable UUID runId,
+            @RequestParam UUID institutionId, @Valid @RequestBody SwapRequest body, Authentication auth) {
+        return service.swapDraftSlots(tenantId, principal(auth, tenantId), institutionId, runId,
+                body.firstSlotId(), body.secondSlotId());
+    }
+
     @PostMapping("/runs/{runId}/publish")
     public Map<String, Object> publish(@PathVariable UUID tenantId, @PathVariable UUID runId,
             @RequestParam UUID institutionId, Authentication auth) {
@@ -157,6 +164,8 @@ public class TimetableGenerationController {
             UUID sectionId, UUID subjectGroupId, UUID subjectAllocationId, UUID roomId,
             @Min(1) @Max(7) int dayOfWeek, @Min(1) @Max(20) int periodNo,
             @NotBlank String label) {}
+
+    public record SwapRequest(@NotNull UUID firstSlotId, @NotNull UUID secondSlotId) {}
 
     public record GenerateRequest(@NotNull UUID institutionId, @NotNull UUID academicSessionId,
             @NotNull LocalDate validFrom, LocalDate validTo, @NotNull Long seed,
