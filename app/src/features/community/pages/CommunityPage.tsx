@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Badge, Button, CheckboxField, EmptyState, Notice, PageHeader, Panel, SelectField,
+  Spinner, StatusBadge, Tabs, TextAreaField, TextField,
+} from "../../../design-system/components";
+import { useAppSelector } from "../../../store/hooks";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { institutionService } from "../../institution-admin/api/institutionService";
+import { communityApi, type Audience, type CommunityEvent, type CommunityPost } from "../api/communityApi";
+
+type Section = "feed" | "events" | "moderation";
+const formatDate = (value?: string | null) => value ? new Date(value).toLocaleString() : "Time unavailable";
+const readable = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase());
+
+export default function CommunityPage() {
+  const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
+  const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? []);
+  const activeRole = useAppSelector((s) => s.tenantPermissions.current?.roleCode ?? "");
+  const institution = useActiveInstitutionId();
+  const [institutionType, setInstitutionType] = useState<"SCHOOL" | "COLLEGE">("COLLEGE");
+  const [audiences, setAudiences] = useState<Audience[]>([]);
+  const [posts, setPosts] = useState<CommunityPost[]>([]);
+  const [events, setEvents] = useState<CommunityEvent[]>([]);
+  const [queue, setQueue] = useState<Array<{ object_type: string; object_id: string; flag_reason: string; status: string; created_at: string }>>([]);
+  const [section, setSection] = useState<Section>("feed");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [denied, setDenied] = useState(false);
+  const [success, setSuccess] = useState("");
+  const [postText, setPostText] = useState("");
+  const [audienceChoice, setAudienceChoice] = useState("");
+  const [direct, setDirect] = useState(false);
+  const [photoConsent, setPhotoConsent] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [commentText, setCommentText] = useState<Record<string,string>>({});
+  const [reportText, setReportText] = useState<Record<string,string>>({});
+  const [selectedEvent, setSelectedEvent] = useState("");
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventDescription, setEventDescription] = useState("");
+  const [eventPlace, setEventPlace] = useState("");
+  const [eventStarts, setEventStarts] = useState("");
+  const [eventEnds, setEventEnds] = useState("");
+  const [eventAudience, setEventAudience] = useState("");
+  const [eventCapacity, setEventCapacity] = useState("");
+  const [wordFilter, setWordFilter] = useState("");
+
+  const canDirect = actions.includes("COMMUNITY_POST_DIRECT");
+  const canSubmit = actions.includes("COMMUNITY_POST_SUBMIT");
+  const canComment = actions.includes("COMMUNITY_LIKE_COMMENT");
+  const canModerate = actions.includes("COMMUNITY_COMMENT_HIDE");
+  const canProposeEvent = actions.includes("EVENT_PROPOSE");
+  const canApproveEvent = actions.includes("EVENT_APPROVE");
+  const canRsvp = actions.includes("EVENT_RSVP");
+  const school = institutionType === "SCHOOL" || activeRole.includes("SCHOOL");
+
+  const audienceOptions = useMemo(() => audiences.map((a, index) => ({
+    value: `${a.kind}|${a.targetId ?? ""}`,
+    label: a.kind === "INSTITUTION" ? "Whole institution"
+      : a.kind === "STAFF" ? "Staff only"
+      : a.kind === "PARENTS" ? "Parents only"
+      : `${school ? (a.kind === "CLASS" ? "Class" : a.kind === "SECTION" ? "Section" : readable(a.kind))
+        : (a.kind === "PROGRAM" ? "Program" : a.kind === "SEMESTER" ? "Semester" : readable(a.kind))} audience ${index + 1}`,
+  })), [audiences, school]);
+
+  const load = useCallback(async () => {
+    if (!tenant || !institution) { setLoading(false); setError("Choose an institution assigned to your current role. Contact your Admin if the institution is missing."); return; }
+    setLoading(true); setError(""); setDenied(false);
+    try {
+      const [audienceRows, feedRows, eventRows] = await Promise.all([
+        communityApi.audiences(tenant,institution), communityApi.feed(tenant,institution), communityApi.events(tenant,institution),
+      ]);
+      setAudiences(audienceRows); setPosts(feedRows); setEvents(eventRows);
+      if (!audienceChoice && audienceRows.length) setAudienceChoice(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
+      if (!eventAudience && audienceRows.length) setEventAudience(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
+      if (canModerate) setQueue(await communityApi.moderation(tenant,institution));
+    } catch (e) {
+      const status=(e as {response?:{status?:number}})?.response?.status;
+      setDenied(status===403);
+      setError(status===403
+        ? "Your current role cannot access this Community area. Contact your institution Admin if you believe this is incorrect."
+        : "Community could not be loaded. Check your connection and retry; contact your institution Admin if the problem continues.");
+    } finally { setLoading(false); }
+  },[tenant,institution,canModerate,audienceChoice,eventAudience]);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!tenant || !institution) return;
+    let active=true;
+    institutionService.listInstitutions(tenant).then((r) => {
+      const found=r.items?.find((item)=>item.institutionId===institution);
+      if(active&&found) setInstitutionType(found.institutionType);
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[tenant,institution]);
+
+  const submitPost = async () => {
+    if(!tenant||!institution||!postText.trim()||!audienceChoice) { setError("Add post text and choose an audience before submitting."); return; }
+    if(selectedFiles.length&&!photoConsent) { setError("Confirm that every child in these photos has consent, or none is identifiable. Remove the photos or tick the confirmation."); return; }
+    setBusy(true);setError("");setSuccess("");
+    try {
+      const fileRows=await Promise.all(selectedFiles.map((file)=>communityApi.upload(tenant,institution,file)));
+      const fileIds=fileRows.map((row)=>row.fileId??row.file_id).filter((id):id is string=>Boolean(id));
+      if(fileIds.length!==selectedFiles.length) throw new Error("The uploaded file reference was not returned.");
+      const [kind,target]=audienceChoice.split("|");
+      const result=await communityApi.createPost(tenant,{institutionId:institution,text:postText.trim(),audienceKind:kind,audienceTargetId:target||null,fileIds,studentTags:[],direct:direct&&canDirect,photoConsentDeclaration:photoConsent});
+      setPostText("");setSelectedFiles([]);setPhotoConsent(false);
+      setSuccess((result as {message?:string}).message??"Your post was submitted. The next step is shown in its status; contact your Admin if you need help.");
+      await load();
+    } catch(e) {
+      const status=(e as {response?:{status?:number}})?.response?.status;
+      setDenied(status===403);
+      setError(status===403?"Your role cannot publish to this audience. Nothing was published; contact your institution Admin.":"Your post could not be submitted. Check the audience and file scan status, then retry; contact your institution Admin if it continues.");
+    } finally {setBusy(false);}
+  };
+
+  const like = async (post:CommunityPost) => {
+    if(!tenant||!institution)return;setBusy(true);setError("");setSuccess("");
+    try{await communityApi.like(tenant,institution,post.community_post_id);await load();}
+    catch{setError("Your reaction could not be saved. Refresh and retry; contact your institution Admin if it continues.");}
+    finally{setBusy(false);}
+  };
+  const comment = async (post:CommunityPost) => {
+    const value=commentText[post.community_post_id]?.trim();if(!tenant||!institution||!value)return;
+    setBusy(true);setError("");try{await communityApi.comment(tenant,institution,post.community_post_id,value);setCommentText((old)=>({...old,[post.community_post_id]:""}));setSuccess("Your comment was added. It is visible to the post audience unless it is held for moderation.");await load();}
+    catch{setError("Your comment could not be added. Check its length and try again; contact your institution Admin if it continues.");}finally{setBusy(false);}
+  };
+  const report = async (post:CommunityPost) => {
+    const reason=reportText[post.community_post_id]?.trim();if(!tenant||!institution||!reason){setError("Add a reason before reporting this post.");return;}
+    setBusy(true);setError("");try{await communityApi.report(tenant,institution,post.community_post_id,reason);setReportText((old)=>({...old,[post.community_post_id]:""}));setSuccess("Your report was sent to the moderation queue. A moderator will review it; contact your institution Admin if urgent.");}
+    catch{setError("The report could not be sent. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
+  };
+  const proposeEvent = async () => {
+    if(!tenant||!institution||!eventTitle.trim()||!eventPlace.trim()||!eventStarts||!eventEnds||!eventAudience){setError("Complete the event title, date and time, place and audience.");return;}
+    if(new Date(eventEnds)<=new Date(eventStarts)){setError("The event end time must be after its start time.");return;}
+    setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:null,registrationForm:null});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setSuccess("Your event proposal was sent to the existing approval inbox. It will appear in the calendar after approval.");await load();}
+    catch{setError("The event proposal could not be submitted. Check the details and approval permissions; contact your institution Admin if it continues.");}finally{setBusy(false);}
+  };
+  const rsvp = async (event:CommunityEvent) => {
+    if(!tenant||!institution)return;setBusy(true);setError("");try{const result=await communityApi.rsvp(tenant,institution,event.community_event_id);setSuccess(result.status==="CONFIRMED"?"Your place is confirmed. You can cancel your registration from this event.":"The event is full, so you have been added to the waiting list. You will be notified if a place opens.");await load();}
+    catch{setError("Your registration could not be saved. Check event availability and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
+  };
+  const cancelRsvp = async (event:CommunityEvent) => {
+    if(!tenant||!institution)return;setBusy(true);setError("");try{await communityApi.cancelRsvp(tenant,institution,event.community_event_id);setSuccess("Your registration was cancelled. If you held a confirmed place, the first waiting person is promoted automatically.");await load();}
+    catch{setError("Your registration could not be cancelled. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
+  };
+  const addWordFilter = async () => {
+    if(!tenant||!institution||wordFilter.trim().length<2){setError("Enter a filter term of at least two characters.");return;}
+    setBusy(true);try{await communityApi.setWordFilter(tenant,institution,wordFilter.trim(),true);setWordFilter("");setSuccess("The moderation filter was saved. Matching posts and comments are flagged for review, not silently removed.");}
+    catch{setError("The moderation filter could not be saved. Check your moderation permission; contact your institution Admin if it continues.");}finally{setBusy(false);}
+  };
+
+  const currentEvent=events.find((event)=>event.community_event_id===selectedEvent);
+  const tabs=[{id:"feed",label:"Feed",count:posts.length},{id:"events",label:school?"School events":"College events",count:events.length},...(canModerate?[{id:"moderation",label:"Moderation",count:queue.length}]:[])];
+
+  return (
+    <main className="app-page">
+      <PageHeader title="Community" description={school
+        ? "School updates and events for staff, students' linked parents and permitted audiences. School students do not have Community access."
+        : "Institution updates, academic community discussions and college events for permitted audiences."}
+        actions={<Button variant="secondary" size="sm" onClick={()=>void load()} disabled={loading||busy}>Refresh</Button>} />
+      {error&&<Notice tone={denied?"danger":"warning"} inline>{error}</Notice>}
+      {success&&<Notice tone="success" inline>{success}</Notice>}
+      {denied&&<Panel title="Access restricted" description="Your current role cannot open this Community area. Contact your institution Admin to review role access." />}
+      <Tabs items={tabs} activeId={section} onChange={(id)=>setSection(id as Section)} ariaLabel="Community sections" />
+      {loading?<Panel title="Loading Community"><Spinner label="Loading posts, audiences and events" /></Panel>:null}
+
+      {!loading&&section==="feed"&&<>
+        {(canDirect||canSubmit)&&<Panel title="Create a post" description="Share text, photos or files with an audience you are authorised to reach.">
+          <TextAreaField id="community-post-text" label="Post" value={postText} onChange={(e)=>setPostText(e.target.value)} rows={4} maxLength={10000} hint="Do not include a child's full name in an institution-wide post." />
+          <SelectField id="community-post-audience" label="Audience" value={audienceChoice} onChange={(e)=>setAudienceChoice(e.target.value)} options={audienceOptions} />
+          {canDirect&&canSubmit&&<CheckboxField id="community-post-direct" label="Publish directly" checked={direct} onChange={(e)=>setDirect(e.target.checked)} hint="Leave unchecked to submit for approval." />}
+          <TextField id="community-post-files" label="Photos or files" type="file" multiple onChange={(e)=>setSelectedFiles(Array.from(e.target.files??[]))} />
+          {selectedFiles.length>0&&<CheckboxField id="community-photo-consent" checked={photoConsent} onChange={(e)=>setPhotoConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="This confirmation is recorded in the audit log. Tagged students are checked separately against recorded guardian consent." />}
+          <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {direct&&canDirect?"Publish post":"Submit for approval"} </Button>
+        </Panel>}
+        {!canDirect&&!canSubmit&&<Notice tone="info" inline>You can read the posts available to your audience. Publishing is not enabled for your current role; contact your institution Admin if you need it.</Notice>}
+        {posts.length===0?<EmptyState title="No posts yet" description="Posts shared with your permitted audiences will appear here." icon="message-circle" />:
+          posts.map((post)=><Panel key={post.community_post_id} title={post.is_pinned?"Pinned post":"Community post"} description={formatDate(post.published_at)}>
+            <p style={{whiteSpace:"pre-wrap"}}>{post.post_text}</p>
+            <p><Badge>{readable(post.audience_kind)}</Badge> <span>{post.likes} likes · {post.comments} comments</span></p>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              {canComment&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void like(post)}>Like</Button>}
+              {canModerate&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>{const reason=window.prompt("Reason for pinning this post");if(reason)void communityApi.pin(tenant,institution,post.community_post_id,true,reason).then(load).catch(()=>setError("The pin could not be saved. Contact your institution Admin."));}}>Pin</Button>}
+            </div>
+            {canComment&&<div style={{display:"grid",gap:8,marginTop:12}}>
+              <TextField id={`community-comment-${post.community_post_id}`} label="Add a comment" value={commentText[post.community_post_id]??""} onChange={(e)=>setCommentText((old)=>({...old,[post.community_post_id]:e.target.value}))} maxLength={3000} />
+              <Button size="sm" disabled={busy||!(commentText[post.community_post_id]??"").trim()} onClick={()=>void comment(post)}>Comment</Button>
+            </div>}
+            {canComment&&<div style={{display:"grid",gap:8,marginTop:12}}>
+              <TextField id={`community-report-${post.community_post_id}`} label="Report a concern" value={reportText[post.community_post_id]??""} onChange={(e)=>setReportText((old)=>({...old,[post.community_post_id]:e.target.value}))} maxLength={1000} />
+              <Button size="sm" variant="tertiary" disabled={busy||!(reportText[post.community_post_id]??"").trim()} onClick={()=>void report(post)}>Report post</Button>
+            </div>}
+          </Panel>)}
+      </>}
+
+      {!loading&&section==="events"&&<>
+        {canProposeEvent&&<Panel title="Propose an event" description={school?"Annual day, sports day, parent-teacher meeting or field trip.":"Fest, seminar, placement drive or guest lecture."}>
+          <TextField id="event-title" label="Event title" value={eventTitle} onChange={(e)=>setEventTitle(e.target.value)} maxLength={200} />
+          <TextAreaField id="event-description" label="Description" value={eventDescription} onChange={(e)=>setEventDescription(e.target.value)} maxLength={10000} />
+          <TextField id="event-place" label="Place" value={eventPlace} onChange={(e)=>setEventPlace(e.target.value)} maxLength={300} />
+          <TextField id="event-start" label="Starts" type="datetime-local" value={eventStarts} onChange={(e)=>setEventStarts(e.target.value)} />
+          <TextField id="event-end" label="Ends" type="datetime-local" value={eventEnds} onChange={(e)=>setEventEnds(e.target.value)} />
+          <SelectField id="event-audience" label="Audience" value={eventAudience} onChange={(e)=>setEventAudience(e.target.value)} options={audienceOptions} />
+          <TextField id="event-capacity" label="Seat limit (optional)" type="number" min="1" value={eventCapacity} onChange={(e)=>setEventCapacity(e.target.value)} />
+          <Button onClick={()=>void proposeEvent()} busy={busy}>Submit event proposal</Button>
+        </Panel>}
+        {canApproveEvent&&<Notice tone="info" inline>Event proposals are reviewed in the <Link to="/approvals">existing approval inbox</Link>. An approved event is added to the academic calendar.</Notice>}
+        {events.length===0?<EmptyState title="No events scheduled" description="Approved events for your permitted audiences will appear here." icon="calendar" />:
+          <Panel title="Events and academic calendar" description="Approved events are shown from the existing academic calendar integration.">
+            {events.map((event)=><div key={event.community_event_id} style={{padding:"12px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+              <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+                <strong>{event.title}</strong><StatusBadge value={event.status}/>
+              </div>
+              <p>{formatDate(event.starts_at)} – {formatDate(event.ends_at)} · {event.place}</p>
+              {event.description&&<p>{event.description}</p>}
+              {event.capacity&&<p>Seat limit: {event.capacity}</p>}
+              {event.calendar_event_id&&<Badge>Academic calendar</Badge>}
+              <div style={{display:"flex",gap:8,marginTop:8}}>
+                <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent(event.community_event_id)}>Event details</Button>
+                {canRsvp&&event.status==="APPROVED"&&<Button size="sm" disabled={busy} onClick={()=>void rsvp(event)}>RSVP</Button>}
+                {canRsvp&&event.status==="APPROVED"&&<Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(event)}>Cancel RSVP</Button>}
+              </div>
+            </div>)}
+          </Panel>}
+        {currentEvent&&<Panel title="Event details" description="Registration and event information">
+          <p>{currentEvent.title}</p><p>{currentEvent.description}</p><p>{formatDate(currentEvent.starts_at)} · {currentEvent.place}</p>
+          <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent("")}>Close details</Button>
+        </Panel>}
+      </>}
+
+      {!loading&&section==="moderation"&&canModerate&&<Panel title="Moderation queue" description="Configured language matches and reported content are reviewed here. Matching content is flagged, not silently deleted.">
+        {queue.length===0?<EmptyState title="Queue is clear" description="New reports and configured word-filter matches will appear here." icon="shield-check"/>:
+          queue.map((item,index)=><div key={`${item.object_type}-${item.object_id}`} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+            <strong>{readable(item.object_type)} awaiting review</strong><p>{item.flag_reason} · {formatDate(item.created_at)}</p>
+          </div>)}
+        <div style={{marginTop:16,display:"grid",gap:8}}>
+          <TextField id="community-word-filter" label="Add a moderation word filter" value={wordFilter} onChange={(e)=>setWordFilter(e.target.value)} maxLength={100}/>
+          <Button size="sm" disabled={busy||wordFilter.trim().length<2} onClick={()=>void addWordFilter()}>Save word filter</Button>
+        </div>
+      </Panel>}
+    </main>
+  );
+}
