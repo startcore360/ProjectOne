@@ -186,6 +186,13 @@ export default function CommunityPage() {
     catch{setError("Attendance could not be saved. Confirm the attendee has a confirmed RSVP; contact your institution Admin if it continues.");}
     finally{setBusy(false);}
   };
+  const sendReminder = async () => {
+    if(!tenant||!institution||!currentEvent)return;
+    setBusy(true);setError("");
+    try{await communityApi.sendReminder(tenant,institution,currentEvent.community_event_id);setSuccess("Event reminders were queued for confirmed attendees through the message port.");}
+    catch{setError("Event reminders could not be queued. Confirm the event has registered attendees and contact your institution Admin if it continues.");}
+    finally{setBusy(false);}
+  };
   const completeEvent = async () => {
     if(!tenant||!institution||!currentEvent)return;
     setBusy(true);setError("");
@@ -326,6 +333,7 @@ export default function CommunityPage() {
         {currentEvent&&<Panel title="Event details" description="Registration, attendance and post-event gallery">
           <p>{currentEvent.title}</p><p>{currentEvent.description}</p><p>{formatDate(currentEvent.starts_at)} · {currentEvent.place}</p>
           {currentEventManager&&currentEvent.status==="APPROVED"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void completeEvent()}>Mark event complete</Button>}
+          {currentEventManager&&currentEvent.status==="APPROVED"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void sendReminder()}>Send reminder</Button>}
           {currentEventManager&&currentEvent.status==="APPROVED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
             <strong>Attendance</strong>
             <SelectField id="community-attendee" label="Confirmed attendee" value={selectedAttendee} onChange={(e)=>setSelectedAttendee(e.target.value)} options={attendees.map((a)=>({value:a.user_account_id,label:a.display_name}))}/>
