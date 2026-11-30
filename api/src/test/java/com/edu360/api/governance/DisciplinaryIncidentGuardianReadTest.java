@@ -49,7 +49,7 @@ class DisciplinaryIncidentGuardianReadTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), any(RowMapper.class), eq(tenant), eq(institution), eq(guardian));
         assertThat(sql.getValue()).contains("student_guardian_link", "guardian_profile",
-                "gl.status='ACTIVE'", "gp.user_account_id=?");
+                "gl.status='ACTIVE'", "gp.user_account_id=?", "di.parent_view_enabled=true");
     }
 
     @Test
