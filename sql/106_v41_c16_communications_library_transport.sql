@@ -117,7 +117,7 @@ CREATE OR REPLACE VIEW app.v_library_overdue AS
  SELECT c.tenant_id,c.institution_id,c.id AS circulation_id,c.book_id,b.title,c.copy_id,
         c.borrower_user_id,c.borrower_role,c.due_date,
         GREATEST(0,current_date-c.due_date) AS calendar_days_overdue,
-        app.fn_library_fine_amount(c.tenant_id,c.institution_id,c.due_date) AS accrued_fine
+        app.fn_library_fine_amount(c.tenant_id,c.institution_id,c.due_date,CASE WHEN c.borrower_role='STUDENT' THEN 'STUDENT' ELSE 'STAFF' END) AS accrued_fine
  FROM app.book_circulation c
  JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
  WHERE c.returned_at IS NULL AND c.due_date<current_date;
