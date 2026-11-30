@@ -7,7 +7,7 @@ export type CommunityPost = {
   created_at: string; is_pinned: boolean; likes: number; comments: number;
 };
 export type CommunityEvent = {
-  community_event_id: string; title: string; description: string; starts_at: string; ends_at: string;
+  community_event_id: string; proposed_by_user_id: string; title: string; description: string; starts_at: string; ends_at: string;
   place: string; audience_kind: string; capacity: number | null; status: string;
   fee_amount: number | null; calendar_event_id: string | null;
 };
