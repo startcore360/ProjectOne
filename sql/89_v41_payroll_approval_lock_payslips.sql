@@ -23,7 +23,6 @@ ALTER TABLE app.payroll_run ADD CONSTRAINT uq_payroll_run_approval UNIQUE(tenant
 ALTER TABLE app.payroll_run ADD CONSTRAINT fk_payroll_run_approval
   FOREIGN KEY(tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT;
 ALTER TABLE app.payroll_line ADD COLUMN is_run_creator_payee boolean NOT NULL DEFAULT false;
-ALTER TABLE app.payroll_unlock_request ADD CONSTRAINT uq_payroll_unlock_approval UNIQUE(tenant_id,approval_request_id);
 
 CREATE TABLE app.payroll_run_decision (
  tenant_id uuid NOT NULL, payroll_run_decision_id uuid NOT NULL, institution_id uuid NOT NULL,
