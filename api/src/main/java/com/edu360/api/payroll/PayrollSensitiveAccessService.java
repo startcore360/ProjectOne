@@ -33,7 +33,7 @@ public class PayrollSensitiveAccessService {
     @Autowired(required=false)
     public void setBankDetailsReadPort(PayrollBankDetailsReadPort port) { this.bankDetails=port; }
 
-    @Transactional(readOnly=true)
+    @Transactional
     public List<SalaryAssignmentView> salaryAssignments(UUID tenantId,TenantPrincipal principal,
             UUID institutionId,UUID staffProfileId) {
         RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
@@ -85,9 +85,11 @@ public class PayrollSensitiveAccessService {
         permissions.authorize(caller,"SELF_SERVICE_VIEW",RbacScope.institution(institutionId),
                 RbacTarget.of(principal.userAccountId()));
         UUID staffProfileId=jdbc.query("""
-                SELECT staff_profile_id FROM app.staff_profile
-                 WHERE tenant_id=? AND user_account_id=? AND status='ACTIVE'
-                """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,principal.userAccountId());
+                SELECT DISTINCT sp.staff_profile_id FROM app.staff_profile sp
+                  JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id
+                   AND sa.staff_profile_id=sp.staff_profile_id AND sa.institution_id=? AND sa.status='ACTIVE'
+                 WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.status='ACTIVE'
+                """,rs->rs.next()?rs.getObject(1,UUID.class):null,institutionId,tenantId,principal.userAccountId());
         if(staffProfileId==null) throw new ResourceNotFoundException(
                 "No staff payslip is available for this account. Contact your institution Admin.");
         PayslipView row=jdbc.query("""
@@ -112,6 +114,14 @@ public class PayrollSensitiveAccessService {
     public BankExport bankCsv(UUID tenantId,TenantPrincipal principal,UUID institutionId,UUID runId) {
         if(bankDetails==null) throw new BusinessRuleViolationException("BANK_DETAILS_SOURCE_UNAVAILABLE",
                 "Staff bank details are not connected yet. Ask your institution Admin to complete the bank-details setup.");
+        String runStatus=jdbc.query("""
+                SELECT status FROM app.payroll_run
+                 WHERE tenant_id=? AND institution_id=? AND payroll_run_id=?
+                """,rs->rs.next()?rs.getString(1):null,tenantId,institutionId,runId);
+        if(!"LOCKED".equals(runStatus) && !"PAID".equals(runStatus)) {
+            throw new BusinessRuleViolationException("BANK_EXPORT_MONTH_NOT_LOCKED",
+                    "Bank export is available after the payroll month is locked.");
+        }
         List<BankLine> lines=jdbc.query("""
                 SELECT l.staff_profile_id,sp.staff_code,sp.full_name,l.net_amount
                   FROM app.payroll_line l JOIN app.staff_profile sp
