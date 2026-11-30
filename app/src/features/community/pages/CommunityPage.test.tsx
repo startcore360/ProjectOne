@@ -73,7 +73,7 @@ describe("CommunityPage",()=>{
 
   it("opens the events tab from the Upcoming events dashboard hook",async()=>{
     renderCommunity(["COMMUNITY_LIKE_COMMENT","EVENT_RSVP"],"COLLEGE","STUDENT_COLLEGE","/community?view=events");
-    expect(await screen.findByText(/No upcoming events/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No events scheduled/i)).toBeInTheDocument();
     expect(screen.queryByText("Welcome back")).not.toBeInTheDocument();
   });
 
