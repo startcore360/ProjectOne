@@ -89,6 +89,10 @@ BEGIN
   INSERT INTO app.payroll_line(tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
     working_days,basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note)
     VALUES(t,submitted_line,submitted_run,i,staff,20,1000,0,0,0,1000,1000,'C6 submitted fixture');
+  INSERT INTO app.payroll_run_decision(tenant_id,payroll_run_decision_id,institution_id,
+    payroll_run_id,approval_request_id,decision,decision_note,decided_by)
+    VALUES(t,'44444444-4444-4444-8444-444444444455',i,submitted_run,payroll_approval,
+      'APPROVED','C6 SQL decision fixture',creator);
   INSERT INTO app.payroll_payslip(tenant_id,payroll_payslip_id,payroll_run_id,payroll_line_id,
     institution_id,staff_profile_id,generated_by)
     VALUES(t,payslip_id,locked_run,locked_line,i,staff,creator);
@@ -105,6 +109,18 @@ BEGIN
     UPDATE app.payroll_run SET status='APPROVED',approved_by=payee,approved_at=now(),row_version=row_version+1
      WHERE tenant_id=t AND payroll_run_id=submitted_run;
     RAISE EXCEPTION 'DB-C6-89-21: a staff payee approved their own payroll line';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    UPDATE app.payroll_run_decision SET decision_note='changed'
+     WHERE tenant_id=t AND payroll_run_decision_id='44444444-4444-4444-8444-444444444455';
+    RAISE EXCEPTION 'DB-C6-89-29: a payroll decision row was changed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM app.payroll_run_decision
+     WHERE tenant_id=t AND payroll_run_decision_id='44444444-4444-4444-8444-444444444455';
+    RAISE EXCEPTION 'DB-C6-89-30: a payroll decision row was deleted';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   BEGIN
