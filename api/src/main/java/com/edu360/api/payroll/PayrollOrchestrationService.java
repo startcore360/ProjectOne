@@ -184,8 +184,9 @@ public class PayrollOrchestrationService {
                 SELECT a.staff_salary_assignment_id,a.revision_no,a.effective_from,a.effective_to,a.basic_amount
                   FROM app.staff_salary_assignment a
                   JOIN app.staff_salary_assignment_decision d
-                    ON d.tenant_id=a.tenant_id AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
-                   AND d.decision='APPROVED'
+                    ON d.tenant_id=a.tenant_id AND d.institution_id=a.institution_id
+                   AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
+                   AND d.approval_request_id=a.approval_request_id AND d.decision='APPROVED'
                  WHERE a.tenant_id=? AND a.institution_id=? AND a.staff_profile_id=?
                    AND a.effective_from<=? AND (a.effective_to IS NULL OR a.effective_to>=?)
                  ORDER BY a.effective_from,a.revision_no
