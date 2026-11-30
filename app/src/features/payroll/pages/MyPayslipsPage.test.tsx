@@ -38,6 +38,12 @@ describe("MyPayslipsPage",()=>{
     expect(await screen.findByText("No payslips available")).toBeInTheDocument();
   });
 
+  it("shows a readable error when the payslip service is unavailable",async()=>{
+    vi.mocked(payrollService.myPayslips).mockRejectedValue(new Error("The payslip service is unavailable."));
+    renderPage();
+    expect(await screen.findByText("Payslip could not be opened")).toBeInTheDocument();
+  });
+
   it("denies a role without self-service permission",async()=>{
     renderPage([]);
     expect(await screen.findByText(/does not have self-service access/i)).toBeInTheDocument();
