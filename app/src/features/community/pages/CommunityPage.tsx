@@ -162,7 +162,7 @@ export default function CommunityPage() {
   };
   const comment = async (post:CommunityPost) => {
     const value=commentText[post.community_post_id]?.trim();if(!tenant||!institution||!value)return;
-    setBusy(true);setError("");try{await communityApi.comment(tenant,institution,post.community_post_id,value);setCommentText((old)=>({...old,[post.community_post_id]:""}));setSuccess("Your comment was added. It is visible to the post audience unless it is held for moderation.");await load();}
+    setBusy(true);setError("");try{await communityApi.comment(tenant,institution,post.community_post_id,value);setCommentText((old)=>({...old,[post.community_post_id]:""}));setSuccess("Your comment was added because you have access to this post. You can view it under the post; contact your institution Admin if it does not appear.");await load();}
     catch{setError("Your comment could not be added. Check its length and try again; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const report = async (post:CommunityPost) => {
@@ -186,35 +186,35 @@ export default function CommunityPage() {
       try{const parsed=JSON.parse(eventRegistrationForm);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("object required");registrationForm=parsed as Record<string,unknown>;}
       catch{setError("The registration form must be valid JSON in an object format. Correct it before submitting.");return;}
     }
-    setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:eventFee?Number(eventFee):null,registrationForm});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setEventFee("");setEventRegistrationForm("");setSuccess("Your event proposal was sent to the existing approval inbox. It will appear in the calendar after approval.");await load();}
+    setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:eventFee?Number(eventFee):null,registrationForm});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setEventFee("");setEventRegistrationForm("");setSuccess("Your event proposal was sent to the existing approval inbox for review. It will appear in the academic calendar after approval; contact your institution Admin if it is not visible in the inbox.");await load();}
     catch{setError("The event proposal could not be submitted. Check the details and approval permissions; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const rsvp = async (event:CommunityEvent) => {
-    if(!tenant||!institution)return;setBusy(true);setError("");try{const result=await communityApi.rsvp(tenant,institution,event.community_event_id);setSuccess(result.status==="CONFIRMED"?"Your place is confirmed. You can cancel your registration from this event.":"The event is full, so you have been added to the waiting list. You will be notified if a place opens.");await load();}
+    if(!tenant||!institution)return;setBusy(true);setError("");try{const result=await communityApi.rsvp(tenant,institution,event.community_event_id);setSuccess(result.status==="CONFIRMED"?"Your place is confirmed because a seat was available. You can cancel from this event; contact your institution Admin if the registration details look incorrect.":"The event is full, so you have been added to the waiting list. The first available seat is assigned automatically and a notification is queued; contact your institution Admin if you do not receive an update.");await load();}
     catch{setError("Your registration could not be saved. Check event availability and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const cancelRsvp = async (event:CommunityEvent) => {
-    if(!tenant||!institution)return;setBusy(true);setError("");try{await communityApi.cancelRsvp(tenant,institution,event.community_event_id);setSuccess("Your registration was cancelled. If you held a confirmed place, the first waiting person is promoted automatically.");await load();}
+    if(!tenant||!institution)return;setBusy(true);setError("");try{await communityApi.cancelRsvp(tenant,institution,event.community_event_id);setSuccess("Your registration was cancelled. If you held a confirmed place, the first waiting person is promoted automatically; contact your institution Admin if your cancellation is not reflected.");await load();}
     catch{setError("Your registration could not be cancelled. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const saveAttendance = async () => {
     if(!tenant||!institution||!currentEvent||!selectedAttendee)return;
     setBusy(true);setError("");
-    try{await communityApi.markAttendance(tenant,institution,currentEvent.community_event_id,selectedAttendee,attendanceStatus);setSuccess("Attendance was saved. The event organiser or approver can update it if needed.");}
+    try{await communityApi.markAttendance(tenant,institution,currentEvent.community_event_id,selectedAttendee,attendanceStatus);setSuccess("Attendance was saved for the confirmed attendee. The event organiser or approver can review it; contact your institution Admin if the record is incorrect.");}
     catch{setError("Attendance could not be saved. Confirm the attendee has a confirmed RSVP; contact your institution Admin if it continues.");}
     finally{setBusy(false);}
   };
   const sendReminder = async () => {
     if(!tenant||!institution||!currentEvent)return;
     setBusy(true);setError("");
-    try{await communityApi.sendReminder(tenant,institution,currentEvent.community_event_id);setSuccess("Event reminders were queued for confirmed attendees through the message port.");}
+    try{await communityApi.sendReminder(tenant,institution,currentEvent.community_event_id);setSuccess("Event reminders were queued for confirmed attendees through the existing message port. Attendees should check their usual message channel; contact your institution Admin if delivery does not arrive.");}
     catch{setError("Event reminders could not be queued. Confirm the event has registered attendees and contact your institution Admin if it continues.");}
     finally{setBusy(false);}
   };
   const completeEvent = async () => {
     if(!tenant||!institution||!currentEvent)return;
     setBusy(true);setError("");
-    try{await communityApi.completeEvent(tenant,institution,currentEvent.community_event_id);setSuccess("The event was marked complete. You can now add its gallery.");await load();}
+    try{await communityApi.completeEvent(tenant,institution,currentEvent.community_event_id);setSuccess("The event was marked complete because its scheduled end time has passed. You can now add the post-event gallery; contact your institution Admin if the schedule is wrong.");await load();}
     catch{setError("The event cannot be marked complete yet. It must have ended; contact your institution Admin if the schedule is incorrect.");}
     finally{setBusy(false);}
   };
@@ -222,7 +222,7 @@ export default function CommunityPage() {
     if(!tenant||!institution||!currentEvent||!galleryFile)return;
     if(!galleryConsent){setError("Confirm that every child in these photos has consent, or none is identifiable. The gallery item was not added.");return;}
     setBusy(true);setError("");
-    try{const file=await communityApi.upload(tenant,institution,galleryFile);const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event. The consent declaration was recorded.");}
+    try{const file=await communityApi.upload(tenant,institution,galleryFile);const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
     catch{setError("The gallery photo could not be added. Confirm the event is complete and the file scan is CLEAN; contact your institution Admin if it continues.");}
     finally{setBusy(false);}
   };
@@ -231,14 +231,14 @@ export default function CommunityPage() {
     if(!tenant||!institution)return;
     if(status==="WITHDRAWN"&&!consentReason.trim()){setError("Add a reason before withdrawing photo consent.");return;}
     setBusy(true);setError("");
-    try{await communityApi.recordPhotoConsent(tenant,institution,studentId,scope,status,status==="WITHDRAWN"?consentReason.trim():undefined);setConsentReason("");setSuccess(status==="GRANTED"?"Photo consent was recorded for this child. You can withdraw it later.":"Photo consent was withdrawn. New tagged photos will be blocked unless consent is granted again.");await load();}
+    try{await communityApi.recordPhotoConsent(tenant,institution,studentId,scope,status,status==="WITHDRAWN"?consentReason.trim():undefined);setConsentReason("");setSuccess(status==="GRANTED"?"Photo consent was recorded for this linked child by the verified guardian. Tagged photos may now be shown where the audience permits; you can withdraw consent later or contact your institution Admin if the guardian link is incorrect.":"Photo consent was withdrawn by the verified guardian. New tagged photos are blocked unless consent is granted again; contact your institution Admin if the consent status looks incorrect.");await load();}
     catch{setError("Photo consent could not be recorded. Only a linked, verified guardian can grant or withdraw consent; contact your institution Admin if the link is incorrect.");}
     finally{setBusy(false);}
   };
 
   const addWordFilter = async () => {
     if(!tenant||!institution||wordFilter.trim().length<2){setError("Enter a filter term of at least two characters.");return;}
-    setBusy(true);try{await communityApi.setWordFilter(tenant,institution,wordFilter.trim(),true);setWordFilter("");setSuccess("The moderation filter was saved. Matching posts and comments are flagged for review, not silently removed.");}
+    setBusy(true);try{await communityApi.setWordFilter(tenant,institution,wordFilter.trim(),true);setWordFilter("");setSuccess("The moderation filter was saved for this institution. Matching posts and comments are flagged for moderator review, not silently removed; contact your institution Admin if the filter needs changing.");}
     catch{setError("The moderation filter could not be saved. Check your moderation permission; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
 
