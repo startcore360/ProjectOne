@@ -48,8 +48,50 @@ CREATE TABLE app.staff_payout_bank_decision (
   CHECK (length(btrim(decision_note)) > 0)
 );
 
+CREATE OR REPLACE FUNCTION app.fn_staff_payout_bank_decision_guard()
+RETURNS trigger LANGUAGE plpgsql AS $
+DECLARE
+  v_created_by uuid;
+  v_requester uuid;
+  v_institution uuid;
+  v_subject uuid;
+  v_subject_type text;
+  v_process text;
+  v_status text;
+  v_final_decided_at timestamptz;
+BEGIN
+  SELECT b.created_by,b.institution_id,ar.requested_by_user_id,ar.institution_id,
+         ar.subject_id,ar.subject_type,ar.process_code,ar.status,ar.final_decided_at
+    INTO v_created_by,v_institution,v_requester,v_institution,
+         v_subject,v_subject_type,v_process,v_status,v_final_decided_at
+    FROM app.staff_payout_bank_revision b
+    JOIN app.approval_request ar ON ar.tenant_id=b.tenant_id
+     AND ar.approval_request_id=b.approval_request_id
+   WHERE b.tenant_id=NEW.tenant_id
+     AND b.staff_payout_bank_revision_id=NEW.staff_payout_bank_revision_id
+     AND b.approval_request_id=NEW.approval_request_id;
+  IF NOT FOUND OR v_subject<>NEW.staff_payout_bank_revision_id
+     OR v_subject_type<>'STAFF_BANK_ACCOUNT_CHANGE' OR v_process<>'STAFF_BANK_CHANGE'
+     OR v_institution<>NEW.institution_id THEN
+    RAISE EXCEPTION 'STAFF_PAYOUT_BANK_APPROVAL_SCOPE: Decision must match the exact bank change request and institution.'
+      USING ERRCODE='23514';
+  END IF;
+  IF NEW.decided_by=v_created_by OR NEW.decided_by=v_requester THEN
+    RAISE EXCEPTION 'STAFF_PAYOUT_BANK_SELF_APPROVAL: The requester cannot approve their own payout account change.'
+      USING ERRCODE='23514';
+  END IF;
+  IF v_status<>NEW.decision OR v_final_decided_at IS NULL THEN
+    RAISE EXCEPTION 'STAFF_PAYOUT_BANK_APPROVAL_PENDING: Only a final shared-inbox decision can activate a bank revision.'
+      USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END $;
+CREATE TRIGGER trg_staff_payout_bank_decision_guard
+  BEFORE INSERT ON app.staff_payout_bank_decision
+  FOR EACH ROW EXECUTE FUNCTION app.fn_staff_payout_bank_decision_guard();
+
 CREATE OR REPLACE FUNCTION app.fn_staff_payout_bank_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
   RAISE EXCEPTION 'STAFF_PAYOUT_BANK_IMMUTABLE: Payout account revisions and decisions are append-only.'
     USING ERRCODE='23514';
