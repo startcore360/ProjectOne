@@ -218,7 +218,7 @@ public class StaffLeavePolicyService {
                               WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                               ELSE 'NON_TEACHING' END
                      WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=?
-                       AND lb.leave_type_id=? AND sp.employment_status='ACTIVE'
+                       AND lb.leave_type_id=? AND lb.balance_state='ACTIVE' AND sp.employment_status='ACTIVE'
                     """, Date.valueOf(yearEnd), Date.valueOf(yearEnd), startMonth,
                     tenantId, institutionId, leaveYear, leaveTypeId);
 
@@ -227,12 +227,13 @@ public class StaffLeavePolicyService {
                 BigDecimal carry = carryForwardAmount(available, (BigDecimal) row.get("carry_forward_limit"));
                 if (carry.signum() <= 0) continue;
                 UUID staffId = (UUID) row.get("staff_profile_id");
+                ensureBalanceResolved(tenantId, staffId, leaveTypeId, leaveYear + 1);
                 UUID balanceId = jdbc.queryForObject("""
                         INSERT INTO app.leave_balance
                           (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
                            credited_days,used_days,credited_by,created_by,updated_by)
                         VALUES (?,?,?,?,?,?,?,0,?,?,?)
-                        ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year)
+                        ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year) WHERE balance_state='ACTIVE'
                         DO UPDATE SET credited_days=app.leave_balance.credited_days+EXCLUDED.credited_days,
                                       credited_by=EXCLUDED.credited_by,updated_by=EXCLUDED.updated_by
                         RETURNING leave_balance_id
@@ -315,12 +316,13 @@ public class StaffLeavePolicyService {
             int leaveYear = periodStart.getMonthValue() >= leaveYearStartMonth
                     ? periodStart.getYear() : periodStart.getYear() - 1;
             UUID staffId = (UUID) row.get("staff_profile_id");
+            ensureBalanceResolved(tenantId, staffId, leaveTypeId, leaveYear);
             UUID balanceId = jdbc.queryForObject("""
                     INSERT INTO app.leave_balance
                       (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
                        credited_days,used_days,credited_by,created_by,updated_by)
                     VALUES (?,?,?,?,?,?,?,0,?,?,?)
-                    ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year)
+                    ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year) WHERE balance_state='ACTIVE'
                     DO UPDATE SET credited_days=app.leave_balance.credited_days+EXCLUDED.credited_days,
                                   credited_by=EXCLUDED.credited_by,updated_by=EXCLUDED.updated_by
                     RETURNING leave_balance_id
@@ -344,6 +346,18 @@ public class StaffLeavePolicyService {
 
     private static boolean halfDayIncrement(BigDecimal value) {
         return value.multiply(BigDecimal.valueOf(2)).stripTrailingZeros().scale() <= 0;
+    }
+
+    private void ensureBalanceResolved(UUID tenantId, UUID staffProfileId, UUID leaveTypeId, int leaveYear) {
+        Boolean reviewRequired = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM app.leave_balance
+                                WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=?
+                                  AND leave_year=? AND balance_state='REVIEW_REQUIRED')
+                """, Boolean.class, tenantId, staffProfileId, leaveTypeId, leaveYear);
+        if (Boolean.TRUE.equals(reviewRequired)) {
+            throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",
+                    "This leave balance has duplicate records that need Admin review before it can be credited. Contact your institution Admin.");
+        }
     }
 
     static boolean documentRequired(BigDecimal days, BigDecimal threshold) {
@@ -401,6 +415,15 @@ public class StaffLeavePolicyService {
     }
 
     private LeaveCarryForwardPreviewResponse carryForwardPreview(UUID tenantId, UUID institutionId, int leaveYear) {
+        Boolean reviewRequired = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM app.leave_balance
+                                WHERE tenant_id=? AND institution_id=? AND leave_year=?
+                                  AND balance_state='REVIEW_REQUIRED')
+                """, Boolean.class, tenantId, institutionId, leaveYear);
+        if (Boolean.TRUE.equals(reviewRequired)) {
+            throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",
+                    "Some balances in this leave year need Admin review because duplicate records were found. No carry-forward was calculated; contact your institution Admin.");
+        }
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT count(DISTINCT lb.staff_profile_id) AS staff_count,
                        COALESCE(sum(least(greatest(lb.credited_days-lb.used_days,0),p.carry_forward_limit)),0) AS carry_days,
@@ -419,7 +442,7 @@ public class StaffLeavePolicyService {
                      CASE WHEN upper(COALESCE(sp.employment_type,''))='CONTRACT' THEN 'CONTRACT'
                           WHEN upper(COALESCE(sa.designation,'')) ~ '(TEACHER|FACULTY|PROFESSOR|LECTURER|HOD|HEAD.?OF.?DEPARTMENT)' THEN 'TEACHING'
                           ELSE 'NON_TEACHING' END
-                 WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=? AND p.is_active
+                 WHERE lb.tenant_id=? AND lb.institution_id=? AND lb.leave_year=? AND lb.balance_state='ACTIVE' AND p.is_active
                    AND sp.employment_status='ACTIVE'
                 """, tenantId, institutionId, leaveYear);
         Map<String, Object> row = rows.get(0);
