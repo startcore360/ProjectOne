@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.edu360.api.approval.ApprovalRequest;
+import com.edu360.api.approval.ApprovalInboxService;
 import com.edu360.api.approval.ApprovalRequestId;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.exception.BusinessRuleViolationException;
@@ -20,6 +21,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 
 class LibraryFineWaiverApprovalOutcomeHandlerTest {
+    @Test
+    void waiverApprovalUsesExistingPoT04ConcessionAction() {
+        ApprovalRequest request=request(UUID.randomUUID(),UUID.randomUUID());
+        org.assertj.core.api.Assertions.assertThat(ApprovalInboxService.resolveApprovalAction(request))
+                .isEqualTo("CONCESSION_APPROVE");
+    }
+
     @Test
     void approvalWaivesRemainingBalanceAndRecordsDecision() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
