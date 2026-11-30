@@ -16,7 +16,6 @@ import {
   NO_HERO_ROLES,
 } from "../../role-previews/roleDashboardCatalog";
 import { greeting, renderGreeting } from "../../../utils/greeting";
-import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 
 export interface RoleWorkspaceProps {
   name: string;
@@ -43,7 +42,7 @@ const rupees = (value: number) => new Intl.NumberFormat("en-IN", { style: "curre
 export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const pendingApprovalCount = useAppSelector(selectPendingApprovalCount);
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
-  const activeInstitutionId = useActiveInstitutionId();
+  const activeInstitutionId = useAppSelector((s) => s.tenantPermissions?.current?.institutionId ?? "");
   // The server applies the authenticated tenant and institution RLS scope to every metric.
   // Institution-scoped roles load only their own figures; tenant-wide counts are omitted for LIST scope.
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
