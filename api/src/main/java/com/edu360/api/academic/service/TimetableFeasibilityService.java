@@ -70,7 +70,7 @@ public final class TimetableFeasibilityService {
                 String name = teacherDisplay.getOrDefault(entry.getKey(), "The assigned teacher");
                 issues.add(new Issue("Teacher capacity", name + " is assigned "
                         + entry.getValue() + " periods a week but has capacity for " + capacity
-                        + " free periods. Add a teacher, reduce weekly requirements, or make more periods available."));
+                        + " free periods. Review existing teacher allocations, reduce weekly requirements, or make more periods available."));
             }
         }
         return new Report(issues.isEmpty(), totalRequired, totalAvailable, List.copyOf(issues));
