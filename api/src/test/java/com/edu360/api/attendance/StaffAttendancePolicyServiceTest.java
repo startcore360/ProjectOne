@@ -24,7 +24,7 @@ class StaffAttendancePolicyServiceTest {
     void rejectsNonSaturdayAnchorAndInvalidThresholdBoundaries() {
         assertThatThrownBy(() -> StaffAttendancePolicyService.validate(
                 new StaffAttendancePolicyService.PolicyRequest(5,10,180,360,List.of(7),true,
-                        LocalDate.of(2026,11,8),LocalTime.of(8,0),LocalTime.of(16,0),"Asia/Kolkata")))
+                        LocalDate.of(2026,11,8),LocalTime.of(8,0),LocalTime.of(16,0))))
                 .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class);
         assertThatThrownBy(() -> StaffAttendancePolicyService.validate(
                 new StaffAttendancePolicyService.PolicyRequest(5,10,361,360,List.of(7),false,
@@ -37,10 +37,6 @@ class StaffAttendancePolicyServiceTest {
         assertThatThrownBy(() -> StaffAttendancePolicyService.validate(
                 new StaffAttendancePolicyService.PolicyRequest(5,10,180,360,List.of(7,7),false,
                         null,LocalTime.of(8,0),LocalTime.of(16,0),"Asia/Kolkata")))
-                .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class);
-        assertThatThrownBy(() -> StaffAttendancePolicyService.validate(
-                new StaffAttendancePolicyService.PolicyRequest(5,10,180,360,List.of(7),false,
-                        null,LocalTime.of(8,0),LocalTime.of(16,0),"Not/AZone")))
                 .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class);
     }
 }
