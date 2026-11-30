@@ -151,14 +151,29 @@ public class TimetableGenerationService {
             UUID institutionId, UUID academicSessionId) {
         UUID department = activeDepartment(tenantId, actor);
         authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
-        List<Map<String, Object>> rows = jdbc.queryForList("""
+        List<Map<String, Object>> rows = jdbc.query("""
             SELECT a.teacher_availability_id,a.staff_profile_id,sp.full_name,a.working_days,
-                   a.unavailable_slots,a.max_periods_per_day,a.max_periods_per_week
+                   a.unavailable_slots::text AS unavailable_slots,a.max_periods_per_day,a.max_periods_per_week
               FROM app.teacher_availability a
               JOIN app.staff_profile sp ON sp.tenant_id=a.tenant_id AND sp.staff_profile_id=a.staff_profile_id
              WHERE a.tenant_id=? AND a.institution_id=? AND a.academic_session_id=?
              ORDER BY sp.full_name
-            """, tenantId, institutionId, academicSessionId);
+            """, (rs, n) -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("teacher_availability_id", rs.getObject("teacher_availability_id", UUID.class));
+                row.put("staff_profile_id", rs.getObject("staff_profile_id", UUID.class));
+                row.put("full_name", rs.getString("full_name"));
+                row.put("working_days", readSmallIntSet(rs.getArray("working_days")).stream().sorted().toList());
+                try {
+                    row.put("unavailable_slots", mapper.readValue(rs.getString("unavailable_slots"),
+                            new TypeReference<List<UnavailablePeriod>>() {}));
+                } catch (Exception ex) {
+                    throw new IllegalStateException("Saved teacher availability could not be read.", ex);
+                }
+                row.put("max_periods_per_day", rs.getInt("max_periods_per_day"));
+                row.put("max_periods_per_week", rs.getInt("max_periods_per_week"));
+                return row;
+            }, tenantId, institutionId, academicSessionId);
         return department == null ? rows : rows.stream().filter(row ->
                 department.equals(teacherDepartment(tenantId, institutionId, (UUID) row.get("staff_profile_id")))).toList();
     }
@@ -450,6 +465,7 @@ public class TimetableGenerationService {
         }
         UUID departmentId = (UUID) run.get("department_id");
         authorize(tenantId, actor, institutionId, "TIMETABLE_VIEW", departmentId);
+        run.put("report_json", readJsonMap(run.get("report_json")));
         run.put("slots", jdbc.queryForList("""
             SELECT timetable_slot_id,section_id,subject_group_id,subject_allocation_id,teacher_id,
                    room_id,day_of_week,period_no,start_time,end_time,status
