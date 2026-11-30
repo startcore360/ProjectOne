@@ -78,6 +78,17 @@ BEGIN
      RAISE EXCEPTION 'PAYROLL_UNLOCK_DECISION_IMMUTABLE: This unlock decision is final.' USING ERRCODE='23514';
    END IF;
  END IF;
+ IF OLD.status<>'PENDING' AND (
+    NEW.decided_by IS DISTINCT FROM OLD.decided_by
+    OR NEW.decided_at IS DISTINCT FROM OLD.decided_at
+    OR NEW.decision_note IS DISTINCT FROM OLD.decision_note
+ ) THEN
+   RAISE EXCEPTION 'PAYROLL_UNLOCK_DECISION_IMMUTABLE: The approver and decision note cannot be changed.' USING ERRCODE='23514';
+ END IF;
+ IF OLD.status='PENDING' AND NEW.status IN ('APPROVED','REJECTED')
+    AND (NEW.decided_by IS NULL OR NULLIF(btrim(NEW.decision_note),'') IS NULL) THEN
+   RAISE EXCEPTION 'PAYROLL_UNLOCK_DECISION_REQUIRED: Record the independent approver and decision note.' USING ERRCODE='23514';
+ END IF;
  IF OLD.status='PENDING' AND NEW.status NOT IN ('APPROVED','REJECTED') THEN
    RAISE EXCEPTION 'PAYROLL_UNLOCK_INVALID_TRANSITION: Decide a pending unlock once.' USING ERRCODE='23514';
  END IF;
