@@ -11,6 +11,8 @@ DROP TABLE IF EXISTS app.community_post_student_tag;
 DROP TABLE IF EXISTS app.community_photo_consent_event;
 DROP TABLE IF EXISTS app.community_post_attachment;
 DROP TABLE IF EXISTS app.community_post;
+DROP FUNCTION IF EXISTS app.fn_community_resolve_post_queue();
+DROP FUNCTION IF EXISTS app.fn_community_resolve_comment_queue();
 DROP FUNCTION IF EXISTS app.fn_community_comment_report_moderation_log();
 DROP FUNCTION IF EXISTS app.fn_community_report_moderation_log();
 DROP FUNCTION IF EXISTS app.fn_community_post_moderation_log();
