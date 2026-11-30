@@ -14,8 +14,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.identity.UserType;
+import com.edu360.api.rbac.ScopeType;
+import com.edu360.api.tenant.Tenant;
+import com.edu360.api.tenant.TenantContext;
+import com.edu360.api.tenant.TenantRepository;
+import com.edu360.api.tenant.TenantState;
 
 /**
  * Institution-local EOD materializer. Inserts once per tenant/staff/day; existing results are
@@ -24,48 +35,80 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class StaffAttendanceEndOfDayJob {
     private static final Logger log = LoggerFactory.getLogger(StaffAttendanceEndOfDayJob.class);
+    private final TenantRepository tenants;
     private final JdbcTemplate jdbc;
     private final StaffAttendancePolicyService policies;
     private final TransactionTemplate transactions;
 
     @Autowired
-    public StaffAttendanceEndOfDayJob(JdbcTemplate jdbc, StaffAttendancePolicyService policies,
+    public StaffAttendanceEndOfDayJob(TenantRepository tenants, JdbcTemplate jdbc, StaffAttendancePolicyService policies,
             PlatformTransactionManager transactionManager) {
-        this.jdbc = jdbc; this.policies = policies;
+        this.tenants = tenants; this.jdbc = jdbc; this.policies = policies;
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
     StaffAttendanceEndOfDayJob(JdbcTemplate jdbc, StaffAttendancePolicyService policies) {
-        this.jdbc = jdbc; this.policies = policies; this.transactions = null;
+        this.tenants = null; this.jdbc = jdbc; this.policies = policies; this.transactions = null;
     }
 
     /** Poll frequently so institutions in different time zones are evaluated on their own day. */
     @Scheduled(cron = "0 */5 * * * *")
     public void runInstitutionLocalDays() {
-        List<InstitutionZone> institutions = jdbc.query("""
-            SELECT tenant_id,institution_id,timezone
-              FROM app.institution_attendance_location
-             ORDER BY tenant_id,institution_id
-            """, (rs, n) -> new InstitutionZone(rs.getObject("tenant_id", UUID.class),
-                    rs.getObject("institution_id", UUID.class), rs.getString("timezone")));
-        int created = 0, finalized = 0, skipped = 0, failed = 0;
-        for (InstitutionZone institution : institutions) {
+        int created = 0, finalized = 0, unchanged = 0, failed = 0, tenantCount = 0;
+        for (Tenant tenant : tenants.findAllByOrderByTenantNameAsc()) {
+            if (tenant.getState() != TenantState.ACTIVE && tenant.getState() != TenantState.TRIAL) continue;
+            SecurityContext previous = SecurityContextHolder.getContext();
             try {
-                ZoneId zone = ZoneId.of(institution.timezone());
-                LocalDate localDay = LocalDate.now(zone);
-                int[] result = transactions.execute(status -> materializeInstitutionDay(institution, localDay, Instant.now(), zone));
-                if (result != null) { created += result[0]; finalized += result[1]; skipped += result[2]; }
+                TenantContext.set(tenant.getTenantId(),tenant.getIsolationMode(),tenant.getDbConnectionRef(),
+                        "ALL",java.util.Set.of(),"SYSTEM",ScopeType.TENANT);
+                UUID systemActor = jdbc.query("""
+                    SELECT user_account_id FROM app.user_account
+                     WHERE tenant_id=? AND user_type='SYSTEM' AND status='ACTIVE'
+                     ORDER BY created_at LIMIT 1
+                    """,rs -> rs.next() ? rs.getObject(1,UUID.class) : null,tenant.getTenantId());
+                if (systemActor == null) {
+                    failed++;
+                    log.warn("C13 EOD skipped tenant: no active SYSTEM actor; counts only.");
+                    continue;
+                }
+                var context = SecurityContextHolder.createEmptyContext();
+                context.setAuthentication(new UsernamePasswordAuthenticationToken(
+                        new TenantPrincipal(tenant.getTenantId(),systemActor,UserType.SYSTEM,
+                                "Staff attendance end-of-day job",false),null,java.util.List.of()));
+                SecurityContextHolder.setContext(context);
+                tenantCount++;
+                List<InstitutionZone> institutions = jdbc.query("""
+                    SELECT institution_id,timezone
+                      FROM app.institution_attendance_location
+                     WHERE tenant_id=?
+                     ORDER BY institution_id
+                    """,(rs,n) -> new InstitutionZone(tenant.getTenantId(),
+                        rs.getObject("institution_id",UUID.class),rs.getString("timezone")),tenant.getTenantId());
+                for (InstitutionZone institution : institutions) {
+                    try {
+                        ZoneId zone = ZoneId.of(institution.timezone());
+                        LocalDate localDay = LocalDate.now(zone);
+                        int[] result = transactions.execute(status ->
+                                materializeInstitutionDay(institution,localDay,Instant.now(),zone,systemActor));
+                        if (result != null) { created += result[0]; finalized += result[1]; unchanged += result[2]; }
+                    } catch (RuntimeException ex) {
+                        failed++;
+                        log.warn("C13 EOD institution processing failed; reason={}",ex.getClass().getSimpleName());
+                    }
+                }
             } catch (RuntimeException ex) {
                 failed++;
-                log.warn("C13 EOD institution processing failed; tenant/institution counts only. reason={}",
-                        ex.getClass().getSimpleName());
+                log.warn("C13 EOD tenant processing failed; reason={}",ex.getClass().getSimpleName());
+            } finally {
+                SecurityContextHolder.setContext(previous);
+                TenantContext.clear();
             }
         }
-        log.info("C13 EOD complete: institutions={}, created={}, finalized={}, unchanged={}, failed={}",
-                institutions.size(), created, finalized, skipped, failed);
+        log.info("C13 EOD complete: tenants={}, created={}, finalized={}, unchanged={}, failed={}",
+                tenantCount,created,finalized,unchanged,failed);
     }
 
-    public int[] materializeInstitutionDay(InstitutionZone institution, LocalDate day, Instant now, ZoneId zone) {
+    public int[] materializeInstitutionDay(InstitutionZone institution, LocalDate day, Instant now, ZoneId zone, UUID systemActor) {
         List<UUID> staffIds = jdbc.query("""
             SELECT DISTINCT profile.user_account_id
               FROM app.staff_profile profile
@@ -112,7 +155,7 @@ public class StaffAttendanceEndOfDayJob {
                    AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
                                     WHERE revision.tenant_id=staff_daily_attendance.tenant_id
                                       AND revision.daily_attendance_id=staff_daily_attendance.staff_daily_attendance_id)
-                """, workedMinutes,status,staffId,institution.tenantId(),institution.institutionId(),staffId,day);
+                """, workedMinutes,status,systemActor,institution.tenantId(),institution.institutionId(),staffId,day);
             if (updated == 1) { finalized++; continue; }
             UUID dailyId = UUID.randomUUID();
             int inserted = jdbc.update("""
@@ -125,7 +168,7 @@ public class StaffAttendanceEndOfDayJob {
                 """, institution.tenantId(), dailyId, institution.institutionId(), staffId, day,
                     checkIn, capture == null ? null : capture.checkinId(), workedMinutes,
                     shiftStart.atZone(zone).toOffsetDateTime(), shiftEnd.atZone(zone).toOffsetDateTime(),
-                    status,true,staffId,staffId);
+                    status,true,systemActor,systemActor);
             if (inserted == 1) created++; else unchanged++;
         }
         return new int[] {created, finalized, unchanged};
