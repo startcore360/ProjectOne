@@ -44,18 +44,18 @@ public class CommunityAudienceResolver {
     public List<Audience> resolve(RbacPrincipal principal, UUID institutionId) {
         if (principal == null || principal.tenantId() == null || principal.userAccountId() == null
                 || !principal.tenantId().equals(TenantContext.currentTenantId())) {
-            throw new UnauthorizedException("Your signed-in session could not be verified. Sign in again or contact your Admin.");
+            throw new UnauthorizedException("Your signed-in session could not be verified because it may be missing or expired. Next: sign in again and retry. Contact your Admin if the issue continues.");
         }
         String role = TenantContext.currentActiveRoleCode();
         if (role != null && SCHOOL_STUDENT_ROLES.contains(role.toUpperCase())) {
-            throw new UnauthorizedException("School students do not have access to Community. Contact your School Admin if you need help.");
+            throw new UnauthorizedException("School students do not have Community access under the institution policy. Next: use an institution-approved school communication channel. Contact your School Admin if your role is incorrect.");
         }
 
         Set<UUID> institutions = new LinkedHashSet<>();
         if (institutionId != null) {
             if (!TenantContext.currentInstitutionIds().contains(institutionId)
                     && !"ALL".equalsIgnoreCase(TenantContext.currentInstitutionScope())) {
-                throw new UnauthorizedException("This institution is outside your assigned access. Contact your Admin.");
+                throw new UnauthorizedException("This institution is unavailable because it is outside your active role scope. Next: choose an institution assigned to your role. Contact your Admin if it should be available.");
             }
             institutions.add(institutionId);
         } else if ("ALL".equalsIgnoreCase(TenantContext.currentInstitutionScope())) {
@@ -65,7 +65,7 @@ public class CommunityAudienceResolver {
             institutions.addAll(TenantContext.currentInstitutionIds());
         }
         if (institutions.isEmpty()) {
-            throw new UnauthorizedException("No institution is assigned to your current role. Contact your Admin.");
+            throw new UnauthorizedException("Community is unavailable because no institution is assigned to your current role. Next: ask your Admin to assign an institution and retry.");
         }
 
         Set<UUID> permittedInstitutions=new LinkedHashSet<>();
@@ -79,7 +79,7 @@ public class CommunityAudienceResolver {
             }
         }
         if(permittedInstitutions.isEmpty())
-            throw new UnauthorizedException("Your current role cannot access Community in this institution. Contact your Admin if you need access.");
+            throw new UnauthorizedException("Community is unavailable because your current role has no Community action in this institution. Next: switch to an authorised role or request access. Contact your Admin if the role assignment is incorrect.");
 
         Set<Audience> result = new LinkedHashSet<>();
         for (UUID id : permittedInstitutions) {
