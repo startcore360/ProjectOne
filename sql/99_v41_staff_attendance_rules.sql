@@ -83,10 +83,13 @@ CREATE OR REPLACE FUNCTION app.fn_staff_attendance_eod(
  p_has_approved_leave boolean,p_actor uuid
 ) RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,app AS $fn$
 DECLARE v_rule app.staff_attendance_rule%ROWTYPE; v_capture app.staff_attendance_checkin%ROWTYPE;
- v_status text; v_id uuid; v_minutes integer; v_weekday smallint;
+ v_status text; v_id uuid; v_weekday smallint; v_alternate_week_off boolean;
 BEGIN
  IF p_tenant_id IS DISTINCT FROM NULLIF(current_setting('app.tenant_id',true),'')::uuid THEN
   RAISE EXCEPTION 'ATTENDANCE_TENANT_SCOPE_MISMATCH';
+ END IF;
+ IF p_shift_start IS NULL OR p_shift_end IS NULL OR p_shift_end<=p_shift_start THEN
+  RAISE EXCEPTION 'ATTENDANCE_SHIFT_INVALID';
  END IF;
  SELECT * INTO v_rule FROM app.staff_attendance_rule
   WHERE tenant_id=p_tenant_id AND institution_id=p_institution_id
@@ -94,10 +97,10 @@ BEGIN
   ORDER BY effective_from DESC LIMIT 1;
  IF NOT FOUND THEN RAISE EXCEPTION 'STAFF_ATTENDANCE_RULE_NOT_CONFIGURED'; END IF;
  v_weekday:=extract(isodow FROM p_day)::smallint;
+ v_alternate_week_off:=v_rule.alternate_saturday_off AND v_weekday=6
+   AND mod(((p_day-v_rule.alternate_saturday_anchor)/7),2)=1;
  IF p_is_holiday THEN v_status:='HOLIDAY';
- ELSIF v_weekday=ANY(v_rule.weekly_off_days)
-   OR (v_rule.alternate_saturday_off AND v_weekday=6
-       AND mod(((p_day-v_rule.alternate_saturday_anchor)/7),2)=1) THEN v_status:='WEEKLY_OFF';
+ ELSIF v_weekday=ANY(v_rule.weekly_off_days) OR v_alternate_week_off THEN v_status:='WEEKLY_OFF';
  ELSIF p_has_approved_leave THEN v_status:='ON_LEAVE';
  ELSE
   SELECT * INTO v_capture FROM app.staff_attendance_checkin
@@ -105,8 +108,9 @@ BEGIN
     AND staff_user_id=p_staff_user_id AND attendance_date=p_day
     AND status='PRESENT';
   IF FOUND THEN
-   v_minutes:=CASE WHEN v_capture.captured_at IS NOT NULL THEN 0 ELSE 0 END;
-   v_status:='PRESENT';
+   v_status:=CASE WHEN v_capture.captured_at >
+      p_shift_start + make_interval(mins => v_rule.grace_minutes + v_rule.late_after_minutes)
+     THEN 'LATE' ELSE 'PRESENT' END;
   ELSIF now()>=p_shift_end THEN v_status:='ABSENT';
   ELSE RETURN NULL;
   END IF;
@@ -117,8 +121,11 @@ BEGIN
  IF v_id IS NULL THEN
   v_id:=gen_random_uuid();
   INSERT INTO app.staff_daily_attendance(tenant_id,staff_daily_attendance_id,institution_id,staff_user_id,
-   attendance_date,shift_start_at,shift_end_at,status,created_by,updated_by)
-  VALUES(p_tenant_id,v_id,p_institution_id,p_staff_user_id,p_day,p_shift_start,p_shift_end,v_status,p_actor,p_actor);
+   attendance_date,check_in_at,source_checkin_id,shift_start_at,shift_end_at,status,created_by,updated_by)
+  VALUES(p_tenant_id,v_id,p_institution_id,p_staff_user_id,p_day,
+   CASE WHEN v_capture.staff_attendance_checkin_id IS NOT NULL THEN v_capture.captured_at END,
+   CASE WHEN v_capture.staff_attendance_checkin_id IS NOT NULL THEN v_capture.staff_attendance_checkin_id END,
+   p_shift_start,p_shift_end,v_status,p_actor,p_actor);
  END IF;
  RETURN v_id;
 END $fn$;
