@@ -129,9 +129,11 @@ public class TimetableGenerationService {
                 AND co.course_offering_id=sa.course_offering_id
                JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
                JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+               JOIN app.academic_session ac ON ac.tenant_id=co.tenant_id AND ac.academic_session_id=co.academic_session_id
                WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.subject_allocation_id=?
                 AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
-                AND co.academic_session_id=?)
+                AND co.academic_session_id=? AND st.effective_from<=ac.end_date
+                AND (st.effective_to IS NULL OR st.effective_to>=ac.start_date))
             ON CONFLICT(tenant_id,institution_id,subject_allocation_id) DO UPDATE SET
              academic_session_id=EXCLUDED.academic_session_id,periods_per_week=EXCLUDED.periods_per_week,
              max_per_day=EXCLUDED.max_per_day,needs_double_period=EXCLUDED.needs_double_period,
