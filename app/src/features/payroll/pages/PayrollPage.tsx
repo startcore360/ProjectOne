@@ -1,0 +1,545 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import {
+  Badge, Button, DateField, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel,
+  PermissionDeniedState, SelectField, SkeletonPage, StatusBadge, Tabs, TextAreaField, TextField,
+} from "../../../design-system/components";
+import { useAppSelector } from "../../../store/hooks";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
+import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
+import { staffService, type StaffProfile } from "../../institution-admin/api/staffService";
+import { getApiErrorMessage } from "../../../services/apiHelper";
+import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryAssignment, type Payslip } from "../api/payrollService";
+import "./PayrollPage.css";
+
+type TabId = "salary" | "run" | "payslips" | "bank";
+type Feedback = { tone: "success" | "danger" | "warning" | "info"; message: string };
+
+const money = (amount: number | null | undefined) => new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", maximumFractionDigits: 0,
+}).format(Math.round(amount ?? 0));
+
+const currentMonth = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+};
+
+const humanize = (value: string) => value.replaceAll("_", " ").toLowerCase()
+  .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+export default function PayrollPage() {
+  const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+  const { can, loading: permissionsLoading } = useTenantAccess();
+  const allowed = can("STAFF_RECORD_MANAGE") || can("STAFF_RECORD_VIEW")
+    || can("SALARY_STRUCTURE_EDIT") || can("SALARY_INDIVIDUAL_VIEW")
+    || can("PAYROLL_GENERATE") || can("PAYROLL_VERIFY") || can("PAYROLL_APPROVE_TOTALS");
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const [institutionId, setInstitutionId] = useState("");
+  const [tab, setTab] = useState<TabId>("salary");
+  const [month, setMonth] = useState(currentMonth());
+  const [loading, setLoading] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [components, setComponents] = useState<SalaryComponent[]>([]);
+  const [templates, setTemplates] = useState<SalaryTemplate[]>([]);
+  const [staff, setStaff] = useState<StaffProfile[]>([]);
+  const [selectedStaffId, setSelectedStaffId] = useState("");
+  const [salaryHistory, setSalaryHistory] = useState<SalaryAssignment[]>([]);
+  const [preview, setPreview] = useState<PayrollRunPreview | null>(null);
+  const [payslips, setPayslips] = useState<Payslip[]>([]);
+  const [componentDraft, setComponentDraft] = useState({
+    componentCode: "", componentName: "", componentKind: "EARNING" as "EARNING" | "DEDUCTION",
+    calculationBasis: "FIXED" as "FIXED" | "PERCENTAGE_OF_BASIC", amount: "", percentage: "", statutory: false,
+  });
+  const [templateDraft, setTemplateDraft] = useState({
+    staffCategory: "TEACHING", templateName: "", basicAmount: "", componentIds: [] as string[],
+  });
+  const [assignmentDraft, setAssignmentDraft] = useState({
+    templateId: "", effectiveFrom: new Date().toISOString().slice(0, 10), reason: "",
+  });
+  const [adjustmentDraft, setAdjustmentDraft] = useState({
+    lineId: "", kind: "BONUS" as "BONUS" | "ADVANCE_RECOVERY" | "ARREARS", amount: "", reason: "",
+  });
+  const [paymentDraft, setPaymentDraft] = useState({ paymentReference: "", paymentDate: new Date().toISOString().slice(0, 10) });
+  const [unlockReason, setUnlockReason] = useState("");
+
+  const institution = institutions.find((item) => item.institutionId === institutionId);
+  const school = institution?.institutionType === "SCHOOL";
+  const orgLabel = school ? "school" : "college";
+  const staffCategoryLabel = "Staff category";
+
+  const loadInstitutionData = useCallback(async (id: string) => {
+    if (!tenantId || !id) return;
+    setLoading(true);
+    setError("");
+    try {
+      const [componentRows, templateRows, staffRows] = await Promise.all([
+        payrollService.salaryComponents(tenantId, id),
+        payrollService.salaryTemplates(tenantId, id),
+        staffService.list(tenantId, ""),
+      ]);
+      setComponents(componentRows);
+      setTemplates(templateRows);
+      setStaff(staffRows.items ?? []);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (!tenantId) return;
+    let active = true;
+    institutionService.listInstitutions(tenantId).then((response) => {
+      if (!active) return;
+      const items = response.items ?? [];
+      setInstitutions(items);
+      if (!institutionId && items.length) setInstitutionId(items[0].institutionId);
+    }).catch((err) => { if (active) setError(getApiErrorMessage(err)); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [tenantId]);
+
+  useEffect(() => {
+    if (institutionId) void loadInstitutionData(institutionId);
+  }, [institutionId, loadInstitutionData]);
+
+  const loadPreview = useCallback(async () => {
+    if (!tenantId || !institutionId || !month) return;
+    setWorking(true);
+    setError("");
+    try {
+      const result = await payrollService.preview(tenantId, institutionId, month);
+      setPreview(result);
+      if (result.status === "LOCKED" || result.status === "PAID") {
+        const rows = await payrollService.adminPayslips(tenantId, institutionId, result.payrollRunId);
+        setPayslips(rows);
+      }
+    } catch (err) {
+      setPreview(null);
+      setError(getApiErrorMessage(err));
+    } finally {
+      setWorking(false);
+    }
+  }, [tenantId, institutionId, month]);
+
+  const loadSalaryHistory = useCallback(async (staffId: string) => {
+    if (!tenantId || !institutionId || !staffId) { setSalaryHistory([]); return; }
+    try {
+      setSalaryHistory(await payrollService.salaryAssignments(tenantId, institutionId, staffId));
+    } catch (err) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+    }
+  }, [tenantId, institutionId]);
+
+  useEffect(() => {
+    if (selectedStaffId) void loadSalaryHistory(selectedStaffId);
+  }, [selectedStaffId, loadSalaryHistory]);
+
+  const selectedTemplate = templates.find((item) => item.templateId === assignmentDraft.templateId);
+  const lineOptions = useMemo(() => (preview?.lines ?? []).map((line) => ({
+    value: line.payrollLineId, label: line.staffName,
+  })), [preview]);
+
+  const saveComponent = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !institutionId) return;
+    const amount = componentDraft.amount.trim() ? Number(componentDraft.amount) : null;
+    const percentage = componentDraft.percentage.trim() ? Number(componentDraft.percentage) : null;
+    if (!componentDraft.componentCode.trim() || (amount === null) === (percentage === null)
+        || (amount !== null && (!Number.isFinite(amount) || amount < 0))
+        || (percentage !== null && (!Number.isFinite(percentage) || percentage < 0))) {
+      setFeedback({ tone: "danger", message: "Enter a component code and exactly one non-negative amount or percentage." });
+      return;
+    }
+    setWorking(true);
+    setFeedback(null);
+    try {
+      await payrollService.saveSalaryComponent(tenantId, institutionId, {
+        ...componentDraft, componentCode: componentDraft.componentCode.trim(),
+        componentName: componentDraft.componentName.trim() || undefined,
+        amount, percentage,
+      });
+      await loadInstitutionData(institutionId);
+      setComponentDraft({ componentCode: "", componentName: "", componentKind: "EARNING",
+        calculationBasis: "FIXED", amount: "", percentage: "", statutory: false });
+      setFeedback({ tone: "success", message: "Salary component saved. Add it to a template or staff assignment to use it in payroll." });
+    } catch (err) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+    } finally { setWorking(false); }
+  };
+
+  const saveTemplate = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !institutionId) return;
+    const basicAmount = Number(templateDraft.basicAmount);
+    if (!templateDraft.templateName.trim() || !Number.isFinite(basicAmount) || basicAmount < 0) {
+      setFeedback({ tone: "danger", message: "Enter a template name and a non-negative basic salary." });
+      return;
+    }
+    const selectedComponents = components.filter((component) => templateDraft.componentIds.includes(component.componentId))
+      .map((component) => ({
+        componentId: component.componentId,
+        amount: component.amount,
+        percentage: component.percentage,
+      }));
+    setWorking(true);
+    setFeedback(null);
+    try {
+      await payrollService.createSalaryTemplate(tenantId, institutionId, {
+        staffCategory: templateDraft.staffCategory, templateName: templateDraft.templateName.trim(),
+        basicAmount, components: selectedComponents,
+      });
+      await loadInstitutionData(institutionId);
+      setTemplateDraft({ staffCategory: "TEACHING", templateName: "", basicAmount: "", componentIds: [] });
+      setFeedback({ tone: "success", message: "Salary template saved for this staff category." });
+    } catch (err) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+    } finally { setWorking(false); }
+  };
+
+  const submitSalaryAssignment = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !institutionId || !selectedStaffId || !selectedTemplate) {
+      setFeedback({ tone: "danger", message: "Choose a staff member and salary template before submitting the salary change." });
+      return;
+    }
+    if (assignmentDraft.reason.trim().length < 5) {
+      setFeedback({ tone: "danger", message: "Add a reason of at least five characters for the salary change." });
+      return;
+    }
+    setWorking(true);
+    setFeedback(null);
+    try {
+      await payrollService.submitSalaryAssignment(tenantId, institutionId, {
+        institutionId, staffProfileId: selectedStaffId, effectiveFrom: assignmentDraft.effectiveFrom,
+        basicAmount: selectedTemplate.basicAmount, salaryTemplateId: selectedTemplate.templateId,
+        components: selectedTemplate.components, reason: assignmentDraft.reason.trim(),
+      });
+      await loadSalaryHistory(selectedStaffId);
+      setAssignmentDraft({ templateId: "", effectiveFrom: new Date().toISOString().slice(0, 10), reason: "" });
+      setFeedback({ tone: "success", message: "Salary change submitted. It remains pending and will take effect only after an independent approval." });
+    } catch (err) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+    } finally { setWorking(false); }
+  };
+
+  const createDraft = async () => {
+    if (!tenantId || !institutionId) return;
+    setWorking(true); setFeedback(null); setError("");
+    try {
+      const result = await payrollService.createDraft(tenantId, institutionId, month);
+      setPreview(result);
+      setTab("run");
+      setFeedback({ tone: "success", message: "Payroll draft prepared. Review every staff breakdown before submitting it for approval." });
+    } catch (err) { setError(getApiErrorMessage(err)); }
+    finally { setWorking(false); }
+  };
+
+  const runAction = async (action: "submit" | "lock") => {
+    if (!tenantId || !institutionId || !preview) return;
+    setWorking(true); setFeedback(null);
+    try {
+      if (action === "submit") await payrollService.submit(tenantId, institutionId, preview.payrollRunId);
+      else await payrollService.lock(tenantId, institutionId, preview.payrollRunId);
+      await loadPreview();
+      setFeedback({ tone: "success", message: action === "submit"
+        ? "Payroll was submitted. The assigned approver must review it in the Approvals inbox."
+        : "Payroll is locked. Any change now requires an unlock request with a reason." });
+    } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
+    finally { setWorking(false); }
+  };
+
+  const markPaid = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !institutionId || !preview) return;
+    if (!paymentDraft.paymentReference.trim() || !paymentDraft.paymentDate) {
+      setFeedback({ tone: "danger", message: "Enter both the payment reference and date." }); return;
+    }
+    setWorking(true); setFeedback(null);
+    try {
+      await payrollService.markPaid(tenantId, institutionId, preview.payrollRunId,
+        paymentDraft.paymentReference.trim(), paymentDraft.paymentDate);
+      await loadPreview();
+      setFeedback({ tone: "success", message: "Payroll payment reference and date were recorded." });
+    } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
+    finally { setWorking(false); }
+  };
+
+  const requestUnlock = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !institutionId || !preview) return;
+    if (unlockReason.trim().length < 5) {
+      setFeedback({ tone: "danger", message: "Explain why the locked month needs to change. Use at least five characters." }); return;
+    }
+    setWorking(true); setFeedback(null);
+    try {
+      await payrollService.requestUnlock(tenantId, institutionId, preview.payrollRunId, unlockReason.trim());
+      setUnlockReason("");
+      setFeedback({ tone: "success", message: "Unlock request submitted. The month remains locked until another authorised person approves it." });
+    } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
+    finally { setWorking(false); }
+  };
+
+  const addAdjustment = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !institutionId || !preview) return;
+    const amount = Number(adjustmentDraft.amount);
+    if (!adjustmentDraft.lineId || !Number.isFinite(amount) || amount <= 0 || adjustmentDraft.reason.trim().length < 5) {
+      setFeedback({ tone: "danger", message: "Choose a staff member, enter a positive amount and explain the adjustment." }); return;
+    }
+    setWorking(true); setFeedback(null);
+    try {
+      await payrollService.addAdjustment(tenantId, institutionId, preview.payrollRunId, adjustmentDraft.lineId, {
+        kind: adjustmentDraft.kind, amount, reason: adjustmentDraft.reason.trim(),
+      });
+      await loadPreview();
+      setAdjustmentDraft({ lineId: "", kind: "BONUS", amount: "", reason: "" });
+      setFeedback({ tone: "success", message: "Adjustment added to the draft and included in the staff payslip breakdown." });
+    } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
+    finally { setWorking(false); }
+  };
+
+  const generatePayslips = async () => {
+    if (!tenantId || !institutionId || !preview) return;
+    setWorking(true); setFeedback(null);
+    try {
+      const result = await payrollService.generatePayslips(tenantId, institutionId, preview.payrollRunId);
+      setPayslips(await payrollService.adminPayslips(tenantId, institutionId, preview.payrollRunId));
+      setFeedback({ tone: "success", message: result.message ?? "Payslip PDFs are ready for staff and Admin review." });
+    } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
+    finally { setWorking(false); }
+  };
+
+  const exportBank = async () => {
+    if (!tenantId || !institutionId || !preview) return;
+    setWorking(true); setFeedback(null);
+    try {
+      const blob = await payrollService.bankExport(tenantId, institutionId, preview.payrollRunId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = `payroll-bank-${month}.csv`; link.click();
+      URL.revokeObjectURL(url);
+      setFeedback({ tone: "success", message: "Bank CSV export downloaded. Each staff record was added to the salary-access audit." });
+    } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
+    finally { setWorking(false); }
+  };
+
+  if (permissionsLoading || loading && institutions.length === 0) return <SkeletonPage title="Loading salary and payroll" showKpis tableRows={4} />;
+  if (!allowed) return <div className="app-page"><PageHeader title="Salary and payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ message: "Your active role does not have salary or payroll access. Ask your institution Admin to review your role." }} variant="page" /></div>;
+  if (!tenantId) return <div className="app-page"><ErrorState title="Institution session unavailable" message="Sign in with an institution account to access salary and payroll. Contact your institution Admin if the problem continues." /></div>;
+
+  return (
+    <div className="app-page payroll-page">
+      <PageHeader title="Salary and payroll"
+        description="Set up staff salary rules, prepare a monthly payroll preview, send it for independent approval and securely share payslips."
+        actions={<SelectField id="payroll-institution" label="Institution" value={institutionId}
+          onChange={(event) => { setInstitutionId(event.target.value); setPreview(null); setPayslips([]); }}
+          options={institutions.map((item) => ({ value: item.institutionId, label: item.institutionName }))} />} />
+      {error && <ErrorState title="Payroll could not be loaded" message={error} action={<Button variant="secondary" onClick={() => institutionId ? void loadInstitutionData(institutionId) : undefined}>Try again</Button>} />}
+      {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
+      {!institutionId ? <EmptyState title="No institution available" description="Ask your tenant Admin to assign you to an institution before setting up payroll." /> : (
+        <>
+          <Notice tone="info" inline>
+            All salary access is audited. Staff can open only their own payslip. Platform support roles cannot view tenant salary data.
+          </Notice>
+          <Tabs ariaLabel="Salary and payroll sections" activeId={tab} onChange={(id) => setTab(id as TabId)}
+            items={[
+              { id: "salary", label: "Salary setup" },
+              { id: "run", label: "Payroll run" },
+              { id: "payslips", label: "Payslips" },
+              { id: "bank", label: "Bank export" },
+            ]} />
+
+          {tab === "salary" && (
+            <div className="payroll-stack">
+              <div className="payroll-two-column">
+                <Panel title="Salary components" description="Create earnings and deductions as fixed amounts or percentages of basic salary.">
+                  <form className="payroll-form-grid" onSubmit={saveComponent}>
+                    <TextField id="salary-component-code" label="Component code" value={componentDraft.componentCode}
+                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentCode: e.target.value }))} required />
+                    <TextField id="salary-component-name" label="Component name" value={componentDraft.componentName}
+                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentName: e.target.value }))} />
+                    <SelectField id="salary-component-kind" label="Type" value={componentDraft.componentKind}
+                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentKind: e.target.value as "EARNING" | "DEDUCTION" }))}
+                      options={[{ value: "EARNING", label: "Earning" }, { value: "DEDUCTION", label: "Deduction" }]} />
+                    <SelectField id="salary-component-basis" label="Calculation" value={componentDraft.calculationBasis}
+                      onChange={(e) => setComponentDraft((current) => ({ ...current, calculationBasis: e.target.value as "FIXED" | "PERCENTAGE_OF_BASIC" }))}
+                      options={[{ value: "FIXED", label: "Fixed amount" }, { value: "PERCENTAGE_OF_BASIC", label: "% of basic" }]} />
+                    {componentDraft.calculationBasis === "FIXED"
+                      ? <TextField id="salary-component-amount" label="Amount (₹)" type="number" min="0" step="1" value={componentDraft.amount}
+                          onChange={(e) => setComponentDraft((current) => ({ ...current, amount: e.target.value, percentage: "" }))} required />
+                      : <TextField id="salary-component-percentage" label="Percentage of basic" type="number" min="0" step="0.01" value={componentDraft.percentage}
+                          onChange={(e) => setComponentDraft((current) => ({ ...current, percentage: e.target.value, amount: "" }))} required />}
+                    <SelectField id="salary-component-statutory" label="Statutory rule" value={componentDraft.statutory ? "YES" : "NO"}
+                      onChange={(e) => setComponentDraft((current) => ({ ...current, statutory: e.target.value === "YES" }))}
+                      options={[{ value: "NO", label: "No" }, { value: "YES", label: "Yes — statutory deduction" }]} />
+                    {componentDraft.statutory && <Notice tone="warning" inline>
+                      The institution must confirm provident fund, professional tax and tax deducted at source rates with its accountant before payroll is finalised.
+                    </Notice>}
+                    <Button type="submit" busy={working}>Save component</Button>
+                  </form>
+                  <div className="payroll-component-list">
+                    {components.length === 0 ? <EmptyState title="No salary components yet" description="Add an earning or deduction to start building a salary template." /> :
+                      components.map((item) => <div className="payroll-component-row" key={item.componentId}>
+                        <div><strong>{item.componentName}</strong><small>{humanize(item.componentKind)} · {item.calculationBasis === "FIXED" ? money(item.amount) : `${item.percentage ?? 0}% of basic`}</small></div>
+                        {item.statutory && <Badge tone="warning">Statutory</Badge>}
+                      </div>)}
+                  </div>
+                </Panel>
+
+                <Panel title="Salary templates" description="A template can be reused for a staff category; each assignment stores its own immutable revision.">
+                  <form className="payroll-form-grid" onSubmit={saveTemplate}>
+                    <SelectField id="salary-template-category" label={staffCategoryLabel} value={templateDraft.staffCategory}
+                      onChange={(e) => setTemplateDraft((current) => ({ ...current, staffCategory: e.target.value }))}
+                      options={[{ value: "TEACHING", label: "Teaching" }, { value: "NON_TEACHING", label: "Non-teaching" }, { value: "CONTRACT", label: "Contract" }]} />
+                    <TextField id="salary-template-name" label="Template name" value={templateDraft.templateName}
+                      onChange={(e) => setTemplateDraft((current) => ({ ...current, templateName: e.target.value }))} required />
+                    <TextField id="salary-template-basic" label="Monthly basic salary (₹)" type="number" min="0" step="1" value={templateDraft.basicAmount}
+                      onChange={(e) => setTemplateDraft((current) => ({ ...current, basicAmount: e.target.value }))} required />
+                    <fieldset className="payroll-component-picker">
+                      <legend>Include components</legend>
+                      {components.map((item) => <label key={item.componentId}>
+                        <input type="checkbox" checked={templateDraft.componentIds.includes(item.componentId)}
+                          onChange={(e) => setTemplateDraft((current) => ({ ...current,
+                            componentIds: e.target.checked ? [...current.componentIds, item.componentId]
+                              : current.componentIds.filter((id) => id !== item.componentId) }))} />
+                        <span>{item.componentName}</span>
+                      </label>)}
+                    </fieldset>
+                    <Button type="submit" busy={working}>Save template</Button>
+                  </form>
+                  {templates.length === 0 ? <EmptyState title="No salary templates yet" description="Create a template for teaching, non-teaching or contract staff." /> :
+                    <div className="payroll-component-list">{templates.map((item) => <div className="payroll-component-row" key={item.templateId}>
+                      <div><strong>{item.templateName}</strong><small>{humanize(item.staffCategory)} · Basic {money(item.basicAmount)}</small></div>
+                      <Badge>{item.components.length} components</Badge>
+                    </div>)}</div>}
+                </Panel>
+              </div>
+
+              <Panel title="Assign salary to a staff member" description="A submitted salary change remains pending until a different authorised person approves it in the Approvals inbox.">
+                <form className="payroll-form-grid payroll-form-grid--wide" onSubmit={submitSalaryAssignment}>
+                  <SelectField id="salary-staff" label="Staff member" value={selectedStaffId}
+                    onChange={(e) => setSelectedStaffId(e.target.value)}
+                    options={[{ value: "", label: "Choose staff member" }, ...staff.map((person) => ({ value: person.id, label: person.fullName }))]} />
+                  <SelectField id="salary-assignment-template" label="Salary template" value={assignmentDraft.templateId}
+                    onChange={(e) => setAssignmentDraft((current) => ({ ...current, templateId: e.target.value }))}
+                    options={[{ value: "", label: "Choose template" }, ...templates.map((item) => ({ value: item.templateId, label: `${item.templateName} — ${money(item.basicAmount)}` }))]} />
+                  <DateField id="salary-effective-from" label="Effective from" value={assignmentDraft.effectiveFrom}
+                    onChange={(e) => setAssignmentDraft((current) => ({ ...current, effectiveFrom: e.target.value }))} required />
+                  <TextAreaField id="salary-change-reason" label="Reason for salary change" value={assignmentDraft.reason}
+                    onChange={(e) => setAssignmentDraft((current) => ({ ...current, reason: e.target.value }))} required rows={2} />
+                  <Button type="submit" busy={working} disabled={!selectedStaffId || !selectedTemplate}>Submit for approval</Button>
+                </form>
+                {selectedStaffId && <div className="payroll-history">
+                  <h3>Salary revision history</h3>
+                  {salaryHistory.length === 0 ? <EmptyState title="No salary revisions" description="Approved revisions will appear here after an independent decision." /> :
+                    <DataTable headers={["Effective from", "Basic salary", "Approval", "Reason"]} pagination={false}>
+                      {salaryHistory.map((row) => <tr key={row.revisionId}>
+                        <td>{row.effectiveFrom}</td><td>{money(row.basicAmount)}</td>
+                        <td><StatusBadge value={row.approvalStatus}>{humanize(row.approvalStatus)}</StatusBadge></td>
+                        <td>{row.changeReason}</td>
+                      </tr>)}
+                    </DataTable>}
+                </div>}
+              </Panel>
+            </div>
+          )}
+
+          {tab === "run" && (
+            <div className="payroll-stack">
+              <Panel title="Monthly payroll preview" description="Create one draft per institution and month. Repeating this action returns the same draft instead of creating another run.">
+                <div className="payroll-run-controls">
+                  <TextField id="payroll-month" label="Payroll month" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setPreview(null); }} />
+                  <Button onClick={createDraft} busy={working}>Create draft preview</Button>
+                  <Button variant="secondary" onClick={() => void loadPreview()} busy={working} disabled={!preview}>Refresh preview</Button>
+                </div>
+                {!preview ? <EmptyState title="No payroll preview loaded" description="Choose a month and create a draft to calculate staff pay from approved salary revisions, attendance and leave." /> : <>
+                  <div className="payroll-run-summary">
+                    <div><small>Run status</small><StatusBadge value={preview.status}>{humanize(preview.status)}</StatusBadge></div>
+                    <div><small>Gross total</small><strong>{money(preview.grossTotal)}</strong></div>
+                    <div><small>Net payable</small><strong>{money(preview.netTotal)}</strong></div>
+                    <div><small>Staff lines</small><strong>{preview.lines.length}</strong></div>
+                  </div>
+                  <Notice tone="info" inline>{preview.message} Amounts are rounded to whole rupees. Loss of pay uses monthly recurring gross divided by institution working days, rounded to the nearest rupee.</Notice>
+                  <DataTable headers={["Staff member", "Attendance", "Basic", "Earnings", "Deductions", "Loss of pay", "Gross", "Net"]} loading={working} empty={preview.lines.length === 0}
+                    emptyMessage="No staff lines have an approved salary revision covering this month. Approve salary changes before creating payroll." pagination={false}>
+                    {preview.lines.map((line) => <tr key={line.payrollLineId}>
+                      <td><strong>{line.staffName}</strong>{line.runCreatorPayee && <small className="payroll-warning-line">Run creator is also on payroll — independent approver required</small>}
+                        {line.adjustments.map((adjustment, index) => <small key={index}>{humanize(adjustment.kind)}: {money(adjustment.amount)} · {adjustment.reason}</small>)}</td>
+                      <td>{line.presentDays} present · {line.halfDays} half · {line.paidLeaveDays} paid leave · {line.lossOfPayDays} unpaid</td>
+                      <td>{money(line.basic)}</td><td>{money(line.earnings)}</td><td>{money(line.deductions)}</td>
+                      <td>{money(line.lossOfPay)}</td><td>{money(line.gross)}</td><td><strong>{money(line.net)}</strong></td>
+                    </tr>)}
+                  </DataTable>
+                  {preview.status === "DRAFT" && <>
+                    <form className="payroll-adjustment-form" onSubmit={addAdjustment}>
+                      <h3>Add a reasoned adjustment</h3>
+                      <SelectField id="adjustment-staff" label="Staff member" value={adjustmentDraft.lineId}
+                        onChange={(e) => setAdjustmentDraft((current) => ({ ...current, lineId: e.target.value }))}
+                        options={[{ value: "", label: "Choose staff member" }, ...lineOptions]} />
+                      <SelectField id="adjustment-kind" label="Adjustment type" value={adjustmentDraft.kind}
+                        onChange={(e) => setAdjustmentDraft((current) => ({ ...current, kind: e.target.value as typeof current.kind }))}
+                        options={[{ value: "BONUS", label: "Bonus" }, { value: "ADVANCE_RECOVERY", label: "Advance recovery" }, { value: "ARREARS", label: "Arrears" }]} />
+                      <TextField id="adjustment-amount" label="Amount (₹)" type="number" min="1" step="1" value={adjustmentDraft.amount}
+                        onChange={(e) => setAdjustmentDraft((current) => ({ ...current, amount: e.target.value }))} required />
+                      <TextField id="adjustment-reason" label="Reason" value={adjustmentDraft.reason}
+                        onChange={(e) => setAdjustmentDraft((current) => ({ ...current, reason: e.target.value }))} required />
+                      <Button type="submit" busy={working}>Add adjustment</Button>
+                    </form>
+                    <Button onClick={() => void runAction("submit")} busy={working} disabled={preview.lines.length === 0}>Submit for approval</Button>
+                  </>}
+                  {preview.status === "SUBMITTED" && <Notice tone="warning" inline>
+                    Payroll is awaiting a different authorised approver. <Link to="/approvals">Open the Approvals inbox</Link> to review the request.
+                  </Notice>}
+                  {preview.status === "APPROVED" && <Button onClick={() => void runAction("lock")} busy={working}>Lock approved payroll</Button>}
+                  {preview.status === "LOCKED" && <div className="payroll-two-column">
+                    <form className="payroll-form-grid" onSubmit={markPaid}>
+                      <h3>Record payment</h3>
+                      <TextField id="payment-reference" label="Payment reference" value={paymentDraft.paymentReference}
+                        onChange={(e) => setPaymentDraft((current) => ({ ...current, paymentReference: e.target.value }))} required />
+                      <DateField id="payment-date" label="Payment date" value={paymentDraft.paymentDate}
+                        onChange={(e) => setPaymentDraft((current) => ({ ...current, paymentDate: e.target.value }))} required />
+                      <Button type="submit" busy={working}>Mark as paid</Button>
+                    </form>
+                    <form className="payroll-form-grid" onSubmit={requestUnlock}>
+                      <h3>Request an unlock</h3>
+                      <TextAreaField id="unlock-reason" label="Reason for changing this locked month" value={unlockReason}
+                        onChange={(e) => setUnlockReason(e.target.value)} rows={3} required />
+                      <Button type="submit" variant="secondary" busy={working}>Submit unlock request</Button>
+                    </form>
+                  </div>}
+                  {preview.status === "PAID" && <Notice tone="success" inline>Payment is recorded. Any later change requires a new audited unlock request.</Notice>}
+                  {(preview.status === "LOCKED" || preview.status === "PAID") && <Button variant="secondary" onClick={() => setTab("payslips")}>Open payslips</Button>}
+                </>}
+              </Panel>
+            </div>
+          )}
+
+          {tab === "payslips" && (
+            <Panel title="Payslips" description="Generate PDFs after locking payroll. Staff members can see only their own payslip in Self-service.">
+              {preview && (preview.status === "LOCKED" || preview.status === "PAID") && <Button onClick={generatePayslips} busy={working}>Generate missing payslips</Button>}
+              {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Payslips are not ready" description="Lock an approved payroll month before generating payslip PDFs." /> :
+                payslips.length === 0 ? <EmptyState title="No payslips generated yet" description="Generate payslips for this locked month. Each staff member will see only their own file." /> :
+                <DataTable headers={["Staff member", "Month", "PDF"]} pagination={false}>
+                  {payslips.map((slip) => <tr key={slip.payslipId}><td>{slip.staffName}</td><td>{slip.month}</td><td><Badge tone="success">PDF stored</Badge></td></tr>)}
+                </DataTable>}
+            </Panel>
+          )}
+
+          {tab === "bank" && (
+            <Panel title="Bank export" description="Export whole-rupee net payments for a locked month. Every staff row is audited.">
+              {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Bank export is not ready" description="Lock the payroll month before exporting bank payments." /> :
+                <div className="payroll-bank-export">
+                  <Notice tone="info" inline>Bank export requires complete staff bank details. If a bank record is missing, the export is stopped rather than producing an incomplete payment file.</Notice>
+                  <Button onClick={exportBank} busy={working}>Download bank CSV</Button>
+                </div>}
+            </Panel>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
