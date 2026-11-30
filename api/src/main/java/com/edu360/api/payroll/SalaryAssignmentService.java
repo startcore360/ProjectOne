@@ -82,6 +82,33 @@ public class SalaryAssignmentService {
                     "This staff member is not actively assigned to the selected institution on the salary effective date.");
         }
 
+        List<ComponentAmount> componentSnapshots = command.components();
+        if (command.salaryTemplateId() != null) {
+            String templateCategory = jdbc.query("""
+                    SELECT staff_category FROM app.salary_template
+                     WHERE tenant_id=? AND institution_id=? AND salary_template_id=? AND is_active=true
+                    """, rs -> rs.next() ? rs.getString(1) : null,
+                    tenantId, command.institutionId(), command.salaryTemplateId());
+            String staffCategory = jdbc.query("""
+                    SELECT staff_category FROM app.staff_profile
+                     WHERE tenant_id=? AND staff_profile_id=?
+                    """, rs -> rs.next() ? rs.getString(1) : null, tenantId, command.staffProfileId());
+            if (templateCategory == null || staffCategory == null || !templateCategory.equals(staffCategory)) {
+                throw new BusinessRuleViolationException("SALARY_TEMPLATE_CATEGORY_MISMATCH",
+                        "Choose a salary template that matches this staff member's category, or ask your Admin to set the category first.");
+            }
+            if (componentSnapshots.isEmpty()) {
+                componentSnapshots = jdbc.query("""
+                        SELECT salary_component_id,amount,percentage
+                          FROM app.salary_template_component
+                         WHERE tenant_id=? AND institution_id=? AND salary_template_id=?
+                        """, (rs, row) -> new ComponentAmount(
+                            rs.getObject("salary_component_id", UUID.class),
+                            rs.getBigDecimal("amount"), rs.getBigDecimal("percentage")),
+                        tenantId, command.institutionId(), command.salaryTemplateId());
+            }
+        }
+
         UUID revisionId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         Integer revisionNo = jdbc.queryForObject("""
@@ -98,7 +125,7 @@ public class SalaryAssignmentService {
                 revisionNo, command.effectiveFrom(), command.basicAmount(), command.salaryTemplateId(),
                 approvalId, command.reason().trim(), principal.userAccountId());
 
-        for (ComponentAmount component : command.components()) {
+        for (ComponentAmount component : componentSnapshots) {
             jdbc.update("""
                     INSERT INTO app.staff_salary_assignment_component
                       (tenant_id,assignment_component_id,institution_id,staff_salary_assignment_id,
