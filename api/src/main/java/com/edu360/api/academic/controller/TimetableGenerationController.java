@@ -138,12 +138,11 @@ public class TimetableGenerationController {
         return service.publish(tenantId, principal(auth, tenantId), institutionId, runId);
     }
 
-    @GetMapping("/substitute-suggestions")
+    @PostMapping("/substitute-suggestions")
     public List<Map<String, Object>> substituteSuggestions(@PathVariable UUID tenantId,
-            @RequestParam UUID institutionId, @RequestParam UUID subjectAllocationId,
-            @RequestParam LocalDate date, @RequestParam @Min(1) @Max(20) int periodNo, Authentication auth) {
+            @Valid @RequestBody SubstituteRequest body, Authentication auth) {
         return service.substituteSuggestions(tenantId, principal(auth, tenantId),
-                institutionId, subjectAllocationId, date, periodNo);
+                body.institutionId(), body.subjectAllocationId(), body.date(), body.periodNo());
     }
 
     public record RequirementRequest(@NotNull UUID institutionId, @NotNull UUID academicSessionId,
@@ -164,6 +163,9 @@ public class TimetableGenerationController {
             UUID sectionId, UUID subjectGroupId, UUID subjectAllocationId, UUID roomId,
             @Min(1) @Max(7) int dayOfWeek, @Min(1) @Max(20) int periodNo,
             @NotBlank String label) {}
+
+    public record SubstituteRequest(@NotNull UUID institutionId, @NotNull UUID subjectAllocationId,
+            @NotNull LocalDate date, @Min(1) @Max(20) int periodNo) {}
 
     public record SwapRequest(@NotNull UUID firstSlotId, @NotNull UUID secondSlotId) {}
 
