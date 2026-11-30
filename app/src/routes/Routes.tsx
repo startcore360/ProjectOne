@@ -52,6 +52,8 @@ const GrievanceCaseManagementPage = lazy(() => import("../features/governance/pa
 const DisciplinaryIncidentManagementPage = lazy(() => import("../features/governance/pages/DisciplinaryIncidentManagementPage"));
 const TenantSupportPage = lazy(() => import("../features/institution-admin/pages/TenantSupportPage"));
 const StaffRecordsPage = lazy(() => import("../features/institution-admin/pages/StaffRecordsPage"));
+const PayrollPage = lazy(() => import("../features/payroll/pages/PayrollPage"));
+const MyPayslipsPage = lazy(() => import("../features/payroll/pages/MyPayslipsPage"));
 const StaffPeopleReadinessPage = lazy(() => import("../features/institution-admin/pages/StaffPeopleReadinessPage"));
 const StaffLeavePolicyPage = lazy(() => import("../features/institution-admin/pages/StaffLeavePolicyPage"));
 const StaffLeaveCalendarPage = lazy(() => import("../features/institution-admin/pages/StaffLeaveCalendarPage"));
@@ -219,6 +221,7 @@ export default function AppRoutes() {
 
               <Route path="/university/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
               <Route path="/university/staff" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
+              <Route path="/university/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/leave-calendar" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffLeaveCalendarPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><StaffLeavePolicyPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/people-readiness" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffPeopleReadinessPage /></ActionGate>} />
@@ -340,6 +343,7 @@ export default function AppRoutes() {
             </Route>
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/self-service" element={<TenantUserRoute><SelfServicePage /></TenantUserRoute>} />
+            <Route path="/self-service/payslips" element={<TenantUserRoute><MyPayslipsPage /></TenantUserRoute>} />
             <Route path="/notices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.notices}><NoticeBulletinPage /></ActionGate>} />
             <Route path="/communications" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.communications}><MessageComposerPage /></ActionGate>} />
             <Route path="/library" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.library}><LibraryCatalogPage /></ActionGate>} />
