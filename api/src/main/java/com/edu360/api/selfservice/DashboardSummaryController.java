@@ -22,17 +22,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * Tenant-wide counts for the signed-in user's own role dashboard (RoleWorkspace.tsx) - the same
- * two aggregates already computed elsewhere (TenantUserLimitController's active-user count,
- * SectionRepository's section rows), read together in one call. No RBAC action gate, same as
- * TenantUserLimitController: these are non-sensitive aggregate counts of the caller's own tenant,
- * not a record list.
- *
- * Tenant-wide, not institution-scoped: correct for a single-institution (School/College) tenant,
- * where the whole tenant is the one institution; would over-count for a UNIVERSITY_GROUP tenant
- * with several institutions. True per-institution scoping needs real institution_ids in the RLS
- * GUCs, which nothing in production code passes yet (see TenantUserLookup's own comment) - left
- * for that broader fix rather than solved here.
+ * Authenticated tenant dashboard endpoint. Counts are omitted for institution LIST scopes; all
+ * scoped metric reads are constrained by the current tenant and institution database policies.
  */
 @RestController
 @RequestMapping({"/v1/tenants/{tenantId}/dashboard", "/api/tenants/{tenantId}/dashboard"})
