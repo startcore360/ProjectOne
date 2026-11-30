@@ -187,7 +187,7 @@ function RootEntry() {
 function UniversityAdminRoute() {
   const userType = useAppSelector((s) => s.auth.user?.userType);
   const location = useLocation();
-  if ((userType === "STUDENT" || userType === "GUARDIAN") && !["/student/medical-exemptions", "/academic/timetable"].includes(location.pathname)) {
+  if ((userType === "STUDENT" || userType === "GUARDIAN") && !["/student/medical-exemptions", "/academic/timetable", "/student/portal", "/guardian/portal"].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
   return <Outlet />;
@@ -335,6 +335,8 @@ export default function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route element={<LazyRouteView />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/student/portal" element={<DashboardPage />} />
+            <Route path="/guardian/portal" element={<DashboardPage />} />
             <Route path="/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
             <Route path="/community" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.community}><CommunityPage /></ActionGate>} />
             <Route path="/admissions/apply" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicantPortal}><ApplicantPortalPage /></ActionGate>} />
