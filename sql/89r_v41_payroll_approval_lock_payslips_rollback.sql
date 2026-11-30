@@ -12,6 +12,7 @@ BEGIN
 END $purpose$;
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM app.payroll_payslip) OR EXISTS(SELECT 1 FROM app.payroll_salary_view_audit) THEN RAISE EXCEPTION 'Rollback refused: payslip or salary-access audit history exists.'; END IF;
+ IF EXISTS(SELECT 1 FROM app.file_object WHERE purpose='PAYSLIP') THEN RAISE EXCEPTION 'Rollback refused: generated payslip files exist.'; END IF;
  IF EXISTS(SELECT 1 FROM app.payroll_unlock_request) THEN RAISE EXCEPTION 'Rollback refused: unlock request history exists.'; END IF;
  IF EXISTS(SELECT 1 FROM app.payroll_run_decision) THEN RAISE EXCEPTION 'Rollback refused: payroll approval decision history exists.'; END IF;
 END $$;
