@@ -41,8 +41,6 @@ export default function PayrollPage() {
     ...(canViewIndividualSalary && canRunPayroll ? [{ id: "run", label: "Payroll run" }] : []),
     ...(canViewIndividualSalary ? [{ id: "payslips", label: "Payslips" }, { id: "bank", label: "Bank export" }] : []),
   ];
-  const activeTab: TabId = tabItems.some((item) => item.id === tab)
-    ? tab : ((tabItems[0]?.id as TabId | undefined) ?? "salary");
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [institutionId, setInstitutionId] = useState("");
   const [tab, setTab] = useState<TabId>("salary");
@@ -74,6 +72,9 @@ export default function PayrollPage() {
   const [paymentDraft, setPaymentDraft] = useState({ paymentReference: "", paymentDate: new Date().toISOString().slice(0, 10) });
   const [unlockReason, setUnlockReason] = useState("");
 
+  const activeTab: TabId = tabItems.some((item) => item.id === tab)
+    ? tab : ((tabItems[0]?.id as TabId | undefined) ?? "salary");
+
   const institution = institutions.find((item) => item.institutionId === institutionId);
   const school = institution?.institutionType === "SCHOOL";
   const orgLabel = school ? "school" : "college";
@@ -99,7 +100,7 @@ export default function PayrollPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenantId, id, allowed, canManageStructure, canViewIndividualSalary, canRunPayroll]);
+  }, [tenantId, allowed, canManageStructure, canViewIndividualSalary, canRunPayroll]);
 
   useEffect(() => {
     if (!tenantId || !allowed) { setLoading(false); return; }
