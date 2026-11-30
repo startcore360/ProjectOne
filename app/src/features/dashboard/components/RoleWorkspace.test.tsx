@@ -300,4 +300,34 @@ describe("RoleWorkspace", () => {
     expect(screen.getByText("Live data not connected for this metric")).toBeInTheDocument();
     expect(dashboardService.getSummary).not.toHaveBeenCalled();
   });
+  it("shows only the teacher's personal leave and C13 check-in destinations", async () => {
+    renderWorkspace("CLASS_TEACHER", "INSTITUTION");
+    expect(screen.getByRole("link", { name: /My leave balance/i })).toHaveAttribute("href", "/self-service");
+    expect(screen.getByRole("link", { name: /My check-in/i })).toHaveAttribute(
+      "href", "/university/institutions/inst-1/staff-attendance/check-in"
+    );
+    expect(screen.queryByRole("link", { name: /student attendance/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /homework to check/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /marks due/i })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
+  });
+
+  it("hides the Principal overdue-fees tile when the fee view action is denied", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      institutionId: "institution-1",
+      metrics: {
+        studentAttendanceToday: { status: "SUCCESS", value: { present: 48, absent: 4, onLeave: 1, marked: 53 } },
+        resultsAwaitingApproval: { status: "SUCCESS", value: 6 },
+        overdueFees: { status: "DENIED", message: "You don't have access to fee information." },
+        pendingApprovals: { status: "SUCCESS", value: 3 },
+        substitutesNeededToday: { status: "SUCCESS", value: 1 },
+      },
+    } } as never);
+    renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
+    expect(await screen.findByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toBeInTheDocument();
+    expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
+    expect(screen.getByText(/4 absent/)).toBeInTheDocument();
+  });
+
 });
