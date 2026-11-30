@@ -143,7 +143,8 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                 .stream()
                 .map(s -> new GuardianChildResponse(s.getStudentProfileId(), s.getInstitutionId(),
                         institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, s.getInstitutionId())
-                                .map(institution -> institution.getInstitutionType()).orElse("SCHOOL"),
+                                .map(institution -> institution.getInstitutionType())
+                                .orElseThrow(() -> new ResourceNotFoundException("Linked child institution not found.")),
                         s.getStudentCode(), s.getFullName(), s.getStatus()))
                 .toList();
     }
