@@ -27,8 +27,8 @@ ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_text CHECK(char_
 ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_audience CHECK(audience_kind IS NULL OR audience_kind IN('INSTITUTION','CLASS','SECTION','DEPARTMENT','PROGRAM','SEMESTER','STAFF','PARENTS'));
 ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_audience_target
  CHECK((audience_kind IS NULL AND audience_target_id IS NULL)
- OR (audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
- OR (audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL));
+ OR (audience_kind IS NOT NULL AND audience_kind IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NULL)
+ OR (audience_kind IS NOT NULL AND audience_kind NOT IN('INSTITUTION','STAFF','PARENTS') AND audience_target_id IS NOT NULL));
 ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_approval_pair
  CHECK((approved_by_user_id IS NULL)=(approved_at IS NULL));
 ALTER TABLE app.community_post ADD CONSTRAINT ck_community_post_approver_not_author
