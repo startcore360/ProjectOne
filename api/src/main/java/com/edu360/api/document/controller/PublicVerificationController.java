@@ -5,6 +5,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.edu360.api.document.service.CertificateService;
+import com.edu360.api.document.service.IdCardService;
 import com.edu360.api.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 
@@ -13,11 +14,18 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PublicVerificationController {
     private final CertificateService certificates;
+    private final IdCardService idCards;
 
     @GetMapping("/verify/{code}")
     public ResponseEntity<CertificateService.PublicVerification> verify(@PathVariable String code) {
         CertificateService.PublicVerification result = certificates.verifyPublic(code);
         if (result == null) throw new ResourceNotFoundException("Certificate not found.");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
+    }
+    @GetMapping("/id-cards/verify/{token}")
+    public ResponseEntity<IdCardService.PublicVerification> verifyIdCard(@PathVariable String token) {
+        IdCardService.PublicVerification result=idCards.verifyPublic(token);
+        if(result==null) throw new ResourceNotFoundException("Identity card not found.");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(result);
     }
 }
