@@ -37,6 +37,8 @@ public class IdCardController {
     public record ReplacementDecision(@NotNull Boolean approve, @NotBlank @Size(max=1000) String note) { }
     public record RevokeRequest(@NotBlank @Size(max=1000) String reason) { }
     public record BatchPrintRequest(@NotNull UUID institutionId, @NotNull List<UUID> issuanceIds) { }
+    public record BatchIssueRequest(@NotNull UUID institutionId, @NotBlank String audienceKind,
+            @NotNull UUID audienceId, @NotNull UUID templateId, LocalDate expiryDate) { }
 
     @GetMapping("/templates")
     public List<IdCardService.Template> templates(@PathVariable UUID tenantId,
@@ -67,6 +69,19 @@ public class IdCardController {
             @Valid @RequestBody IssueRequest body, Authentication auth) {
         return cards.issue(principal(auth, tenantId), body.institutionId(), body.subjectType(),
                 body.profileId(), body.templateId(), body.expiryDate());
+    }
+    @GetMapping("/audiences")
+    public List<java.util.Map<String, Object>> batchAudiences(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, @RequestParam String kind, Authentication auth) {
+        return cards.batchAudiences(principal(auth, tenantId), institutionId, kind);
+    }
+
+    @PostMapping("/issuances/batch")
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public List<IdCardService.Card> issueBatch(@PathVariable UUID tenantId,
+            @Valid @RequestBody BatchIssueRequest body, Authentication auth) {
+        return cards.issueStudentBatch(principal(auth, tenantId), body.institutionId(),
+                body.audienceKind(), body.audienceId(), body.templateId(), body.expiryDate());
     }
 
     @GetMapping("/issuances")
