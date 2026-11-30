@@ -62,10 +62,11 @@ public class StaffAttendanceCorrectionService {
         if (request == null || request.attendanceDate() == null || request.reason() == null
                 || request.reason().trim().length() < 10 || request.reason().trim().length() > 1000
                 || (request.checkInAt() == null && request.checkOutAt() == null)
+                || (request.checkOutAt() != null && request.checkInAt() == null)
                 || (request.checkOutAt() != null && request.checkInAt() != null
                     && request.checkOutAt().isBefore(request.checkInAt()))) {
             throw new BusinessRuleViolationException("INVALID_ATTENDANCE_CORRECTION",
-                    "Choose a School day, provide at least one corrected time, and enter a reason of 10 to 1000 characters.");
+                    "Choose a School day, provide a corrected check-in time when correcting check-out, and enter a reason of 10 to 1000 characters.");
         }
         UUID requester = principal.userAccountId();
         RbacPrincipal actor = new RbacPrincipal(tenantId, requester);
