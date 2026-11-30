@@ -78,7 +78,7 @@ CREATE TABLE app.staff_salary_assignment (
   FOREIGN KEY (tenant_id) REFERENCES app.tenant_local(tenant_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT,
-  FOREIGN KEY (tenant_id,salary_template_id) REFERENCES app.salary_template(tenant_id,salary_template_id) ON DELETE RESTRICT
+  FOREIGN KEY (tenant_id,institution_id,salary_template_id) REFERENCES app.salary_template(tenant_id,institution_id,salary_template_id) ON DELETE RESTRICT
 );
 
 CREATE TABLE app.staff_salary_assignment_component (
