@@ -336,9 +336,10 @@ describe("RoleWorkspace", () => {
     expect(screen.getByText(/4 absent/)).toBeInTheDocument();
   });
 
-  it("renders the four independently-fed Teacher Today work areas and direct marking link", () => {
+  it("renders the five independently-fed Teacher Today work areas and direct marking link", () => {
     renderWorkspace("CLASS_TEACHER", "INSTITUTION");
     expect(screen.getByRole("heading", { name: "Today’s timetable" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "My leave balance" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Classes needing attendance" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Homework to check" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Marks due" })).toBeInTheDocument();
