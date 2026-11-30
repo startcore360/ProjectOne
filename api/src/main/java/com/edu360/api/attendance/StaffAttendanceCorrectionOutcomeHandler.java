@@ -120,9 +120,10 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
                 new StaffAttendanceStatusCalculator.Rules(policy.graceMinutes(), policy.lateAfterMinutes(),
                         policy.halfDayMinutes(), policy.minimumFullDayMinutes()))
                 .orElse(StaffAttendanceStatusCalculator.Status.PRESENT);
-        Instant effectiveOut = checkOut;
-        int minutes = (int) Math.min(1440, Math.max(0, Duration.between(checkIn,
-                effectiveOut == null ? shiftEnd.atZone(zone).toInstant() : effectiveOut).toMinutes()));
+        Instant effectiveOut = checkOut == null
+                ? (Instant.now().isBefore(shiftEnd.atZone(zone).toInstant()) ? Instant.now() : shiftEnd.atZone(zone).toInstant())
+                : checkOut;
+        int minutes = (int) Math.min(1440, Math.max(0, Duration.between(checkIn,effectiveOut).toMinutes()));
         Integer revision = jdbc.queryForObject("""
             SELECT COALESCE(max(revision_no),0)+1 FROM app.staff_daily_attendance_revision
              WHERE tenant_id=? AND daily_attendance_id=?
