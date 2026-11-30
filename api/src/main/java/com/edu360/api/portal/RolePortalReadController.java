@@ -412,8 +412,16 @@ public class RolePortalReadController {
     }
 
     private void authorize(UUID tenantId,TenantPrincipal p,String action,UUID institutionId) {
-        permissions.authorize(new RbacPrincipal(tenantId,p.userAccountId()),action,
-                RbacScope.institution(institutionId),RbacTarget.NONE);
+        RbacPrincipal rbac = new RbacPrincipal(tenantId,p.userAccountId());
+        if (PermissionEvaluatorService.PERSONAL_ACTIONS.contains(action)) {
+            RbacScope ownScope = permissions.ownScope(rbac);
+            if (ownScope.institutionId() != null && !ownScope.institutionId().equals(institutionId)) {
+                throw new UnauthorizedException("This personal record is outside your active role's institution.");
+            }
+            permissions.authorize(rbac,action,ownScope,RbacTarget.NONE);
+            return;
+        }
+        permissions.authorize(rbac,action,RbacScope.institution(institutionId),RbacTarget.NONE);
     }
 
     private TenantPrincipal principal(Authentication auth,UUID tenantId) {
