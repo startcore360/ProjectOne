@@ -58,6 +58,10 @@ BEGIN
   RAISE EXCEPTION 'C18_109_PUBLIC_STUDENT_NAME_GUARD_MISSING';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
+   AND tgname='trg_community_public_student_name_comment_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_PUBLIC_STUDENT_NAME_COMMENT_GUARD_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
    AND tgname='trg_community_comment_moderation_log' AND NOT tgisinternal)
   OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
    AND tgname='trg_community_post_moderation_log' AND NOT tgisinternal)
