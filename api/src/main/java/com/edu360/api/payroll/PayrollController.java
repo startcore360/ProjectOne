@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.files.FileService;
+import com.edu360.api.files.StoredFile;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -29,10 +31,12 @@ public class PayrollController {
     private final PayrollAdjustmentService adjustments;
     private final StatutoryComponentService components;
     private final SalaryTemplateService templates;
+    private final FileService files;
 
     public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow,
             PayrollPayslipService payslips, PayrollSensitiveAccessService sensitiveAccess,
-            PayrollAdjustmentService adjustments, StatutoryComponentService components, SalaryTemplateService templates) {
+            PayrollAdjustmentService adjustments, StatutoryComponentService components, SalaryTemplateService templates,
+            FileService files) {
         this.payroll = payroll;
         this.workflow = workflow;
         this.payslips = payslips;
@@ -40,6 +44,7 @@ public class PayrollController {
         this.adjustments = adjustments;
         this.components = components;
         this.templates = templates;
+        this.files = files;
     }
 
     @PostMapping("/drafts")
@@ -113,6 +118,22 @@ public class PayrollController {
             @PathVariable UUID runId, Authentication authentication) {
         return ResponseEntity.ok(sensitiveAccess.adminPayslips(tenantId,
                 principal(tenantId, authentication), institutionId, runId));
+    }
+
+    @GetMapping("/drafts/{runId}/payslips/{payslipId}/file")
+    public ResponseEntity<byte[]> downloadAdminPayslip(
+            @PathVariable UUID tenantId,@PathVariable UUID institutionId,
+            @PathVariable UUID runId,@PathVariable UUID payslipId,Authentication authentication) throws java.io.IOException {
+        TenantPrincipal principal=principal(tenantId,authentication);
+        UUID fileId=sensitiveAccess.adminPayslipFileId(tenantId,principal,institutionId,runId,payslipId);
+        try(StoredFile stored=files.download(principal,fileId)) {
+            return ResponseEntity.ok()
+                    .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
+                    .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                            org.springframework.http.ContentDisposition.attachment()
+                                    .filename(stored.filename(),java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                    .body(stored.content().readAllBytes());
+        }
     }
 
     @GetMapping("/drafts/{runId}/my-payslip")
