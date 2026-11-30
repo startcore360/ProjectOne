@@ -6,7 +6,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
-import java.util.UUID;\nimport java.util.Map;\nimport java.util.List;\n\nimport org.springframework.jdbc.core.ResultSetExtractor;
+import java.util.UUID;
+import java.util.Map;
+import java.util.List;
+
+import org.springframework.jdbc.core.ResultSetExtractor;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
