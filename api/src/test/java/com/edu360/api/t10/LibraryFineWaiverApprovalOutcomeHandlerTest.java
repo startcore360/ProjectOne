@@ -3,6 +3,7 @@ package com.edu360.api.t10;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -32,7 +33,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
     void approvalWaivesRemainingBalanceAndRecordsDecision() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
-         AuditLogService audit=mock(AuditLogService.class);
+        AuditLogService audit=mock(AuditLogService.class);
         LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(jdbc,audit);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
         UUID fine=UUID.randomUUID(),requester=UUID.randomUUID(),approver=UUID.randomUUID(),approvalId=UUID.randomUUID();
