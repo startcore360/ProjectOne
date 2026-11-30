@@ -2,7 +2,7 @@ BEGIN;
 
 -- C13 daily attendance is deliberately separate from the immutable V4.1 capture
 -- ledger (app.staff_attendance_checkin, migration 76).
-CREATE TABLE app.staff_attendance_rule (
+CREATE TABLE IF NOT EXISTS app.staff_attendance_rule (
  tenant_id uuid NOT NULL, staff_attendance_rule_id uuid NOT NULL, institution_id uuid NOT NULL,
  period_structure_id uuid, grace_minutes smallint NOT NULL DEFAULT 0,
  late_after_minutes smallint NOT NULL DEFAULT 0, half_day_minutes smallint NOT NULL DEFAULT 180,
@@ -27,10 +27,10 @@ CREATE TABLE app.staff_attendance_rule (
  CONSTRAINT ck_staff_attendance_rule_dates CHECK (effective_to IS NULL OR effective_to>=effective_from),
  CONSTRAINT ck_staff_attendance_rule_version CHECK (row_version>=1)
 );
-CREATE UNIQUE INDEX uq_staff_attendance_rule_current ON app.staff_attendance_rule(tenant_id,institution_id)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_attendance_rule_current ON app.staff_attendance_rule(tenant_id,institution_id)
  WHERE effective_to IS NULL;
 
-CREATE TABLE app.staff_daily_attendance (
+CREATE TABLE IF NOT EXISTS app.staff_daily_attendance (
  tenant_id uuid NOT NULL, staff_daily_attendance_id uuid NOT NULL, institution_id uuid NOT NULL,
  staff_user_id uuid NOT NULL, attendance_date date NOT NULL,
  check_in_at timestamptz, check_out_at timestamptz, worked_minutes integer NOT NULL DEFAULT 0,
@@ -51,13 +51,15 @@ CREATE TABLE app.staff_daily_attendance (
  CONSTRAINT ck_staff_daily_attendance_times CHECK (check_out_at IS NULL OR check_in_at IS NOT NULL AND check_out_at>=check_in_at),
  CONSTRAINT ck_staff_daily_attendance_row_version CHECK (row_version>=1)
 );
-CREATE INDEX ix_staff_daily_attendance_month ON app.staff_daily_attendance(tenant_id,institution_id,attendance_date,staff_user_id);
-CREATE INDEX ix_staff_daily_attendance_status ON app.staff_daily_attendance(tenant_id,institution_id,attendance_date,status);
+CREATE INDEX IF NOT EXISTS ix_staff_daily_attendance_month ON app.staff_daily_attendance(tenant_id,institution_id,attendance_date,staff_user_id);
+CREATE INDEX IF NOT EXISTS ix_staff_daily_attendance_status ON app.staff_daily_attendance(tenant_id,institution_id,attendance_date,status);
 
 -- The day result is mutable only for a subsequent check-out/calculation. Capture data
 -- itself remains in migration 76 and is never updated here.
 ALTER TABLE app.staff_attendance_rule ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.staff_attendance_rule FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.staff_attendance_rule;
+DROP POLICY IF EXISTS p_institution ON app.staff_attendance_rule;
 CREATE POLICY p_tenant ON app.staff_attendance_rule USING
  (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
  WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
@@ -66,6 +68,8 @@ CREATE POLICY p_institution ON app.staff_attendance_rule AS RESTRICTIVE USING
  WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
 ALTER TABLE app.staff_daily_attendance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.staff_daily_attendance FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.staff_daily_attendance;
+DROP POLICY IF EXISTS p_institution ON app.staff_daily_attendance;
 CREATE POLICY p_tenant ON app.staff_daily_attendance USING
  (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
  WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
