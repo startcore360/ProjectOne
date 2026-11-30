@@ -264,7 +264,7 @@ export default function IdCardManagementPage() {
           <label className="md:col-span-2"><span className={labelClass}>Fields and theme configuration (JSON)</span><textarea className={inputClass + " min-h-24 font-mono"} value={fieldsConfigJson} onChange={e => setFieldsConfigJson(e.target.value)} /></label>
           <div><Button type="submit" busy={busy}>Create template</Button></div>
         </form>
-        <ul className="mt-4 divide-y divide-[var(--color-border-subtle)]">
+        <ul className="mt-4 divide-y divide-[var(--color-border-divider)]">
           {templates.map(template => <li key={template.templateId} className="py-2 text-sm">{template.name} · {template.layout} · {idCardStatusLabel(template.status)}</li>)}
           {templates.length === 0 && <li className="py-2 text-sm text-[var(--color-text-muted)]">No identity-card templates are available. Create a template or contact your Admin.</li>}
         </ul>
@@ -301,8 +301,8 @@ export default function IdCardManagementPage() {
       {(canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead><tr className="border-b border-[var(--color-border-subtle)] text-[var(--color-text-muted)]"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
-            <tbody>{cards.map(card => <tr key={card.issuanceId} className="border-b border-[var(--color-border-subtle)]">
+            <thead><tr className="border-b border-[var(--color-border-divider)] text-[var(--color-text-muted)]"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
+            <tbody>{cards.map(card => <tr key={card.issuanceId} className="border-b border-[var(--color-border-divider)]">
               <td className="p-2"><input aria-label={`Select ${card.cardNumber}`} type="checkbox" disabled={card.status!=="ACTIVE" || (!!card.expiryDate && card.expiryDate < new Date().toISOString().slice(0,10))} checked={selectedIds.includes(card.issuanceId)} onChange={e => setSelectedIds(ids => e.target.checked ? [...ids, card.issuanceId] : ids.filter(id => id !== card.issuanceId))} /></td>
               <td className="p-2 font-medium">{card.cardNumber}</td><td className="p-2">{card.fullName}</td><td className="p-2">{card.profileCode}</td><td className="p-2">{idCardStatusLabel(card.status)}</td><td className="p-2">{card.expiryDate ?? "No expiry"}</td>
               <td className="p-2"><div className="flex flex-wrap gap-2">
@@ -319,7 +319,7 @@ export default function IdCardManagementPage() {
 
       {canProcessReplacement && <Panel title="Replacement request queue" description="Approve or reject replacement requests after the backend revalidates the paid, non-void fee receipt.">
         <div className="space-y-3">
-          {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-subtle)] p-3">
+          {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] p-3">
             <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-[var(--color-text-muted)]">{request.reason} · {idCardStatusLabel(request.status)}</p></div>
             {request.status === "REQUESTED" && <div className="flex gap-2"><Button size="sm" onClick={() => void decideReplacement(request, true)} busy={busy}>Approve</Button><Button size="sm" variant="danger" onClick={() => void decideReplacement(request, false)} busy={busy}>Reject</Button></div>}
           </div>)}
