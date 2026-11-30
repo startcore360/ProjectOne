@@ -53,6 +53,30 @@ class StaffPayoutBankApprovalOutcomeHandlerTest {
         verify(jdbc,never()).update(anyString(),any(),any(),any(),any(),any(),any(),any());
     }
 
+    @Test
+    void rejectedChangeIsRecordedAsRejectedAndCannotBecomeEffective() throws Exception {
+        UUID tenant=UUID.randomUUID(),requester=UUID.randomUUID(),reviewer=UUID.randomUUID();
+        UUID revision=UUID.randomUUID(),institution=UUID.randomUUID();
+        ApprovalRequest approval=request("STAFF_BANK_ACCOUNT_CHANGE","STAFF_BANK_CHANGE",revision,institution,requester);
+        when(jdbc.query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(revision)))
+                .thenAnswer(invocation->{
+                    @SuppressWarnings("unchecked") ResultSetExtractor<Object> extractor=invocation.getArgument(1);
+                    ResultSet rs=mock(ResultSet.class);
+                    when(rs.next()).thenReturn(true);
+                    when(rs.getObject("staff_payout_bank_revision_id",UUID.class)).thenReturn(revision);
+                    when(rs.getObject("institution_id",UUID.class)).thenReturn(institution);
+                    when(rs.getObject("approval_request_id",UUID.class)).thenReturn(approval.getId().getApprovalRequestId());
+                    when(rs.getObject("created_by",UUID.class)).thenReturn(requester);
+                    return extractor.extractData(rs);
+                });
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),eq(tenant),eq(revision))).thenReturn(0);
+
+        handler.apply(tenant,approval,false,reviewer);
+
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.staff_payout_bank_decision"),
+                org.mockito.ArgumentMatchers.argThat(args->args.length==8 && "REJECTED".equals(args[5])));
+    }
+
     private static ApprovalRequest request(String subject,String process) {
         return request(subject,process,UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID());
     }
