@@ -40,13 +40,13 @@ describe("StudentDashboard", () => {
   });
 
   it("shows fees only when FEE_VIEW_OWN is present", async () => {
-    renderStudent("STUDENT_SCHOOL",["FEE_VIEW_OWN"]);
+    renderStudent("STUDENT_COLLEGE",["FEE_VIEW_OWN"]);
     expect(await screen.findByText("No fees due")).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/fees");
   });
 
   it("shows the C8 pay link only when FEE_PAY_ONLINE is also granted", async () => {
-    renderStudent("STUDENT_SCHOOL",["FEE_VIEW_OWN","FEE_PAY_ONLINE"]);
+    renderStudent("STUDENT_COLLEGE",["FEE_VIEW_OWN","FEE_PAY_ONLINE"]);
     expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/finance/payments");
   });
 
