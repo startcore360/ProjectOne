@@ -58,8 +58,8 @@ public final class TimetableFeasibilityService {
             if (allocationCapacity < demand.periodsPerWeek()) {
                 issues.add(new Issue(demand.subjectName(), demand.subjectName() + " needs "
                         + demand.periodsPerWeek() + " periods a week for this teaching group, but only "
-                        + allocationCapacity + " suitable periods are available. Add teaching periods, "
-                        + adjust teacher availability, or review the room requirement."));
+                        + allocationCapacity + " suitable periods are available. Add or adjust bell-schedule periods, "
+                        + "review teacher availability or room requirements, and contact your institution Admin if you need help."));
             }
         }
         for (Map.Entry<UUID, Integer> entry : teacherDemand.entrySet()) {
