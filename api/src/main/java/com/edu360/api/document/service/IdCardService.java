@@ -223,6 +223,63 @@ public class IdCardService {
         return issued;
     }
 
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> scopeOptions(TenantPrincipal principal,UUID institutionId,String scopeType) {
+        authorize(principal,institutionId,"ID_CARD_ISSUE",RbacTarget.NONE);
+        String sql=switch(scopeType==null?"":scopeType) {
+            case "CLASS" -> "SELECT class_id AS value,class_name AS label FROM app.school_class WHERE tenant_id=? AND institution_id=? ORDER BY class_name";
+            case "SECTION" -> "SELECT section_id AS value,section_name AS label FROM app.section WHERE tenant_id=? AND institution_id=? ORDER BY section_name";
+            case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? ORDER BY program_name";
+            case "SEMESTER" -> "SELECT semester_id AS value,label FROM app.semester WHERE tenant_id=? AND institution_id=? ORDER BY label";
+            default -> throw new BusinessRuleViolationException("ID_CARD_BATCH_SCOPE_INVALID","Choose a class, section, program or semester.");
+        };
+        return jdbc.queryForList(sql,principal.tenantId(),institutionId);
+    }
+
+    @Transactional
+    public List<Card> issueBatch(TenantPrincipal principal,UUID institutionId,String scopeType,UUID scopeId,
+            UUID templateId,LocalDate expiryDate) {
+        authorize(principal,institutionId,"ID_CARD_ISSUE",RbacTarget.NONE);
+        if(scopeId==null||!List.of("CLASS","SECTION","PROGRAM","SEMESTER").contains(scopeType))
+            throw new BusinessRuleViolationException("ID_CARD_BATCH_SCOPE_INVALID","Choose a class, section, program or semester.");
+        String predicate=switch(scopeType) {
+            case "CLASS" -> "sec.class_id=?";
+            case "SECTION" -> "sec.section_id=?";
+            case "PROGRAM" -> "pr.program_id=?";
+            case "SEMESTER" -> "sem.semester_id=?";
+            default -> throw new BusinessRuleViolationException("ID_CARD_BATCH_SCOPE_INVALID","Choose a supported academic group.");
+        };
+        List<UUID> profileIds=jdbc.query("""
+            SELECT DISTINCT sp.student_profile_id
+              FROM app.student_profile sp
+              JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id
+                AND se.student_profile_id=sp.student_profile_id AND se.institution_id=sp.institution_id
+                AND se.outcome='IN_PROGRESS'
+              JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id
+                AND sec.section_id=se.section_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id
+                AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id
+                AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id
+                AND pr.program_id=py.program_id
+             WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
+               AND sp.user_account_id IS NOT NULL AND """+predicate+"""
+               AND NOT EXISTS(SELECT 1 FROM app.id_card_issuance i
+                 WHERE i.tenant_id=sp.tenant_id AND i.institution_id=sp.institution_id
+                   AND i.user_id=sp.user_account_id AND i.status='ACTIVE')
+             ORDER BY sp.student_profile_id LIMIT 100
+            """,(rs,n)->rs.getObject(1,UUID.class),principal.tenantId(),institutionId,scopeId);
+        if(profileIds.isEmpty()) throw new BusinessRuleViolationException("ID_CARD_BATCH_EMPTY","No eligible students without an active card were found in this academic group.");
+        List<Card> issued=profileIds.stream().map(id->{
+            Profile person=profile(principal.tenantId(),institutionId,"STUDENT",id);
+            return createIssuance(principal,institutionId,person,templateId,expiryDate,"ID_CARD_ISSUE");
+        }).toList();
+        audit.record(new AuditEntry(AuditEventType.EXPORT,"ID_CARD_ISSUE","ID_CARD_ISSUANCE",
+            issued.getFirst().issuanceId(),institutionId,null,Map.of("batchCount",issued.size(),"scopeType",scopeType),issued.size(),"P","SUCCESS"));
+        return issued;
+    }
+
     @Transactional
     public List<Card> cards(TenantPrincipal principal, UUID institutionId) {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
@@ -411,6 +468,12 @@ public class IdCardService {
                 "ID_CARD_ISSUANCE", issuanceId, card.institutionId(), null,
                 Map.of("cardNumber", card.cardNumber()), 1, "P", "SUCCESS"));
         return renderer.toSvg(cardData(principal.tenantId(),card), card.qrToken());
+    }
+
+    @Transactional
+    public byte[] singlePdf(TenantPrincipal principal,UUID issuanceId) {
+        Card card=card(principal.tenantId(),issuanceId);
+        return batchPdf(principal,card.institutionId(),List.of(issuanceId));
     }
 
     @Transactional
