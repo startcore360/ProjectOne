@@ -39,7 +39,7 @@ describe("StaffLeaveApplicationPanel supporting documents", () => {
     fireEvent.change(screen.getByLabelText(/Supporting document/), { target: { files: [file] } });
     fireEvent.click(screen.getByRole("button", { name: "Submit leave request" }));
 
-    await waitFor(() => expect(selfServiceApi.uploadLeaveDocument).toHaveBeenCalledWith("tenant-1", file));
+    await waitFor(() => expect(selfServiceApi.uploadLeaveDocument).toHaveBeenCalledWith("tenant-1", "institution-1", file));
     await waitFor(() => expect(selfServiceApi.submitLeaveRequest).toHaveBeenCalledWith("tenant-1",
       expect.objectContaining({ documentFileId: "file-1" })));
     expect(await screen.findByText(/awaiting security scanning/i)).toBeInTheDocument();
