@@ -110,7 +110,7 @@ public class PayrollSensitiveAccessService {
         return row;
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     public UUID adminPayslipFileId(UUID tenantId,TenantPrincipal principal,UUID institutionId,
             UUID runId,UUID payslipId) {
         PayslipFile file=jdbc.query("""
@@ -125,10 +125,11 @@ public class PayrollSensitiveAccessService {
                 "This payslip could not be found in the selected institution.");
         access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
                 institutionId,file.staffProfileId());
+        audit.record(tenantId,institutionId,file.staffProfileId(),principal.userAccountId(),"PAYSLIP");
         return file.fileId();
     }
 
-    @Transactional(readOnly=true)
+    @Transactional
     public UUID ownPayslipFileId(UUID tenantId,TenantPrincipal principal,UUID payslipId) {
         PayslipFile file=jdbc.query("""
                 SELECT p.file_object_id,p.institution_id
@@ -143,6 +144,13 @@ public class PayrollSensitiveAccessService {
         permissions.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),
                 "SELF_SERVICE_VIEW",RbacScope.institution(file.institutionId()),
                 RbacTarget.of(principal.userAccountId()));
+        PayslipOwner owner=jdbc.query("""
+                SELECT staff_profile_id FROM app.payroll_payslip
+                 WHERE tenant_id=? AND payroll_payslip_id=? AND file_object_id=?
+                """,rs->rs.next()?new PayslipOwner(rs.getObject(1,UUID.class)):null,
+                tenantId,payslipId,file.fileId());
+        if(owner==null) throw new ResourceNotFoundException("This payslip is not available for your account.");
+        audit.record(tenantId,file.institutionId(),owner.staffProfileId(),principal.userAccountId(),"PAYSLIP");
         return file.fileId();
     }
 
@@ -222,5 +230,6 @@ public class PayrollSensitiveAccessService {
             String staffName,YearMonth month,UUID institutionId) {}
     public record BankExport(String filename,String csv) {}
     private record PayslipFile(UUID fileId,UUID institutionId,UUID staffProfileId) {}
+    private record PayslipOwner(UUID staffProfileId) {}
     private record BankLine(UUID staffProfileId,String staffCode,String staffName,java.math.BigDecimal netAmount) {}
 }
