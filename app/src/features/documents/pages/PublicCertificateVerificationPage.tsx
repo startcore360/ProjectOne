@@ -31,7 +31,7 @@ export default function PublicCertificateVerificationPage(){
   {result&&<Panel title="Verification result"><p className={result.status==="VALID"?"text-lg font-semibold text-emerald-700":"text-lg font-semibold text-red-700"}>{result.status}</p><dl className="mt-3 grid gap-3 text-sm md:grid-cols-2">
     <div><dt className="text-slate-500">Certificate type</dt><dd>{result.certificateType}</dd></div>
     <div><dt className="text-slate-500">Student</dt><dd>{result.studentName}</dd></div>
-    <div><dt className="text-slate-500">Programme</dt><dd>{result.programName}</dd></div>
+    <div><dt className="text-slate-500">Academic group</dt><dd>{result.programName}</dd></div>
     <div><dt className="text-slate-500">Institution</dt><dd>{result.institutionName}</dd></div>
     <div><dt className="text-slate-500">Issued at</dt><dd>{result.issuedAt}</dd></div>
   </dl><p className="mt-3 text-xs text-slate-500">This verification result is limited to public certificate metadata. It does not disclose student records or the underlying certificate request.</p></Panel>}
