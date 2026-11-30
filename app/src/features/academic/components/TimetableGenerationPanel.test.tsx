@@ -33,6 +33,7 @@ describe("TimetableGenerationPanel",()=>{
   (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({data:incompleteRun});
   renderPanel();
   await screen.findByText("Asha Rao · Teacher");
+  for(let step=0;step<4;step++) fireEvent.click(screen.getByRole("button",{name:"Continue"}));
   fireEvent.click(screen.getByRole("button",{name:"Generate draft timetable"}));
   expect(await screen.findByText(/No teacher-free period remains/)).toBeInTheDocument();
   const publish=screen.getByRole("button",{name:"Confirm and publish timetable"});
@@ -46,6 +47,7 @@ describe("TimetableGenerationPanel",()=>{
    .mockResolvedValueOnce({data:{...feasibleRun,status:"PUBLISHED"}});
   renderPanel();
   await screen.findByText("Asha Rao · Teacher");
+  for(let step=0;step<4;step++) fireEvent.click(screen.getByRole("button",{name:"Continue"}));
   fireEvent.click(screen.getByRole("button",{name:"Generate draft timetable"}));
   await screen.findByText("The draft was generated.");
   fireEvent.click(screen.getByRole("button",{name:"Confirm and publish timetable"}));
