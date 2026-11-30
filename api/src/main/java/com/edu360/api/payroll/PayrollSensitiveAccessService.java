@@ -142,10 +142,9 @@ public class PayrollSensitiveAccessService {
     }
 
     private static String csv(String value) {
-        String text=value==null?"":value;
-        return "\""+text.replace("\"","\\"")+"\u0022";
+        String text = value == null ? "" : value;
+        return "\"" + text.replace("\"", "\"\"") + "\"";
     }
-
     public record SalaryAssignmentView(UUID revisionId,java.time.LocalDate effectiveFrom,
             java.math.BigDecimal basicAmount,String approvalStatus,String changeReason) {}
     public record PayslipView(UUID payslipId,UUID fileId,UUID staffProfileId,String staffCode,
