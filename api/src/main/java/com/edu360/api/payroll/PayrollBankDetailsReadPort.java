@@ -1,6 +1,5 @@
 package com.edu360.api.payroll;
 
-import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -8,6 +7,5 @@ import java.util.UUID;
 public interface PayrollBankDetailsReadPort {
     Optional<BankDetails> findForStaff(UUID tenantId, UUID institutionId, UUID staffProfileId);
 
-    record BankDetails(String accountHolder, String bankName, String accountNumber, String ifscCode,
-            LocalDate effectiveFrom) {}
+    record BankDetails(String accountHolder, String bankName, String accountNumber, String ifscCode) {}
 }
