@@ -313,6 +313,19 @@ export default function PayrollPage() {
     finally { setWorking(false); }
   };
 
+  const downloadAdminPayslip = async (slip: Payslip) => {
+    if (!tenantId || !institutionId || !preview) return;
+    setWorking(true); setFeedback(null);
+    try {
+      const blob = await payrollService.downloadAdminPayslip(tenantId,institutionId,preview.payrollRunId,slip.payslipId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = `payslip-${slip.month}.pdf`; link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) { setFeedback({ tone: "danger", message: getApiErrorMessage(err) }); }
+    finally { setWorking(false); }
+  };
+
   const exportBank = async () => {
     if (!tenantId || !institutionId || !preview) return;
     setWorking(true); setFeedback(null);
@@ -328,13 +341,13 @@ export default function PayrollPage() {
   };
 
   if (permissionsLoading || loading && institutions.length === 0) return <SkeletonPage title="Loading salary and payroll" showKpis tableRows={4} />;
-  if (!allowed) return <div className="app-page"><PageHeader title="Salary and payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ message: "Your active role does not have salary or payroll access. Ask your institution Admin to review your role." }} variant="page" /></div>;
+  if (!allowed) return <div className="app-page"><PageHeader title="Salary and payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ reasonCode: null, actionCode: null, actionDescription: null, heldBy: [], message: "Your active role does not have salary or payroll access. Ask your institution Admin to review your role." }} variant="page" /></div>;
   if (!tenantId) return <div className="app-page"><ErrorState title="Institution session unavailable" message="Sign in with an institution account to access salary and payroll. Contact your institution Admin if the problem continues." /></div>;
 
   return (
     <div className="app-page payroll-page">
       <PageHeader title="Salary and payroll"
-        description="Set up staff salary rules, prepare a monthly payroll preview, send it for independent approval and securely share payslips."
+        description={`Set up staff salary rules, prepare a monthly payroll preview and securely share payslips for this ${orgLabel}.`}
         actions={<SelectField id="payroll-institution" label="Institution" value={institutionId}
           onChange={(event) => { setInstitutionId(event.target.value); setPreview(null); setPayslips([]); }}
           options={institutions.map((item) => ({ value: item.institutionId, label: item.institutionName }))} />} />
@@ -524,7 +537,7 @@ export default function PayrollPage() {
               {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Payslips are not ready" description="Lock an approved payroll month before generating payslip PDFs." /> :
                 payslips.length === 0 ? <EmptyState title="No payslips generated yet" description="Generate payslips for this locked month. Each staff member will see only their own file." /> :
                 <DataTable headers={["Staff member", "Month", "PDF"]} pagination={false}>
-                  {payslips.map((slip) => <tr key={slip.payslipId}><td>{slip.staffName}</td><td>{slip.month}</td><td><Badge tone="success">PDF stored</Badge></td></tr>)}
+                  {payslips.map((slip) => <tr key={slip.payslipId}><td>{slip.staffName}</td><td>{slip.month}</td><td><Button size="sm" variant="secondary" busy={working} onClick={() => void downloadAdminPayslip(slip)}>Download PDF</Button></td></tr>)}
                 </DataTable>}
             </Panel>
           )}
