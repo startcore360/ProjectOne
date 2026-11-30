@@ -14,7 +14,7 @@ type CheckInResult = { status: string; capturedAt?: string; approvalStatus?: str
 type RegisterPayload = {
   date: string;
   counts: { late: number; absent: number; onLeave: number; notYetIn: number };
-  rows: { staffName: string; status: string; checkInAt: string | null; checkOutAt: string | null; workedMinutes: number }[];
+  rows: { staffName: string; departmentOrClass: string; status: string; checkInAt: string | null; checkOutAt: string | null; workedMinutes: number }[];
 };
 type MonthlyRow = { staffName: string; presentDays: number; halfDays: number; leaveDays: number; absentDays: number };
 type Policy = {
@@ -205,8 +205,8 @@ export function StaffAttendanceRegisterPage() {
         </div>
         <Panel title={`${staffLabel} attendance`}>
           {data.rows.length === 0 ? <EmptyState title="No attendance rows yet" description="The register will show daily results after check-in or the end-of-day calculation." /> :
-            <div className="table-responsive"><table><thead><tr><th>{staffLabel}</th><th>Status</th><th>Check in</th><th>Check out</th><th>Worked minutes</th></tr></thead>
-              <tbody>{data.rows.map((row, index) => <tr key={index}><td>{row.staffName}</td><td>{row.status.replaceAll("_"," ")}</td>
+            <div className="table-responsive"><table><thead><tr><th>{staffLabel}</th><th>{isCollege ? "Department" : "Class"}</th><th>Status</th><th>Check in</th><th>Check out</th><th>Worked minutes</th></tr></thead>
+              <tbody>{data.rows.map((row, index) => <tr key={index}><td>{row.staffName}</td><td>{row.departmentOrClass || "—"}</td><td>{row.status.replaceAll("_"," ")}</td>
                 <td>{row.checkInAt ? new Date(row.checkInAt).toLocaleTimeString() : "—"}</td>
                 <td>{row.checkOutAt ? new Date(row.checkOutAt).toLocaleTimeString() : "—"}</td><td>{row.workedMinutes}</td></tr>)}</tbody></table></div>}
         </Panel>
