@@ -34,6 +34,8 @@ export default function NoticeBulletinPage() {
     "NOTICE_PUBLISH_UNIVERSITY",
   ].some((action) => actions.includes(action));
   const canPublishUrgent = actions.includes("NOTICE_EMERGENCY");
+  const canView = actions.includes("SELF_SERVICE_VIEW") || canPublish || canPublishUrgent
+    || actions.includes("NOTICE_SUBMIT") || actions.includes("NOTICE_APPROVE");
 
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [selectedInstitution, setSelectedInstitution] = useState(activeInstitution);
@@ -83,8 +85,9 @@ export default function NoticeBulletinPage() {
   }, [isCollege, audienceKind]);
 
   const load = useCallback(async () => {
-    if (!tenant || !effectiveInstitution) {
+    if (!tenant || !effectiveInstitution || !canView) {
       setLoading(false);
+      setItems([]);
       return;
     }
     setLoading(true);
@@ -93,11 +96,11 @@ export default function NoticeBulletinPage() {
     try {
       setItems(await t10Api.notices(tenant, effectiveInstitution));
     } catch {
-      setError("Notices could not be loaded for this institution.");
+      setError("Notices could not be loaded. Check your institution access or connection, then contact your Admin if the problem continues.");
     } finally {
       setLoading(false);
     }
-  }, [tenant, effectiveInstitution]);
+  }, [tenant, effectiveInstitution, canView]);
 
   useEffect(() => {
     void load();
@@ -152,7 +155,7 @@ export default function NoticeBulletinPage() {
     <main className="app-page">
       <PageHeader
         title="Notice Board & Circulars"
-        description="Publish circulars, urgent alerts and notices for selected roles. Some notices ask people to confirm that they have read them."
+        description="Publish notices for the whole institution, a Class or Section, a Department or Program, staff only or parents only. Some notices require independent approval or read acknowledgment."
         actions={
           <Button
             variant="secondary"
@@ -185,6 +188,7 @@ export default function NoticeBulletinPage() {
         </Panel>
       )}
 
+      {!canView && <Notice tone="warning">You do not have permission to view notices for this institution. Ask your Admin to grant notice or self-service access.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {successMsg && <Notice tone="success">{successMsg}</Notice>}
 
@@ -268,7 +272,7 @@ export default function NoticeBulletinPage() {
         </Panel>
       )}
 
-      <Panel
+      {canView && <Panel
         title="Notices and circulars"
         description="Published notices, saved drafts and pending approvals for this institution."
       >
@@ -345,7 +349,7 @@ export default function NoticeBulletinPage() {
                           await load();
                         } catch {
                           setError(
-                            "Notice acknowledgment could not be saved. Please try again."
+                            "The read acknowledgment could not be saved. Check your connection and notice access, then contact your Admin if it continues."
                           );
                         }
                       }}
@@ -363,7 +367,7 @@ export default function NoticeBulletinPage() {
             ))}
           </div>
         )}
-      </Panel>
+      </Panel>}
     </main>
   );
 }
