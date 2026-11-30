@@ -538,7 +538,8 @@ public class TimetableGenerationService {
     }
 
     private void validateDemandCoverageAndLimits(UUID tenantId, UUID institutionId, UUID runId,
-            UUID sessionId, String scopeType, UUID sectionId, UUID teacherId, UUID departmentId) {
+            UUID sessionId, String scopeType, UUID sectionId, UUID teacherId, UUID departmentId,
+            LocalDate validFrom, LocalDate validThrough) {
         String scopeFilter = switch (scopeType) {
             case "SECTION" -> " AND sa.section_id=?";
             case "TEACHER" -> " AND st.staff_profile_id=?";
@@ -550,6 +551,7 @@ public class TimetableGenerationService {
               JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
                AND co.course_offering_id=sa.course_offering_id
               JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
               LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
               LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
@@ -558,7 +560,7 @@ public class TimetableGenerationService {
              WHERE sa.tenant_id=? AND sa.institution_id=? AND co.academic_session_id=?
                AND sa.status='ACTIVE' AND st.status='ACTIVE'
             """ + scopeFilter + departmentFilter;
-        List<Object> missingArgs = new ArrayList<>(List.of(tenantId, institutionId, sessionId));
+        List<Object> missingArgs = new ArrayList<>(List.of(tenantId, institutionId, sessionId, validFrom, validThrough));
         if ("SECTION".equals(scopeType)) missingArgs.add(sectionId);
         if ("TEACHER".equals(scopeType)) missingArgs.add(teacherId);
         if (departmentId != null) missingArgs.add(departmentId);
@@ -586,7 +588,7 @@ public class TimetableGenerationService {
              HAVING count(ts.timetable_slot_id)<>r.periods_per_week
             ) incomplete
             """;
-        List<Object> coverageArgs = new ArrayList<>(List.of(runId, tenantId, institutionId, sessionId));
+        List<Object> coverageArgs = new ArrayList<>(List.of(runId, tenantId, institutionId, sessionId, validFrom, validThrough));
         if ("SECTION".equals(scopeType)) coverageArgs.add(sectionId);
         if ("TEACHER".equals(scopeType)) coverageArgs.add(teacherId);
         if (departmentId != null) coverageArgs.add(departmentId);
@@ -823,7 +825,7 @@ public class TimetableGenerationService {
             throw rule("TIMETABLE_PIN_NOT_HONOURED", "A fixed lesson was moved from its reserved period. Restore the pinned lesson or update the fixed period before publishing.");
         }
         validateDemandCoverageAndLimits(tenantId, institutionId, runId, sessionId,
-                scopeType, sectionId, teacherId, departmentId);
+                scopeType, sectionId, teacherId, departmentId, from, through);
         List<Map<String, Object>> runSlots = jdbc.queryForList("""
             SELECT teacher_id,day_of_week,period_no FROM app.timetable_slot
              WHERE tenant_id=? AND institution_id=? AND generation_run_id=?
