@@ -747,6 +747,7 @@ public class TimetableGenerationService {
                AND py.program_year_id=sem.program_year_id
               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
              WHERE sa.tenant_id=? AND sa.institution_id=? AND co.academic_session_id=?
+               AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
                AND sa.status='ACTIVE' AND st.status='ACTIVE' AND sp.employment_status='ACTIVE'
             """ + sectionFilter + teacherFilter + departmentFilter + " ORDER BY sub.subject_name,sa.subject_allocation_id",
             (rs, n) -> new AllocationData(rs.getObject("subject_allocation_id", UUID.class),
