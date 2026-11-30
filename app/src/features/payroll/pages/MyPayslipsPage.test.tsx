@@ -8,7 +8,7 @@ import tenantPermissionsReducer,{setTenantPermissions} from "../../../store/slic
 import { payrollService } from "../api/payrollService";
 import MyPayslipsPage from "./MyPayslipsPage";
 
-vi.mock("../api/payrollService",()=>({payrollService:{myPayslips:vi.fn(),downloadMyPayslip:vi.fn()}}));
+vi.mock("../api/payrollService",()=>({payrollService:{myPayslips:vi.fn(),downloadMyPayslip:vi.fn(),myBankAccounts:vi.fn(),requestBankAccountChange:vi.fn()}}));
 
 function renderPage(actions:string[]=["SELF_SERVICE_VIEW"]){
   const store=configureStore({reducer:{auth:authReducer,tenantPermissions:tenantPermissionsReducer}});
@@ -20,7 +20,7 @@ function renderPage(actions:string[]=["SELF_SERVICE_VIEW"]){
 }
 
 describe("MyPayslipsPage",()=>{
-  beforeEach(()=>vi.clearAllMocks());
+  beforeEach(()=>{vi.clearAllMocks();vi.mocked(payrollService.myBankAccounts).mockResolvedValue([]);});
 
   it("shows a loading skeleton while the staff payslip list is pending",()=>{
     vi.mocked(payrollService.myPayslips).mockReturnValue(new Promise(()=>{}));
