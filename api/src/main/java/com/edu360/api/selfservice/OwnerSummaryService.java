@@ -194,9 +194,14 @@ public class OwnerSummaryService {
         Set<UUID> assigned = TenantContext.currentInstitutionIds();
         if (!assigned.isEmpty()) return List.copyOf(assigned);
         if (!"ALL".equals(TenantContext.currentInstitutionScope())) return List.of();
-        return jdbc.getJdbcOperations().query(
-                "SELECT institution_id FROM app.institution WHERE tenant_id=? AND status='ACTIVE' ORDER BY institution_id",
-                (rs, row) -> rs.getObject(1, UUID.class), tenantId);
+        try {
+            return jdbc.getJdbcOperations().query(
+                    "SELECT institution_id FROM app.institution WHERE tenant_id=? AND status='ACTIVE' ORDER BY institution_id",
+                    (rs, row) -> rs.getObject(1, UUID.class), tenantId);
+        } catch (RuntimeException ex) {
+            log.warn("Dashboard institution scope could not be read: {}", ex.getMessage());
+            return List.of();
+        }
     }
 
     private static String institutionFilter(String column, UUID institutionId) {
@@ -338,8 +343,10 @@ public class OwnerSummaryService {
         boolean timetable = flag("timetable", "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=:tenantId", p);
         boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')" + institutionFilter("institution_id", institutionId), p);
         boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED'", p);
+        Long uncategorised = safe("staffCategoryMissing", () -> count(
+                "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE' AND staff_category IS NULL", p));
         boolean category = flag("staffCategory", "SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE' AND staff_category IS NOT NULL", p)
-                && (staff == null || staff == 0 || count("SELECT count(*) FROM app.staff_profile WHERE tenant_id=:tenantId AND employment_status='ACTIVE' AND staff_category IS NULL", p) == 0);
+                && (staff == null || staff == 0 || (uncategorised != null && uncategorised == 0));
         boolean approver = institutionId != null && flag("principalApprover",
                 "SELECT count(*) FROM app.leave_approver_setting WHERE tenant_id=:tenantId AND institution_id=:institutionId AND subject_role='PRINCIPAL' AND status='ACTIVE'", p);
         boolean location = institutionId != null && flag("attendanceLocation",
