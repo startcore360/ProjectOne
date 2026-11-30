@@ -576,13 +576,13 @@ public class T10DomainService {
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryCatalog(UUID tenant,TenantPrincipal p,UUID institution,String q) {
-        allow(tenant,p.userAccountId(),"BOOK_SEARCH_RESERVE",institution);
+        allowAny(tenant,p.userAccountId(),institution,"BOOK_SEARCH_RESERVE","BOOK_ISSUE_RETURN","CATALOG_MANAGE");
         String term=q==null?"":q.trim();
         return jdbc.queryForList("SELECT id,isbn,title,author,category,total_copies,available_copies FROM app.library_catalog WHERE tenant_id=? AND institution_id=? AND (?='' OR title ILIKE '%'||?||'%' OR isbn ILIKE '%'||?||'%') ORDER BY title LIMIT 200",tenant,institution,term,term,term);
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryCopies(UUID tenant,TenantPrincipal p,UUID institution,UUID bookId) {
-        allow(tenant,p.userAccountId(),"BOOK_SEARCH_RESERVE",institution);
+        allowAny(tenant,p.userAccountId(),institution,"BOOK_SEARCH_RESERVE","BOOK_ISSUE_RETURN","CATALOG_MANAGE");
         return jdbc.queryForList("""
             SELECT id,accession_number,status FROM app.book_copy
              WHERE tenant_id=? AND institution_id=? AND book_id=? ORDER BY accession_number
