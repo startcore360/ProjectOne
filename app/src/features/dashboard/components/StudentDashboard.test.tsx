@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
 import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import api from "../../../services/axios";
 import { StudentDashboard } from "./StudentDashboard";
@@ -14,7 +15,7 @@ function renderStudent(roleCode="STUDENT_SCHOOL", allowedActions:string[] = []) 
     tenantId:"tenant-1",userAccountId:"student-1",activeRoleCode:roleCode,activeRoleName:roleCode,
     scopeType:"INSTITUTION",institutionId:"institution-1",departmentId:null,allowedActions,
   }));
-  return render(<Provider store={store}><StudentDashboard name="Asha" tenantId="tenant-1" roleCode={roleCode} /></Provider>);
+  return render(<Provider store={store}><MemoryRouter><StudentDashboard name="Asha" tenantId="tenant-1" roleCode={roleCode} /></MemoryRouter></Provider>);
 }
 
 describe("StudentDashboard", () => {
