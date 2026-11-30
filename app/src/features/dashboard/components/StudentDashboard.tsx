@@ -2,6 +2,8 @@ import { Icon } from "../../../components/ui/Icon";
 import { PageHeader, Kpi, Panel } from "../../../design-system/components";
 import { DashboardPanel, QuietEmpty } from "./DashboardPanel";
 import { renderGreeting } from "../../../utils/greeting";
+import { RolePortalFeed } from "./RolePortalFeed";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 
 export interface StudentDashboardProps {
   name: string;
@@ -13,7 +15,9 @@ export interface StudentDashboardProps {
  * Student Today workspace. Personal academic read endpoints are not yet available on this
  * branch, so each tile states that explicitly instead of displaying tenant-wide or draft data.
  */
-export function StudentDashboard({ name, roleCode }: StudentDashboardProps) {
+export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardProps) {
+  const { can, loading: permissionsLoading, error: permissionsError } = useTenantAccess();
+  const base = `/api/tenants/${tenantId}/portal/student`;
   const isCollege = roleCode === "STUDENT_COLLEGE";
   const classLabel = isCollege ? "Program and Semester" : "Class and Section";
   const teacherLabel = isCollege ? "Faculty" : "Class Teacher";
@@ -25,55 +29,21 @@ export function StudentDashboard({ name, roleCode }: StudentDashboardProps) {
         description="Your day at a glance. This workspace shows only information verified for your own student account."
       />
 
-      <Panel title="Today" description="YOUR TIMETABLE, HOMEWORK AND CLASS UPDATES">
-        <div className="app-content-grid">
-          <DashboardPanel id="student-plan" title="Today’s timetable" eyebrow="PUBLISHED SLOTS">
-            <QuietEmpty
-              title="Your timetable is not connected yet"
-              description={`Published periods for your ${classLabel} will appear here. Contact your institution Admin if today's timetable should already be available.`}
-            />
-          </DashboardPanel>
-          <DashboardPanel id="student-focus" title="Homework due" eyebrow="ASSIGNMENTS & HOMEWORK">
-            <QuietEmpty
-              title="Your homework list is not connected yet"
-              description="Your personal homework list is not connected yet. No class-wide assignments are shown as if they were assigned to you."
-            />
-          </DashboardPanel>
-          <DashboardPanel id="student-updates" title="Class notices" eyebrow={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`}>
-            <QuietEmpty
-              title="Class notices are not connected yet"
-              description={`Notices will appear when the server confirms the audience is your own ${classLabel}. Contact your ${teacherLabel} or institution Admin for an urgent update.`}
-            />
-          </DashboardPanel>
-        </div>
-      </Panel>
+      <div className="app-content-grid">
+        <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="PUBLISHED SLOTS · YOUR CURRENT ENROLLMENT" />
+        <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage="You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing." description="PUBLISHED ASSIGNMENTS · YOUR SECTION ONLY" />
+        <RolePortalFeed title="Class notices" endpoint={base + "/notices"} emptyTitle="No class notices" emptyMessage={`There are no published notices for your ${classLabel}. Contact your ${teacherLabel} for urgent information.`} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`} />
+      </div>
 
-      <Panel title="Your progress" description="PERSONAL ATTENDANCE AND PUBLISHED RESULTS ONLY">
-        <div className="app-panel__body">
-          <div className="kpi-grid">
-            <Kpi label="Attendance" value="—" context="Your attendance percentage is not available through a personal read endpoint yet." icon="calendar" />
-            <Kpi label="Published results" value="—" context="Draft and unpublished marks are never displayed here." icon="chart" />
-          </div>
-        </div>
-        <div className="app-content-grid app-content-grid--lower">
-          <DashboardPanel id="student-attendance" title="Attendance, at a glance" eyebrow="TERM TO DATE">
-            <QuietEmpty
-              title="Attendance data is not available yet"
-              description="Your own attendance percentage and sessions attended will appear when the student-scoped attendance read service is connected."
-            />
-          </DashboardPanel>
-          <DashboardPanel id="student-results" title="Recent results" eyebrow="PUBLISHED ASSESSMENTS">
-            <QuietEmpty
-              title="Your published results will appear here"
-              description="Only results that have passed the existing approval and publication gate will be shown."
-            />
-          </DashboardPanel>
-        </div>
-      </Panel>
+      <div className="app-content-grid">
+        <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage="No held attendance sessions have been recorded for your enrollment. Contact your Class Teacher or Faculty if this seems incorrect." description="YOUR ATTENDANCE · TERM TO DATE" />
+        <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="APPROVED AND PUBLISHED ASSESSMENTS ONLY" />
+        {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="YOUR OWN FEE ACCOUNT" />}
+      </div>
 
       <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
       <p className="app-data-note">
-        <Icon name="info" size={16} /> Fee information is shown only when the existing fee-view permission allows it. Unavailable data is not replaced with sample figures, and no staff leave balance is shown on a student account.
+        <Icon name="info" size={16} /> Fees appear only when your active role has FEE_VIEW_OWN. Unavailable data is not replaced with sample figures, and staff leave balances are never shown on a student account.
       </p>
     </div>
   );
