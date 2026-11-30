@@ -354,7 +354,7 @@ CREATE TRIGGER trg_community_comment_report_moderation_log AFTER UPDATE OF statu
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_comment_report_moderation_log();
 
 CREATE OR REPLACE FUNCTION app.fn_community_resolve_comment_queue()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status='HIDDEN' AND NEW.status IS DISTINCT FROM OLD.status THEN
   UPDATE app.community_moderation_queue
@@ -364,12 +364,12 @@ BEGIN
     AND object_type='COMMENT' AND object_id=NEW.community_comment_id AND status='OPEN';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_resolve_comment_queue AFTER UPDATE OF status ON app.community_comment
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_resolve_comment_queue();
 
 CREATE OR REPLACE FUNCTION app.fn_community_resolve_post_queue()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 BEGIN
  IF NEW.status='REJECTED' AND NEW.status IS DISTINCT FROM OLD.status THEN
   UPDATE app.community_moderation_queue
@@ -379,7 +379,7 @@ BEGIN
     AND object_type='POST' AND object_id=NEW.community_post_id AND status='OPEN';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_resolve_post_queue AFTER UPDATE OF status ON app.community_post
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_resolve_post_queue();
 
