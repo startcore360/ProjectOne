@@ -554,7 +554,10 @@ public class ApprovalInboxService {
             if ("ATTENDANCE_CORRECTION_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
                 List<String> staffCorrectionLabels = jdbcTemplate.query("""
                     SELECT CONCAT('Staff attendance correction · ',sp.full_name,' · ',
-                                  to_char(cr.attendance_date,'YYYY-MM-DD'))
+                                  to_char(cr.attendance_date,'YYYY-MM-DD'),
+                                  ' · Check-in: ',COALESCE(to_char(cr.requested_check_in_at,'HH24:MI'),'unchanged'),
+                                  ' · Check-out: ',COALESCE(to_char(cr.requested_check_out_at,'HH24:MI'),'unchanged'),
+                                  ' · Reason: ',cr.reason)
                       FROM app.staff_attendance_correction_request cr
                       JOIN app.staff_profile sp ON sp.tenant_id=cr.tenant_id
                         AND sp.user_account_id=cr.staff_user_id
