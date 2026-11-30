@@ -24,6 +24,7 @@ ALTER TABLE app.notice_bulletin ADD CONSTRAINT ck_notice_approval_reason
  CHECK(approved_reason IS NULL OR char_length(approved_reason) BETWEEN 1 AND 1000);
 
 ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS notice_target_target_kind_check;
+ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS notice_target_check;
 ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_kind;
 ALTER TABLE app.notice_target DROP CONSTRAINT IF EXISTS ck_notice_target_kind;
 ALTER TABLE app.notice_target ADD CONSTRAINT ck_notice_target_kind
