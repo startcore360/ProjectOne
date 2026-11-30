@@ -90,6 +90,7 @@ class RolePortalReadControllerTest {
         var response = controller.teacherTimetable(tenant,teacherAuth);
         assertEquals(1,response.getBody().size());
         assertEquals("My class",response.getBody().get(0).get("subject_name"));
+        verify(permissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
         verify(jdbc).queryForList(contains("sp.user_account_id=?"),eq(tenant),eq(user),eq(tenant),eq(tenant));
         verify(jdbc).queryForList(contains("substitute_staff_assignment_id=os.staff_assignment_id"),eq(tenant),eq(user),eq(tenant),eq(tenant));
     }
