@@ -624,6 +624,17 @@ public class TimetableGenerationService {
             """ + replaceSql,
                 replacementArgs(actor.userAccountId(), tenantId, institutionId, sessionId,
                         scopeType, sectionId, teacherId, departmentId));
+        jdbc.update("""
+            UPDATE app.timetable_generation_run gr
+               SET status='SUPERSEDED',updated_by=?,completed_at=now()
+             WHERE gr.tenant_id=? AND gr.institution_id=? AND gr.academic_session_id=?
+               AND gr.status='PUBLISHED'
+               AND NOT EXISTS (
+                 SELECT 1 FROM app.timetable_slot remaining
+                  WHERE remaining.tenant_id=gr.tenant_id AND remaining.institution_id=gr.institution_id
+                    AND remaining.generation_run_id=gr.generation_run_id AND remaining.status='PUBLISHED'
+               )
+            """, actor.userAccountId(), tenantId, institutionId, sessionId);
         try {
             jdbc.update("""
                 UPDATE app.timetable_slot SET status='PUBLISHED',updated_by=?
