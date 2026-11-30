@@ -326,7 +326,10 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> events(RbacPrincipal p,UUID institution){
         requireInstitution(p,institution); List<CommunityAudienceResolver.Audience> membership=audiences.resolve(p,institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("select community_event_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,status,fee_amount,calendar_event_id from app.community_event where tenant_id=? and institution_id=? and status in('APPROVED','COMPLETED') order by starts_at",p.tenantId(),institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("select e.community_event_id,e.proposed_by_user_id,e.title,e.description,e.starts_at,e.ends_at,e.place,e.audience_kind,e.audience_target_id,e.capacity,e.status,e.fee_amount,e.calendar_event_id,"+
+                "(select r.status from app.community_event_rsvp r where r.tenant_id=e.tenant_id and r.community_event_id=e.community_event_id and r.user_id=?) as my_rsvp_status "+
+                "from app.community_event e where e.tenant_id=? and e.institution_id=? and e.status in('APPROVED','COMPLETED') order by e.starts_at",
+                p.userAccountId(),p.tenantId(),institution);
         return rows.stream().filter(row->membership.stream().anyMatch(a->a.kind().equals(row.get("audience_kind"))&&java.util.Objects.equals(a.targetId(),row.get("audience_target_id")))).toList();
     }
 
