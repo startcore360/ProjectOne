@@ -52,6 +52,19 @@ class PayrollSelfServiceControllerTest {
     }
 
     @Test
+    void platformPrincipalIsDeniedBeforePayoutBankAccountLookup() {
+        UUID tenant=UUID.randomUUID();
+        StaffPayoutBankAccountService bankAccounts=org.mockito.Mockito.mock(StaffPayoutBankAccountService.class);
+        PayrollSelfServiceController controller=new PayrollSelfServiceController(
+                org.mockito.Mockito.mock(PayrollSensitiveAccessService.class),
+                org.mockito.Mockito.mock(FileService.class),bankAccounts);
+
+        assertThrows(UnauthorizedException.class,()->controller.myBankAccounts(tenant,
+                new UsernamePasswordAuthenticationToken("platform-user",null)));
+        org.mockito.Mockito.verifyNoInteractions(bankAccounts);
+    }
+
+    @Test
     void nonTenantAndPlatformPrincipalsAreDeniedBeforePayslipLookup() {
         UUID tenant=UUID.randomUUID();
         PayrollSensitiveAccessService sensitive=org.mockito.Mockito.mock(PayrollSensitiveAccessService.class);
