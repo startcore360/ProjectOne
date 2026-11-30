@@ -115,8 +115,9 @@ public class CommunityService {
         String action=command.direct()?"COMMUNITY_POST_DIRECT":"COMMUNITY_POST_SUBMIT";
         authorize(p,command.institutionId(),action,null);
         requireAudience(p.tenantId(),command.institutionId(),command.audienceKind(),command.audienceTargetId());
-        if(!audiences.canSee(p,command.institutionId(),command.audienceKind(),command.audienceTargetId()))
-            throw new UnauthorizedException("Your current role is not assigned to that audience. Choose an audience shown for your institution or contact your Admin.");
+        if(!Set.of("INSTITUTION","STAFF","PARENTS").contains(command.audienceKind())
+                && !audiences.canSee(p,command.institutionId(),command.audienceKind(),command.audienceTargetId()))
+            throw new UnauthorizedException("Your current role is not assigned to that class, section, department, program or semester. Choose an assigned audience or contact your Admin.");
         if(command.text()==null||command.text().isBlank()||command.text().length()>10000)
             throw new IllegalArgumentException("Add post text before continuing (up to 10,000 characters).");
         if(command.fileIds()!=null&&!command.fileIds().isEmpty()&&!command.photoConsentDeclaration())
@@ -309,8 +310,9 @@ public class CommunityService {
     public UUID proposeEvent(RbacPrincipal p,EventCommand c){
         requireInstitution(p,c.institutionId()); authorize(p,c.institutionId(),"EVENT_PROPOSE",null);
         requireAudience(p.tenantId(),c.institutionId(),c.audienceKind(),c.audienceTargetId());
-        if(!audiences.canSee(p,c.institutionId(),c.audienceKind(),c.audienceTargetId()))
-            throw new UnauthorizedException("Your current role is not assigned to that event audience. Choose an audience shown for your institution or contact your Admin.");
+        if(!Set.of("INSTITUTION","STAFF","PARENTS").contains(c.audienceKind())
+                && !audiences.canSee(p,c.institutionId(),c.audienceKind(),c.audienceTargetId()))
+            throw new UnauthorizedException("Your current role is not assigned to that class, section, department, program or semester. Choose an assigned audience or contact your Admin.");
         if(c.title()==null||c.title().isBlank()||c.startsAt()==null||c.endsAt()==null||!c.endsAt().isAfter(c.startsAt())||c.place()==null||c.place().isBlank())
             throw new IllegalArgumentException("Enter an event title, valid start and end times, and a place.");
         UUID id=UUID.randomUUID();
