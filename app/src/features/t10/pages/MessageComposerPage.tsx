@@ -92,7 +92,7 @@ export default function MessageComposerPage() {
     if (!tenant || !institution || !actions.includes("DELIVERY_FAILURES_VIEW")) { setHistoryLoading(false); return; }
     setHistoryLoading(true); setHistory([]); setHistoryError("");
     try { setHistory(await t10Api.dispatchHistory(tenant, institution)); setHistoryError(""); }
-    catch { setHistoryError("Dispatch history could not be loaded."); }
+    catch { setHistoryError("Dispatch history could not be loaded. Check your delivery-history permission and institution connection, then contact your Admin if it continues."); }
     finally { setHistoryLoading(false); }
   }, [tenant, institution, actions]);
   useEffect(() => { void loadHistory(); }, [loadHistory]);
@@ -105,7 +105,7 @@ export default function MessageComposerPage() {
       const items = await t10Api.messageTemplates(tenant, institution); setTemplates(items);
       const saved = items.find((item) => item.template_code === templateCode.trim().toUpperCase() && item.channel === templateChannel);
       if (saved) { setTemplateId(saved.id); setBody(saved.body); }
-      setStatus("The message template was saved. Select an audience and send it when ready."); setStatusTone("success");
+      setStatus("The message template was saved. Select the intended parent or staff audience and send it when ready; contact your Admin if the template is not available."); setStatusTone("success");
     } catch { setStatus("The template could not be saved. Use only child_name, class_name, program_name and semester_name variables, then contact your Admin if it continues."); setStatusTone("danger"); }
     finally { setBusy(false); }
   };
@@ -119,7 +119,7 @@ export default function MessageComposerPage() {
         ? await t10Api.dispatchGroup(tenant, { institutionId: institution, groupType, audienceKind, audienceId, templateId, channels })
         : await t10Api.dispatch(tenant, { institutionId: institution, recipientUserId: recipient, body: body.trim(), channels });
       if (result.status === "WAITING_PROVIDER") { setStatus("Messages are saved but not sent yet. Ask your Admin to connect a provider."); setStatusTone("warning"); }
-      else { setStatus(mode === "GROUP" ? "Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed." : "Message saved to the dispatch queue. Delivery is pending and is not yet confirmed."); setStatusTone("success"); }
+      else { setStatus(mode === "GROUP" ? "Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update." : "Message saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update."); setStatusTone("success"); }
       if (mode === "INDIVIDUAL") setBody("");
       await loadHistory();
     } catch { setStatus("The message could not be saved. Check the recipient or group audience, selected channels and your access, then try again or contact your Admin."); setStatusTone("danger"); }
@@ -127,8 +127,8 @@ export default function MessageComposerPage() {
   };
 
   return <main className="app-page">
-    <PageHeader title="Communications & Dispatch" description="Send a private message or a targeted parent/staff group message. Provider delivery is reported truthfully." />
-    <Panel title="Compose message" description="Send individual or class, section, department, program and semester group messages.">
+    <PageHeader title="Communications & Dispatch" description="Send a private message or a targeted parent/staff group message. Provider delivery is reported truthfully; contact your Admin to connect a provider." />
+    <Panel title="Compose message" description="Send individual or group messages to parents or staff. School groups use Class/Section; college groups use Department, Program or Semester.">
       <form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {!canSend && <Notice tone="warning">You do not have permission to send messages. Ask your Admin to grant the appropriate access.</Notice>}
         {!usersLoading && !usersError && users.length === 0 && <Notice tone="info">No active recipients are available for this institution. Ask your Admin to check staff and parent access.</Notice>}
