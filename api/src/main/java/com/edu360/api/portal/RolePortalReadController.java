@@ -50,13 +50,13 @@ public class RolePortalReadController {
         assertStudentLoginAllowed(tenantId, student);
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT ts.timetable_slot_id AS slot_key, ts.day_of_week, ts.period_no, ts.start_time, ts.end_time,
-                   ts.room_label, ts.is_online, COALESCE(sa.subject_name, sg.group_name) AS subject_name,
+                   ts.room_label, ts.is_online, subj.subject_name AS subject_name,
                    CASE WHEN sub.substitute_assignment_id IS NOT NULL THEN true ELSE false END AS substituted
               FROM app.student_enrollment e
               JOIN app.timetable_slot ts ON ts.tenant_id=e.tenant_id AND ts.section_id=e.section_id
               JOIN app.subject_allocation a ON a.tenant_id=ts.tenant_id AND a.subject_allocation_id=ts.subject_allocation_id AND a.status='ACTIVE'
-              LEFT JOIN app.subject_group sg ON sg.tenant_id=a.tenant_id AND sg.subject_group_id=a.subject_group_id
-              LEFT JOIN app.subject_allocation_subject_view sa ON false
+              JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
+              JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.subject_id=co.subject_id
               LEFT JOIN app.substitute_assignment sub ON sub.tenant_id=a.tenant_id
                    AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
              WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
@@ -317,7 +317,10 @@ public class RolePortalReadController {
                AND sa.institution_id IS NOT NULL
             """,UUID.class,tenantId,p.userAccountId());
         if(institutions.isEmpty()) throw new ResourceNotFoundException("No active staff allocation was found for this account.");
-        for(UUID institution:institutions) authorize(tenantId,p,action,institution);
+        RbacPrincipal rbac = new RbacPrincipal(tenantId,p.userAccountId());
+        boolean allowed = institutions.stream().anyMatch(institution ->
+                permissions.can(rbac,action,RbacScope.institution(institution),RbacTarget.NONE).allowed());
+        if (!allowed) permissions.authorize(rbac,action,RbacScope.institution(institutions.get(0)),RbacTarget.NONE);
     }
 
     private void authorize(UUID tenantId,TenantPrincipal p,String action,UUID institutionId) {
