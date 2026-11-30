@@ -182,6 +182,12 @@ CREATE TRIGGER trg_guard_certificate_self_approval
  BEFORE UPDATE OF status ON app.certificate_request
  FOR EACH ROW EXECUTE FUNCTION app.fn_guard_certificate_self_approval();
 
+ALTER TABLE app.grievance_action DROP CONSTRAINT IF EXISTS grievance_action_action_type_check;
+ALTER TABLE app.grievance_action DROP CONSTRAINT IF EXISTS ck_grievance_action_type_c16;
+ALTER TABLE app.grievance_action ADD CONSTRAINT ck_grievance_action_type_c16
+ CHECK(action_type IN ('ASSIGNED','INVESTIGATION_STARTED','HEARING_SCHEDULED','NOTICE_ISSUED',
+   'MINUTES_RECORDED','PENALTY_ISSUED','RESOLVED','DISMISSED','ESCALATED'));
+
 CREATE OR REPLACE FUNCTION app.fn_public_id_card_verify(p_hash char(64))
 RETURNS TABLE(is_valid boolean,verification_status text,cardholder_name text,institution_name text,
               card_number text,issue_date date,expiry_date date)
