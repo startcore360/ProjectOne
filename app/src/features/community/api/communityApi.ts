@@ -1,0 +1,57 @@
+import api from "../../../services/axios";
+
+export type Audience = { institutionId: string; kind: string; targetId: string | null };
+export type CommunityPost = {
+  community_post_id: string; author_user_id: string; post_text: string; status: string;
+  audience_kind: string; audience_target_id: string | null; published_at: string | null;
+  created_at: string; is_pinned: boolean; likes: number; comments: number;
+};
+export type CommunityEvent = {
+  community_event_id: string; title: string; description: string; starts_at: string; ends_at: string;
+  place: string; audience_kind: string; capacity: number | null; status: string;
+  fee_amount: number | null; calendar_event_id: string | null;
+};
+
+const base = (tenant: string) => `/tenants/${tenant}/community`;
+export const communityApi = {
+  audiences: async (tenant: string, institution: string) =>
+    (await api.get<Audience[]>(`${base(tenant)}/audiences`, { params: { institutionId: institution } })).data,
+  feed: async (tenant: string, institution: string) =>
+    (await api.get<CommunityPost[]>(`${base(tenant)}/feed`, { params: { institutionId: institution } })).data,
+  upload: async (tenant: string, institution: string, file: File) => {
+    const data = new FormData(); data.append("file", file);
+    return (await api.post(`${base(tenant)}/files`, data, {
+      params: { institutionId: institution }, headers: { "Content-Type": "multipart/form-data" },
+    })).data as { fileId?: string; file_id?: string };
+  },
+  createPost: async (tenant: string, body: {
+    institutionId: string; text: string; audienceKind: string; audienceTargetId: string | null;
+    fileIds: string[]; studentTags: string[]; direct: boolean; photoConsentDeclaration: boolean;
+  }) => (await api.post(`${base(tenant)}/posts`, body)).data,
+  like: async (tenant: string, institution: string, post: string) =>
+    api.post(`${base(tenant)}/posts/${post}/like`, null, { params: { institutionId: institution } }),
+  comment: async (tenant: string, institution: string, post: string, text: string) =>
+    (await api.post(`${base(tenant)}/posts/${post}/comments`, { text }, { params: { institutionId: institution } })).data,
+  report: async (tenant: string, institution: string, post: string, reason: string) =>
+    api.post(`${base(tenant)}/posts/${post}/reports`, { reason }, { params: { institutionId: institution } }),
+  pin: async (tenant: string, institution: string, post: string, pinned: boolean, reason: string) =>
+    api.post(`${base(tenant)}/posts/${post}/pin`, { pinned, reason }, { params: { institutionId: institution } }),
+  moderation: async (tenant: string, institution: string) =>
+    (await api.get<Array<{ object_type: string; object_id: string; flag_reason: string; status: string; created_at: string }>>(
+      `${base(tenant)}/moderation`, { params: { institutionId: institution } })).data,
+  hideComment: async (tenant: string, institution: string, comment: string, reason: string, hidden = true) =>
+    api.post(`${base(tenant)}/comments/${comment}/visibility`, { reason }, { params: { institutionId: institution, hidden } }),
+  setWordFilter: async (tenant: string, institution: string, word: string, active: boolean) =>
+    api.put(`${base(tenant)}/moderation/word-filter`, { word, active }, { params: { institutionId: institution } }),
+  events: async (tenant: string, institution: string) =>
+    (await api.get<CommunityEvent[]>(`${base(tenant)}/events`, { params: { institutionId: institution } })).data,
+  proposeEvent: async (tenant: string, body: {
+    institutionId: string; title: string; description: string; startsAt: string; endsAt: string;
+    place: string; audienceKind: string; audienceTargetId: string | null; capacity: number | null;
+    feeAmount: number | null; registrationForm: Record<string, unknown> | null;
+  }) => (await api.post(`${base(tenant)}/events`, body)).data,
+  rsvp: async (tenant: string, institution: string, event: string) =>
+    (await api.post<{ status: string }>(`${base(tenant)}/events/${event}/rsvp`, null, { params: { institutionId: institution } })).data,
+  cancelRsvp: async (tenant: string, institution: string, event: string) =>
+    api.delete(`${base(tenant)}/events/${event}/rsvp`, { params: { institutionId: institution } }),
+};
