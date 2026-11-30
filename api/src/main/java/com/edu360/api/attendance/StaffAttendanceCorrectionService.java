@@ -27,6 +27,10 @@ import com.edu360.api.institution.StaffAssignmentRepository;
 import com.edu360.api.institution.StaffProfile;
 import com.edu360.api.institution.StaffProfileRepository;
 import com.edu360.api.tenant.TenantContext;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.attendance.staffcheckin.StaffCheckInService;
 
 /** Creates correction requests in the shared approval engine; decisions are applied by the outcome handler. */
 @Service
@@ -36,6 +40,7 @@ public class StaffAttendanceCorrectionService {
     public static final String PROCESS_COLLEGE = "ATTENDANCE_CORRECTION_COLLEGE";
 
     private final JdbcTemplate jdbc;
+    private final PermissionEvaluatorService permissions;
     private final StaffProfileRepository staffProfiles;
     private final StaffAssignmentRepository assignments;
     private final InstitutionRepository institutions;
@@ -44,11 +49,11 @@ public class StaffAttendanceCorrectionService {
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
 
-    public StaffAttendanceCorrectionService(JdbcTemplate jdbc, StaffProfileRepository staffProfiles,
+    public StaffAttendanceCorrectionService(JdbcTemplate jdbc, PermissionEvaluatorService permissions, StaffProfileRepository staffProfiles,
             StaffAssignmentRepository assignments, InstitutionRepository institutions,
             InstitutionAttendanceLocationRepository locations, StaffCheckinApproverResolver approvers,
             ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
-        this.jdbc=jdbc; this.staffProfiles=staffProfiles; this.assignments=assignments; this.institutions=institutions;
+        this.jdbc=jdbc; this.permissions=permissions; this.staffProfiles=staffProfiles; this.assignments=assignments; this.institutions=institutions;
         this.locations=locations; this.approvers=approvers; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
     }
 
@@ -63,6 +68,8 @@ public class StaffAttendanceCorrectionService {
                     "Choose a School day, provide at least one corrected time, and enter a reason of 10 to 1000 characters.");
         }
         UUID requester = principal.userAccountId();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, requester);
+        permissions.authorize(actor, StaffCheckInService.SUBMIT_ACTION, permissions.ownScope(actor), RbacTarget.NONE);
         StaffProfile profile = staffProfiles.findByIdTenantIdAndUserAccountId(tenantId, requester)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff profile not found"));
         List<StaffAssignment> active = assignments.findByTenantIdAndStaffProfileIdOrderByEffectiveFromDesc(
@@ -110,6 +117,8 @@ public class StaffAttendanceCorrectionService {
 
     @Transactional(readOnly = true)
     public List<CorrectionSummary> ownRequests(UUID tenantId, UUID staffUserId) {
+        RbacPrincipal actor = new RbacPrincipal(tenantId, staffUserId);
+        permissions.authorize(actor, StaffCheckInService.SUBMIT_ACTION, permissions.ownScope(actor), RbacTarget.NONE);
         return jdbc.query("""
             SELECT correction_request_id,attendance_date,reason,requested_check_in_at,
                    requested_check_out_at,approval_request_id,requested_at
