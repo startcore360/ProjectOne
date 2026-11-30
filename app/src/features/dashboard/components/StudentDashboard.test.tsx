@@ -39,6 +39,12 @@ describe("StudentDashboard", () => {
     expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
   });
 
+  it("keeps fees hidden for school students even if a custom permission is accidentally present", () => {
+    renderStudent("STUDENT_SCHOOL",["FEE_VIEW_OWN","FEE_PAY_ONLINE"]);
+    expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/fees");
+  });
+
   it("shows fees only when FEE_VIEW_OWN is present", async () => {
     renderStudent("STUDENT_COLLEGE",["FEE_VIEW_OWN"]);
     expect(await screen.findByText("No fees due")).toBeInTheDocument();
