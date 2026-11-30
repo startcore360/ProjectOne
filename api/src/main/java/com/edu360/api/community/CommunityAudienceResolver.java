@@ -49,6 +49,11 @@ public class CommunityAudienceResolver {
             throw new UnauthorizedException("School students do not have access to Community. Contact your School Admin if you need help.");
         }
 
+        String institutionType=jdbc.queryForObject("select institution_type from app.institution where tenant_id=? and institution_id=?",
+                String.class,principal.tenantId(),institutionId);
+        boolean school="SCHOOL".equalsIgnoreCase(institutionType);
+        boolean college="COLLEGE".equalsIgnoreCase(institutionType);
+
         Set<UUID> institutions = new LinkedHashSet<>();
         if (institutionId != null) {
             if (!TenantContext.currentInstitutionIds().contains(institutionId)
@@ -131,10 +136,9 @@ public class CommunityAudienceResolver {
                         UUID semester=rs.getObject("semester_id",UUID.class);
                         UUID program=rs.getObject("program_id",UUID.class);
                         UUID department=rs.getObject("department_id",UUID.class);
-                        result.add(new Audience(id,"SECTION",section));
-                        if(clazz!=null) result.add(new Audience(id,"CLASS",clazz));
-                        if(semester!=null) result.add(new Audience(id,"SEMESTER",semester));
-                        if(program!=null) result.add(new Audience(id,"PROGRAM",program));
+                        if(school){result.add(new Audience(id,"SECTION",section));if(clazz!=null)result.add(new Audience(id,"CLASS",clazz));}
+                        if(college&&semester!=null) result.add(new Audience(id,"SEMESTER",semester));
+                        if(college&&program!=null) result.add(new Audience(id,"PROGRAM",program));
                         if(department!=null) result.add(new Audience(id,"DEPARTMENT",department));
                     }},principal.tenantId(),principal.userAccountId(),id);
 
