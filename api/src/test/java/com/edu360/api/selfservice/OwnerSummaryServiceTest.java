@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.security.access.AccessDeniedException;
 
 import com.edu360.api.config.TenantPrincipal;
@@ -41,12 +42,12 @@ class OwnerSummaryServiceTest {
         permissions = mock(PermissionEvaluatorService.class);
         service = new OwnerSummaryService(jdbc, permissions);
         TenantContext.set(tenantId, null, null, "LIST", Set.of(UUID.randomUUID()), "SCHOOL_ADMIN", ScopeType.INSTITUTION);
-        when(jdbc.queryForObject(any(String.class), any(Map.class), eq(Long.class))).thenAnswer(invocation ->
+        when(jdbc.queryForObject(any(String.class), any(SqlParameterSource.class), eq(Long.class))).thenAnswer(invocation ->
                 ((String) invocation.getArgument(0)).contains("staff_category IS NULL") ? 0L : 3L);
-        when(jdbc.queryForMap(any(String.class), any(Map.class))).thenReturn(Map.of(
+        when(jdbc.queryForMap(any(String.class), any(SqlParameterSource.class))).thenReturn(Map.of(
                 "collected", new BigDecimal("1000"), "pending", new BigDecimal("200"), "overdue", new BigDecimal("50"),
                 "amount", new BigDecimal("50"), "invoices", 2L));
-        when(jdbc.queryForObject(contains("v_fee_collection_detail"), any(Map.class), eq(BigDecimal.class)))
+        when(jdbc.queryForObject(contains("v_fee_collection_detail"), any(SqlParameterSource.class), eq(BigDecimal.class)))
                 .thenReturn(new BigDecimal("400"));
     }
 
