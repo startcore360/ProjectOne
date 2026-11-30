@@ -1,8 +1,8 @@
 import api from "../../../services/axios";
 
-// Mirrors com.edu360.api.selfservice.DashboardSummaryController.DashboardSummary byte for byte.
-// The owner figures are optional: the server leaves out money and the setup guide for roles that
-// are not allowed to see them, and leaves out any single figure it could not read.
+// Mirrors the dashboard summary and per-metric result contracts.
+// Money and setup fields are omitted when the caller lacks the corresponding permission; each
+// metric carries its own status so a failed read does not invalidate the other dashboard tiles.
 export type DashboardMoney = {
   collectedThisMonth: number;
   collectedTotal: number;
