@@ -53,10 +53,7 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
                 tenantId, approval.getSubjectId());
         if (request == null) throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_NOT_FOUND",
                 "The attendance correction request no longer exists.");
-        if (request.requestedBy().equals(actorUserId)) {
-            throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_SELF_APPROVAL_FORBIDDEN",
-                    "You cannot approve your own attendance correction.");
-        }
+        assertNotSelfApprover(request.requestedBy(), actorUserId);
         String decision = approved ? "APPROVED" : "REJECTED";
         jdbc.update("""
             INSERT INTO app.staff_attendance_correction_decision
@@ -132,6 +129,13 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, tenantId, UUID.randomUUID(), base.dailyId(), request.id(), request.institutionId(),
                 request.staffUserId(), request.day(), revision, checkIn, checkOut, minutes, calculated.name(), actorUserId);
+    }
+
+    static void assertNotSelfApprover(UUID requester, UUID approver) {
+        if (requester != null && requester.equals(approver)) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_SELF_APPROVAL_FORBIDDEN",
+                    "You cannot approve your own attendance correction.");
+        }
     }
 
     private record Correction(UUID id, UUID institutionId, UUID staffUserId, LocalDate day,
