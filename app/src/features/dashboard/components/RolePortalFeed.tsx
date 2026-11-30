@@ -12,8 +12,8 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
-export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, description, actionHref, actionLabel }:{
-  title:string; endpoint:string; emptyTitle:string; emptyMessage:string; description:string; actionHref?:string; actionLabel?:string;
+export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, description, actionHref, actionLabel, actionHrefField, actionQueryParam }:{
+  title:string; endpoint:string; emptyTitle:string; emptyMessage:string; description:string; actionHref?:string; actionLabel?:string; actionHrefField?:string; actionQueryParam?:string;
 }) {
   const [rows,setRows]=useState<FeedRow[]>([]);
   const [loading,setLoading]=useState(true);
@@ -54,7 +54,7 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
           {rows.map((row,index)=>{
             const titleText=displayValue(row.title ?? row.examName ?? row.subjectName ?? row.subject_name ?? row.class_or_program ?? row.sectionName ?? row.receiptLabel ?? (row.installment_no ? "Installment " + row.installment_no : row.attendance_percentage != null ? "Attendance summary" : "Portal item"));
             const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id|_key|Key)$/i.test(key) && key.toLowerCase()!=="id" && value!=null && !["title","examName","subjectName","sectionName","receiptLabel"].includes(key)).slice(0,3);
-            return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && <Link className="app-action-tile" to={actionHref}>{actionLabel ?? "Open"}</Link>}</li>;
+            return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && <Link className="app-action-tile" to={actionHrefField && row[actionHrefField] != null ? `${actionHref}${actionQueryParam ? `?${actionQueryParam}=${encodeURIComponent(String(row[actionHrefField]))}` : ""}` : actionHref}>{actionLabel ?? "Open"}</Link>}</li>;
           })}
         </ul>
       )}
