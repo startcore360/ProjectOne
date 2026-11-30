@@ -238,7 +238,8 @@ public class TimetableGenerationService {
         }
         UUID departmentId = input.subjectAllocationId() != null
                 ? allocationDepartment(tenantId, input.institutionId(), input.subjectAllocationId(), input.academicSessionId())
-                : input.sectionId() != null ? sectionDepartment(tenantId, input.institutionId(), input.sectionId()) : null;
+                : input.sectionId() != null ? sectionDepartment(tenantId, input.institutionId(), input.sectionId())
+                : groupDepartment(tenantId, input.institutionId(), input.subjectGroupId());
         authorize(tenantId, actor, input.institutionId(), "TIMETABLE_BUILD", departmentId);
         UUID id = UUID.randomUUID();
         jdbc.update("""
@@ -255,15 +256,22 @@ public class TimetableGenerationService {
 
     @Transactional
     public void deactivatePin(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID pinId) {
-        Map<String, Object> pin = jdbc.queryForMap("""
-            SELECT section_id,subject_group_id,subject_allocation_id,academic_session_id
-              FROM app.timetable_pin WHERE tenant_id=? AND institution_id=? AND timetable_pin_id=?
-            """, tenantId, institutionId, pinId);
+        Map<String, Object> pin;
+        try {
+            pin = jdbc.queryForMap("""
+                SELECT section_id,subject_group_id,subject_allocation_id,academic_session_id
+                  FROM app.timetable_pin WHERE tenant_id=? AND institution_id=? AND timetable_pin_id=?
+                """, tenantId, institutionId, pinId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("The fixed period was not found. Refresh the timetable setup and try again.");
+        }
         UUID allocation = (UUID) pin.get("subject_allocation_id");
         UUID section = (UUID) pin.get("section_id");
         UUID session = (UUID) pin.get("academic_session_id");
+        UUID group = (UUID) pin.get("subject_group_id");
         UUID department = allocation != null ? allocationDepartment(tenantId, institutionId, allocation, session)
-                : section == null ? null : sectionDepartment(tenantId, institutionId, section);
+                : section != null ? sectionDepartment(tenantId, institutionId, section)
+                : groupDepartment(tenantId, institutionId, group);
         authorize(tenantId, actor, institutionId, "TIMETABLE_BUILD", department);
         if (jdbc.update("""
             UPDATE app.timetable_pin SET status='INACTIVE',updated_by=?
@@ -568,7 +576,7 @@ public class TimetableGenerationService {
             tenantId, institutionId, runId, tenantId, institutionId, runId,
             tenantId, institutionId, runId, tenantId, institutionId, runId);
         if (internal != null && internal > 0) throw rule("TIMETABLE_DRAFT_CONFLICT", "The draft contains overlapping teacher, room or class periods. Generate a new draft before publishing.");
-        String replacement = replacementPredicate(scopeType);
+        String replacement = replacementConflictPredicate(scopeType);
         String clashSql = """
             SELECT count(*) FROM app.timetable_slot n JOIN app.timetable_slot o
               ON o.tenant_id=n.tenant_id AND o.institution_id=n.institution_id
@@ -889,6 +897,19 @@ public class TimetableGenerationService {
         return values.get(0);
     }
 
+    private UUID groupDepartment(UUID tenantId, UUID institutionId, UUID groupId) {
+        if (groupId == null) return null;
+        return jdbc.query("""
+            SELECT pr.department_id FROM app.subject_group sg
+              JOIN app.course_offering co ON co.tenant_id=sg.tenant_id AND co.institution_id=sg.institution_id
+               AND co.course_offering_id=sg.course_offering_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=co.tenant_id AND sem.institution_id=co.institution_id AND sem.semester_id=co.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+             WHERE sg.tenant_id=? AND sg.institution_id=? AND sg.subject_group_id=?
+            """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, institutionId, groupId);
+    }
+
     private UUID sectionDepartment(UUID tenantId, UUID institutionId, UUID sectionId) {
         return jdbc.query("""
             SELECT pr.department_id FROM app.section sec
@@ -966,6 +987,29 @@ public class TimetableGenerationService {
             case "TEACHER" -> " AND teacher_id=?";
             default -> "";
         };
+    }
+
+    private String replacementConflictPredicate(String scopeType) {
+        return switch (scopeType) {
+            case "SECTION" -> " AND NOT (o.status='PUBLISHED' AND o.section_id=?)";
+            case "TEACHER" -> " AND NOT (o.status='PUBLISHED' AND o.teacher_id=?)";
+            default -> " AND o.status<>'PUBLISHED'";
+        };
+    }
+
+    private UUID activeDepartment(UUID tenantId, TenantPrincipal actor) {
+        UserRoleAssignment active = permissions.activeAssignment(new RbacPrincipal(tenantId, actor.userAccountId()))
+                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable access."));
+        return "DEPARTMENT".equals(active.getScopeType().name()) ? active.getDepartmentId() : null;
+    }
+
+    private Map<String, Object> readJsonMap(Object value) {
+        try {
+            String json = value == null ? "{}" : value.toString();
+            return mapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception ex) {
+            throw new IllegalStateException("The saved timetable report could not be read.", ex);
+        }
     }
 
     private Object[] replacementArgs(Object actor, UUID tenantId, UUID institutionId, UUID sessionId,
