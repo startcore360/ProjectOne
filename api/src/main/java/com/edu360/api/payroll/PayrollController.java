@@ -28,16 +28,18 @@ public class PayrollController {
     private final PayrollSensitiveAccessService sensitiveAccess;
     private final PayrollAdjustmentService adjustments;
     private final StatutoryComponentService components;
+    private final SalaryTemplateService templates;
 
     public PayrollController(PayrollOrchestrationService payroll, PayrollWorkflowService workflow,
             PayrollPayslipService payslips, PayrollSensitiveAccessService sensitiveAccess,
-            PayrollAdjustmentService adjustments, StatutoryComponentService components) {
+            PayrollAdjustmentService adjustments, StatutoryComponentService components, SalaryTemplateService templates) {
         this.payroll = payroll;
         this.workflow = workflow;
         this.payslips = payslips;
         this.sensitiveAccess = sensitiveAccess;
         this.adjustments = adjustments;
         this.components = components;
+        this.templates = templates;
     }
 
     @PostMapping("/drafts")
@@ -133,6 +135,20 @@ public class PayrollController {
                                 .filename(export.filename(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
                 .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
                 .body(export.csv().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/salary-templates")
+    public ResponseEntity<java.util.List<SalaryTemplateService.SalaryTemplateView>> salaryTemplates(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, Authentication authentication) {
+        return ResponseEntity.ok(templates.list(tenantId,principal(tenantId,authentication),institutionId));
+    }
+
+    @PostMapping("/salary-templates")
+    public ResponseEntity<SalaryTemplateService.SalaryTemplateView> createSalaryTemplate(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @Valid @RequestBody SalaryTemplateService.TemplateCommand request, Authentication authentication) {
+        return ResponseEntity.status(201).body(templates.create(tenantId,
+                principal(tenantId,authentication),institutionId,request));
     }
 
     @GetMapping("/salary-components")
