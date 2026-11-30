@@ -97,6 +97,14 @@ export const t10Api = {
   updateMemberFinePolicy: async (tenant: string, body: { institutionId: string; memberType: "STUDENT" | "STAFF"; gracePeriodDays: number; dailyAmount: number; maximumAmount: number; maxRenewals: number }) =>
     (await api.put(`/tenants/${tenant}/library/fine-policy/member`, body)).data,
   dispatch: async (tenant: string, body: unknown) => (await api.post(`/tenants/${tenant}/communications/dispatch`, body)).data,
+  dispatchGroup: async (tenant: string, body: { institutionId: string; groupType: "PARENT" | "STAFF"; audienceKind: "CLASS" | "SECTION" | "DEPARTMENT" | "PROGRAM" | "SEMESTER"; audienceId: string; templateId: string; channels: string[] }) =>
+    (await api.post(`/tenants/${tenant}/communications/dispatch/groups`, body)).data,
+  messageTemplates: async (tenant: string, institution: string) =>
+    (await api.get<Array<{ id: string; template_code: string; channel: string; subject: string | null; body: string }>>(`/tenants/${tenant}/communications/templates`, { params: { institutionId: institution } })).data,
+  messageAudiences: async (tenant: string, institution: string, kind: string) =>
+    (await api.get<Array<{ value: string; label: string }>>(`/tenants/${tenant}/communications/group-audiences`, { params: { institutionId: institution, kind } })).data,
+  saveMessageTemplate: async (tenant: string, body: { institutionId: string; templateCode: string; channel: string; subject?: string; body: string }) =>
+    (await api.post(`/tenants/${tenant}/communications/templates`, body)).data,
   dispatchHistory: async (tenant: string, institution: string) =>
     (await api.get<Array<{ id: string; channel: string; status: string; dispatched_by: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>(`/tenants/${tenant}/communications/dispatch`, { params: { institutionId: institution } })).data,
   routes: async (tenant: string, institution: string) =>
