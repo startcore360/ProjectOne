@@ -27,7 +27,12 @@ public class IdCardRenderer {
 
     public record CardData(String cardNumber, String fullName, String profileCode,
             String institutionName, String issueDate, String expiryDate, String layout,
-            String fieldsConfigJson) { }
+            String fieldsConfigJson, String photoDataUri) {
+        public CardData(String cardNumber,String fullName,String profileCode,String institutionName,
+                String issueDate,String expiryDate,String layout,String fieldsConfigJson) {
+            this(cardNumber,fullName,profileCode,institutionName,issueDate,expiryDate,layout,fieldsConfigJson,null);
+        }
+    }
 
     public String toSvg(CardData card, String qrToken) {
         try {
@@ -68,6 +73,22 @@ public class IdCardRenderer {
             svg.append("<rect x=\"2\" y=\"2\" width=\"").append(width - 4)
                     .append("\" height=\"92\" rx=\"24\" fill=\"")
                     .append(colour(config, "headerColor", "#172554")).append("\"/>");
+            if (enabled(config, "showPhoto", true)) {
+                int photoX=landscape?width-150:(width-132)/2;
+                int photoY=112;
+                int photoW=landscape?104:132;
+                int photoH=landscape?116:148;
+                if(card.photoDataUri()!=null && card.photoDataUri().startsWith("data:image/")) {
+                    svg.append("<image href=\\"").append(card.photoDataUri()).append("\\" x=\\"")
+                        .append(photoX).append("\\" y=\\"").append(photoY).append("\\" width=\\"")
+                        .append(photoW).append("\\" height=\\"").append(photoH).append("\\" preserveAspectRatio=\\"xMidYMid slice\\"/>");
+                } else {
+                    svg.append("<rect x=\\"").append(photoX).append("\\" y=\\"").append(photoY)
+                        .append("\\" width=\\"").append(photoW).append("\\" height=\\"").append(photoH)
+                        .append("\\" rx=\\"10\\" fill=\\"#e2e8f0\\" stroke=\\"#94a3b8\\"/>");
+                    svg.append(text(photoX+photoW/2-30,photoY+photoH/2+5,14,"#475569",true,"PHOTO"));
+                }
+            }
             if (enabled(config, "showInstitution", true)) {
                 svg.append(text(textX, 58, 28, "#ffffff", true, card.institutionName()));
             }
@@ -129,6 +150,23 @@ public class IdCardRenderer {
                     stream.setNonStrokingColor(pdfColour(colour(config, "headerColor", "#172554")));
                     stream.addRect(0, height - 76, width, 76);
                     stream.fill();
+                    if (enabled(config, "showPhoto", true)) {
+                        float photoX=width-118,photoY=height-205,photoW=82,photoH=112;
+                        if(card.photoDataUri()!=null && card.photoDataUri().startsWith("data:image/")) {
+                            try {
+                                String encoded=card.photoDataUri().substring(card.photoDataUri().indexOf(',')+1);
+                                byte[] photoBytes=java.util.Base64.getDecoder().decode(encoded);
+                                PDImageXObject photo=PDImageXObject.createFromByteArray(document,photoBytes,"profile-photo");
+                                stream.drawImage(photo,photoX,photoY,photoW,photoH);
+                            } catch(IllegalArgumentException ignored) {
+                                stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                                drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
+                            }
+                        } else {
+                            stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                            drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
+                        }
+                    }
                     if (enabled(config, "showInstitution", true)) {
                         drawText(stream, ascii(card.institutionName()), 28, height - 45, 18, true, 255, 255, 255);
                     }
