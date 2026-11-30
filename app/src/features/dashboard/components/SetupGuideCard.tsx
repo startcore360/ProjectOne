@@ -34,7 +34,9 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: D
           {steps.map((step) => {
             const isNext = next?.key === step.key;
             const collegeLabels: Record<string, string> = {
-              classes: "Programs and semesters",
+              program: "Program",
+              semester: "Semester",
+              classes: "Program and Semester",
               subjects: "Courses",
               staff: "Faculty",
               students: "Students",
@@ -64,7 +66,7 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: D
                 <div>
                   <strong style={{ textDecoration: step.done ? "line-through" : "none", color: step.done ? "var(--color-text-muted)" : "var(--color-text)" }}>
                     <span aria-hidden="true">{step.done ? "✓ " : "○ "}</span>
-                    {step.label}
+                    {label}
                   </strong>
                   <span style={{ marginLeft: "var(--space-2)", fontSize: "0.75rem", color: "var(--color-text-muted)" }}>{step.done ? "Done" : isNext ? "Next" : "To do"}</span>
                   <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
