@@ -15,6 +15,10 @@ BEGIN
      OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_staff_payout_bank_decision_immutable') THEN
     RAISE EXCEPTION 'DB-C6-95-03: payout account revisions and approval decisions must be append-only';
   END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_staff_payout_bank_decision_guard')
+     OR position('STAFF_PAYOUT_BANK_SELF_APPROVAL' in pg_get_functiondef('app.fn_staff_payout_bank_decision_guard()'::regprocedure))=0 THEN
+    RAISE EXCEPTION 'DB-C6-95-11: the bank decision must require an independent shared-inbox approver';
+  END IF;
   IF has_table_privilege('edu_report','app.staff_payout_bank_revision','SELECT')
      OR has_table_privilege('edu_report','app.staff_payout_bank_decision','SELECT') THEN
     RAISE EXCEPTION 'DB-C6-95-04: reporting role must not read payout account data';
@@ -26,6 +30,7 @@ DECLARE
   t uuid := '95959595-9595-4959-8959-959595959501';
   i uuid := '95959595-9595-4959-8959-959595959502';
   u uuid := '95959595-9595-4959-8959-959595959503';
+  reviewer uuid := '95959595-9595-4959-8959-959595959508';
   s uuid := '95959595-9595-4959-8959-959595959504';
   a uuid := '95959595-9595-4959-8959-959595959505';
   r uuid := '95959595-9595-4959-8959-959595959506';
@@ -36,7 +41,8 @@ BEGIN
   PERFORM set_config('app.institution_ids',i::text,true);
   INSERT INTO app.tenant_local(tenant_id,tenant_type) VALUES(t,'STANDALONE_SCHOOL');
   INSERT INTO app.user_account(tenant_id,user_account_id,user_type,display_name,created_by,updated_by)
-    VALUES(t,u,'STAFF','C6 bank fixture',u,u);
+    VALUES(t,u,'STAFF','C6 bank fixture',u,u),
+          (t,reviewer,'STAFF','C6 bank reviewer fixture',u,u);
   INSERT INTO app.institution(tenant_id,institution_id,institution_type,institution_code,institution_name,created_by,updated_by)
     VALUES(t,i,'SCHOOL','C6BANK','C6 bank fixture',u,u);
   INSERT INTO app.staff_profile(tenant_id,staff_profile_id,user_account_id,staff_code,full_name,created_by,updated_by)
@@ -51,7 +57,7 @@ BEGIN
       DATE '2026-01-01',a,u);
   INSERT INTO app.staff_payout_bank_decision(tenant_id,staff_payout_bank_decision_id,institution_id,
     staff_payout_bank_revision_id,approval_request_id,decision,decision_note,decided_by)
-    VALUES(t,d,i,r,a,'APPROVED','C6 fixture approval',u);
+    VALUES(t,d,i,r,a,'APPROVED','C6 fixture approval',reviewer);
 END
 $fixture$;
 
