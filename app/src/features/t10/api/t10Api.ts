@@ -2,7 +2,9 @@ import api from "../../../services/axios";
 
 export type Notice = {
   notice_id: string; title: string; body: string; is_urgent: boolean;
-  requires_acknowledgment: boolean; published_at: string; acknowledged: boolean;
+  requires_acknowledgment: boolean; published_at: string | null; expires_at: string | null;
+  status: "DRAFT" | "PENDING_APPROVAL" | "PUBLISHED" | "ARCHIVED";
+  audience_kind: string; created_by: string; read_receipt_count: number; acknowledged: boolean;
 };
 export type CatalogBook = {
   id: string; isbn: string | null; title: string; author: string | null;
@@ -44,8 +46,16 @@ export type TransportAllocation = {
 export const t10Api = {
   notices: async (tenant: string, institution: string) =>
     (await api.get<Notice[]>(`/tenants/${tenant}/notice-bulletins`, { params: { institutionId: institution } })).data,
+  noticeAudiences: async (tenant: string, institution: string, kind: string) =>
+    (await api.get<Array<{ value: string; label: string }>>(`/tenants/${tenant}/notice-bulletins/audiences`, { params: { institutionId: institution, kind } })).data,
+  saveNoticeDraft: async (tenant: string, body: unknown) =>
+    (await api.post(`/tenants/${tenant}/notice-bulletins/drafts`, body)).data,
   publishNotice: async (tenant: string, body: unknown) =>
     (await api.post(`/tenants/${tenant}/notice-bulletins`, body)).data,
+  publishNoticeDraft: async (tenant: string, institution: string, id: string) =>
+    (await api.post(`/tenants/${tenant}/notice-bulletins/${id}/publish`, null, { params: { institutionId: institution } })).data,
+  approveNotice: async (tenant: string, institution: string, id: string, reason: string) =>
+    (await api.post(`/tenants/${tenant}/notice-bulletins/${id}/approve`, { reason }, { params: { institutionId: institution } })).data,
   acknowledge: async (tenant: string, institution: string, id: string) =>
     api.post(`/tenants/${tenant}/notice-bulletins/${id}/acknowledgment`, null, { params: { institutionId: institution } }),
   catalog: async (tenant: string, institution: string, q = "") =>
