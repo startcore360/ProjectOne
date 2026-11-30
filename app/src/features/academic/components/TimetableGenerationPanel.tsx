@@ -4,7 +4,7 @@ import api from "../../../services/axios";
 import { Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
 
-type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;status:string;label:string};
+type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;sectionName:string|null;status:string;label:string};
 type TeacherOption = {staff_profile_id:string;full_name:string;staff_assignment_id:string;designation:string};
 type Requirement = {requirement_id:string;subject_allocation_id:string;periods_per_week:number;max_per_day:number|null;needs_double_period:boolean;preferred_part_of_day:string;required_room_kind:string|null;subject_name:string;teacher_name:string;section_name:string|null;group_name:string|null};
 type Availability = {teacher_availability_id:string;staff_profile_id:string;full_name:string;working_days:number[]|string;unavailable_slots:Array<{dayOfWeek:number;periodNo:number}>|string;max_periods_per_day:number;max_periods_per_week:number};
@@ -34,6 +34,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  const [substitutePeriod,setSubstitutePeriod]=useState("1"),[substituteResults,setSubstituteResults]=useState<Substitute[]>([]),[substituteLoading,setSubstituteLoading]=useState(false),[substituteSearched,setSubstituteSearched]=useState(false);
  const allocationOptions=generationAllocations.length>0?generationAllocations:allocations;
  const activeAllocations=useMemo(()=>allocationOptions.filter(a=>a.status==="ACTIVE"),[allocationOptions]);
+ const sectionOptions=useMemo(()=>sections.length>0?sections:Array.from(new Map(activeAllocations.filter(a=>a.sectionId).map(a=>[a.sectionId!,{sectionId:a.sectionId!,sectionName:a.sectionName??a.label}])).values()),[sections,activeAllocations]);
  const teacherOptions=useMemo(()=>teachers,[teachers]);
  const report=run?reportValue(run.report_json):null;
 
@@ -158,7 +159,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
    <form onSubmit={addPin} className="app-form">
     <div className="app-form-grid">
      <SelectField id="c7-pin-section" label="Class / section" required value={pinSection} onChange={e=>setPinSection(e.target.value)}>
-      <option value="">Choose a class</option>{sections.map(s=><option key={s.sectionId} value={s.sectionId}>{s.sectionName}</option>)}
+      <option value="">Choose a class</option>{sectionOptions.map(s=><option key={s.sectionId} value={s.sectionId}>{s.sectionName}</option>)}
      </SelectField>
      <SelectField id="c7-pin-allocation" label="Pin a lesson (optional)" value={pinAllocation} onChange={e=>setPinAllocation(e.target.value)}>
       <option value="">Block this period for a fixed event</option>{activeAllocations.filter(a=>a.sectionId===pinSection).map(a=><option key={a.subjectAllocationId} value={a.subjectAllocationId}>{a.label}</option>)}
@@ -201,7 +202,7 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
      <SelectField id="c7-scope" label="Regenerate" value={scopeType} onChange={e=>{setScopeType(e.target.value);setScopeId("");}}>
       <option value="ALL">All timetables in my authorised scope</option><option value="SECTION">One class / section</option><option value="TEACHER">One teacher</option>
      </SelectField>
-     {scopeType==="SECTION"&&<SelectField id="c7-scope-section" label="Class / section" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a class</option>{sections.map(s=><option key={s.sectionId} value={s.sectionId}>{s.sectionName}</option>)}</SelectField>}
+     {scopeType==="SECTION"&&<SelectField id="c7-scope-section" label="Class / section" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a class</option>{sectionOptions.map(s=><option key={s.sectionId} value={s.sectionId}>{s.sectionName}</option>)}</SelectField>}
      {scopeType==="TEACHER"&&<SelectField id="c7-scope-teacher" label="Teacher" required value={scopeId} onChange={e=>setScopeId(e.target.value)}><option value="">Choose a teacher</option>{teacherOptions.map(t=><option key={t.staff_profile_id} value={t.staff_profile_id}>{t.full_name}</option>)}</SelectField>}
     </div>
     <div className="app-inline-actions"><Button type="submit" busy={busy} disabled={busy||!validFrom||!seed||(scopeType!=="ALL"&&!scopeId)}>Generate draft timetable</Button></div>
