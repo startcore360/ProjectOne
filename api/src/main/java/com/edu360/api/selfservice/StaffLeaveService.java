@@ -70,13 +70,14 @@ public class StaffLeaveService {
         RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
         permissions.authorize(actor, "LEAVE_TYPES_SET", RbacScope.institution(institutionId), RbacTarget.NONE);
         return jdbc.query("""
-                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay
+                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay,is_default,status
                   FROM app.leave_type WHERE tenant_id=? AND institution_id=? AND audience='STAFF'
                  ORDER BY is_default DESC,leave_name
                 """, (rs, row) -> new com.edu360.api.selfservice.dto.StaffLeaveTypeResponse(
                     rs.getObject("leave_type_id", UUID.class), rs.getObject("institution_id", UUID.class),
                     rs.getString("leave_code"), rs.getString("leave_name"),
-                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay")), tenantId, institutionId);
+                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay"),
+                    rs.getBoolean("is_default"), rs.getString("status")), tenantId, institutionId);
     }
 
     @Transactional
@@ -109,9 +110,70 @@ public class StaffLeaveService {
                 VALUES (?,?,?,'STAFF',?,?,?,?,?,'ACTIVE',?,?)
                 """, tenantId, id, institutionId, request.leaveCode(), request.leaveName().trim(),
                 request.tracksBalance(), request.isLossOfPay(), isDefault, actorId, actorId);
+        // Custom types begin with zero entitlement and restrictive controls. Admins explicitly
+        // configure each category before any automatic credit can occur.
+        for (String category : List.of("TEACHING", "NON_TEACHING", "CONTRACT")) {
+            jdbc.update("""
+                    INSERT INTO app.staff_leave_policy
+                      (tenant_id,staff_leave_policy_id,institution_id,staff_category,leave_type_id,
+                       days_per_year,days_per_month,leave_year_start_month,carry_forward_limit,
+                       encashment_allowed,can_go_negative,document_required_after_days,
+                       half_day_allowed,count_weekends,count_holidays,is_active,created_by,updated_by)
+                    VALUES (?,?,?,?,?,0.0,NULL,4,0,false,false,NULL,false,false,false,true,?,?)
+                    """, tenantId, UUID.randomUUID(), institutionId, category, id, actorId, actorId);
+        }
         return new com.edu360.api.selfservice.dto.StaffLeaveTypeResponse(
                 id, institutionId, request.leaveCode(), request.leaveName().trim(),
-                request.tracksBalance(), request.isLossOfPay());
+                request.tracksBalance(), request.isLossOfPay(), isDefault, "ACTIVE");
+    }
+
+    @Transactional
+    public com.edu360.api.selfservice.dto.StaffLeaveTypeResponse renameLeaveType(UUID tenantId, UUID actorId,
+            UUID institutionId, UUID leaveTypeId, String leaveName) {
+        if (leaveName == null || leaveName.isBlank() || leaveName.trim().length() > 60) {
+            throw new BusinessRuleViolationException("INVALID_LEAVE_TYPE_NAME",
+                    "Enter a leave type name between 1 and 60 characters. Correct the name or contact your Admin.");
+        }
+        RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
+        permissions.authorize(actor, "LEAVE_TYPES_SET", RbacScope.institution(institutionId), RbacTarget.NONE);
+        int changed = jdbc.update("""
+                UPDATE app.leave_type SET leave_name=?,updated_by=?,updated_at=now()
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND audience='STAFF'
+                """, leaveName.trim(), actorId, tenantId, institutionId, leaveTypeId);
+        if (changed == 0) throw new ResourceNotFoundException("Staff leave type not found.");
+        return staffLeaveType(tenantId, institutionId, leaveTypeId);
+    }
+
+    @Transactional
+    public com.edu360.api.selfservice.dto.StaffLeaveTypeResponse deactivateLeaveType(UUID tenantId, UUID actorId,
+            UUID institutionId, UUID leaveTypeId) {
+        RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
+        permissions.authorize(actor, "LEAVE_TYPES_SET", RbacScope.institution(institutionId), RbacTarget.NONE);
+        int changed = jdbc.update("""
+                UPDATE app.leave_type SET status='INACTIVE',updated_by=?,updated_at=now()
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND audience='STAFF'
+                   AND status='ACTIVE'
+                """, actorId, tenantId, institutionId, leaveTypeId);
+        if (changed == 0) throw new ResourceNotFoundException("Active staff leave type not found.");
+        jdbc.update("""
+                UPDATE app.staff_leave_policy SET is_active=false,updated_by=?,updated_at=now()
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND is_active
+                """, actorId, tenantId, institutionId, leaveTypeId);
+        // Historical leave requests and balances are intentionally retained.
+        return staffLeaveType(tenantId, institutionId, leaveTypeId);
+    }
+
+    private com.edu360.api.selfservice.dto.StaffLeaveTypeResponse staffLeaveType(
+            UUID tenantId, UUID institutionId, UUID leaveTypeId) {
+        return jdbc.queryForObject("""
+                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay,is_default,status
+                  FROM app.leave_type
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND audience='STAFF'
+                """, (rs, row) -> new com.edu360.api.selfservice.dto.StaffLeaveTypeResponse(
+                    rs.getObject("leave_type_id", UUID.class), rs.getObject("institution_id", UUID.class),
+                    rs.getString("leave_code"), rs.getString("leave_name"), rs.getBoolean("tracks_balance"),
+                    rs.getBoolean("is_loss_of_pay"), rs.getBoolean("is_default"), rs.getString("status")),
+                tenantId, institutionId, leaveTypeId);
     }
 
     @Transactional(readOnly = true)
@@ -121,7 +183,7 @@ public class StaffLeaveService {
         UUID institutionId = activeInstitution(tenantId, staff.getStaffProfileId());
         if (institutionId == null) return List.of();
         return jdbc.query("""
-                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay
+                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay,is_default,status
                   FROM app.leave_type
                  WHERE tenant_id=? AND institution_id=? AND audience='STAFF' AND status='ACTIVE'
                  ORDER BY is_default DESC,leave_name
@@ -129,7 +191,8 @@ public class StaffLeaveService {
                     rs.getObject("leave_type_id", UUID.class),
                     rs.getObject("institution_id", UUID.class),
                     rs.getString("leave_code"), rs.getString("leave_name"),
-                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay")),
+                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay"),
+                    rs.getBoolean("is_default"), rs.getString("status")),
                 tenantId, institutionId);
     }
 
