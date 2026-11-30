@@ -67,6 +67,40 @@ class CommunityApprovalOutcomeHandlerTest {
     }
 
     @Test
+    void rejectedPostStoresTheApprovalInboxReason(){
+        UUID tenant=UUID.randomUUID(),approval=UUID.randomUUID(),post=UUID.randomUUID(),actor=UUID.randomUUID();
+        when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(Object[].class))).thenReturn("Post violates the community guidelines.");
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+
+        handler().apply(tenant,request(tenant,approval,"COMMUNITY_POST",post),false,actor);
+
+        ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).update(sql.capture(),args.capture());
+        assertThat(sql.getValue()).contains("status='PENDING_APPROVAL'").contains("approval_reason");
+        assertThat(java.util.Arrays.asList(args.getValue())).contains("REJECTED","Post violates the community guidelines.");
+    }
+
+    @Test
+    void rejectedEventStoresReasonAndQueuesMessagePortNotification(){
+        UUID tenant=UUID.randomUUID(),approval=UUID.randomUUID(),event=UUID.randomUUID(),actor=UUID.randomUUID(),institution=UUID.randomUUID(),requester=UUID.randomUUID();
+        when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(Object[].class))).thenReturn("Venue is unavailable.");
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
+        ApprovalRequest req=ApprovalRequest.builder().id(new ApprovalRequestId(tenant,approval))
+                .institutionId(institution).processCode("EVENT").subjectType("COMMUNITY_EVENT").subjectId(event)
+                .requestedByUserId(requester).build();
+
+        handler().apply(tenant,req,false,actor);
+
+        ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc,times(2)).update(sql.capture(),args.capture());
+        assertThat(sql.getAllValues().get(0)).contains("status='PENDING_APPROVAL'").contains("approval_reason");
+        assertThat(java.util.Arrays.asList(args.getAllValues().get(0))).contains("REJECTED","Venue is unavailable.");
+        assertThat(sql.getAllValues().get(1)).contains("community_event_notification");
+    }
+
+    @Test
     void eventApprovalCannotBeCompletedByItsOrganiser(){
         UUID tenant=UUID.randomUUID(),approval=UUID.randomUUID(),event=UUID.randomUUID(),actor=UUID.randomUUID();
         when(jdbc.query(anyString(),any(ResultSetExtractor.class),any(Object[].class))).thenReturn(null);
