@@ -26,6 +26,14 @@ class PayrollSensitiveAccessAuditTest {
     @InjectMocks PayrollSensitiveAccessAudit audit;
 
     @Test
+    @DisplayName("Salary component and template views are audited without attaching an individual staff profile")
+    void salaryStructureViewIsAuditedWithoutStaffSubject() {
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),viewer=UUID.randomUUID();
+        audit.recordStructureView(tenant,institution,viewer,"SALARY_COMPONENTS");
+        verify(jdbc).update(anyString(),eq(tenant),any(UUID.class),eq(institution),org.mockito.ArgumentMatchers.isNull(),eq(viewer),eq("SALARY_COMPONENTS"));
+    }
+
+    @Test
     @DisplayName("Every payslip file read appends a salary-view audit row without copying salary data")
     void payslipDownloadIsAudited() throws Exception {
         UUID tenant=UUID.randomUUID(), institution=UUID.randomUUID(), staff=UUID.randomUUID();
