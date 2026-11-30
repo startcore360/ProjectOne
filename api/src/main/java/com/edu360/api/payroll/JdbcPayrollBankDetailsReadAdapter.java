@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** Resolves only approved payout revisions effective on the current institution-local payroll date. */
+/** Resolves only the exact approved payout revision effective on the requested date. */
 @Repository
 public class JdbcPayrollBankDetailsReadAdapter implements PayrollBankDetailsReadPort {
     private final JdbcTemplate jdbc;
