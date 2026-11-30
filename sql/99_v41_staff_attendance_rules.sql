@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS app.staff_attendance_rule (
 ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS shift_start_time time;
 ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS shift_end_time time;
 ALTER TABLE app.staff_attendance_rule ADD COLUMN IF NOT EXISTS timezone text;
+ALTER TABLE app.staff_attendance_rule DROP CONSTRAINT IF EXISTS ck_staff_attendance_rule_saturday;
+ALTER TABLE app.staff_attendance_rule ADD CONSTRAINT ck_staff_attendance_rule_saturday
+ CHECK (NOT alternate_saturday_off OR
+        (alternate_saturday_anchor IS NOT NULL AND extract(isodow FROM alternate_saturday_anchor)=6));
+
 DO $constraints$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.staff_attendance_rule'::regclass AND conname='ck_staff_attendance_rule_shift') THEN
