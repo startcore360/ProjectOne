@@ -28,6 +28,10 @@ BEGIN
  IF to_regprocedure('app.fn_library_fine_amount(uuid,uuid,date,text)') IS NULL THEN
   RAISE EXCEPTION 'C16-106 member-specific fine function missing';
  END IF;
+ fn:=pg_get_viewdef('app.v_student_library_dues_flag'::regclass,true);
+ IF position('STUDENT' IN fn)=0 OR position('STAFF' IN fn)=0 THEN
+  RAISE EXCEPTION 'C16-106 library No-Dues view does not use member-specific fine policies';
+ END IF;
  INSERT INTO app.library_member_fine_policy
   (id,tenant_id,institution_id,member_type,grace_period_days,daily_amount,maximum_amount,max_renewals,updated_by)
  VALUES
