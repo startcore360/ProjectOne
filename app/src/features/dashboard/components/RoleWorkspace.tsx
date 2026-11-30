@@ -198,8 +198,10 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
         : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
           : summary?.metrics?.[spec.key]);
+    const moneyMetric = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"].includes(spec.key);
+    if (!base && moneyMetric && !metricOverrides[spec.key]) return [];
     if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
-    if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
+    if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
     const formatted = formatMetric(spec.key, base.value);
     return [{ ...spec, ...formatted, status: "SUCCESS" }];
   });
@@ -249,44 +251,62 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <PageHeader title={renderGreeting(name)} description={`${role.name} · ${content.focus}`} />
       )}
 
-      {summary?.setup && <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />}
+      {summary?.setup && summary.totalStudents === 0 && summary.totalStaff === 0 && (
+        <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
+      )}
 
       <Panel
         title={content.title}
         description={isLeadershipDashboard ? "LIVE OVERVIEW · Metrics available within your role and institution scope" : "AT A GLANCE · Key metrics for this role"}
       >
         <div className="app-panel__body">
-          <div className="kpi-grid">
-            {liveMetrics.map((metric) => (
-              <Link key={metric.label} to={metric.href} className="app-dashboard__metric-link" aria-label={`${metric.label}: ${metric.value}. Open ${metric.label} list`}>
-                <Kpi
-                  label={metric.label}
-                  value={metric.value}
-                  context={metric.context}
-                  icon={metric.icon}
-                  showSparkline={false}
-                />
-              </Link>
-            ))}
-          </div>
+          {loading && !summary && (
+            <div className="kpi-grid" aria-label="Loading dashboard metrics">
+              {Array.from({ length: 6 }, (_, index) => <SkeletonCard key={index} />)}
+            </div>
+          )}
+          {loadError && !summary && (
+            <div className="app-dashboard__data-status" role="alert">
+              <span>{loadError}</span>
+              <Button size="sm" variant="secondary" onClick={refresh}>Try again</Button>
+            </div>
+          )}
+          {summary && liveMetrics.length > 0 && (
+            <div className="kpi-grid">
+              {liveMetrics.map((metric) => (
+                <article key={metric.key} className="app-dashboard__metric">
+                  <Link to={metric.href} className="app-dashboard__metric-link" aria-label={`${metric.label}: ${metric.value}. Open ${metric.label} list`}>
+                    <Kpi label={metric.label} value={metric.value} context={metric.context} icon={metric.icon} showSparkline={false} />
+                  </Link>
+                  {metric.status === "ERROR" && <Button size="sm" variant="secondary" onClick={() => void retryMetric(metric.key)}>Try again</Button>}
+                  {metric.status === "LOADING" && <span className="app-dashboard__data-status">Loading…</span>}
+                </article>
+              ))}
+            </div>
+          )}
+          {summary && liveMetrics.length === 0 && role.code !== "UNIVERSITY_ADMIN" && (
+            <EmptyState title="No dashboard metrics available" description="Your role does not currently have access to dashboard figures. Contact your Admin if you need access." />
+          )}
           {role.code === "UNIVERSITY_ADMIN" && institutionSummary && (
             <p className="app-dashboard__data-status" role="note">
               These are tenant-wide totals for all colleges, not per-college figures. Per-college figures need institution scope.
             </p>
           )}
-          {isLeadershipDashboard && (
+          {isLeadershipDashboard && summary && (
             <div className="app-dashboard__data-status" aria-live="polite">
-              <span>
-                {loading ? "Updating live data…" : loadError ? loadError : "Approval count is supplied by the live approval inbox."}
-              </span>
+              <span>Each figure is loaded independently within your active role and institution scope.</span>
               <button type="button" className="app-dashboard__refresh" onClick={refresh} disabled={loading}>
                 <Icon name="refresh" size={15} />
-                {loading ? "Refreshing" : "Refresh data"}
+                {loading ? "Refreshing" : "Refresh all"}
               </button>
             </div>
           )}
         </div>
       </Panel>
+
+      {summary?.setup && !(summary.totalStudents === 0 && summary.totalStaff === 0) && (
+        <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
+      )}
 
       {content.panels.length > 0 && (
         <section className="app-role-insights" aria-label={`${role.name} work areas`}>
