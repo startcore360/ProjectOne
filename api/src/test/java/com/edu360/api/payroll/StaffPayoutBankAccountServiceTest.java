@@ -57,7 +57,7 @@ class StaffPayoutBankAccountServiceTest {
             when(rs.next()).thenReturn(true);
             when(rs.getString("account_holder_name")).thenReturn("Staff member");
             when(rs.getString("bank_name")).thenReturn("Example Bank");
-            when(rs.getString("account_last4")).thenReturn("9012");
+            when(rs.getString("account_number")).thenReturn("123456789012");
             when(rs.getString("ifsc_code")).thenReturn("ABCD0123456");
             when(rs.getDate("effective_from")).thenReturn(java.sql.Date.valueOf("2026-01-01"));
             return extractor.extractData(rs);
@@ -84,7 +84,7 @@ class StaffPayoutBankAccountServiceTest {
             when(rs.getString("full_name")).thenReturn("Staff member");
             when(rs.getString("account_holder_name")).thenReturn("Staff member");
             when(rs.getString("bank_name")).thenReturn("Example Bank");
-            when(rs.getString("account_number")).thenReturn("123456789012");
+            when(rs.getString("account_last4")).thenReturn("9012");
             when(rs.getString("ifsc_code")).thenReturn("ABCD0123456");
             when(rs.getDate("effective_from")).thenReturn(java.sql.Date.valueOf("2026-01-01"));
             return List.of(mapper.mapRow(rs,0));
