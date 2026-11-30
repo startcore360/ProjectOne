@@ -67,17 +67,19 @@ CREATE TABLE app.staff_salary_assignment (
   effective_to date,
   basic_amount numeric(14,2) NOT NULL CHECK (basic_amount>=0),
   salary_template_id uuid,
-  approval_request_id uuid,
+  approval_request_id uuid NOT NULL,
   change_reason text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid NOT NULL,
   PRIMARY KEY (tenant_id,staff_salary_assignment_id),
   UNIQUE (tenant_id,institution_id,staff_profile_id,revision_no),
+  UNIQUE (tenant_id,approval_request_id),
   UNIQUE (tenant_id,institution_id,staff_salary_assignment_id),
   CHECK (effective_to IS NULL OR effective_to>=effective_from),
   FOREIGN KEY (tenant_id) REFERENCES app.tenant_local(tenant_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT,
+  FOREIGN KEY (tenant_id,approval_request_id) REFERENCES app.approval_request(tenant_id,approval_request_id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED,
   FOREIGN KEY (tenant_id,institution_id,salary_template_id) REFERENCES app.salary_template(tenant_id,institution_id,salary_template_id) ON DELETE RESTRICT
 );
 
@@ -130,7 +132,7 @@ CREATE INDEX ix_salary_assignment_effective ON app.staff_salary_assignment
   (tenant_id,institution_id,staff_profile_id,effective_from DESC);
 
 CREATE OR REPLACE FUNCTION app.fn_salary_assignment_immutable()
-RETURNS trigger LANGUAGE plpgsql AS $$$
+RETURNS trigger LANGUAGE plpgsql AS $
 BEGIN
   RAISE EXCEPTION 'SALARY_REVISION_IMMUTABLE: Salary revisions cannot be changed or removed; create a new approved revision.'
     USING ERRCODE='23514';
