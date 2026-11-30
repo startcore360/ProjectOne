@@ -290,7 +290,7 @@ public class RolePortalReadController {
     @GetMapping("/guardian/children/{studentId}/receipts")
     public ResponseEntity<List<Map<String,Object>>> guardianReceipts(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); TenantPrincipal p=principal(auth,tenantId);
-        requirePrimaryGuardianFeeLink(tenantId,p,s); authorizeOwn(tenantId,p,"FEE_VIEW_OWN");
+        requirePrimaryGuardianFeeLink(tenantId,p,s); authorizeOwn(tenantId,p,"FEE_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(jdbc.queryForList("""
             SELECT r.receipt_id AS item_key,p.payment_id AS payment_key,r.receipt_label,r.amount,r.issued_at,r.status
               FROM app.student_fee_account fa JOIN app.payment p ON p.tenant_id=fa.tenant_id AND p.institution_id=? AND p.student_fee_account_id=fa.student_fee_account_id
