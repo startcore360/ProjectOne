@@ -37,12 +37,14 @@ class StaffProfileResponseTest {
     void employmentDetailsAreAvailableInTheProfileResponse() {
         StaffProfile profile = profile();
         profile.setEmploymentType("PERMANENT");
+        profile.setStaffCategory("TEACHING");
         profile.setQualification("MSc Mathematics");
         profile.setExperienceYears(new java.math.BigDecimal("8.5"));
 
         StaffProfileResponse response = StaffProfileResponse.from(profile, false);
 
         assertThat(response.employmentType()).isEqualTo("PERMANENT");
+        assertThat(response.staffCategory()).isEqualTo("TEACHING");
         assertThat(response.qualification()).isEqualTo("MSc Mathematics");
         assertThat(response.experienceYears()).isEqualByComparingTo("8.5");
         assertThat(response.nationalIdLast4()).isNull();
