@@ -1105,3 +1105,13 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
             approved?"Library fine waiver approved and balance waived.":"Library fine waiver request rejected.");
     }
 }
+
+/**
+ * C8 integration seam for charges that must be posted through the canonical student fee ledger.
+ * No generic extra-charge service exists in C8 yet; C16 must never write app.ledger_entry directly.
+ */
+interface StudentFeeExtraChargePort {
+    void postExtraCharge(UUID tenantId, UUID institutionId, UUID studentProfileId,
+            java.math.BigDecimal amount, String sourceType, UUID sourceReferenceId,
+            String reason, UUID actorUserId);
+}
