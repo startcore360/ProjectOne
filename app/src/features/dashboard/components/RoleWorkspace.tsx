@@ -215,7 +215,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
             : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
               : undefined);
         const moneyMetric = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"].includes(spec.key);
-        if ((!base || base.status === "DENIED") && moneyMetric && !metricOverrides[spec.key]) return [];
+        if ((!base || base.status === "DENIED") && moneyMetric) return [];
         if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
         if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
         const formatted = formatMetric(spec.key, base.value);
@@ -370,7 +370,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
           <div className="app-role-insights__heading">
             <div>
               <p className="app-eyebrow">{isLeadershipDashboard ? "LEADERSHIP & OPERATIONS" : "ROLE WORKSPACE"}</p>
-              <h2>{PRINCIPAL_ROLES.has(role.code) ? "Institution oversight" : ADMIN_ROLES.has(role.code) ? "Administration work areas" : "Your work areas"}</h2>
+              <h2>{TEACHING_ROLES.has(role.code) ? "Today" : PRINCIPAL_ROLES.has(role.code) ? "Institution oversight" : ADMIN_ROLES.has(role.code) ? "Administration work areas" : "Your work areas"}</h2>
             </div>
           </div>
           <div className="app-role-insight-grid">
