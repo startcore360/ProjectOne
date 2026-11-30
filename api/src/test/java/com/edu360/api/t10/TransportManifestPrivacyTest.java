@@ -26,6 +26,8 @@ class TransportManifestPrivacyTest {
         PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
         T10DomainService service = new T10DomainService(jdbc, permissions, mock(AuditLogService.class));
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), user = UUID.randomUUID();
+        when(permissions.can(any(), eq("DRIVER_ROUTE_VIEW"), any(), any()))
+                .thenReturn(PermissionDecision.deny("NOT_ALLOWED", "Not permitted."));
         when(permissions.can(any(), eq("TRANSPORT_MANAGE"), any(), any()))
                 .thenReturn(PermissionDecision.deny("NOT_ALLOWED", "Not permitted."));
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
@@ -45,6 +47,8 @@ class TransportManifestPrivacyTest {
         PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
         T10DomainService service = new T10DomainService(jdbc, permissions, mock(AuditLogService.class));
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), user = UUID.randomUUID();
+        when(permissions.can(any(), eq("DRIVER_ROUTE_VIEW"), any(), any()))
+                .thenReturn(PermissionDecision.deny("NOT_ALLOWED", "Not permitted."));
         when(permissions.can(any(), eq("TRANSPORT_MANAGE"), any(), any()))
                 .thenReturn(PermissionDecision.allow());
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
