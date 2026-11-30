@@ -70,10 +70,7 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                     SELECT staff_category FROM app.staff_profile
                      WHERE tenant_id=? AND staff_profile_id=?
                     """, String.class, tenantId, leave.get("for_staff_profile_id"));
-            if (staffCategory == null || staffCategory.isBlank()) {
-                throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
-                        "Set the staff category first on the staff profile before approving this leave. Ask your institution Admin to update it.");
-            }
+            staffCategory = StaffLeavePolicyService.requireStaffCategory(staffCategory);
             Map<String, Object> policy;
             try {
                 policy = jdbc.queryForMap("""
