@@ -34,16 +34,19 @@ public class PayrollOrchestrationService {
     private final PayrollLeaveReadPort leave;
     private final InstitutionWorkingDayReadPort workingCalendar;
     private final PayrollCalculationService calculator;
+    private final PayrollSensitiveAccessAudit salaryAudit;
 
     public PayrollOrchestrationService(JdbcTemplate jdbc, PayrollOwnerAccessGuard access,
             PayrollAttendanceReadPort attendance, PayrollLeaveReadPort leave,
-            InstitutionWorkingDayReadPort workingCalendar, PayrollCalculationService calculator) {
+            InstitutionWorkingDayReadPort workingCalendar, PayrollCalculationService calculator,
+            PayrollSensitiveAccessAudit salaryAudit) {
         this.jdbc = jdbc;
         this.access = access;
         this.attendance = attendance;
         this.leave = leave;
         this.workingCalendar = workingCalendar;
         this.calculator = calculator;
+        this.salaryAudit = salaryAudit;
     }
 
     @Transactional
@@ -69,10 +72,10 @@ public class PayrollOrchestrationService {
         if (created == 1) {
             buildLines(tenantId, institutionId, month, existingRunId, principal.userAccountId());
         }
-        return preview(tenantId, institutionId, month, existingRunId);
+        return preview(tenantId, institutionId, month, existingRunId, principal.userAccountId());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PayrollRunPreview preview(UUID tenantId, TenantPrincipal principal, UUID institutionId, YearMonth month) {
         RbacPrincipal caller = new RbacPrincipal(tenantId, principal.userAccountId());
         access.authorize(caller, institutionId, "STAFF_RECORD_VIEW", "PAYROLL_VERIFY", RbacTarget.NONE);
@@ -83,7 +86,7 @@ public class PayrollOrchestrationService {
                 tenantId, institutionId, month.atDay(1));
         if (runId == null) throw new BusinessRuleViolationException("PAYROLL_RUN_NOT_FOUND",
                 "There is no payroll draft for this month yet. Create a draft first or contact your Admin.");
-        return preview(tenantId, institutionId, month, runId);
+        return preview(tenantId, institutionId, month, runId, principal.userAccountId());
     }
 
     private void buildLines(UUID tenantId, UUID institutionId, YearMonth month, UUID runId, UUID actor) {
@@ -237,7 +240,7 @@ public class PayrollOrchestrationService {
                 .divide(BigDecimal.valueOf(totalCalendarDays), 4, RoundingMode.HALF_UP);
     }
 
-    private PayrollRunPreview preview(UUID tenantId, UUID institutionId, YearMonth month, UUID runId) {
+    private PayrollRunPreview preview(UUID tenantId, UUID institutionId, YearMonth month, UUID runId, UUID viewerId) {
         String status = jdbc.queryForObject("""
                 SELECT status FROM app.payroll_run
                  WHERE tenant_id=? AND payroll_run_id=?
@@ -259,6 +262,9 @@ public class PayrollOrchestrationService {
                     rs.getBigDecimal("loss_of_pay_amount"), rs.getBigDecimal("gross_amount"),
                     rs.getBigDecimal("net_amount"), rs.getString("calculation_note"), rs.getBoolean("is_run_creator_payee")),
                 tenantId, runId);
+        for (PayrollStaffLine line : lines) {
+            salaryAudit.record(tenantId, institutionId, line.staffProfileId(), viewerId, "PAYROLL_LINE");
+        }
         BigDecimal gross = lines.stream().map(PayrollStaffLine::gross).reduce(ZERO, BigDecimal::add);
         BigDecimal net = lines.stream().map(PayrollStaffLine::net).reduce(ZERO, BigDecimal::add);
         return new PayrollRunPreview(runId, institutionId, month, status, lines, gross, net,
