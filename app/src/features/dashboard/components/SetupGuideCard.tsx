@@ -66,6 +66,7 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: D
                     <span aria-hidden="true">{step.done ? "✓ " : "○ "}</span>
                     {step.label}
                   </strong>
+                  <span style={{ marginLeft: "var(--space-2)", fontSize: "0.75rem", color: "var(--color-text-muted)" }}>{step.done ? "Done" : isNext ? "Next" : "To do"}</span>
                   <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
                   {!step.done && (
                     <div style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>{step.hint}</div>
