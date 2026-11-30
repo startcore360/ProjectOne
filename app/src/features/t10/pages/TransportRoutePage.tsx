@@ -3,6 +3,7 @@ import { PageHeader } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { t10Api, type RouteStop, type TransportAllocation, type TransportRoute } from "../api/t10Api";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
 
 type StopDraft = { name: string; pickupTime: string; dropTime: string; feeAmount: string; order: number };
 const emptyStop = (order: number): StopDraft => ({ name: "", pickupTime: "", dropTime: "", feeAmount: "0", order });
@@ -15,10 +16,14 @@ export default function TransportRoutePage() {
 
   const [routes, setRoutes] = useState<TransportRoute[]>([]);
   const [allocations, setAllocations] = useState<TransportAllocation[]>([]);
+  const [passengers, setPassengers] = useState<UserSummary[]>([]);
+  const [manifest, setManifest] = useState<Array<{ stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null }>>([]);
+  const [manifestRoute, setManifestRoute] = useState("");
   const [stops, setStops] = useState<RouteStop[]>([]);
   const [selectedRoute, setSelectedRoute] = useState("");
   const [passengerId, setPassengerId] = useState("");
   const [selectedStop, setSelectedStop] = useState("");
+  const [selectedDropStop, setSelectedDropStop] = useState("");
   const [routeName, setRouteName] = useState("");
   const [vehicleNumber, setVehicleNumber] = useState("");
   const [driverName, setDriverName] = useState("");
@@ -49,6 +54,7 @@ export default function TransportRoutePage() {
       const result = await t10Api.routeStops(tenant, institution, routeId);
       setStops(result);
       setSelectedStop(result[0]?.id ?? "");
+      setSelectedDropStop(result.at(-1)?.id ?? "");
     } catch {
       setStops([]);
       setSelectedStop("");
@@ -57,6 +63,12 @@ export default function TransportRoutePage() {
   }, [tenant, institution]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!tenant) return;
+    userManagementService.listUsers(tenant, { scopeType: "TENANT" })
+      .then((result) => setPassengers(result.data?.users ?? []))
+      .catch(() => setPassengers([]));
+  }, [tenant]);
   useEffect(() => { void loadStops(selectedRoute); }, [selectedRoute, loadStops]);
 
   async function submit(event: FormEvent, task: () => Promise<unknown>, success: string) {
@@ -84,7 +96,15 @@ export default function TransportRoutePage() {
         <tbody>{routes.map((route) => <tr key={route.id}>
           <td>{route.route_name}</td><td>{route.vehicle_number}</td><td>{route.driver_name}</td>
           <td>{route.allocated_seats} / {route.total_capacity}</td><td>{route.transport_fee_code ?? "—"}</td>
-          {canManage && <td>{route.active ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNotice(""); try { await t10Api.cancelRoute(tenant,institution,route.id); setNotice("Route cancelled and active allocations released."); await load(); } catch { setError("Route could not be cancelled."); } finally { setBusy(false); } }}>Cancel route</button> : "Cancelled"}</td>}
+          {canManage && <td>
+            <button type="button" disabled={busy} onClick={async () => {
+              setBusy(true); setError(""); setManifest([]);
+              try { setManifest(await t10Api.routeManifest(tenant,institution,route.id)); setManifestRoute(route.route_name); }
+              catch { setError("Driver manifest could not be loaded. Check route access and try again."); }
+              finally { setBusy(false); }
+            }}>Driver manifest</button>
+            {route.active ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNotice(""); try { await t10Api.cancelRoute(tenant,institution,route.id); setNotice("The route was cancelled and its active passenger allocations were released. Ask your Admin if this was unexpected."); await load(); } catch { setError("The route could not be cancelled. Check permissions and active allocations, then contact your Admin."); } finally { setBusy(false); } }}>Cancel route</button> : "Cancelled"}
+          </td>}
         </tr>)}</tbody>
       </table></div>
       {!loading && routes.length === 0 && <p>No transport routes configured for this institution.</p>}
@@ -124,25 +144,40 @@ export default function TransportRoutePage() {
     {canManage && <section className="app-panel">
       <h2>Allocate passenger</h2>
       <form className="form-grid" onSubmit={(e) => submit(e, () => t10Api.allocate(tenant, {
-        institutionId: institution, routeId: selectedRoute, stopId: selectedStop, passengerUserId: passengerId,
+        institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, passengerUserId: passengerId,
       }), "Passenger allocated to the route.")}>
         <label>Route <select required value={selectedRoute} onChange={(e) => setSelectedRoute(e.target.value)}>
           <option value="">Select route</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.route_name} ({route.allocated_seats}/{route.total_capacity})</option>)}
         </select></label>
         <label>Pickup stop <select required value={selectedStop} onChange={(e) => setSelectedStop(e.target.value)}>
-          <option value="">Select stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name} — INR {Number(stop.fee_amount).toFixed(2)}</option>)}
+          <option value="">Select pickup stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name} — INR {Number(stop.fee_amount).toFixed(2)}</option>)}
         </select></label>
-        <label>Passenger user ID <input required value={passengerId} onChange={(e) => setPassengerId(e.target.value)} /></label>
-        <button type="submit" disabled={busy || !selectedRoute || !selectedStop || !passengerId.trim()}>Allocate seat</button>
+        <label>Drop stop <select required value={selectedDropStop} onChange={(e) => setSelectedDropStop(e.target.value)}>
+          <option value="">Select drop stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name}</option>)}
+        </select></label>
+        <label>Passenger <select required value={passengerId} onChange={(e) => setPassengerId(e.target.value)}>
+          <option value="">Select a student or staff member</option>{passengers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}
+        </select></label>
+        <button type="submit" disabled={busy || !selectedRoute || !selectedStop || !selectedDropStop || !passengerId.trim()}>Allocate seat</button>
       </form>
       <p>Capacity is enforced transactionally by the database. A full route rejects additional allocations.</p>
     </section>}
 
+    {manifest.length > 0 && <section className="app-panel">
+      <h2>Driver manifest — {manifestRoute}</h2>
+      <p>Use this route-ordered manifest for the driver's pickup and drop-off run.</p>
+      <div className="app-table-wrap"><table><thead><tr><th>Stop</th><th>Pickup</th><th>Drop</th><th>Passenger</th></tr></thead>
+        <tbody>{manifest.map((item, index) => <tr key={`${item.stop_order}-${item.passenger_user_id ?? index}`}>
+          <td>{item.stop_order + 1}. {item.stop_name}</td><td>{item.pickup_time ?? "—"}</td><td>{item.drop_time ?? "—"}</td>
+          <td>{passengers.find((person) => person.userAccountId === item.passenger_user_id)?.displayName ?? (item.passenger_user_id ? "Assigned passenger" : "No passenger")}</td>
+        </tr>)}</tbody></table></div>
+      <button type="button" onClick={() => window.print()}>Print driver manifest</button>
+    </section>}
     {canManage && <section className="app-panel">
       <h2>Passenger allocations</h2>
       <div className="app-table-wrap"><table><thead><tr><th>Route</th><th>Stop</th><th>Passenger</th><th>Stop fee</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{allocations.map((allocation) => <tr key={allocation.id}>
-          <td>{allocation.route_name}</td><td>{allocation.stop_name}</td><td>{allocation.passenger_user_id}</td>
+          <td>{allocation.route_name}</td><td>{allocation.stop_name}</td><td>{passengers.find((person) => person.userAccountId === allocation.passenger_user_id)?.displayName ?? "Assigned passenger"}</td>
           <td>INR {Number(allocation.fee_amount).toFixed(2)}</td><td>{allocation.status}</td>
           <td>{allocation.status === "ACTIVE" && <button type="button" disabled={busy} onClick={() => {
             setBusy(true); setError(""); setNotice("");
