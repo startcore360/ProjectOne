@@ -64,6 +64,12 @@ BEGIN
    RAISE EXCEPTION 'C18_110_SELF_APPROVAL_GUARD_MISSING';
   END IF;
  END IF;
+ SELECT pg_get_constraintdef(oid) INTO v_definition FROM pg_constraint
+  WHERE conrelid='app.community_event'::regclass AND contype='c'
+    AND pg_get_constraintdef(oid) LIKE '%calendar_event_id%';
+ IF v_definition IS NULL OR position('COMPLETED' IN v_definition)=0 THEN
+  RAISE EXCEPTION 'C18_110_COMPLETED_EVENT_MUST_RETAIN_CALENDAR_LINK';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
   AND contype='f' AND confrelid='app.approval_request'::regclass)
   OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.community_event'::regclass
