@@ -3,7 +3,7 @@ DO $$
 DECLARE n integer;
 BEGIN
   SELECT count(*) INTO n FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace
-   WHERE s.nspname='app' AND c.relname IN ('salary_component','salary_template','salary_template_component','staff_salary_assignment','staff_salary_assignment_component') AND c.relrowsecurity AND c.relforcerowsecurity;
+   WHERE s.nspname='app' AND c.relname IN ('salary_component','salary_template','salary_template_component','staff_salary_assignment','staff_salary_assignment_component','staff_salary_assignment_decision') AND c.relrowsecurity AND c.relforcerowsecurity;
   IF n<>6 THEN RAISE EXCEPTION 'DB-C6-87-01: all salary structure and decision tables must force RLS'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_salary_assignment_immutable') OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_salary_assignment_component_immutable') THEN RAISE EXCEPTION 'DB-C6-87-02: salary revisions and their component snapshots must be immutable'; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_salary_assignment_decision_immutable') THEN RAISE EXCEPTION 'DB-C6-87-05: salary approval decisions must be append-only'; END IF;
