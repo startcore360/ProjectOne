@@ -4,6 +4,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { t10Api } from "../api/t10Api";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 
 const availableChannels = ["IN_APP", "PUSH", "SMS", "EMAIL"] as const;
 type Channel = typeof availableChannels[number];
@@ -13,6 +14,7 @@ const NO_ACTIONS: string[] = [];
 export default function MessageComposerPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
   const institution = useActiveInstitutionId();
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [recipient, setRecipient] = useState("");
   const [mode, setMode] = useState<"INDIVIDUAL" | "GROUP">("INDIVIDUAL");
   const [groupType, setGroupType] = useState<"PARENT" | "STAFF">("PARENT");
@@ -33,6 +35,23 @@ export default function MessageComposerPage() {
   const [statusTone, setStatusTone] = useState<"info" | "warning" | "danger" | "success">("info");
   const [usersError, setUsersError] = useState("");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? NO_ACTIONS);
+  const isCollege = institutions.find((item) => item.institutionId === institution)?.institutionType === "COLLEGE";
+  const audienceKindOptions = [
+    ...(!isCollege ? [{ value: "CLASS", label: "Class" }, { value: "SECTION", label: "Section" }] : []),
+    { value: "DEPARTMENT", label: "Department" },
+    ...(isCollege ? [{ value: "PROGRAM", label: "Program" }, { value: "SEMESTER", label: "Semester" }] : []),
+  ];
+  useEffect(() => {
+    if (!tenant) return;
+    let active = true;
+    institutionService.listInstitutions(tenant).then((result) => { if (active) setInstitutions(result?.items ?? []); })
+      .catch(() => { if (active) setInstitutions([]); });
+    return () => { active = false; };
+  }, [tenant]);
+  useEffect(() => {
+    if (isCollege && ["CLASS", "SECTION"].includes(audienceKind)) setAudienceKind("PROGRAM");
+    if (!isCollege && ["PROGRAM", "SEMESTER"].includes(audienceKind)) setAudienceKind("CLASS");
+  }, [isCollege, audienceKind]);
   const canSend = actions.includes("MESSAGE_SEND");
   const [history, setHistory] = useState<Array<{ id: string; channel: string; status: string; dispatched_by: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>([]);
   const [historyError, setHistoryError] = useState("");
@@ -131,11 +150,7 @@ export default function MessageComposerPage() {
               options={[{ value: "PARENT", label: "Parents or guardians" }, { value: "STAFF", label: "Staff" }]} />
             <SelectField id="msg-audience-kind" label="Target scope" value={audienceKind}
               onChange={(event) => setAudienceKind(event.target.value as typeof audienceKind)}
-              options={[
-                { value: "CLASS", label: "Class" }, { value: "SECTION", label: "Section" },
-                { value: "DEPARTMENT", label: "Department" }, { value: "PROGRAM", label: "Program" },
-                { value: "SEMESTER", label: "Semester" },
-              ]} />
+              options={audienceKindOptions} />
             <SelectField id="msg-audience-record" label="Choose audience" value={audienceId}
               onChange={(event) => setAudienceId(event.target.value)}
               options={audienceOptions.map((item) => ({ value: item.value, label: item.label }))} />
