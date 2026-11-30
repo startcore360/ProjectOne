@@ -60,7 +60,7 @@ CREATE TABLE app.payroll_payslip (
  payroll_line_id uuid NOT NULL, institution_id uuid NOT NULL, staff_profile_id uuid NOT NULL,
  file_object_id uuid, generated_at timestamptz NOT NULL DEFAULT now(), generated_by uuid NOT NULL,
  PRIMARY KEY(tenant_id,payroll_payslip_id), UNIQUE(tenant_id,payroll_run_id,staff_profile_id),
- FOREIGN KEY(tenant_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,payroll_run_id) ON DELETE RESTRICT,
+ FOREIGN KEY(tenant_id,institution_id,payroll_run_id) REFERENCES app.payroll_run(tenant_id,institution_id,payroll_run_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id,payroll_line_id) REFERENCES app.payroll_line(tenant_id,institution_id,payroll_line_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
  FOREIGN KEY(tenant_id,staff_profile_id) REFERENCES app.staff_profile(tenant_id,staff_profile_id) ON DELETE RESTRICT,
