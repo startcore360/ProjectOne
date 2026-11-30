@@ -281,7 +281,7 @@ BEGIN
    AND s.institution_id=NEW.institution_id AND s.status='ACTIVE'
    AND position(lower(s.full_name) in lower(NEW.post_text))>0
  ) THEN
-  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: the institution-wide post was blocked because it contains an active student's full name. Next: remove the student's full name and resubmit. Contact your institution Admin if you need help'
+  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: the institution-wide post was not published because it contains an active student's full name. Next: remove the name or narrow the audience to an approved class/section. Contact your School Admin if the restriction appears incorrect's full name. Next: remove the student's full name and resubmit. Contact your institution Admin if you need help'
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
