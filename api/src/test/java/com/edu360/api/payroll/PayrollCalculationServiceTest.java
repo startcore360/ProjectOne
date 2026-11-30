@@ -64,6 +64,15 @@ class PayrollCalculationServiceTest {
     }
 
     @Test
+    @DisplayName("Configured deductions cannot create a negative net payment")
+    void rejectsDeductionsAboveGross() {
+        var input = new PayrollCalculationService.PayrollInput(new BigDecimal("10000.00"),
+                List.of(), List.of(new PayrollCalculationService.SalaryComponent(new BigDecimal("15000"), false)),
+                22, 22, 22, 0, 0, BigDecimal.ZERO, BigDecimal.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> service.calculate(input));
+    }
+
+    @Test
     @DisplayName("Rejects attendance days that exceed the eligible working days")
     void rejectsImpossibleAttendance() {
         assertThrows(IllegalArgumentException.class, () -> service.calculate(input(22, 10, 11, 0, 0)));
