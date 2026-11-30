@@ -27,12 +27,12 @@ import com.edu360.api.tenant.TenantContext;
 @Service
 public class PayrollWorkflowService {
     private final JdbcTemplate jdbc;
-    private final PermissionEvaluatorService permissions;
+    private final PayrollOwnerAccessGuard access;
     private final AuditLogService audit;
     private ApprovalCountPublisher approvalCounts;
 
-    public PayrollWorkflowService(JdbcTemplate jdbc, PermissionEvaluatorService permissions, AuditLogService audit) {
-        this.jdbc = jdbc; this.permissions = permissions; this.audit = audit;
+    public PayrollWorkflowService(JdbcTemplate jdbc, PayrollOwnerAccessGuard access, AuditLogService audit) {
+        this.jdbc = jdbc; this.access = access; this.audit = audit;
     }
 
     @Autowired(required = false)
@@ -231,12 +231,7 @@ public class PayrollWorkflowService {
 
     private void authorise(TenantPrincipal principal, UUID institutionId, String action) {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
-        if (permissions.isOwnerPost(caller)) {
-            permissions.authorize(caller, "STAFF_RECORD_MANAGE",
-                    RbacScope.institution(institutionId), RbacTarget.of(principal.userAccountId()));
-        } else {
-            permissions.authorize(caller, action, RbacScope.institution(institutionId), RbacTarget.NONE);
-        }
+        access.authorize(caller, institutionId, "STAFF_RECORD_MANAGE", action, RbacTarget.NONE);
     }
 
     private String activeRole() {
