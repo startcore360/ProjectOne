@@ -86,11 +86,11 @@ export default function LibraryCatalogPage() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!tenant) return;
+    if (!tenant || !institution) return;
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((result) => setBorrowers(result.data?.users ?? []))
       .catch(() => setBorrowers([]));
-  }, [tenant]);
+  }, [tenant, institution]);
 
   const borrowerName = (userId: string) => borrowers.find((person) => person.userAccountId === userId)?.displayName ?? "Assigned member";
 
