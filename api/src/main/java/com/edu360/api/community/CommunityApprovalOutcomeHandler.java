@@ -1,0 +1,77 @@
+package com.edu360.api.community;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.edu360.api.approval.ApprovalOutcomeHandler;
+import com.edu360.api.approval.ApprovalRequest;
+import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.institution.AcademicCalendarEvent;
+import com.edu360.api.institution.AcademicCalendarEventRepository;
+
+/** Publishes community subjects only after the existing approval inbox reaches a final decision. */
+@Component
+public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
+    private final JdbcTemplate jdbc;
+    private final AcademicCalendarEventRepository calendar;
+    private final CommunityMessagePort messages;
+
+    public CommunityApprovalOutcomeHandler(JdbcTemplate jdbc,AcademicCalendarEventRepository calendar,
+            @org.springframework.beans.factory.annotation.Autowired(required=false) CommunityMessagePort messages){
+        this.jdbc=jdbc;this.calendar=calendar;this.messages=messages;
+    }
+
+    @Override
+    public boolean supports(ApprovalRequest request){
+        return request!=null && ("COMMUNITY_POST".equals(request.getProcessCode())||"EVENT".equals(request.getProcessCode()));
+    }
+
+    @Override
+    @Transactional
+    public void apply(UUID tenantId,ApprovalRequest request,boolean approved,UUID actorUserId){
+        UUID subject=request.getSubjectId();
+        UUID approvalId=request.getId().getApprovalRequestId();
+        String reason=jdbc.query("select remark from app.approval_step where tenant_id=? and approval_request_id=? and decision in('APPROVED','REJECTED') order by decided_at desc limit 1",
+                rs->rs.next()?rs.getString(1):null,tenantId,approvalId);
+        if(!approved&&(reason==null||reason.isBlank())) reason="The approval request was declined.";
+        Instant now=Instant.now();
+        if("COMMUNITY_POST".equals(request.getProcessCode())){
+            int changed=jdbc.update("update app.community_post set status=?,approved_by_user_id=?,approved_at=?,approval_reason=?,published_at=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_post_id=? and status='PENDING_APPROVAL' and author_user_id<>?",
+                    approved?"PUBLISHED":"REJECTED",actorUserId,now,approved?null:reason,approved?now:null,actorUserId,tenantId,subject,actorUserId);
+            if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_APPROVAL_STATE","The post is no longer awaiting approval or cannot be approved by its author.");
+        } else {
+            if(approved){
+                var event=jdbc.query("select institution_id,title,starts_at,ends_at from app.community_event where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
+                        rs->rs.next()?new EventRow(rs.getObject(1,UUID.class),rs.getString(2),rs.getTimestamp(3).toInstant(),rs.getTimestamp(4).toInstant()):null,
+                        tenantId,subject,actorUserId);
+                if(event==null) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event is no longer awaiting approval or cannot be approved by its organiser.");
+                UUID session=jdbc.query("select academic_session_id from app.academic_session where tenant_id=? and institution_id=? and is_current=true order by start_date desc limit 1",
+                        rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,event.institutionId());
+                if(session==null) throw new BusinessRuleViolationException("COMMUNITY_EVENT_CALENDAR_SESSION","No current academic session is configured. Contact your Academic Admin; the event was not approved.");
+                AcademicCalendarEvent calendarEvent=new AcademicCalendarEvent();
+                calendarEvent.setAcademicCalendarEventId(UUID.randomUUID());calendarEvent.setTenantId(tenantId);
+                calendarEvent.setAcademicSessionId(session);calendarEvent.setInstitutionId(event.institutionId());
+                calendarEvent.setSourceLevel("INSTITUTION");calendarEvent.setEventType("COMMUNITY_EVENT");
+                calendarEvent.setTitle(event.title());calendarEvent.setStartDate(event.startsAt().atZone(java.time.ZoneOffset.UTC).toLocalDate());
+                calendarEvent.setEndDate(event.endsAt().atZone(java.time.ZoneOffset.UTC).toLocalDate());
+                calendarEvent.setCreatedBy(actorUserId);calendarEvent.setUpdatedBy(actorUserId);
+                calendar.save(calendarEvent);
+                int changed=jdbc.update("update app.community_event set status='APPROVED',approved_by_user_id=?,approved_at=?,approval_reason=null,calendar_event_id=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
+                        actorUserId,now,calendarEvent.getAcademicCalendarEventId(),actorUserId,tenantId,subject,actorUserId);
+                if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event changed while approval was being completed.");
+                if(messages!=null) messages.enqueue(tenantId,event.institutionId(),subject,"EVENT_APPROVED");
+            }else{
+                int changed=jdbc.update("update app.community_event set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
+                        actorUserId,now,reason,actorUserId,tenantId,subject,actorUserId);
+                if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event is no longer awaiting approval or cannot be rejected by its organiser.");
+                if(messages!=null) messages.enqueue(tenantId,request.getInstitutionId(),subject,"EVENT_REJECTED");
+            }
+        }
+    }
+    private record EventRow(UUID institutionId,String title,Instant startsAt,Instant endsAt){}
+}
