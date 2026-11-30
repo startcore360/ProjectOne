@@ -34,7 +34,7 @@ public class StaffAttendanceQueryService {
               JOIN app.staff_profile p ON p.tenant_id=d.tenant_id AND p.user_account_id=d.staff_user_id
               LEFT JOIN LATERAL (
                 SELECT dept.department_name FROM app.staff_assignment assignment
-                  LEFT JOIN app.department dept ON dept.tenant_id=assignment.tenant_id AND dept.department_id=assignment.department_id
+                  LEFT JOIN app.department dept ON dept.tenant_id=assignment.tenant_id AND dept.institution_id=assignment.institution_id AND dept.department_id=assignment.department_id
                  WHERE assignment.tenant_id=d.tenant_id AND assignment.staff_profile_id=p.staff_profile_id
                    AND assignment.institution_id=d.institution_id AND assignment.status='ACTIVE'
                  ORDER BY assignment.effective_from DESC LIMIT 1
