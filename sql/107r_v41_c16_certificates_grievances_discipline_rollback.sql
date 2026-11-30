@@ -19,4 +19,8 @@ DROP TABLE IF EXISTS app.certificate_no_dues_override_audit;
 DROP VIEW IF EXISTS app.v_student_transport_unlinked_dues;
 DROP VIEW IF EXISTS app.v_student_transport_dues_flag;
 DROP TABLE IF EXISTS app.transport_fee_link;
+DROP INDEX IF EXISTS app.uq_disciplinary_incident_scope_c16;
+DROP INDEX IF EXISTS app.uq_certificate_request_scope_c16;
+DROP INDEX IF EXISTS app.uq_student_installment_scope_c16;
+DROP INDEX IF EXISTS app.uq_transport_allocation_scope_c16;
 COMMIT;
