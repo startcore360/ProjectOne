@@ -386,7 +386,7 @@ export function StaffAttendanceRulesPage() {
         <Panel title="Attendance location" description="Set the GPS check-in area, accuracy threshold and local time zone for this institution.">
           {locationError && <Notice tone="danger" inline>{locationError} {!locationAccessDenied && <Button type="button" size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}</Notice>}
           {locationFeedback && <Notice tone="success" inline>{locationFeedback}</Notice>}
-          <Notice tone={locationAccessDenied ? "warning" : locationConfigured ? "success" : "warning"} inline>
+          {!locationError && <Notice tone={locationAccessDenied ? "warning" : locationConfigured ? "success" : "warning"} inline>}
             {locationAccessDenied ? "Your role cannot view or change this setting. Contact your Admin." : locationConfigured ? "Attendance location is configured." : "Attendance location is not set. Complete this before enabling staff GPS check-in."}
           </Notice>
           <form className="staff-attendance-policy-grid" onSubmit={(event) => void saveLocation(event)}>
