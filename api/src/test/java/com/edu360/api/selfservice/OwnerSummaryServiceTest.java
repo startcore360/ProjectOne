@@ -115,7 +115,7 @@ class OwnerSummaryServiceTest {
 
     @Test
     void oneBrokenMetricReadDoesNotBlankOtherDashboardFigures() {
-        when(jdbc.queryForMap(any(String.class), any(Map.class))).thenThrow(new IllegalStateException("read view unavailable"));
+        when(jdbc.queryForMap(any(String.class), any(SqlParameterSource.class))).thenThrow(new IllegalStateException("read view unavailable"));
 
         var extras = service.compute(tenantId, caller, 0L);
 
