@@ -9,7 +9,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_student_installment_scope_c16 ON app.studen
 CREATE UNIQUE INDEX IF NOT EXISTS uq_certificate_request_scope_c16 ON app.certificate_request(tenant_id,institution_id,certificate_request_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_disciplinary_incident_scope_c16 ON app.disciplinary_incident(tenant_id,institution_id,disciplinary_incident_id);
 
-CREATE TABLE app.transport_fee_link (
+CREATE TABLE IF NOT EXISTS app.transport_fee_link (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  transport_allocation_id uuid NOT NULL, student_profile_id uuid NOT NULL,
  student_installment_id uuid NOT NULL, linked_at timestamptz NOT NULL DEFAULT now(),
@@ -24,6 +24,8 @@ CREATE INDEX ix_transport_fee_link_student
  ON app.transport_fee_link(tenant_id,institution_id,student_profile_id);
 ALTER TABLE app.transport_fee_link ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.transport_fee_link FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.transport_fee_link;
+DROP POLICY IF EXISTS p_institution ON app.transport_fee_link;
 CREATE POLICY p_tenant ON app.transport_fee_link
  USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
  WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
@@ -65,7 +67,7 @@ WITH (security_invoker=true) AS
 GRANT SELECT ON app.v_student_transport_unlinked_dues TO edu_app,edu_report;
 
 -- Reasoned certificate overrides are retained in the request row and independently audited.
-CREATE TABLE app.certificate_no_dues_override_audit (
+CREATE TABLE IF NOT EXISTS app.certificate_no_dues_override_audit (
  id uuid PRIMARY KEY, tenant_id uuid NOT NULL, institution_id uuid NOT NULL,
  certificate_request_id uuid NOT NULL, student_id uuid NOT NULL,
  overridden_by_user_id uuid NOT NULL, override_reason text NOT NULL,
@@ -77,6 +79,8 @@ CREATE TABLE app.certificate_no_dues_override_audit (
 );
 ALTER TABLE app.certificate_no_dues_override_audit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.certificate_no_dues_override_audit FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.certificate_no_dues_override_audit;
+DROP POLICY IF EXISTS p_institution ON app.certificate_no_dues_override_audit;
 CREATE POLICY p_tenant ON app.certificate_no_dues_override_audit
  USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
  WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
@@ -102,13 +106,14 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS trg_audit_certificate_no_dues_override ON app.certificate_request;
 CREATE TRIGGER trg_audit_certificate_no_dues_override
  AFTER UPDATE OF no_dues_override_at ON app.certificate_request
  FOR EACH ROW EXECUTE FUNCTION app.fn_audit_certificate_no_dues_override();
 
 -- Grievance already has a unique case_number and append-only grievance_action timeline.
 -- Add institution policy and due/escalation timestamps without touching PO-T05 guards.
-CREATE TABLE app.grievance_escalation_policy (
+CREATE TABLE IF NOT EXISTS app.grievance_escalation_policy (
  id uuid PRIMARY KEY,tenant_id uuid NOT NULL,institution_id uuid NOT NULL,
  escalation_after_days integer NOT NULL DEFAULT 7,active boolean NOT NULL DEFAULT true,
  updated_at timestamptz NOT NULL DEFAULT now(),updated_by uuid NOT NULL,
@@ -122,6 +127,8 @@ CREATE INDEX ix_grievance_escalation_due
  WHERE escalated_at IS NULL AND status NOT IN ('RESOLVED','DISMISSED');
 ALTER TABLE app.grievance_escalation_policy ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.grievance_escalation_policy FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.grievance_escalation_policy;
+DROP POLICY IF EXISTS p_institution ON app.grievance_escalation_policy;
 CREATE POLICY p_tenant ON app.grievance_escalation_policy
  USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
  WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
@@ -144,6 +151,7 @@ BEGIN
  END IF;
  RETURN NEW;
 END $;
+DROP TRIGGER IF EXISTS trg_grievance_escalation_deadline ON app.grievance_case;
 CREATE TRIGGER trg_grievance_escalation_deadline
  BEFORE INSERT ON app.grievance_case
  FOR EACH ROW EXECUTE FUNCTION app.fn_grievance_escalation_deadline();
@@ -174,7 +182,7 @@ ALTER TABLE app.disciplinary_incident ALTER COLUMN incident_number SET NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_disciplinary_incident_number
  ON app.disciplinary_incident(tenant_id,institution_id,incident_number);
 
-CREATE TABLE app.disciplinary_status_timeline (
+CREATE TABLE IF NOT EXISTS app.disciplinary_status_timeline (
  id uuid PRIMARY KEY,tenant_id uuid NOT NULL,institution_id uuid NOT NULL,
  disciplinary_incident_id uuid NOT NULL,from_status text,to_status text NOT NULL,
  changed_by_user_id uuid NOT NULL,change_reason text NOT NULL,changed_at timestamptz NOT NULL DEFAULT now(),
@@ -186,6 +194,8 @@ CREATE TABLE app.disciplinary_status_timeline (
 );
 ALTER TABLE app.disciplinary_status_timeline ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.disciplinary_status_timeline FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS p_tenant ON app.disciplinary_status_timeline;
+DROP POLICY IF EXISTS p_institution ON app.disciplinary_status_timeline;
 CREATE POLICY p_tenant ON app.disciplinary_status_timeline
  USING(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid)
  WITH CHECK(tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
@@ -210,6 +220,7 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS trg_track_disciplinary_status ON app.disciplinary_incident;
 CREATE TRIGGER trg_track_disciplinary_status
  AFTER UPDATE OF status ON app.disciplinary_incident
  FOR EACH ROW EXECUTE FUNCTION app.fn_track_disciplinary_status();
