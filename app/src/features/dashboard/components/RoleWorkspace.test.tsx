@@ -10,6 +10,12 @@ import { dashboardService } from "../api/dashboardService";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { RoleWorkspace } from "./RoleWorkspace";
 
+vi.mock("./RolePortalFeed", () => ({
+  RolePortalFeed: ({ title, actionHref, actionLabel }: { title:string; actionHref?:string; actionLabel?:string }) => (
+    <div><h3>{title}</h3>{actionHref && <a href={actionHref}>{actionLabel ?? "Open"}</a>}</div>
+  ),
+}));
+
 vi.mock("../../institution-admin/api/institutionService", () => ({
   institutionService: { listInstitutions: vi.fn() },
 }));
@@ -328,6 +334,17 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toBeInTheDocument();
     expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
     expect(screen.getByText(/4 absent/)).toBeInTheDocument();
+  });
+
+  it("renders the four independently-fed Teacher Today work areas and direct marking link", () => {
+    renderWorkspace("CLASS_TEACHER", "INSTITUTION");
+    expect(screen.getByRole("heading", { name: "Today’s timetable" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Classes needing attendance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Homework to check" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Marks due" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open marking screen" })).toHaveAttribute("href", "/academic/attendance");
+    expect(screen.getByRole("link", { name: "Open submissions to check" })).toHaveAttribute("href", "/academic/assignments/review");
+    expect(screen.getByRole("link", { name: "Open marks entry" })).toHaveAttribute("href", "/academic/marks");
   });
 
 });
