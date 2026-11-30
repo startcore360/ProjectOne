@@ -12,15 +12,15 @@ import CommunityPage from "./CommunityPage";
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "institution-1"}));
 vi.mock("../../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn()}}));
 vi.mock("../api/communityApi",()=>({communityApi:{
-  audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),moderation:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
+  audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),moderation:vi.fn(),photoConsents:vi.fn(),recordPhotoConsent:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
   like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),
   resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),
 }}));
 
-function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE"){
+function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER"){
   const store=configureStore({reducer:{auth:authReducer,tenantPermissions:tenantPermissionsReducer}});
-  store.dispatch(setUser({id:"user-1",displayName:"Staff member",tenantId:"tenant-1",userType:"STAFF",platformRole:null,roleCode:"CLASS_TEACHER",roleName:"Class Teacher",photoUrl:null,mustChangePassword:false}));
-  store.dispatch(setTenantPermissions({tenantId:"tenant-1",userAccountId:"user-1",activeRoleCode:"CLASS_TEACHER",activeRoleName:"Class Teacher",scopeType:"INSTITUTION",institutionId:"institution-1",departmentId:null,allowedActions:actions}));
+  store.dispatch(setUser({id:"user-1",displayName:"Staff member",tenantId:"tenant-1",userType:"STAFF",platformRole:null,roleCode,roleName:roleCode,photoUrl:null,mustChangePassword:false}));
+  store.dispatch(setTenantPermissions({tenantId:"tenant-1",userAccountId:"user-1",activeRoleCode:roleCode,activeRoleName:roleCode,scopeType:"INSTITUTION",institutionId:"institution-1",departmentId:null,allowedActions:actions}));
   vi.mocked(institutionService.listInstitutions).mockResolvedValue({items:[{institutionId:"institution-1",institutionType,institutionName:"Institution"}]} as never);
   vi.mocked(communityApi.audiences).mockResolvedValue([{institutionId:"institution-1",kind:"INSTITUTION",targetId:null}]);
   vi.mocked(communityApi.feed).mockResolvedValue([{community_post_id:"post-1",author_user_id:"user-2",post_text:"Welcome back",status:"PUBLISHED",audience_kind:"INSTITUTION",audience_target_id:null,published_at:new Date().toISOString(),created_at:new Date().toISOString(),is_pinned:false,likes:2,comments:0}]);
@@ -38,6 +38,21 @@ describe("CommunityPage",()=>{
     expect(screen.getByText(/School updates and events/)).toBeInTheDocument();
     expect(screen.getByText(/Publishing is not enabled for your current role/)).toBeInTheDocument();
     expect(screen.queryByRole("heading",{name:"Create a post"})).not.toBeInTheDocument();
+  });
+
+  it("lets a verified School parent withdraw linked-child photo consent with a reason",async()=>{
+    vi.mocked(communityApi.photoConsents).mockResolvedValue([{
+      student_profile_id:"student-internal-id",full_name:"Child Name",community_consent:true,event_gallery_consent:false,
+    }]);
+    vi.mocked(communityApi.recordPhotoConsent).mockResolvedValue({} as never);
+    renderCommunity(["COMMUNITY_LIKE_COMMENT","EVENT_RSVP"],"SCHOOL","PARENT_SCHOOL");
+    expect(await screen.findByText("Child Name")).toBeInTheDocument();
+    expect(screen.queryByText("student-internal-id")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reason for withdrawal (required to withdraw)"),{target:{value:"Guardian request"}});
+    fireEvent.click(screen.getByRole("button",{name:"Withdraw Community consent"}));
+    await waitFor(()=>expect(communityApi.recordPhotoConsent).toHaveBeenCalledWith(
+      "tenant-1","institution-1","student-internal-id","COMMUNITY","WITHDRAWN","Guardian request",
+    ));
   });
 
   it("uses College event wording for a College institution",async()=>{
