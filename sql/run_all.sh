@@ -89,6 +89,14 @@ run edu360_v4_test 81_v41_student_onboarding.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/81t_v41_student_onboarding.sql" > /dev/null
 run edu360_v4_test 82_v41_student_documents.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/82t_v41_student_documents_test.sql" > /dev/null
+# C5 staff leave policy and idempotent accrual ledger (migrations 85/86).
+run edu360_v4_test 85_v41_leave_policy.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/85t_tests_staff_leave_policy.sql" > /dev/null
+run edu360_v4_test 86_v41_leave_accrual.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/86t_tests_staff_leave_accrual.sql" > /dev/null
+# Exercise rollback paths in dependency order; no applied accrual runs are created by the schema tests.
+run edu360_v4_test 86r_v41_leave_accrual_rollback.sql > /dev/null
+run edu360_v4_test 85r_v41_leave_policy_rollback.sql > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/57_58_migration_smoke_tests.sql" > /dev/null
 run edu360_v4_test 59_v41_staff_qualification_and_leave_indexes.sql > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/59t_tests_staff_qualification_and_leave.sql" > /dev/null
