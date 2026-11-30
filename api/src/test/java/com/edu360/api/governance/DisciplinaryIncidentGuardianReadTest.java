@@ -58,21 +58,6 @@ class DisciplinaryIncidentGuardianReadTest {
     }
 
     @Test
-    void guardianCannotOpenAnIncidentForAChildWithoutAnActiveGuardianLink() {
-        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),guardian=UUID.randomUUID();
-        UUID student=UUID.randomUUID(),incidentId=UUID.randomUUID();
-        TenantPrincipal principal=new TenantPrincipal(tenant,guardian,UserType.GUARDIAN,"Parent",false);
-        var incident=new DisciplinaryIncidentService.Incident(incidentId,institution,student,"Student Name",
-                LocalDate.now(),"LOW","Incident details",null,"RECORDED",OffsetDateTime.now());
-        when(jdbc.query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(incidentId))).thenReturn(incident);
-        when(jdbc.queryForObject(anyString(),eq(Integer.class),eq(tenant),eq(institution),eq(student),eq(guardian))).thenReturn(0);
-
-        assertThatThrownBy(()->service.get(principal,incidentId))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining("not found");
-    }
-
-    @Test
     void guardianCannotOpenIncidentWhenLinkIsInactiveOrParentViewIsDisabled() {
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), guardian = UUID.randomUUID();
         UUID student = UUID.randomUUID(), incidentId = UUID.randomUUID();
