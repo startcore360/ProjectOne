@@ -47,6 +47,12 @@ describe("PayrollPage",()=>{
     vi.mocked(staffService.list).mockResolvedValue({items:[],page:{limit:100,nextCursor:null,hasMore:false,totalCount:0}});
   });
 
+  it("shows a loading skeleton while institution data is pending",()=>{
+    vi.mocked(institutionService.listInstitutions).mockReturnValue(new Promise(()=>{}));
+    renderPayroll();
+    expect(screen.getByText("Loading salary and payroll")).toBeInTheDocument();
+  });
+
   it("denies a role without payroll or staff-record access",async()=>{
     renderPayroll([]);
     expect(await screen.findByText(/does not have salary or payroll access/i)).toBeInTheDocument();
