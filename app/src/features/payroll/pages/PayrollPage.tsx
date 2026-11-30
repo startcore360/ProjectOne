@@ -589,7 +589,7 @@ export default function PayrollPage() {
                 <DataTable headers={["Staff member","Staff code","Next step"]} pagination={false}>
                   {bankAccounts.filter((row)=>row.status==="MISSING").map((row)=><tr key={row.staffProfileId}>
                     <td>{row.staffName}</td><td>{row.staffCode}</td>
-                    <td><Link to={`/university/staff/${row.staffProfileId}`}>Open staff record</Link></td>
+                    <td><Link to={`${school ? "/school" : "/college"}/staff/${row.staffProfileId}`}>Open staff record</Link></td>
                   </tr>)}
                 </DataTable>}
             </Panel>
