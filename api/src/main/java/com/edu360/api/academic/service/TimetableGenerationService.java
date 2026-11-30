@@ -159,7 +159,7 @@ public class TimetableGenerationService {
         LocalDate sessionEnd = LocalDate.parse(session.get("end_date").toString());
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT sa.subject_allocation_id,sa.section_id,sa.subject_group_id,sub.subject_name,
-                   COALESCE(sec.section_name,sg.group_name,'Teaching group') AS target_name,
+                   sec.section_name,COALESCE(sec.section_name,sg.group_name,'Teaching group') AS target_name,
                    sp.full_name AS teacher_name,st.designation
               FROM app.subject_allocation sa
               JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
@@ -190,6 +190,7 @@ public class TimetableGenerationService {
             item.put("subjectAllocationId", allocationId);
             item.put("sectionId", sectionId);
             item.put("subjectGroupId", groupId);
+            item.put("sectionName", row.get("section_name"));
             item.put("status", "ACTIVE");
             item.put("label", row.get("subject_name") + " · " + row.get("target_name") + " · " + row.get("teacher_name"));
             result.add(item);
