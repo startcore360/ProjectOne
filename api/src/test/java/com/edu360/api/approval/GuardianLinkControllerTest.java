@@ -57,11 +57,12 @@ class GuardianLinkControllerTest {
     void scope_guardianSeesOwnActiveChildren() {
         StudentProfile child = t.student(inst);
         child.setStudentCode("STU-001");
+        child.setFullName("Aarav Rao");
         t.activeChildren.add(child);
         TenantPrincipal guardian = new TenantPrincipal(t.tenantId, UUID.randomUUID(), UserType.GUARDIAN, "Parent", false);
         var response = controller.listActiveChildren(t.tenantId, t.auth(guardian));
         assertThat(response.getBody()).containsExactly(new GuardianChildResponse(
-                child.getStudentProfileId(), inst, "STU-001", "ACTIVE"));
+                child.getStudentProfileId(), inst, "COLLEGE", "STU-001", "Aarav Rao", "ACTIVE"));
     }
 
     @Test
