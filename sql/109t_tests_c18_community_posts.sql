@@ -33,6 +33,25 @@ BEGIN
    AND tgname='trg_community_tag_consent_guard' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_PHOTO_CONSENT_GUARD_MISSING';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_photo_consent_event'::regclass
+   AND tgname='trg_community_photo_consent_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_GUARDIAN_GRANT_WITHDRAWAL_GUARD_MISSING';
+ END IF;
+ IF to_regprocedure('app.fn_community_has_photo_consent(uuid,uuid,uuid,text)') IS NULL THEN
+  RAISE EXCEPTION 'C18_109_INSTITUTION_SCOPED_CONSENT_LOOKUP_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
+   AND tgname='trg_community_public_student_name_guard' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_PUBLIC_STUDENT_NAME_GUARD_MISSING';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
+   AND tgname='trg_community_comment_moderation_log' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post'::regclass
+   AND tgname='trg_community_post_moderation_log' AND NOT tgisinternal)
+  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_post_report'::regclass
+   AND tgname='trg_community_report_moderation_log' AND NOT tgisinternal) THEN
+  RAISE EXCEPTION 'C18_109_MODERATION_OUTCOME_LOG_HOOKS_MISSING';
+ END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='app.community_comment'::regclass
    AND tgname='trg_community_comment_rate_limit' AND NOT tgisinternal) THEN
   RAISE EXCEPTION 'C18_109_COMMENT_RATE_LIMIT_MISSING';
