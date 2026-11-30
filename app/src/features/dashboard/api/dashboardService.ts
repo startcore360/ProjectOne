@@ -33,6 +33,7 @@ export type DashboardSummary = {
   setup?: DashboardSetupStep[] | null;
   metrics?: Record<string, DashboardMetricResult>;
   institutionId?: string | null;
+  institutionScope?: string | null;
 };
 
 export const dashboardService = {
