@@ -5,8 +5,8 @@ import { t10Api, type RouteStop, type TransportAllocation, type TransportRoute }
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
 
-type StopDraft = { name: string; pickupTime: string; dropTime: string; feeAmount: string; order: number };
-const emptyStop = (order: number): StopDraft => ({ name: "", pickupTime: "", dropTime: "", feeAmount: "0", order });
+type StopDraft = { name: string; pickupTime: string; dropTime: string; feeAmount: string; feeStructureReference: string; order: number };
+const emptyStop = (order: number): StopDraft => ({ name: "", pickupTime: "", dropTime: "", feeAmount: "0", feeStructureReference: "", order });
 
 export default function TransportRoutePage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
@@ -117,7 +117,7 @@ export default function TransportRoutePage() {
         capacity: Number(capacity), transportFeeCode: feeCode,
         stops: stopDrafts.map((stop) => ({
           name: stop.name, pickupTime: stop.pickupTime, dropTime: stop.dropTime,
-          feeAmount: Number(stop.feeAmount), order: stop.order,
+          feeAmount: Number(stop.feeAmount), order: stop.order, feeStructureReference: stop.feeStructureReference || undefined,
         })),
       }), "Transport route created.")}>
         <label>Route name <input required value={routeName} onChange={(e) => setRouteName(e.target.value)} /></label>
@@ -133,6 +133,7 @@ export default function TransportRoutePage() {
           <label>Pickup time <input type="time" value={stop.pickupTime} onChange={(e) => updateStop(index, "pickupTime", e.target.value)} /></label>
           <label>Drop time <input type="time" value={stop.dropTime} onChange={(e) => updateStop(index, "dropTime", e.target.value)} /></label>
           <label>Stop fee (INR) <input required type="number" min="0" step="0.01" value={stop.feeAmount} onChange={(e) => updateStop(index, "feeAmount", e.target.value)} /></label>
+          <label>C8 fee structure reference (optional) <input value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} /></label>
           <label>Order <input required type="number" min="0" value={stop.order} onChange={(e) => updateStop(index, "order", e.target.value)} /></label>
           {stopDrafts.length > 1 && <button type="button" onClick={() => setStopDrafts((current) => current.filter((_, i) => i !== index))}>Remove stop</button>}
         </fieldset>)}
