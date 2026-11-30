@@ -22,9 +22,14 @@ public class JdbcSubstitutePlanningAttendanceReadAdapter implements SubstitutePl
                    COALESCE(revision.status,d.status) AS effective_status
               FROM app.staff_daily_attendance d
               JOIN app.staff_profile p ON p.tenant_id=d.tenant_id AND p.user_account_id=d.staff_user_id
-              LEFT JOIN app.staff_assignment a ON a.tenant_id=p.tenant_id AND a.staff_profile_id=p.staff_profile_id
-                   AND a.institution_id=d.institution_id AND a.status='ACTIVE'
-              LEFT JOIN app.department dept ON dept.tenant_id=a.tenant_id AND dept.department_id=a.department_id
+              LEFT JOIN LATERAL (
+                SELECT assignment.department_id FROM app.staff_assignment assignment
+                 WHERE assignment.tenant_id=p.tenant_id AND assignment.staff_profile_id=p.staff_profile_id
+                   AND assignment.institution_id=d.institution_id AND assignment.status='ACTIVE'
+                 ORDER BY assignment.effective_from DESC LIMIT 1
+              ) a ON true
+              LEFT JOIN app.department dept ON dept.tenant_id=d.tenant_id AND dept.institution_id=d.institution_id
+                   AND dept.department_id=a.department_id
               LEFT JOIN LATERAL (
                 SELECT r.status FROM app.staff_daily_attendance_revision r
                  WHERE r.tenant_id=d.tenant_id AND r.daily_attendance_id=d.staff_daily_attendance_id
