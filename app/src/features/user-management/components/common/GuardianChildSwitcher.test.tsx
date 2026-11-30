@@ -11,11 +11,14 @@ describe("GuardianChildSwitcher", () => {
   it("displays active linked children and keeps the selected child read-only", async () => {
     get.mockResolvedValue({ data: [
       { studentProfileId: "active-child", institutionId: "i1", studentCode: "STU-1", status: "ACTIVE" },
-      { studentProfileId: "blocked-child", institutionId: "i2", studentCode: "STU-2", status: "BLOCKED" },
+      { studentProfileId: "second-active-child", institutionId: "i2", studentCode: "STU-2", status: "ACTIVE" },
+      { studentProfileId: "blocked-child", institutionId: "i3", studentCode: "STU-3", status: "BLOCKED" },
     ] });
     render(<GuardianChildSwitcher tenantId="tenant-1" value="active-child" onChange={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole("option", { name: "STU-1" })).toBeInTheDocument());
-    expect(screen.queryByRole("option", { name: "STU-2" })).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "STU-2" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "STU-3" })).not.toBeInTheDocument();
+    expect(screen.queryByText("active-child")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "STU-1" })).toBeInTheDocument();
     expect(screen.getByText(/server can confirm the audience is your own Class and Section or Program and Semester/i)).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith("/api/tenants/tenant-1/guardian/children");
