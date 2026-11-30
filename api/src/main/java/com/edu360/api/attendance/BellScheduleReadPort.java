@@ -9,5 +9,5 @@ import java.util.UUID;
 public interface BellScheduleReadPort {
     Optional<ShiftWindow> shiftFor(UUID tenantId, UUID institutionId, UUID staffUserId, LocalDate date);
 
-    record ShiftWindow(LocalTime start, LocalTime end, String timezone) {}
+    record ShiftWindow(LocalTime start, LocalTime end) {}
 }
