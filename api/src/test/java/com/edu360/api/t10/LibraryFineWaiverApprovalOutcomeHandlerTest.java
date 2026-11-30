@@ -31,6 +31,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
     @Test
     void approvalWaivesRemainingBalanceAndRecordsDecision() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
         LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(
                 jdbc,mock(AuditLogService.class));
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
