@@ -76,8 +76,6 @@ public class StaffAttendanceEndOfDayJob {
             var policy = policies.get(institution.tenantId(), institution.institutionId(), staffId, day);
             LocalDateTime shiftStart = day.atTime(policy.shiftStart());
             LocalDateTime shiftEnd = day.atTime(policy.shiftEnd());
-            Instant shiftEndInstant = shiftEnd.atZone(zone).toInstant();
-            if (now.isBefore(shiftEndInstant)) { unchanged++; continue; }
             boolean holiday = policies.isHoliday(institution.tenantId(), institution.institutionId(), day);
             boolean weeklyOff = StaffDailyAttendanceService.isWeeklyOff(policy.weeklyOffDays(),
                     policy.alternateSaturdayOff(), policy.alternateSaturdayAnchor(), day);
@@ -129,10 +127,10 @@ public class StaffAttendanceEndOfDayJob {
             StaffAttendancePolicyService.Policy policy, LocalDate day, Instant now, ZoneId zone,
             Instant checkIn, boolean holiday, boolean weeklyOff, boolean approvedLeave) {
         Instant shiftEnd = day.atTime(policy.shiftEnd()).atZone(zone).toInstant();
-        if (now.isBefore(shiftEnd)) return java.util.Optional.empty();
         if (holiday) return java.util.Optional.of(new FinalizedDay("HOLIDAY",0));
         if (weeklyOff) return java.util.Optional.of(new FinalizedDay("WEEKLY_OFF",0));
         if (approvedLeave) return java.util.Optional.of(new FinalizedDay("ON_LEAVE",0));
+        if (now.isBefore(shiftEnd)) return java.util.Optional.empty();
         if (checkIn == null) return java.util.Optional.of(new FinalizedDay("ABSENT",0));
         LocalDateTime shiftStart = day.atTime(policy.shiftStart());
         LocalDateTime localCheckIn = LocalDateTime.ofInstant(checkIn,zone);
