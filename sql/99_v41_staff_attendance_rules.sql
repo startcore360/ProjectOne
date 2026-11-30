@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS app.staff_daily_attendance (
  staff_user_id uuid NOT NULL, attendance_date date NOT NULL,
  check_in_at timestamptz, check_out_at timestamptz, worked_minutes integer NOT NULL DEFAULT 0,
  status text NOT NULL, source_checkin_id uuid,
- shift_start_at timestamptz, shift_end_at timestamptz, calculated_at timestamptz NOT NULL DEFAULT now(),
+ shift_start_at timestamptz, shift_end_at timestamptz, calculated_at timestamptz NOT NULL DEFAULT now(), is_finalized boolean NOT NULL DEFAULT false,
  created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(), updated_by uuid NOT NULL, row_version integer NOT NULL DEFAULT 1,
  CONSTRAINT pk_staff_daily_attendance PRIMARY KEY (tenant_id,staff_daily_attendance_id),
@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS app.staff_daily_attendance (
  CONSTRAINT ck_staff_daily_attendance_times CHECK (check_out_at IS NULL OR check_in_at IS NOT NULL AND check_out_at>=check_in_at),
  CONSTRAINT ck_staff_daily_attendance_row_version CHECK (row_version>=1)
 );
+ALTER TABLE app.staff_daily_attendance ADD COLUMN IF NOT EXISTS is_finalized boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS ix_staff_daily_attendance_month ON app.staff_daily_attendance(tenant_id,institution_id,attendance_date,staff_user_id);
 CREATE INDEX IF NOT EXISTS ix_staff_daily_attendance_status ON app.staff_daily_attendance(tenant_id,institution_id,attendance_date,status);
 
