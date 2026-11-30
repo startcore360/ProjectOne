@@ -156,7 +156,7 @@ public class StaffDailyAttendanceService {
                 && Math.floorMod((int) Duration.between(anchor.atStartOfDay(), date.atStartOfDay()).toDays() / 7, 2) == 1;
     }
 
-    private record DailyRow(Instant checkInAt, Instant checkOutAt,
+    record DailyRow(Instant checkInAt, Instant checkOutAt,
             LocalDateTime shiftStart, LocalDateTime shiftEnd, String status) {}
     public record CheckOutResult(Instant checkedOutAt, int workedMinutes, String status) {}
 }
