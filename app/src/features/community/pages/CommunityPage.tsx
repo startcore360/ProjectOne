@@ -14,7 +14,7 @@ const formatDate = (value?: string | null) => value ? new Date(value).toLocaleSt
 const readable = (value: string) => value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (x) => x.toUpperCase());
 
 export default function CommunityPage() {
-  const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
+  const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");\n  const signedInUserId = useAppSelector((s) => s.auth.user?.id ?? "");
   const actions = useAppSelector((s) => s.tenantPermissions.current?.allowedActions ?? []);
   const activeRole = useAppSelector((s) => s.tenantPermissions.current?.activeRoleCode ?? "");
   const institution = useActiveInstitutionId();
@@ -43,7 +43,7 @@ export default function CommunityPage() {
   const [eventStarts, setEventStarts] = useState("");
   const [eventEnds, setEventEnds] = useState("");
   const [eventAudience, setEventAudience] = useState("");
-  const [eventCapacity, setEventCapacity] = useState("");
+  const [eventCapacity, setEventCapacity] = useState("");\n  const [eventFee, setEventFee] = useState("");\n  const [attendees, setAttendees] = useState<Array<{user_account_id:string;display_name:string;status:string}>>([]);\n  const [selectedAttendee, setSelectedAttendee] = useState("");\n  const [attendanceStatus, setAttendanceStatus] = useState("PRESENT");\n  const [galleryFile, setGalleryFile] = useState<File | null>(null);\n  const [galleryCaption, setGalleryCaption] = useState("");\n  const [galleryConsent, setGalleryConsent] = useState(false);
   const [wordFilter, setWordFilter] = useState("");\n  const [pinReason, setPinReason] = useState("");\n  const [moderationReason, setModerationReason] = useState("");\n  const [postComments, setPostComments] = useState<Record<string, Array<{comment_text:string;created_at:string}>>>({});\n  const [expandedPost, setExpandedPost] = useState("");
 
   const canDirect = actions.includes("COMMUNITY_POST_DIRECT");
@@ -134,7 +134,7 @@ export default function CommunityPage() {
   const proposeEvent = async () => {
     if(!tenant||!institution||!eventTitle.trim()||!eventPlace.trim()||!eventStarts||!eventEnds||!eventAudience){setError("Complete the event title, date and time, place and audience.");return;}
     if(new Date(eventEnds)<=new Date(eventStarts)){setError("The event end time must be after its start time.");return;}
-    setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:null,registrationForm:null});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setSuccess("Your event proposal was sent to the existing approval inbox. It will appear in the calendar after approval.");await load();}
+    setBusy(true);setError("");try{const [kind,target]=eventAudience.split("|");await communityApi.proposeEvent(tenant,{institutionId:institution,title:eventTitle.trim(),description:eventDescription,startsAt:new Date(eventStarts).toISOString(),endsAt:new Date(eventEnds).toISOString(),place:eventPlace.trim(),audienceKind:kind,audienceTargetId:target||null,capacity:eventCapacity?Number(eventCapacity):null,feeAmount:eventFee?Number(eventFee):null,registrationForm:null});setEventTitle("");setEventDescription("");setEventPlace("");setEventStarts("");setEventEnds("");setEventCapacity("");setEventFee("");setSuccess("Your event proposal was sent to the existing approval inbox. It will appear in the calendar after approval.");await load();}
     catch{setError("The event proposal could not be submitted. Check the details and approval permissions; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
   const rsvp = async (event:CommunityEvent) => {
@@ -145,6 +145,29 @@ export default function CommunityPage() {
     if(!tenant||!institution)return;setBusy(true);setError("");try{await communityApi.cancelRsvp(tenant,institution,event.community_event_id);setSuccess("Your registration was cancelled. If you held a confirmed place, the first waiting person is promoted automatically.");await load();}
     catch{setError("Your registration could not be cancelled. Refresh and retry; contact your institution Admin if it continues.");}finally{setBusy(false);}
   };
+  const saveAttendance = async () => {
+    if(!tenant||!institution||!currentEvent||!selectedAttendee)return;
+    setBusy(true);setError("");
+    try{await communityApi.markAttendance(tenant,institution,currentEvent.community_event_id,selectedAttendee,attendanceStatus);setSuccess("Attendance was saved. The event organiser or approver can update it if needed.");}
+    catch{setError("Attendance could not be saved. Confirm the attendee has a confirmed RSVP; contact your institution Admin if it continues.");}
+    finally{setBusy(false);}
+  };
+  const completeEvent = async () => {
+    if(!tenant||!institution||!currentEvent)return;
+    setBusy(true);setError("");
+    try{await communityApi.completeEvent(tenant,institution,currentEvent.community_event_id);setSuccess("The event was marked complete. You can now add its gallery.");await load();}
+    catch{setError("The event cannot be marked complete yet. It must have ended; contact your institution Admin if the schedule is incorrect.");}
+    finally{setBusy(false);}
+  };
+  const addGallery = async () => {
+    if(!tenant||!institution||!currentEvent||!galleryFile)return;
+    if(!galleryConsent){setError("Confirm that every child in these photos has consent, or none is identifiable. The gallery item was not added.");return;}
+    setBusy(true);setError("");
+    try{const file=await communityApi.upload(tenant,institution,galleryFile);const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event. The consent declaration was recorded.");}
+    catch{setError("The gallery photo could not be added. Confirm the event is complete and the file scan is CLEAN; contact your institution Admin if it continues.");}
+    finally{setBusy(false);}
+  };
+
   const addWordFilter = async () => {
     if(!tenant||!institution||wordFilter.trim().length<2){setError("Enter a filter term of at least two characters.");return;}
     setBusy(true);try{await communityApi.setWordFilter(tenant,institution,wordFilter.trim(),true);setWordFilter("");setSuccess("The moderation filter was saved. Matching posts and comments are flagged for review, not silently removed.");}
@@ -152,6 +175,15 @@ export default function CommunityPage() {
   };
 
   const currentEvent=events.find((event)=>event.community_event_id===selectedEvent);
+  const currentEventManager=Boolean(currentEvent&&(canApproveEvent||(canProposeEvent&&currentEvent.proposed_by_user_id===signedInUserId)));
+  useEffect(()=>{
+    let active=true;
+    if(!tenant||!institution||!currentEvent||!currentEventManager){setAttendees([]);return ()=>{active=false;};}
+    communityApi.attendees(tenant,institution,currentEvent.community_event_id)
+      .then((rows)=>{if(active){setAttendees(rows);setSelectedAttendee(rows[0]?.user_account_id??"");}})
+      .catch(()=>{if(active)setError("The attendee list could not be loaded. Refresh and retry; contact your institution Admin if it continues.");});
+    return ()=>{active=false;};
+  },[tenant,institution,currentEvent?.community_event_id,currentEventManager]);
   const tabs=[{id:"feed",label:"Feed",count:posts.length},{id:"events",label:school?"School events":"College events",count:events.length},...(canModerate?[{id:"moderation",label:"Moderation",count:queue.length}]:[])];
 
   return (
@@ -203,7 +235,7 @@ export default function CommunityPage() {
           <TextField id="event-start" label="Starts" type="datetime-local" value={eventStarts} onChange={(e)=>setEventStarts(e.target.value)} />
           <TextField id="event-end" label="Ends" type="datetime-local" value={eventEnds} onChange={(e)=>setEventEnds(e.target.value)} />
           <SelectField id="event-audience" label="Audience" value={eventAudience} onChange={(e)=>setEventAudience(e.target.value)} options={audienceOptions} />
-          <TextField id="event-capacity" label="Seat limit (optional)" type="number" min="1" value={eventCapacity} onChange={(e)=>setEventCapacity(e.target.value)} />
+          <TextField id="event-capacity" label="Seat limit (optional)" type="number" min="1" value={eventCapacity} onChange={(e)=>setEventCapacity(e.target.value)} />\n          <TextField id="event-fee" label="Optional event fee" type="number" min="0" step="0.01" value={eventFee} onChange={(e)=>setEventFee(e.target.value)} hint="Fee collection depends on the C8 integration port." />
           <Button onClick={()=>void proposeEvent()} busy={busy}>Submit event proposal</Button>
         </Panel>}
         {canApproveEvent&&<Notice tone="info" inline>Event proposals are reviewed in the <Link to="/approvals">existing approval inbox</Link>. An approved event is added to the academic calendar.</Notice>}
@@ -224,8 +256,22 @@ export default function CommunityPage() {
               </div>
             </div>)}
           </Panel>}
-        {currentEvent&&<Panel title="Event details" description="Registration and event information">
+        {currentEvent&&<Panel title="Event details" description="Registration, attendance and post-event gallery">
           <p>{currentEvent.title}</p><p>{currentEvent.description}</p><p>{formatDate(currentEvent.starts_at)} · {currentEvent.place}</p>
+          {currentEventManager&&currentEvent.status==="APPROVED"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void completeEvent()}>Mark event complete</Button>}
+          {currentEventManager&&currentEvent.status==="APPROVED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
+            <strong>Attendance</strong>
+            <SelectField id="community-attendee" label="Confirmed attendee" value={selectedAttendee} onChange={(e)=>setSelectedAttendee(e.target.value)} options={attendees.map((a)=>({value:a.user_account_id,label:a.display_name}))}/>
+            <SelectField id="community-attendance-status" label="Attendance status" value={attendanceStatus} onChange={(e)=>setAttendanceStatus(e.target.value)} options={[{value:"PRESENT",label:"Present"},{value:"ABSENT",label:"Absent"},{value:"EXCUSED",label:"Excused"}]}/>
+            <Button size="sm" disabled={busy||!selectedAttendee} onClick={()=>void saveAttendance()}>Save attendance</Button>
+          </div>}
+          {currentEventManager&&currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
+            <strong>Post-event gallery</strong>
+            <TextField id="community-gallery-file" label="Gallery photo" type="file" onChange={(e)=>setGalleryFile(e.target.files?.[0]??null)}/>
+            <TextField id="community-gallery-caption" label="Caption (optional)" value={galleryCaption} onChange={(e)=>setGalleryCaption(e.target.value)} maxLength={1000}/>
+            {galleryFile&&<CheckboxField id="community-gallery-consent" checked={galleryConsent} onChange={(e)=>setGalleryConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="The declaration is recorded in the audit log. Tagged students still require recorded guardian consent."/>}
+            <Button size="sm" disabled={busy||!galleryFile||!galleryConsent} onClick={()=>void addGallery()}>Add gallery photo</Button>
+          </div>}
           <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent("")}>Close details</Button>
         </Panel>}
       </>}
