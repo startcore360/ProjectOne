@@ -259,7 +259,8 @@ public class PayrollOrchestrationService {
         List<PayrollStaffLine> lines = jdbc.query("""
                 SELECT l.payroll_line_id,sp.staff_profile_id,sp.full_name,sp.staff_code,l.present_days,l.half_days,
                        l.paid_leave_days,l.loss_of_pay_days,l.working_days,l.basic_amount,l.earnings,
-                       l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.calculation_note,l.is_run_creator_payee
+                       l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.calculation_note,l.is_run_creator_payee,
+                       CASE WHEN sp.user_account_id=? THEN true ELSE false END AS is_current_viewer_payee
                   FROM app.payroll_line l
                   JOIN app.staff_profile sp ON sp.tenant_id=l.tenant_id AND sp.staff_profile_id=l.staff_profile_id
                  WHERE l.tenant_id=? AND l.payroll_run_id=?
@@ -271,8 +272,9 @@ public class PayrollOrchestrationService {
                     rs.getBigDecimal("working_days"), rs.getBigDecimal("basic_amount"),
                     rs.getBigDecimal("earnings"), rs.getBigDecimal("deductions"),
                     rs.getBigDecimal("loss_of_pay_amount"), rs.getBigDecimal("gross_amount"),
-                    rs.getBigDecimal("net_amount"), rs.getString("calculation_note"), rs.getBoolean("is_run_creator_payee")),
-                tenantId, runId).stream().map(line -> {
+                    rs.getBigDecimal("net_amount"), rs.getString("calculation_note"), rs.getBoolean("is_run_creator_payee"),
+                    rs.getBoolean("is_current_viewer_payee")),
+                viewerId, tenantId, runId).stream().map(line -> {
                     List<PayrollAdjustmentView> adjustments = jdbc.query("""
                             SELECT adjustment_kind,amount,reason FROM app.payroll_adjustment
                              WHERE tenant_id=? AND payroll_line_id=? ORDER BY created_at
@@ -282,7 +284,7 @@ public class PayrollOrchestrationService {
                     return new PayrollStaffLine(line.payrollLineId(),line.staffProfileId(),line.staffCode(),line.staffName(),
                             line.presentDays(),line.halfDays(),line.paidLeaveDays(),line.lossOfPayDays(),
                             line.workingDays(),line.basic(),line.earnings(),line.deductions(),line.lossOfPay(),
-                            line.gross(),line.net(),line.plainBreakdown(),line.runCreatorPayee(),adjustments);
+                            line.gross(),line.net(),line.plainBreakdown(),line.runCreatorPayee(),line.currentViewerPayee(),adjustments);
                 }).toList();
         for (PayrollStaffLine line : lines) {
             salaryAudit.record(tenantId, institutionId, line.staffProfileId(), viewerId, "PAYROLL_LINE");
@@ -304,7 +306,7 @@ public class PayrollOrchestrationService {
     public record PayrollStaffLine(UUID payrollLineId,UUID staffProfileId, String staffCode, String staffName,
             BigDecimal presentDays, BigDecimal halfDays, BigDecimal paidLeaveDays, BigDecimal lossOfPayDays,
             BigDecimal workingDays, BigDecimal basic, BigDecimal earnings, BigDecimal deductions,
-            BigDecimal lossOfPay, BigDecimal gross, BigDecimal net, String plainBreakdown, boolean runCreatorPayee,
+            BigDecimal lossOfPay, BigDecimal gross, BigDecimal net, String plainBreakdown, boolean runCreatorPayee,boolean currentViewerPayee,
             List<PayrollAdjustmentView> adjustments) { public PayrollStaffLine { adjustments=List.copyOf(adjustments); } }
     public record PayrollAdjustmentView(String kind,BigDecimal amount,String reason) {}
     public record PayrollRunPreview(UUID payrollRunId, UUID institutionId, YearMonth month, String status,
