@@ -171,9 +171,19 @@ public class OwnerSummaryService {
 
     private boolean allowed(RbacPrincipal actor, String action, UUID institutionId) {
         try {
-            permissions.authorize(actor, action,
-                    institutionId == null ? RbacScope.tenant() : RbacScope.institution(institutionId),
-                    RbacTarget.NONE);
+            if (institutionId != null) {
+                permissions.authorize(actor, action, RbacScope.institution(institutionId), RbacTarget.NONE);
+                return true;
+            }
+            if ("LIST".equals(TenantContext.currentInstitutionScope())) {
+                Set<UUID> assigned = TenantContext.currentInstitutionIds();
+                if (assigned.isEmpty()) return false;
+                for (UUID scopedInstitutionId : assigned) {
+                    permissions.authorize(actor, action, RbacScope.institution(scopedInstitutionId), RbacTarget.NONE);
+                }
+                return true;
+            }
+            permissions.authorize(actor, action, RbacScope.tenant(), RbacTarget.NONE);
             return true;
         } catch (AccessDeniedException ex) {
             return false;
