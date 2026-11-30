@@ -21,6 +21,12 @@ class DailyModulesC14ContractIT {
     void attendanceCorrectionIsAppendOnlyAndAppliedThroughApprovedViewOverlay() {
         assertTable("attendance_correction_request");
         assertTable("attendance_correction");
+        assertColumn("attendance_correction_request","reason");
+        assertColumn("attendance_correction_request","applied_at");
+        assertColumn("attendance_correction","old_status");
+        assertColumn("attendance_correction","new_status");
+        assertRls("attendance_correction_request");
+        assertRls("attendance_correction");
         String view=jdbc.queryForObject("SELECT pg_get_viewdef('app.v_attendance_percentage'::regclass,true)",String.class);
         assertThat(view).containsIgnoringCase("attendance_correction","applied_at","approved");
         assertAction("ATTENDANCE_CORRECTION_REQUEST");
@@ -34,6 +40,9 @@ class DailyModulesC14ContractIT {
         assertTable("attendance_bulk_upload");
         assertTable("import_job");
         assertTable("import_row_error");
+        assertColumn("attendance_bulk_upload","import_job_id");
+        assertColumn("attendance_bulk_upload","row_count");
+        assertColumn("attendance_bulk_upload","error_count");
         assertAction("ATTENDANCE_BULK_UPLOAD");
         assertAction("ATTENDANCE_BULK_UPLOAD_APPROVE");
         assertProcess("ATTENDANCE_BULK_UPLOAD_ADMIN");
@@ -59,6 +68,7 @@ class DailyModulesC14ContractIT {
         assertTable("hall_ticket_override");
         assertRls("hall_ticket_check_policy");
         assertRls("hall_ticket_override");
+        assertTrigger("hall_ticket_override","trg_hall_ticket_override_immutable");
         assertAction("HALL_TICKET_CHECKS_SET");
         assertAction("HALL_TICKET_GENERATE");
         assertAction("HALL_TICKET_OVERRIDE");
@@ -68,6 +78,10 @@ class DailyModulesC14ContractIT {
     void resultsKeepSchoolBandsCollegeGpaAndWithdrawalApprovalContracts() {
         assertTable("result_publication");
         assertTable("result_withdrawal_request");
+        assertColumn("result_publication","status");
+        assertColumn("result_publication","withdrawn_at");
+        assertColumn("result_withdrawal_request","reason");
+        assertColumn("result_withdrawal_request","approval_request_id");
         assertColumn("result_line","grade_label");
         assertColumn("result_line","grade_points");
         assertColumn("result","semester_gpa");
@@ -131,6 +145,14 @@ class DailyModulesC14ContractIT {
     private void assertProcess(String process) {
         Integer count=jdbc.queryForObject("SELECT count(*) FROM ref.approval_process WHERE process_code=?",Integer.class,process);
         assertThat(count).as("approval process %s is seeded",process).isEqualTo(1);
+    }
+
+    private void assertTrigger(String table,String trigger) {
+        Integer count=jdbc.queryForObject("""
+                SELECT count(*) FROM pg_trigger
+                 WHERE tgrelid=to_regclass('app.'||?) AND tgname=? AND NOT tgisinternal
+                """,Integer.class,table,trigger);
+        assertThat(count).as("trigger %s protects app.%s",trigger,table).isEqualTo(1);
     }
 
     private void assertRls(String table) {
