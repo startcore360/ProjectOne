@@ -30,7 +30,7 @@ class IdCardBatchIssueControllerTest {
 
         controller.issueBatch(tenant, request, auth);
 
-        verify(service).issueStudentBatch(principal, institution, "SECTION", audience, template,
+        verify(service).issueBatch(principal, institution, "SECTION", audience, template,
                 LocalDate.of(2027, 12, 1));
     }
 }
