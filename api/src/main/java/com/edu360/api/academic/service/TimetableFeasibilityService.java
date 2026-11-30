@@ -57,7 +57,7 @@ public final class TimetableFeasibilityService {
             totalAvailable += allocationCapacity;
             if (allocationCapacity < demand.periodsPerWeek()) {
                 issues.add(new Issue(demand.subjectName(), demand.subjectName() + " needs "
-                        + demand.periodsPerWeek() + " periods a week for this class, but only "
+                        + demand.periodsPerWeek() + " periods a week for this teaching group, but only "
                         + allocationCapacity + " suitable periods are available. Add teaching periods, "
                         + adjust teacher availability, or review the room requirement."));
             }
