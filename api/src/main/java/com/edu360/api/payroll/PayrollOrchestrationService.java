@@ -110,12 +110,11 @@ public class PayrollOrchestrationService {
                 tenantId, institutionId, Date.valueOf(month.atEndOfMonth()), Date.valueOf(month.atDay(1)));
 
         var leaveMonth = leave.forMonth(tenantId, institutionId, month);
-        var monthWorkingDays = workingCalendar.workingDays(tenantId, institutionId, null, month);
-        int workingCount = monthWorkingDays.size();
-        if (workingCount == 0) throw new BusinessRuleViolationException("NO_WORKING_DAYS",
-                "The institution calendar has no working days in this month. Check the calendar before preparing payroll.");
-
         for (StaffMember member : staff) {
+            var monthWorkingDays = workingCalendar.workingDays(tenantId, institutionId, member.userId(), month);
+            int workingCount = monthWorkingDays.size();
+            if (workingCount == 0) throw new BusinessRuleViolationException("NO_WORKING_DAYS",
+                    "The institution calendar has no working days for one or more staff members in this month. Check the calendar before preparing payroll.");
             var eligibleDates = monthWorkingDays.stream()
                     .filter(day -> member.joinedOn() == null || !day.isBefore(member.joinedOn()))
                     .filter(day -> member.leftOn() == null || !day.isAfter(member.leftOn()))
@@ -139,7 +138,7 @@ public class PayrollOrchestrationService {
                     .count();
             BigDecimal unpaidLeaveDays = leaveMonth.unpaidPeriods().stream()
                     .filter(period -> member.id().equals(period.staffProfileId()))
-                    .map(period -> proratedUnpaidDays(period, month))
+                    .map(period -> proratedUnpaidDays(period, month, monthWorkingDays, member.userId(), tenantId, institutionId))
                     .reduce(ZERO, BigDecimal::add);
             BigDecimal approvedLeaveDays = BigDecimal.valueOf(Math.max(days.approvedLeaveDays(), c5ApprovedLeaveDates));
             BigDecimal paidLeaveDays = approvedLeaveDays.subtract(unpaidLeaveDays).max(ZERO);
@@ -229,15 +228,26 @@ public class PayrollOrchestrationService {
                 deductions.signum()==0 ? List.of() : List.of(new PayrollCalculationService.SalaryComponent(deductions,false)));
     }
 
-    private static BigDecimal proratedUnpaidDays(
-            com.edu360.api.selfservice.StaffLeaveReadPort.UnpaidLeaveDays period, YearMonth month) {
+    private BigDecimal proratedUnpaidDays(
+            com.edu360.api.selfservice.StaffLeaveReadPort.UnpaidLeaveDays period, YearMonth month,
+            Set<LocalDate> monthWorkingDays, UUID staffUserId, UUID tenantId, UUID institutionId) {
         LocalDate start = period.startDate().isBefore(month.atDay(1)) ? month.atDay(1) : period.startDate();
         LocalDate end = period.endDate().isAfter(month.atEndOfMonth()) ? month.atEndOfMonth() : period.endDate();
         if (end.isBefore(start)) return ZERO;
-        long totalCalendarDays = java.time.temporal.ChronoUnit.DAYS.between(period.startDate(), period.endDate()) + 1;
-        long overlapCalendarDays = java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
-        return period.days().multiply(BigDecimal.valueOf(overlapCalendarDays))
-                .divide(BigDecimal.valueOf(totalCalendarDays), 4, RoundingMode.HALF_UP);
+        Set<LocalDate> allWorkingDates = new java.util.HashSet<>();
+        YearMonth cursor = YearMonth.from(period.startDate());
+        YearMonth last = YearMonth.from(period.endDate());
+        while (!cursor.isAfter(last)) {
+            allWorkingDates.addAll(workingCalendar.workingDays(tenantId, institutionId, staffUserId, cursor));
+            cursor = cursor.plusMonths(1);
+        }
+        long totalWorkingLeaveDays = allWorkingDates.stream()
+                .filter(day -> !day.isBefore(period.startDate()) && !day.isAfter(period.endDate())).count();
+        long monthWorkingLeaveDays = monthWorkingDays.stream()
+                .filter(day -> !day.isBefore(start) && !day.isAfter(end)).count();
+        if (totalWorkingLeaveDays == 0 || monthWorkingLeaveDays == 0) return ZERO;
+        return period.days().multiply(BigDecimal.valueOf(monthWorkingLeaveDays))
+                .divide(BigDecimal.valueOf(totalWorkingLeaveDays), 4, RoundingMode.HALF_UP);
     }
 
     private PayrollRunPreview preview(UUID tenantId, UUID institutionId, YearMonth month, UUID runId, UUID viewerId) {
