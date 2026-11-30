@@ -63,6 +63,32 @@ CREATE TRIGGER trg_staff_attendance_correction_decision_immutable
  BEFORE UPDATE OR DELETE ON app.staff_attendance_correction_decision
  FOR EACH ROW EXECUTE FUNCTION app.fn_staff_attendance_correction_append_only();
 
+ALTER TABLE app.staff_attendance_correction_request
+ ADD CONSTRAINT ck_staff_attendance_correction_value CHECK (
+  requested_check_in_at IS NOT NULL OR requested_check_out_at IS NOT NULL);
+
+-- Approved changes are append-only revisions. The original daily row is never rewritten.
+CREATE TABLE IF NOT EXISTS app.staff_daily_attendance_revision (
+ tenant_id uuid NOT NULL, revision_id uuid NOT NULL, daily_attendance_id uuid NOT NULL,
+ correction_request_id uuid NOT NULL, institution_id uuid NOT NULL, staff_user_id uuid NOT NULL,
+ attendance_date date NOT NULL, revision_no integer NOT NULL,
+ check_in_at timestamptz, check_out_at timestamptz, worked_minutes integer NOT NULL,
+ status text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), created_by uuid NOT NULL,
+ CONSTRAINT pk_staff_daily_attendance_revision PRIMARY KEY (tenant_id,revision_id),
+ CONSTRAINT uq_staff_daily_attendance_revision_request UNIQUE (tenant_id,correction_request_id),
+ CONSTRAINT uq_staff_daily_attendance_revision_number UNIQUE (tenant_id,daily_attendance_id,revision_no),
+ CONSTRAINT fk_staff_daily_attendance_revision_daily FOREIGN KEY (tenant_id,daily_attendance_id)
+  REFERENCES app.staff_daily_attendance(tenant_id,staff_daily_attendance_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_staff_daily_attendance_revision_request FOREIGN KEY (tenant_id,correction_request_id)
+  REFERENCES app.staff_attendance_correction_request(tenant_id,correction_request_id) ON DELETE RESTRICT,
+ CONSTRAINT ck_staff_daily_attendance_revision_status CHECK (status IN ('PRESENT','LATE','HALF_DAY','ON_LEAVE','ABSENT','HOLIDAY','WEEKLY_OFF')),
+ CONSTRAINT ck_staff_daily_attendance_revision_minutes CHECK (worked_minutes BETWEEN 0 AND 1440),
+ CONSTRAINT ck_staff_daily_attendance_revision_times CHECK (check_out_at IS NULL OR check_in_at IS NOT NULL AND check_out_at>=check_in_at),
+ CONSTRAINT ck_staff_daily_attendance_revision_number CHECK (revision_no>=1)
+);
+CREATE INDEX IF NOT EXISTS ix_staff_daily_attendance_revision_current
+ ON app.staff_daily_attendance_revision(tenant_id,daily_attendance_id,revision_no DESC);
+
 ALTER TABLE app.staff_attendance_correction_request ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.staff_attendance_correction_request FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS p_tenant ON app.staff_attendance_correction_request;
@@ -85,4 +111,10 @@ CREATE POLICY p_institution ON app.staff_attendance_correction_decision AS RESTR
  WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
 GRANT SELECT,INSERT ON app.staff_attendance_correction_request,app.staff_attendance_correction_decision TO edu_app;
 GRANT SELECT ON app.staff_attendance_correction_request,app.staff_attendance_correction_decision TO edu_report;
+ALTER TABLE app.staff_daily_attendance_revision ENABLE ROW LEVEL SECURITY;
+ALTER TABLE app.staff_daily_attendance_revision FORCE ROW LEVEL SECURITY;
+CREATE POLICY p_tenant ON app.staff_daily_attendance_revision USING (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid) WITH CHECK (tenant_id=NULLIF(current_setting('app.tenant_id',true),'')::uuid);
+CREATE POLICY p_institution ON app.staff_daily_attendance_revision AS RESTRICTIVE USING (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[])) WITH CHECK (current_setting('app.institution_scope',true)='ALL' OR institution_id=ANY(string_to_array(NULLIF(current_setting('app.institution_ids',true),''),',')::uuid[]));
+GRANT SELECT,INSERT ON app.staff_daily_attendance_revision TO edu_app;
+GRANT SELECT ON app.staff_daily_attendance_revision TO edu_report;
 COMMIT;
