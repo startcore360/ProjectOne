@@ -25,6 +25,11 @@ public class CommunicationDispatchController {
     public List<Map<String,Object>> templates(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
         return service.messageTemplates(tenantId,principal(auth,tenantId),institutionId);
     }
+    @GetMapping("/group-audiences")
+    public List<Map<String,Object>> groupAudiences(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
+            @RequestParam String kind,Authentication auth) {
+        return service.messageAudienceOptions(tenantId,principal(auth,tenantId),institutionId,kind);
+    }
     @PostMapping("/templates")
     public Map<String,Object> saveTemplate(@PathVariable UUID tenantId,@RequestBody TemplateRequest request,Authentication auth) {
         return service.saveMessageTemplate(tenantId,principal(auth,tenantId),request);
