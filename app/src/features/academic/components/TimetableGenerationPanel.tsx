@@ -97,8 +97,8 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  }
  async function findSubstitutes(e:FormEvent){
   e.preventDefault();setSubstituteLoading(true);setError("");setFeedback("");setSubstituteResults([]);setSubstituteSearched(false);
-  try{const res=await api.get<Substitute[]>(apiPath(tenantId)+"/substitute-suggestions",{params:{
-   institutionId,subjectAllocationId:substituteAllocation,date:substituteDate,periodNo:Number(substitutePeriod)}});
+  try{const res=await api.post<Substitute[]>(apiPath(tenantId)+"/substitute-suggestions",{
+   institutionId,subjectAllocationId:substituteAllocation,date:substituteDate,periodNo:Number(substitutePeriod)});
    setSubstituteResults(res.data);setSubstituteSearched(true);
    if(res.data.length===0)setFeedback("No available same-subject substitute was found for that period. Check staff attendance, approved leave and teacher availability.");
   }catch(ex){setError(err(ex,"Unable to find available substitutes."));}finally{setSubstituteLoading(false);}
