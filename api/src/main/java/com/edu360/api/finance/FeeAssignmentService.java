@@ -363,7 +363,7 @@ public class FeeAssignmentService {
         }
 
         LocalDate postingDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
-        int financialYear = postingDate.getMonthValue() >= 4 ? postingDate.getYear() : postingDate.getYear() - 1;
+        short financialYear = (short) (postingDate.getMonthValue() >= 4 ? postingDate.getYear() : postingDate.getYear() - 1);
         String reverseDirection = "DEBIT".equals(source.get("direction")) ? "CREDIT" : "DEBIT";
         jdbc.update("""
             INSERT INTO app.ledger_entry
