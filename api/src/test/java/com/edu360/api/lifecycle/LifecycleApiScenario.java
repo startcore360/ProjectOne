@@ -1550,7 +1550,7 @@ final class LifecycleApiScenario {
         JsonNode childList = JSON.readTree(children.body());
         boolean ownChildVisible = false, otherChildVisible = false;
         if (childList.isArray()) for (JsonNode child : childList)
-            if (studentId.equals(text(child, "studentId"))) ownChildVisible = true;
+            if (studentId.equals(text(child, "studentProfileId"))) ownChildVisible = true;
         HttpResponse<String> directory = request("GET", "/api/tenants/" + tenantId + "/institutions/"
                 + institutionId + "/students", tenantAdminToken, null, Map.of());
         if (directory.statusCode() != 200) return httpOutcome(directory, "C4", "Student directory read for parent-isolation fixture failed.");
@@ -1577,7 +1577,7 @@ final class LifecycleApiScenario {
             return Outcome.blocked(children.statusCode(), "No second unlinked student could be created or found to prove that the parent sees only their own child.",
                     "Provide a second student in the same tenant within the plan limit, then rerun the parent isolation step.", "C4 owner");
         if (childList.isArray()) for (JsonNode child : childList)
-            if (!studentId.equals(text(child, "studentId"))) otherChildVisible = true;
+            if (!studentId.equals(text(child, "studentProfileId"))) otherChildVisible = true;
         HttpResponse<String> ownFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
                 + studentId + "/attendance", parentToken, null, Map.of());
         HttpResponse<String> otherFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
