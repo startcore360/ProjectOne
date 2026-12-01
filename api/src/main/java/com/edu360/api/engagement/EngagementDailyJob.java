@@ -341,7 +341,7 @@ public class EngagementDailyJob {
     private void materializeTeacherMarking(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
         jdbc.update("""
             WITH expected_slots AS (
-              SELECT ts.tenant_id,ts.institution_id,ts.timetable_slot_id,sp.user_account_id
+              SELECT ts.tenant_id,ts.institution_id,ts.timetable_slot_id,ts.end_time,sp.user_account_id
                 FROM app.timetable_slot ts
                 JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id
                  AND sa.institution_id=ts.institution_id AND sa.subject_allocation_id=ts.subject_allocation_id
@@ -377,7 +377,7 @@ public class EngagementDailyJob {
                      count(*) FILTER(WHERE s.held_status IS DISTINCT FROM 'NOT_HELD')::integer AS class_count,
                      count(s.attendance_session_id) FILTER(WHERE s.held_status='HELD'
                        AND s.marked_by_user_id=e.user_account_id
-                       AND s.submitted_at<((?::date+1)::timestamp AT TIME ZONE ?))::integer AS on_time_count
+                       AND s.submitted_at<=((s.attendance_date+e.end_time) AT TIME ZONE ?))::integer AS on_time_count
                 FROM expected_slots e
                 LEFT JOIN app.attendance_session s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id
                  AND s.timetable_slot_id=e.timetable_slot_id AND s.attendance_date=?
