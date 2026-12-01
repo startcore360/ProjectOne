@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, PageHeader, Panel } from "../../../design-system/components";
 import api from "../../../services/axios";
+import { useAppSelector } from "../../../store/hooks";
 
 type Badge = { code: string; earnedOn: string; reason: string };
 type Streak = { current: string; currentDays: number; bestDays: number };
@@ -259,7 +260,7 @@ export function EngagementOverviewPage() {
   const [denied,setDenied]=useState(false);
   const [disabled,setDisabled]=useState(false);
   const [version,setVersion]=useState(0);
-  const tenantId = window.__EDU360_TENANT_ID__ as string | undefined;
+  const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const load=useCallback(async()=>{
     if(!tenantId){setError("Your tenant session is unavailable. Sign in again.");setLoading(false);return;}
     setLoading(true);setError(null);setDenied(false);
@@ -270,7 +271,7 @@ export function EngagementOverviewPage() {
     finally{setLoading(false);}
   },[tenantId,version]);
   useEffect(()=>{void load();},[load]);
-  if(disabled)return <div className="app-page"><PageHeader title="School-wide engagement" description="Engagement is switched off for this institution."/></div>;
+  if(disabled)return null;
   return <div className="app-page">
     <PageHeader title="School-wide engagement" description="A shared view of progress across your institution. This page shows totals and class-level progress only."/>
     {loading&&<div role="status" aria-busy="true" className="app-dashboard__data-status">Loading school-wide progress…</div>}
