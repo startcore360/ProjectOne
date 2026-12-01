@@ -135,7 +135,7 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
       </div>
       <div className="app-engagement__lower">
         <div><h3>Your weekly goal</h3><p className="app-engagement__muted">A little progress each week adds up.</p><GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} /></div>
-        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={`Attendance · target ${data.classProgress.targetPercent}%`} /></div>
+        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={data.classProgress.targetPercent == null ? "Attendance · class goal not set" : `Attendance · target ${data.classProgress.targetPercent}%`} /></div>
       </div>
       <div className="app-engagement__badge-section"><h3>Badges earned</h3><BadgeList badges={data.badges} /></div>
     </>}
@@ -165,9 +165,9 @@ export function EngagementClassGoalEditor({ tenantId, sectionRef, programRef, se
   };
   return <div className="app-engagement__goal-editor">
     <label>Monthly attendance goal (%)
-      <input type="number" min="0" max="100" step="1" value={value} onChange={(event) => setValue(event.target.value)} />
+      <input type="number" min="0" max="100" step="1" placeholder="e.g. 90" value={value} onChange={(event) => setValue(event.target.value)} />
     </label>
-    <Button size="sm" variant="secondary" disabled={saving || Number(value) < 0 || Number(value) > 100 || value === ""} onClick={() => void save()}>
+    <Button size="sm" variant="secondary" disabled={saving || !value.trim() || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100} onClick={() => void save()}>
       {saving ? "Saving…" : "Save class goal"}
     </Button>
     {saved && <span role="status">Class goal saved.</span>}
