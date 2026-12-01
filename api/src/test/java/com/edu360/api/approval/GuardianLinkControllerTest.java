@@ -248,6 +248,13 @@ class GuardianLinkControllerTest {
                 "enrollment_id",UUID.randomUUID(),"section_id",UUID.randomUUID(),
                 "institution_id",foreignInstitution,"institution_type","COLLEGE","student_login_enabled",true));
         when(portalPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            RbacScope requested = invocation.getArgument(2);
+            if (!inst.equals(requested.institutionId())) {
+                throw new UnauthorizedException("This timetable belongs to another institution.");
+            }
+            return null;
+        }).when(portalPermissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
         TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,studentUser,UserType.STUDENT,"Student",false);
 
         assertThatThrownBy(() -> portalController.studentFeed(t.tenantId,"timetable",t.auth(signedIn)))
@@ -264,6 +271,13 @@ class GuardianLinkControllerTest {
         when(portalJdbc.queryForList(anyString(),eq(UUID.class),any(Object[].class)))
                 .thenReturn(List.of(inst,foreignInstitution));
         when(portalPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            RbacScope requested = invocation.getArgument(2);
+            if (!inst.equals(requested.institutionId())) {
+                throw new UnauthorizedException("This timetable belongs to another institution.");
+            }
+            return null;
+        }).when(portalPermissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
         TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,teacherUser,UserType.STAFF,"Teacher",false);
 
         assertThatThrownBy(() -> portalController.teacherFeed(t.tenantId,"timetable",t.auth(signedIn)))
