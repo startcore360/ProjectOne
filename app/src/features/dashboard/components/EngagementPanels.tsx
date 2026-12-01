@@ -68,7 +68,9 @@ function GoalRing({ progress, target }: { progress: number; target: number }) {
   const ratio = Math.max(0, Math.min(1, progress / safeTarget));
   const offset = 264 - 264 * ratio;
   return <div className="app-engagement__ring-wrap">
-    <svg className="app-engagement__ring" viewBox="0 0 100 100" role="img" aria-label={`Weekly goal: ${progress} of ${safeTarget} days`}>
+    <svg className="app-engagement__ring" viewBox="0 0 100 100" role="progressbar"
+      aria-label="Weekly goal" aria-valuemin={0} aria-valuemax={safeTarget}
+      aria-valuenow={Math.min(progress,safeTarget)} aria-valuetext={`${progress} of ${safeTarget} days`}>
       <circle cx="50" cy="50" r="42" className="app-engagement__ring-track" />
       <circle cx="50" cy="50" r="42" className="app-engagement__ring-value" strokeDasharray="264" strokeDashoffset={offset} />
     </svg>
