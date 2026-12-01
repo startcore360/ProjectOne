@@ -120,7 +120,7 @@ final class LifecycleApiScenario {
             Outcome outcome = action.run();
             record(n, name, outcome.status, outcome.http, outcome.fields, outcome.what, outcome.next, outcome.contact);
         } catch (Exception ex) {
-            record(n, name, "FAIL", null, "", ex.getClass().getSimpleName() + ": " + safe(ex.getMessage()),
+            record(n, name, "FAIL", null, "", ex.getClass().getSimpleName() + ": " + safeEvidence(ex.getMessage()),
                     "Check local API/Keycloak availability and the relevant request contract, then rerun.",
                     "C11 owner");
         }
@@ -267,7 +267,7 @@ final class LifecycleApiScenario {
                 + "; resolutionPath=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "resolutionPath"))
                 + "; platformGuard=TenantManagementService.java:1172-1188,1259-1265"
                 + "; separateInstitutionApprovalGuard=ApprovalInboxService.java:498-502"
-                + "; findingMessage=" + safe(probe.body());
+                + "; findingMessage=" + safeEvidence(probe.body());
         return Outcome.pass(payment.statusCode(), fields);
     }
 
@@ -1087,7 +1087,7 @@ final class LifecycleApiScenario {
                 "Verify tenant-state enforcement and user-facing error copy. Do not bypass the suspended-state guard.",
                 "C1 platform lifecycle owner and security owner");
         return Outcome.pass(refused.statusCode(), "tenantState=" + text(body, "state")
-                + "; tenantDashboardRefused=true; plainSuspensionMessage=true; message=" + safe(refused.body()));
+                + "; tenantDashboardRefused=true; plainSuspensionMessage=true; message=" + safeEvidence(refused.body()));
     }
 
     private Outcome renewTenant() throws Exception {
@@ -1181,7 +1181,7 @@ final class LifecycleApiScenario {
         if (!limitMessage) return Outcome.fail(denied.statusCode(), "The next student was not refused with a plan-limit message at maxStudents=" + tenantStudentLimit + ".",
                 "Check TenantQuotaService.checkStudentCapacity and the selected plan limit.", "C1 platform quota owner and C4 student owner");
         return Outcome.pass(denied.statusCode(), "studentCountAtLimit=" + count + "; maxStudents=" + tenantStudentLimit
-                + "; nextStudentRefused=true; message=" + safe(denied.body()));
+                + "; nextStudentRefused=true; message=" + safeEvidence(denied.body()));
     }
 
     private Outcome requestAndApproveTenantExport() throws Exception {
@@ -1498,7 +1498,7 @@ final class LifecycleApiScenario {
                     "C15 promotion owner");
         return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; previewDecision=PROMOTE"
                 + "; applied=true; newYearAttendance=true; undoStatus=" + undoStatus + "; blockedItems=" + blocked
-                + "; studentStillInTargetSection=true; message=" + safe(undoMessage));
+                + "; studentStillInTargetSection=true; message=" + safeEvidence(undoMessage));
     }
 
     private Outcome verifyStudentAndParentPortals() throws Exception {
@@ -1789,7 +1789,7 @@ final class LifecycleApiScenario {
                 + "; transferDuesStructureId=" + transferDuesStructureId
                 + "; certificateRequestId=" + certificateRequestId
                 + "; requestStatus=NO_DUES_PENDING; independentPrincipalApproval=NO_DUES_PENDING"
-                + "; preparationRefused=true; issuanceCreated=false; message=" + safe(prepare.body()));
+                + "; preparationRefused=true; issuanceCreated=false; message=" + safeEvidence(prepare.body()));
     }
 
     private Outcome verifyLibraryFinePosting() throws Exception {
@@ -2034,11 +2034,11 @@ final class LifecycleApiScenario {
         StepResult result = new StepResult(n, name, status);
         results.add(result);
         byNumber.put(n, result);
-        String failure = status.equals("PASS") ? "—" : safe("What happened: " + what
+        String failure = status.equals("PASS") ? "—" : safeEvidence("What happened: " + what
                 + " Why: " + (blank(fields) ? what : fields)
                 + " Next: " + next + " Contact: " + contact);
         String line = "| " + n + " | " + safe(name) + " | " + type + " | " + status + " | "
-                + (http == null ? "—" : http) + " | " + safe(fields) + " | " + failure + " |\n";
+                + (http == null ? "—" : http) + " | " + safeEvidence(fields) + " | " + failure + " |\n";
         Files.writeString(projectRoot().resolve(evidencePath), line, StandardCharsets.UTF_8,
                 java.nio.file.StandardOpenOption.APPEND);
     }
@@ -2067,7 +2067,7 @@ final class LifecycleApiScenario {
             List<String> keys = List.of("tenantId", "tenantName", "tenantType", "state", "planId", "invoiceId",
                     "keycloakRealm", "rowVersion", "status", "errorCode");
             List<String> values = new ArrayList<>();
-            for (String key : keys) if (node.hasNonNull(key)) values.add(key + "=" + safe(node.get(key).asText()));
+            for (String key : keys) if (node.hasNonNull(key)) values.add(key + "=" + safeEvidence(node.get(key).asText()));
             return String.join("; ", values);
         } catch (Exception ignored) { return ""; }
     }
@@ -2077,6 +2077,17 @@ final class LifecycleApiScenario {
         if (value == null || value.isBlank()) return "";
         String clean = value.replace("|", "/").replace("\r", " ").replace("\n", " ").replaceAll("\\s+", " ").trim();
         return clean.length() > 220 ? clean.substring(0, 220) + "..." : clean;
+    }
+
+    private static String safeEvidence(String value) {
+        if (value == null || value.isBlank()) return "";
+        String clean = safe(value);
+        clean = clean.replaceAll("(?i)(\\"(?:email|mobile|phone|fullName|studentName|guardianName)\\"\\s*:\\s*\\")[^\\"]*(\\")", "$1[redacted]$2");
+        clean = clean.replaceAll("(?i)(password|temporaryPassword|access_token|refresh_token|authorization|secret|client_secret)[\\"'=:\\s]+[^,\\s\\"}]+", "$1=[redacted]");
+        clean = clean.replaceAll("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [redacted]");
+        clean = clean.replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[email redacted]");
+        clean = clean.replaceAll("(?<![A-Za-z0-9])\\+?\\d[\\d .()\\-]{8,}\\d(?![A-Za-z0-9])", "[phone redacted]");
+        return clean;
     }
     private static boolean blank(String value) { return value == null || value.isBlank(); }
     private static String env(String key, String fallback) { String value = System.getenv(key); return blank(value) ? fallback : value; }
