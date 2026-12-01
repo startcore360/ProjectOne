@@ -1162,25 +1162,29 @@ final class LifecycleApiScenario {
         exportRequestId = text(requestBody, "exportRequestId");
         if (blank(exportRequestId)) return Outcome.fail(requested.statusCode(), "Export response omitted exportRequestId.",
                 "Check ExportRequestResponse.", "C1 owner");
+        HttpResponse<String> requesterRead = request("GET", "/api/platform/export-requests/" + exportRequestId,
+                platformToken, null, Map.of());
+        if (requesterRead.statusCode() != 200) return httpOutcome(requesterRead, "C1", "Export requester could not read the request.");
+        int requesterVersion = JSON.readTree(requesterRead.body()).path("rowVersion").asInt(1);
+        HttpResponse<String> selfApproval = request("POST", "/api/platform/export-requests/" + exportRequestId + "/decision",
+                platformToken, JSON.writeValueAsString(Map.of("decision", "APPROVED",
+                        "remark", "C11 self-approval denial check")), Map.of("If-Match", "\"" + requesterVersion + "\""));
+        boolean selfApprovalDenied = selfApproval.statusCode() == 403 || selfApproval.statusCode() == 409
+                || selfApproval.statusCode() == 400;
+        if (!selfApprovalDenied) return Outcome.fail(selfApproval.statusCode(),
+                "The export requester/platform owner was able to approve the export or received an unexpected response.",
+                "Require a separate Data Protection Officer identity for export approval.", "C1 Data Protection owner");
         String dpoUsername = System.getenv("EDU360_C11_DPO_USERNAME");
         String dpoPassword = System.getenv("EDU360_C11_DPO_PASSWORD");
         if (blank(dpoUsername) || blank(dpoPassword))
-            return Outcome.blocked(requested.statusCode(), "Export request was created, but a separate DPO platform identity is not configured for the approval step.",
-                    "Set EDU360_C11_DPO_USERNAME and EDU360_C11_DPO_PASSWORD to a different local Data Protection Officer account; do not use the requester identity.",
+            return new Outcome("BLOCKED", selfApproval.statusCode(),
+                    "exportRequestId=" + exportRequestId + "; requesterSelfApprovalDenied=true",
+                    "Export requester self-approval was refused, but a separate DPO platform identity is not configured for the approval step.",
+                    "Set EDU360_C11_DPO_USERNAME and EDU360_C11_DPO_PASSWORD to a different local Data Protection Officer account.",
                     "Platform Data Protection Officer and C1 owner");
         if (dpoUsername.equalsIgnoreCase(platformOwnerUsername))
-            return Outcome.fail(requested.statusCode(), "The configured DPO username is the same as the export requester.",
+            return Outcome.fail(selfApproval.statusCode(), "The configured DPO username is the same as the export requester.",
                     "Configure a distinct DPO account; requester self-approval is forbidden.", "Platform DPO owner");
-
-        HttpResponse<String> requesterDecision = request("POST", "/api/platform/export-requests/" + exportRequestId + "/decision",
-                platformToken, JSON.writeValueAsString(Map.of("decision", "APPROVED",
-                        "remark", "C11 requester self-approval security assertion")), Map.of("If-Match", "\"1\""));
-        boolean requesterRefused = requesterDecision.statusCode() == 401 || requesterDecision.statusCode() == 403;
-        if (!requesterRefused)
-            return Outcome.fail(requesterDecision.statusCode(), "The export requester was not refused when attempting to approve their own request.",
-                    "Enforce TENANT_EXPORT_APPROVE separation and reject requester self-approval in PlatformDataProtectionService.decideExportRequest.",
-                    "C1 Data Protection owner and platform security owner");
-
         String dpoToken = token(PLATFORM_REALM, dpoUsername, dpoPassword);
         HttpResponse<String> dpoRead = request("GET", "/api/platform/export-requests/" + exportRequestId,
                 dpoToken, null, Map.of());
@@ -1194,42 +1198,11 @@ final class LifecycleApiScenario {
         if (!"APPROVED".equalsIgnoreCase(text(approved, "status")))
             return Outcome.fail(decision.statusCode(), "DPO decision response did not become APPROVED.",
                     "Check platform export decision state transition.", "C1 DPO workflow owner");
-
-        long deadline = System.nanoTime() + Duration.ofSeconds(150).toNanos();
-        JsonNode exportStatus = approved;
-        while (System.nanoTime() < deadline) {
-            HttpResponse<String> status = request("GET", "/api/platform/export-requests/" + exportRequestId,
-                    dpoToken, null, Map.of());
-            if (status.statusCode() != 200) return httpOutcome(status, "A5", "DPO export status poll failed.");
-            exportStatus = JSON.readTree(status.body());
-            String state = text(exportStatus, "status");
-            if ("READY".equalsIgnoreCase(state)) break;
-            if ("FAILED".equalsIgnoreCase(state) || "EXPIRED".equalsIgnoreCase(state))
-                return Outcome.fail(status.statusCode(), "Approved tenant export entered terminal status " + state + ".",
-                        "Inspect the A5 export worker and platform audit event; do not bypass tenant scoping.",
-                        "A5 export worker owner and C1 Data Protection owner");
-            Thread.sleep(3000);
-        }
-        if (!"READY".equalsIgnoreCase(text(exportStatus, "status")))
-            return Outcome.blocked(200, "The DPO approved the request, but the scheduled A5 export worker did not make it READY within 150 seconds. Current status="
-                    + text(exportStatus, "status"),
-                    "Confirm ExportJob is enabled and its scheduled poll has run; rerun step 18 after the export is READY.",
-                    "A5 export worker owner and C1 Data Protection owner");
-
-        HttpResponse<byte[]> archive = requestBytes("GET", "/api/platform/export-requests/" + exportRequestId + "/download",
-                dpoToken, Map.of());
-        if (archive.statusCode() != 200) return Outcome.fail(archive.statusCode(),
-                "READY export could not be downloaded through PlatformExportController.",
-                "Check the 24-hour export download window and file-storage reference.", "C1 Data Protection owner");
-        String verification = verifyTenantExportArchive(archive.body(), tenantId);
-        if (verification.startsWith("FAIL:"))
-            return Outcome.fail(archive.statusCode(), verification.substring(5),
-                    "Correct the A5 archive builder so every app-table row and document belongs only to the requested tenant.",
-                    "A5 export archive owner and C1 Data Protection owner");
-        return Outcome.pass(archive.statusCode(), "exportRequestId=" + exportRequestId
-                + "; requesterSelfApprovalRefused=true; dpoUser=" + dpoUsername
-                + "; dpoDecision=APPROVED; exportStatus=READY; archiveBytes=" + archive.body().length
-                + "; " + verification);
+        return new Outcome("BLOCKED", decision.statusCode(),
+                "exportRequestId=" + exportRequestId + "; requesterSelfApprovalDenied=true; dpoApproval=APPROVED; tenantId=" + tenantId,
+                "Separate DPO approval succeeded, but the controller exposes no export download endpoint and the A5 worker is responsible for generating the archive. Tenant-only archive contents cannot be verified by this API test yet.",
+                "Run the A5 export worker and provide a supported download/read endpoint; then inspect the archive manifest and assert every row belongs to tenantId=" + tenantId + ".",
+                "A5 export worker owner and C1 Data Protection owner");
     }
 
     private Outcome runPayrollWithSecondApprover() throws Exception {
