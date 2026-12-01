@@ -285,23 +285,31 @@ public class StudentDirectoryService {
         if (!discipline && !health && !correction) throw new com.edu360.api.exception.UnauthorizedException("Student note view permission required.");
         List<Map<String,Object>> all = jdbc.queryForList("SELECT * FROM app.student_note WHERE tenant_id=:tenantId AND student_profile_id=:studentId ORDER BY created_at DESC, student_note_id DESC",
           Map.of("tenantId",tenantId,"studentId",studentId));
-        return all.stream().filter(n -> {
+        List<Map<String,Object>> visible = all.stream().filter(n -> {
           String t=String.valueOf(n.get("note_type"));
           boolean sensitive=List.of("HEALTH","MEDICAL","COUNSELING").contains(t);
           boolean ownCorrection=correction && actor.userAccountId().equals(n.get("added_by_user_id"));
           return sensitive ? health || ownCorrection : discipline || ownCorrection;
         }).toList();
+        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_NOTE_VIEW",
+                "STUDENT_NOTE", studentId, (UUID) student.get("institution_id"), null,
+                Map.of("recordCount", visible.size()), visible.size(), "H", "SUCCESS"));
+        return visible;
     }
 
     @Transactional(readOnly = true)
     public List<Map<String,Object>> legalHolds(UUID tenantId,TenantPrincipal actor,UUID studentId) {
         Map<String,Object> student=get(tenantId,actor,studentId);
-        return jdbc.queryForList("""
+        List<Map<String,Object>> holds = jdbc.queryForList("""
           SELECT legal_hold_id AS "legalHoldId",reason,placed_at AS "placedAt",released_at AS "releasedAt",
                  (released_at IS NULL) AS active FROM app.legal_hold
            WHERE tenant_id=:tenantId AND subject_kind='STUDENT' AND subject_id=:studentId
            ORDER BY placed_at DESC
           """,Map.of("tenantId",tenantId,"studentId",studentId));
+        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_LEGAL_HOLD_VIEW",
+                "STUDENT_LEGAL_HOLD", studentId, (UUID) student.get("institution_id"), null,
+                Map.of("recordCount", holds.size()), holds.size(), "H", "SUCCESS"));
+        return holds;
     }
 
     private void authorize(UUID tenantId,TenantPrincipal actor,String action,UUID institutionId) {
