@@ -173,7 +173,7 @@ export default function LibraryCatalogPage() {
       <div className="app-table-wrap"><table><thead><tr><th>Title</th><th>Author</th><th>ISBN</th><th>Available</th><th>Total</th></tr></thead>
         <tbody>{books.map((book) => <tr key={book.id}><td>{book.title}</td><td>{book.author ?? "—"}</td><td>{book.isbn ?? "—"}</td><td>{book.available_copies}</td><td>{book.total_copies}</td></tr>)}</tbody>
       </table></div>
-      {!loading && books.length === 0 && <p>No catalog matches. Add a book if you have catalog permissions.</p>}
+      {!loading && books.length === 0 && <p>No catalogue items match this institution yet. Add a book if you have library-management access, or ask your Admin to check the catalogue setup.</p>}
       {can("CATALOG_MANAGE") && <section className="app-subpanel">
         <h3>Manage individual copies</h3>
         <label>Catalog item <select className="app-input" value={manageBookId} onChange={(e) => setManageBookId(e.target.value)}>
@@ -246,7 +246,7 @@ export default function LibraryCatalogPage() {
             }}>Renew</button>
           </td>
         </tr>)}</tbody></table></div>
-      {!loading && overdue.length === 0 && <p>No overdue books need attention.</p>}
+      {!loading && overdue.length === 0 && <p>No overdue books are currently recorded. Review the circulation list again after the next return, or contact your Library Admin if an item is missing.</p>}
     </section>}
     {can("RESERVATION_MANAGE") && <section className="app-panel">
       <h2>Reservations</h2>
