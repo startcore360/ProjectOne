@@ -214,20 +214,20 @@ public class EngagementService {
         int homeworkChecked=jdbc.queryForObject("""
             SELECT count(*)::integer FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.created_by_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.created_by_user_id=?
                AND sub.status='GRADED' AND sub.graded_at>=?::date
                AND sub.graded_at<(?::date+interval '7 days')
             """,Integer.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
         long submitted=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.created_by_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.created_by_user_id=?
                AND sub.submitted_at>=?::date AND sub.submitted_at<(?::date+interval '7 days')
             """,Long.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
         long graded=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.created_by_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.created_by_user_id=?
                AND sub.status='GRADED' AND sub.submitted_at>=?::date
                AND sub.submitted_at<(?::date+interval '7 days')
             """,Long.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
