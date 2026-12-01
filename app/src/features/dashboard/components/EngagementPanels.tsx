@@ -24,6 +24,7 @@ type TeacherView = {
   badges: Badge[];
 };
 type ClassSummary = {
+  institutionLabel: string;
   classOrProgram: string;
   sectionOrSemester: string;
   progressPercent: number;
@@ -305,7 +306,7 @@ export function EngagementOverviewPage() {
       <Panel title="Class and section goals" description="MONTH-TO-DATE ATTENDANCE · ALPHABETICAL ORDER">
         {data.classes.length===0?<p className="app-engagement__muted">Class progress will appear when daily records are available.</p>:
           <div className="app-engagement__class-list">{data.classes.map((item)=><article key={item.sectionRef}>
-            <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}</strong><span>{item.progressPercent.toFixed(1)}% / {item.targetPercent.toFixed(1)}%</span></div>
+            <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}<small>{item.institutionLabel}</small></strong><span>{item.progressPercent.toFixed(1)}% / {item.targetPercent.toFixed(1)}%</span></div>
             <ProgressBar value={item.progressPercent} label="Monthly attendance progress"/>
             {tenantId&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} targetPercent={item.targetPercent}/>}
           </article>)}</div>}
