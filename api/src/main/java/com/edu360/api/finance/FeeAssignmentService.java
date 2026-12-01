@@ -286,7 +286,7 @@ public class FeeAssignmentService {
                     :postingDate,'CHARGE','DEBIT',:amount,:feeHeadId,:installmentId,
                     :narrative,:actorId,:actorId)
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
-                .addValue("ledgerId", reversalLedgerId).addValue("institutionId", institutionId)
+                .addValue("ledgerId", UUID.randomUUID()).addValue("institutionId", institutionId)
                 .addValue("accountId", assignment.get("accountId"))
                 .addValue("sessionId", assignment.get("sessionId"))
                 .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
@@ -409,7 +409,7 @@ public class FeeAssignmentService {
                     :postingDate,'REVERSAL',:direction,:amount,:currency,:feeHeadId,
                     :installmentId,:sourceLedgerId,:narrative,:actorId,:actorId)
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
-                .addValue("ledgerId", UUID.randomUUID()).addValue("institutionId", source.get("institutionId"))
+                .addValue("ledgerId", reversalLedgerId).addValue("institutionId", source.get("institutionId"))
                 .addValue("accountId", source.get("accountId")).addValue("sessionId", source.get("sessionId"))
                 .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
                 .addValue("direction", reverseDirection).addValue("amount", source.get("amount"))
