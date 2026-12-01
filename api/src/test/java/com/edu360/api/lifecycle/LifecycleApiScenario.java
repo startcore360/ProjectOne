@@ -54,6 +54,8 @@ final class LifecycleApiScenario {
         step(4, "First Admin creates the first staff member and sets Principal's-leave approver", List.of(3), this::createFirstStaffAndSetPrincipalApprover);
         step(5, "Activate tenant, create academic session and institution structure", List.of(1, 2, 3, 4), this::activateTenantAndCreateStructure);
         step(6, "Create teacher and complete staff import plus sign-in sheet", List.of(5), this::createTeacherAndStaffImport);
+        step(7, "Import and create first student; verify student login and sign-in sheet", List.of(5, 6), this::createStudentAndImportFamilies);
+        step(8, "Configure the staff leave policy", List.of(4, 6), this::configureLeavePolicy);
         blocked(7, "Student import and sign-in sheet", "C1/C4",
                 "Needs institution and section/semester IDs from step 5 and the C4 student-import/sign-in-sheet sequence.");
         blocked(8, "Configure leave policy", "C3",
@@ -439,8 +441,16 @@ final class LifecycleApiScenario {
         semesterId = text(JSON.readTree(createdSemester.body()), "semesterId");
         if (blank(semesterId)) return Outcome.fail(createdSemester.statusCode(), "Semester response omitted semesterId.",
                 "Check the SemesterResponse contract.", "C2 owner");
-        return Outcome.pass(createdSemester.statusCode(), "institutionId=" + institutionId + "; departmentId=" + departmentId
-                + "; programId=" + programId + "; programYearId=" + programYearId + "; semesterId=" + semesterId);
+        HttpResponse<String> createdSection = request("POST", base + "/sections", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("academicSessionId", academicSessionId, "semesterId", semesterId,
+                        "sectionName", "C11-A", "capacity", 30)), Map.of());
+        if (createdSection.statusCode() != 201) return httpOutcome(createdSection, "C2", "College semester section creation failed.");
+        sectionId = text(JSON.readTree(createdSection.body()), "sectionId");
+        if (blank(sectionId)) return Outcome.fail(createdSection.statusCode(), "College section response omitted sectionId.",
+                "Check SectionResponse for a semester-backed college section.", "C2 owner");
+        return Outcome.pass(createdSection.statusCode(), "institutionId=" + institutionId + "; academicSessionId=" + academicSessionId
+                + "; departmentId=" + departmentId + "; programId=" + programId + "; programYearId=" + programYearId
+                + "; semesterId=" + semesterId + "; sectionId=" + sectionId);
     }
 
     private Outcome createTeacherAndStaffImport() throws Exception {
@@ -507,6 +517,118 @@ final class LifecycleApiScenario {
         if (sheet.statusCode() != 200) return httpOutcome(sheet, "C1", "Staff sign-in sheet download failed.");
         return Outcome.pass(sheet.statusCode(), "teacherStaffId=" + staffId + "; teacherLogin=PASS; importJobId="
                 + jobId + "; status=COMPLETED; signInSheetBytes=" + sheet.body().length());
+    }
+
+    private Outcome createStudentAndImportFamilies() throws Exception {
+        Map<String,Object> student = new LinkedHashMap<>();
+        student.put("institutionId", institutionId);
+        student.put("fullName", "C11 Lifecycle Student");
+        student.put("admissionDate", LocalDate.now().toString());
+        student.put("sectionId", sectionId);
+        student.put("academicSessionId", academicSessionId);
+        student.put("createLogin", true);
+        student.put("rollNumber", "C11-01");
+        student.put("admissionNumber", "C11-" + runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 10));
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/students",
+                tenantAdminToken, JSON.writeValueAsString(student), Map.of());
+        if (created.statusCode() != 201) return httpOutcome(created, "C4", "First student creation failed.");
+        JsonNode body = JSON.readTree(created.body());
+        studentId = text(body, "id");
+        studentUserId = text(body, "userAccountId");
+        String studentCode = text(body, "studentCode");
+        String temporary = text(body, "temporaryPassword");
+        if (blank(studentId) || blank(studentCode) || blank(temporary))
+            return Outcome.fail(created.statusCode(), "Student response omitted profile ID, student code or one-time password.",
+                    "Check StudentProfileResponse and institution student-login settings.", "C4 owner");
+        studentToken = changePasswordAndGetToken(realm, studentCode, temporary);
+        if (blank(studentToken))
+            return Outcome.blocked(created.statusCode(), "Student profile was created but the student login could not complete the temporary-password change.",
+                    "Verify the local Keycloak username convention for studentCode and retry the student sign-in step.", "C1/C4 owners");
+
+        String kind = type.equals("SCHOOL") ? "STUDENT_FAMILIES_SCHOOL" : "STUDENT_FAMILIES_COLLEGE";
+        HttpResponse<String> template = request("GET", "/api/tenants/" + tenantId + "/import-templates/" + kind,
+                tenantAdminToken, null, Map.of());
+        if (template.statusCode() != 200) return httpOutcome(template, "C1/C4", "Student-family import template retrieval failed.");
+        JsonNode templateBody = JSON.readTree(template.body());
+        JsonNode headerNode = templateBody.get("headers");
+        if (headerNode == null || !headerNode.isArray())
+            return Outcome.fail(template.statusCode(), "Student-family template omitted headers.", "Check ImportTemplateResponse.", "C1 owner");
+        List<String> headers = new ArrayList<>();
+        headerNode.forEach(h -> headers.add(h.asText()));
+        Map<String,String> values = new LinkedHashMap<>();
+        values.put("studentName", "C11 Imported Student");
+        values.put("className", "C11 Class");
+        values.put("programName", "C11 Lifecycle Program");
+        values.put("programYear", "1");
+        values.put("semester", "1");
+        values.put("sectionName", type.equals("SCHOOL") ? "A" : "C11-A");
+        values.put("academicYear", String.valueOf(LocalDate.now().getYear()));
+        values.put("dateOfBirth", type.equals("SCHOOL") ? "2014-05-12" : "2007-05-12");
+        values.put("admissionDate", LocalDate.now().toString());
+        values.put("rollNumber", "C11-IMPORT");
+        values.put("admissionNumber", "C11I" + runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 8));
+        values.put("guardian1Name", "C11 Parent");
+        values.put("guardian1Relation", "Mother");
+        values.put("guardian1Mobile", "+919876543213");
+        values.put("guardian1Email", "c11-parent-" + runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase() + "@example.test");
+        List<String> row = headers.stream().map(h -> values.getOrDefault(h, "")).toList();
+        String csv = String.join(",", headers) + "\n" + String.join(",", row) + "\n";
+        HttpResponse<String> upload = request("POST", "/api/tenants/" + tenantId + "/user-imports",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("csvContent", csv,
+                        "institutionId", institutionId, "importKind", "STUDENT_FAMILIES")), Map.of());
+        if (upload.statusCode() != 202) return httpOutcome(upload, "C1/C4", "Student-family import validation failed.");
+        JsonNode job = JSON.readTree(upload.body());
+        String jobId = text(job, "importJobId");
+        if (blank(jobId) || job.path("validRows").asInt(0) < 1)
+            return Outcome.blocked(upload.statusCode(), "The first student login succeeded, but the student-family CSV row did not validate.",
+                    "Review C1/C4 row errors and align the program/class/section labels with the imported structure before rerunning step 7.",
+                    "C11 owner and C1/C4 owners");
+        HttpResponse<String> started = request("POST", "/api/tenants/" + tenantId + "/imports/" + jobId + "/start",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("importMode", "GOOD_ROWS_ONLY")), Map.of());
+        if (started.statusCode() != 202) return httpOutcome(started, "C1/C4", "Student-family import start failed.");
+        HttpResponse<String> status = request("GET", "/api/tenants/" + tenantId + "/imports/" + jobId,
+                tenantAdminToken, null, Map.of());
+        if (status.statusCode() != 200) return httpOutcome(status, "C1/C4", "Student-family import status lookup failed.");
+        if (!"COMPLETED".equalsIgnoreCase(text(JSON.readTree(status.body()), "status")))
+            return Outcome.blocked(status.statusCode(), "Student-family import has not reached COMPLETED.",
+                    "Wait for the import job to finish, then download its sign-in sheet.", "C1/C4 owners");
+        HttpResponse<String> sheet = request("GET", "/api/tenants/" + tenantId + "/imports/" + jobId + "/sign-in-sheet",
+                tenantAdminToken, null, Map.of());
+        if (sheet.statusCode() != 200) return httpOutcome(sheet, "C1", "Student-family sign-in sheet download failed.");
+        return Outcome.pass(sheet.statusCode(), "studentId=" + studentId + "; studentLogin=PASS; importJobId=" + jobId
+                + "; importedRows=" + text(JSON.readTree(status.body(), "validRows") == null ? JSON.readTree(status.body()) : JSON.readTree(status.body()), "validRows")
+                + "; signInSheetBytes=" + sheet.body().length());
+    }
+
+    private Outcome configureLeavePolicy() throws Exception {
+        String base = "/api/tenants/" + tenantId + "/institutions/" + institutionId + "/staff-leave-policies";
+        HttpResponse<String> current = request("GET", base, tenantAdminToken, null, Map.of());
+        if (current.statusCode() != 200) return httpOutcome(current, "C3", "Staff leave policy list failed.");
+        JsonNode policies = JSON.readTree(current.body());
+        if (!policies.isArray() || policies.isEmpty())
+            return Outcome.blocked(current.statusCode(), "No active staff leave type/policy is available to configure through this API.",
+                    "Create or provision an active STAFF leave_type for this institution through the owning C3 workflow, then rerun step 8.",
+                    "C11 owner and C3 leave-policy owner");
+        JsonNode first = policies.get(0);
+        String leaveTypeId = text(first, "leaveTypeId");
+        if (blank(leaveTypeId)) return Outcome.fail(current.statusCode(), "Existing leave policy response omitted leaveTypeId.",
+                "Check StaffLeavePolicyResponse.", "C3 owner");
+        Map<String,Object> policy = new LinkedHashMap<>();
+        policy.put("leaveTypeId", leaveTypeId);
+        policy.put("staffCategory", "TEACHING");
+        policy.put("daysPerYear", 12);
+        policy.put("daysPerMonth", null);
+        policy.put("leaveYearStartMonth", 1);
+        policy.put("carryForwardLimit", 5);
+        policy.put("encashmentAllowed", false);
+        policy.put("canGoNegative", false);
+        policy.put("documentRequiredAfterDays", 3);
+        policy.put("halfDayAllowed", true);
+        policy.put("countWeekends", false);
+        policy.put("countHolidays", false);
+        HttpResponse<String> saved = request("PUT", base, tenantAdminToken, JSON.writeValueAsString(policy), Map.of());
+        if (saved.statusCode() != 200) return httpOutcome(saved, "C3", "Saving the staff leave policy failed.");
+        return Outcome.pass(saved.statusCode(), "leaveTypeId=" + leaveTypeId + "; staffCategory=TEACHING; daysPerYear=12");
     }
 
     private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
