@@ -4,3 +4,40 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* C12 accessibility baseline: visible keyboard focus, reduced motion and high-contrast support. */
+:where(a, button, input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 3px;
+  scroll-margin-block: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :where(a, button, input, select, textarea, summary, [role="button"]) {
+    text-decoration-thickness: max(1px, 0.08em);
+  }
+
+  :where(input, select, textarea, button) {
+    border-style: solid;
+    border-width: max(1px, var(--control-border-width, 1px));
+  }
+}
+
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+}
+
