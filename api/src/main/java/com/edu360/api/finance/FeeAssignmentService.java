@@ -317,8 +317,7 @@ public class FeeAssignmentService {
     }
 
     /**
-     * Reverses a C16 source charge through the canonical C8 ledger. The source row is
-     * locked and an advisory lock plus the reference narrative make retries idempotent.
+     * Reverses a C16 source charge through the canonical C8 ledger. The source row is locked and a deterministic reference-derived ledger identity plus advisory lock make retries idempotent.
      */
     @Transactional
     public boolean postReversalCredit(UUID tenantId, String sourceType, UUID sourceId,
