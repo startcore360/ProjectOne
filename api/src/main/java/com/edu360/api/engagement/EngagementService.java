@@ -154,10 +154,8 @@ public class EngagementService {
         UUID sectionId=(UUID)enrollment.get("section_id");
         UUID semesterId=(UUID)enrollment.get("semester_id");
         String institutionType=(String)enrollment.get("institution_type");
-        if (actor.userType()==UserType.STUDENT && "SCHOOL".equals(enrollment.get("institution_type"))
-                && !Boolean.TRUE.equals(enrollment.get("student_login_enabled"))) {
-            return null;
-        }
+        if (!studentLoginAllows(actor,(String)enrollment.get("institution_type"),
+                (Boolean)enrollment.get("student_login_enabled"))) return null;
         if (!isEnabled(tenantId,institutionId)) return null;
         permissions.authorize(new RbacPrincipal(tenantId,actor.userAccountId()),"ATTENDANCE_VIEW_OWN",
                 RbacScope.institution(institutionId),RbacTarget.NONE);
@@ -446,6 +444,10 @@ public class EngagementService {
                 || request.month().getDayOfMonth()!=1) {
             throw new IllegalArgumentException("Choose a monthly attendance target from 0 to 100 percent.");
         }
+    }
+
+    static boolean studentLoginAllows(TenantPrincipal actor,String institutionType,Boolean enabled) {
+        return actor.userType()!=UserType.STUDENT || !"SCHOOL".equals(institutionType) || Boolean.TRUE.equals(enabled);
     }
 
     private Streak streak(UUID tenantId,UUID institutionId,String subjectKind,UUID subjectId,String activityKind) {
