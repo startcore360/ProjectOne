@@ -35,6 +35,10 @@ public class BankAccountFieldEncryption {
             @Value("${edu360.security.bank-account.keys:}") String keyRing) {
         this.activeKeyId = activeKeyId == null ? "" : activeKeyId.trim();
         this.keys = parseKeyRing(keyRing);
+        if (!this.activeKeyId.isBlank() && !this.keys.containsKey(this.activeKeyId)) {
+            throw new IllegalStateException(
+                    "The active bank account encryption key ID is not present in the configured key ring. Contact Security/Platform Operations.");
+        }
     }
 
     public String activeKeyId() {
