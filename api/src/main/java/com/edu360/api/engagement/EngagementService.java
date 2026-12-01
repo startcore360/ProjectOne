@@ -49,7 +49,7 @@ public class EngagementService {
     public record StudentView(Streak attendance, Streak homework, Streak library,
             WeeklyGoal weeklyGoal, ClassProgress classProgress, List<Badge> badges) {}
     public record TeacherView(Streak marking, boolean allHomeworkCheckedThisWeek,
-            int classesTakenThisWeek, int homeworkCheckedThisWeek, UUID classSectionRef,
+            int classesTakenThisWeek, int homeworkCheckedThisWeek, int homeworkSubmittedThisWeek, UUID classSectionRef,
             BigDecimal classGoalPercent, List<Badge> badges) {}
     public record ClassSummary(String institutionLabel, String classOrProgram, String sectionOrSemester,
             BigDecimal progressPercent, BigDecimal targetPercent, UUID sectionRef, UUID programRef, UUID semesterRef) {}
@@ -264,7 +264,7 @@ public class EngagementService {
                AND goal_month=date_trunc('month',current_date)::date
             """,rs->rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,classSectionRef);
         return new TeacherView(streak(tenantId,institutionId,"STAFF",actor.userAccountId(),"TEACHER_MARKING"),
-                submitted>0 && graded>=submitted,classesTaken,homeworkChecked,classSectionRef,classGoal,
+                submitted>0 && graded>=submitted,classesTaken,homeworkChecked,Math.toIntExact(submitted),classSectionRef,classGoal,
                 badges(tenantId,institutionId,"STAFF",actor.userAccountId()));
     }
 
