@@ -1,6 +1,8 @@
 package com.edu360.api.engagement;
 
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,7 +44,17 @@ class EngagementServiceTest {
     }
 
     @Test
-    void guardianReadUsesOnlyTheChildResolvedByTheVerifiedLinkAndIgnoresStudentLoginToggle() {
+    void schoolStudentLoginSwitchAppliesOnlyToSchoolStudentAccounts() {
+        TenantPrincipal student=new TenantPrincipal(UUID.randomUUID(),UUID.randomUUID(),UserType.STUDENT,"Student",false);
+        TenantPrincipal guardian=new TenantPrincipal(UUID.randomUUID(),UUID.randomUUID(),UserType.GUARDIAN,"Guardian",false);
+        assertFalse(EngagementService.studentLoginAllows(student,"SCHOOL",false));
+        assertTrue(EngagementService.studentLoginAllows(student,"SCHOOL",true));
+        assertTrue(EngagementService.studentLoginAllows(student,"COLLEGE",false));
+        assertTrue(EngagementService.studentLoginAllows(guardian,"SCHOOL",false));
+    }
+
+    @Test
+    void guardianReadUsesOnlyTheChildResolvedByTheVerifiedLink() {
         UUID tenant=UUID.randomUUID(),guardian=UUID.randomUUID(),requested=UUID.randomUUID();
         UUID verifiedChild=UUID.randomUUID(),institution=UUID.randomUUID(),section=UUID.randomUUID();
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
