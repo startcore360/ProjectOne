@@ -108,9 +108,9 @@ public class EngagementService {
             INSERT INTO app.setting_value
               (tenant_id,setting_value_id,setting_key,scope_level,institution_id,value,version_no,
                status,effective_from,change_reason,created_by,updated_by)
-            VALUES (?,?,?,'INSTITUTION',?,?,?,'ACTIVE',now(),?,?,?)
+            VALUES (?,?,?,'INSTITUTION',?,?::jsonb,?,'ACTIVE',now(),?,?,?)
             """, tenantId, UUID.randomUUID(), SETTING_KEY, institutionId,
-                enabled, nextVersion, "C19 engagement feature switch", actor.userAccountId(), actor.userAccountId());
+                Boolean.toString(enabled), nextVersion, "C19 engagement feature switch", actor.userAccountId(), actor.userAccountId());
         return new FeatureSetting(enabled);
     }
 
