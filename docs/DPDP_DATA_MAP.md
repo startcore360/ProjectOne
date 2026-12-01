@@ -46,8 +46,8 @@ The exact statutory response SLA, request identity-verification standard, commun
 
 - Consent events are stored in `app.community_photo_consent_event`; they are append-only and a later `WITHDRAWN` event supersedes an earlier `GRANTED` event for the relevant scope.
 - The database exposes a current-consent check and guards community/gallery student tags.
-- The current community composer sends an empty student-tag list; it does not yet provide the requested tag picker, audience-limited candidate list, first-name/class display, or pre-submit consent result.
-- The API's existing linked-child consent response includes a full student name. Before using it in a tag picker, replace the display payload with first name and class only, and ensure staff candidate lookup is restricted to the post's resolved audience.
+- The C12 follow-up adds post-composer and event-gallery student-tag pickers. Candidate APIs return only the student reference needed for the write, first name, class/program label and scope-specific guardian-consent result; they do not return full names or contact data.
+- Candidate lookup is restricted to active enrollment in the selected post/event audience and the caller's current role scope. Parent-role lookup is further restricted to that parent's linked children. The API revalidates audience membership and current consent when a tag is written; unconsented candidates are shown with a disabled tag control. The picker, API and tests are written, not verified.
 - DPO/Legal must approve guardian consent text, evidence requirements, age/guardian rules, retention, withdrawal effect on already-published content, and handling of images in backups.
 
 ## 5. OPEN — required human decisions and source gaps
@@ -56,6 +56,6 @@ The exact statutory response SLA, request identity-verification standard, commun
 2. DPO/Legal: approve the lawful-basis/notice matrix, children's photo consent text and evidence, withdrawal behavior, subject-request verification, and response SLA.
 3. DPO/Legal: approve legal-hold placement/release authority, case evidence, and purge behavior after release.
 4. Platform/Security: approve key custody/KMS and run the C12 bank account encryption backfill/cutover before treating legacy payout data as encrypted. The encryption code is written, not verified.
-5. Product/Frontend: implement C18 tag picker and consent preview; ensure first-name/class-only display and audience restriction.
+5. Product/Privacy reviewer: verify the implemented C18 tag picker, consent preview, first-name/class-only display, audience filtering and parent-linked-child restriction against tenant fixtures; confirm consent withdrawal behavior for already-published content.
 6. Security/Platform: finish the source inventory of all direct file-object writers and confirm each uses the scanner. The ClamAV host, certificate/network path, availability and operational owner remain OPEN. Inspect file storage, dispatch provider payload retention, backups, support exports, and analytics for any additional copies not represented in the application schema.
 7. No claim of DPDP compliance is made by this data map. It is a code/schema inventory for DPO review.
