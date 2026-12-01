@@ -288,6 +288,8 @@ export function EngagementOverviewPage() {
   const [disabled,setDisabled]=useState(false);
   const [version,setVersion]=useState(0);
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
+  const allowedActions = useAppSelector((state) => state.tenantPermissions?.current?.allowedActions ?? []);
+  const canManageStructure = allowedActions.includes("STRUCTURE_MANAGE");
   const load=useCallback(async()=>{
     if(!tenantId){setError("Your tenant session is unavailable. Sign in again.");setLoading(false);return;}
     setLoading(true);setError(null);setDenied(false);
