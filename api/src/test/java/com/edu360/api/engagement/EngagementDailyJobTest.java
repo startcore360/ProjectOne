@@ -1,0 +1,56 @@
+package com.edu360.api.engagement;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import com.edu360.api.tenant.TenantRepository;
+
+class EngagementDailyJobTest {
+    @Test
+    void dailyMaterializerPreservesProtectedDaysAndBestStreaksAndIsIdempotent() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        EngagementDailyJob job=new EngagementDailyJob(mock(TenantRepository.class),jdbc,
+                mock(EngagementService.class),mock(PlatformTransactionManager.class));
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),system=UUID.randomUUID();
+
+        job.materializeInstitutionDay(new EngagementDailyJob.InstitutionZone(tenant,institution,"Asia/Kolkata"),
+                LocalDate.of(2026,11,30),ZoneId.of("Asia/Kolkata"),system);
+
+        ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
+        verify(jdbc,times(7)).update(sql.capture(),any(Object[].class));
+        List<String> statements=sql.getAllValues();
+        String attendance=statements.get(0);
+        String homework=statements.get(1);
+        String library=statements.get(2);
+        String teacher=statements.get(3);
+
+        assertTrue(attendance.contains("academic_calendar_event"));
+        assertTrue(attendance.contains("weekly_off_rule"));
+        assertTrue(attendance.contains("ON_APPROVED_LEAVE"));
+        assertTrue(attendance.contains("attendance_medical_exemption"));
+        assertTrue(homework.contains("assignment_kind='HOMEWORK'"));
+        assertTrue(homework.contains("ON_APPROVED_LEAVE"));
+        assertTrue(homework.contains("attendance_medical_exemption"));
+        assertTrue(library.contains("ON_APPROVED_LEAVE"));
+        assertTrue(library.contains("attendance_medical_exemption"));
+        assertTrue(teacher.contains("staff_daily_attendance"));
+        assertTrue(statements.stream().filter(s->s.contains("INSERT INTO app.engagement_daily_activity"))
+                .allMatch(s->s.contains("ON CONFLICT") && s.contains("DO NOTHING")));
+        assertTrue(attendance.contains("greatest(previous_best,CASE WHEN qualifies THEN previous_streak+1 ELSE 0 END)"));
+        assertTrue(homework.contains("greatest(previous_best,CASE WHEN due_count=on_time_count THEN previous_streak+1 ELSE 0 END)"));
+        assertTrue(library.contains("greatest(previous_best,CASE WHEN return_count=on_time_count THEN previous_streak+1 ELSE 0 END)"));
+    }
+}
