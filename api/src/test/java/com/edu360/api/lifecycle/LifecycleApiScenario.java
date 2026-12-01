@@ -1708,16 +1708,49 @@ final class LifecycleApiScenario {
         HttpResponse<String> requestCertificate = request("POST", base + "/requests", tenantAdminToken,
                 JSON.writeValueAsString(Map.of("studentId", studentId, "templateId", templateId,
                         "reason", "C11 transfer certificate request while dues remain")), Map.of());
-        if (requestCertificate.statusCode() >= 400 && requestCertificate.statusCode() < 500
-                && (requestCertificate.body().toLowerCase().contains("due")
-                || requestCertificate.body().toLowerCase().contains("clearance")))
-            return Outcome.pass(requestCertificate.statusCode(), "studentId=" + studentId
-                    + "; transferDuesStructureId=" + transferDuesStructureId
-                    + "; hasDues=true; transferCertificateRefused=true; message=" + safe(requestCertificate.body()));
-        if (requestCertificate.statusCode() >= 200 && requestCertificate.statusCode() < 300)
-            return Outcome.fail(requestCertificate.statusCode(), "Transfer certificate request was accepted while outstanding dues existed.",
+        if (requestCertificate.statusCode() != 201)
+            return httpOutcome(requestCertificate, "C9", "Transfer certificate request did not create a pending request.");
+        JsonNode certificateRequest = JSON.readTree(requestCertificate.body());
+        String certificateRequestId = text(certificateRequest, "requestId");
+        if (blank(certificateRequestId))
+            certificateRequestId = text(certificateRequest, "certificateRequestId");
+        if (blank(certificateRequestId))
+            return Outcome.fail(requestCertificate.statusCode(), "Transfer certificate response omitted request ID.",
+                    "Check CertificateService.Request response.", "C9 owner");
+        if (!"NO_DUES_PENDING".equalsIgnoreCase(text(certificateRequest, "status")))
+            return Outcome.fail(requestCertificate.statusCode(), "Certificate request was not held in NO_DUES_PENDING despite outstanding fees.",
                     "Check CertificateService.request and NoDuesVerificationService guard.", "C9 owner");
-        return httpOutcome(requestCertificate, "C9", "Transfer certificate request failed for a reason other than the expected dues guard.");
+
+        Outcome principalReady = ensurePrincipalToken();
+        if (!"PASS".equals(principalReady.status)) return principalReady;
+        HttpResponse<String> approvalAttempt = request("POST", base + "/requests/" + certificateRequestId + "/approve",
+                principalToken, null, Map.of());
+        if (approvalAttempt.statusCode() != 200)
+            return httpOutcome(approvalAttempt, "C9", "Independent Principal approval attempt did not return the pending no-dues state.");
+        if (!"NO_DUES_PENDING".equalsIgnoreCase(text(JSON.readTree(approvalAttempt.body()), "status")))
+            return Outcome.fail(approvalAttempt.statusCode(), "Principal approval changed the certificate request despite outstanding dues.",
+                    "Keep the request in NO_DUES_PENDING until No-Dues clearance is clear or a separate authorised override is recorded.",
+                    "C9 certificate owner and governance owner");
+
+        HttpResponse<String> prepare = request("POST", base + "/requests/" + certificateRequestId + "/prepare",
+                principalToken, null, Map.of());
+        if (prepare.statusCode() != 400 || !prepare.body().toLowerCase().contains("approved"))
+            return Outcome.fail(prepare.statusCode(), "Transfer certificate preparation was not refused while the request remained NO_DUES_PENDING.",
+                    "CertificateService.prepare must refuse issuance until approval and no-dues clearance are complete.",
+                    "C9 certificate owner");
+        HttpResponse<String> issuances = request("GET", base + "/issuances?institutionId=" + institutionId,
+                tenantAdminToken, null, Map.of());
+        if (issuances.statusCode() != 200) return httpOutcome(issuances, "C9", "Could not verify that no transfer certificate was issued.");
+        JsonNode issued = JSON.readTree(issuances.body());
+        if (issued.isArray()) for (JsonNode item : issued)
+            if (certificateRequestId.equals(text(item, "certificateRequestId")))
+                return Outcome.fail(issuances.statusCode(), "An issuance exists for the transfer certificate request despite outstanding dues.",
+                        "Recheck CertificateService.prepare and no-dues enforcement.", "C9 owner");
+        return Outcome.pass(prepare.statusCode(), "studentId=" + studentId
+                + "; transferDuesStructureId=" + transferDuesStructureId
+                + "; certificateRequestId=" + certificateRequestId
+                + "; requestStatus=NO_DUES_PENDING; independentPrincipalApproval=NO_DUES_PENDING"
+                + "; preparationRefused=true; issuanceCreated=false; message=" + safe(prepare.body()));
     }
 
     private Outcome verifyLibraryFinePosting() throws Exception {
