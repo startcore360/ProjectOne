@@ -30,7 +30,10 @@ export function dashboardReads() {
   }
   const baseUrl = required("BASE_URL").replace(/\/$/, "");
   const tenantId = required("TENANT_ID");
-  const token = required("AUTH_TOKEN");
+  let tokens;
+  try { tokens = JSON.parse(required("AUTH_TOKENS_JSON")); } catch (_) { fail("AUTH_TOKENS_JSON must be a JSON array of bearer tokens."); }
+  if (!Array.isArray(tokens) || tokens.length < 500) fail("Provide at least 500 distinct synthetic-user tokens in AUTH_TOKENS_JSON.");
+  const token = tokens[(__VU - 1) % tokens.length];
   const response = http.get(
     baseUrl + "/v1/tenants/" + tenantId + "/dashboard/summary",
     {
