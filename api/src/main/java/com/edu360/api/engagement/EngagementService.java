@@ -136,7 +136,7 @@ public class EngagementService {
         try {
             enrollment = jdbc.queryForMap("""
                 SELECT e.institution_id,e.section_id,ins.institution_type,
-                       COALESCE(sc.student_login_enabled,true) AS student_login_enabled
+                       COALESCE(sc.student_login_enabled,false) AS student_login_enabled
                   FROM app.student_enrollment e
                   JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
                    AND sec.section_id=e.section_id
