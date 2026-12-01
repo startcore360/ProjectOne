@@ -32,6 +32,7 @@ const StudentSubrecordDetailPage = lazy(() => import("../features/students/pages
 // Lazy-loaded feature pages
 const ChangePasswordPage = lazy(() => import("../features/auth/pages/ChangePasswordPage"));
 const DashboardPage = lazy(() => import("../features/dashboard/pages/DashboardPage"));
+const EngagementOverviewPage = lazy(() => import("../features/dashboard/components/EngagementPanels").then((m) => ({ default: m.EngagementOverviewPage })));
 const ApprovalInboxPage = lazy(() => import("../features/approvals/pages/ApprovalInboxPage"));
 const CommunityPage = lazy(() => import("../features/community/pages/CommunityPage"));
 const RoleDashboardPage = lazy(() => import("../features/role-previews/RoleDashboardPage"));
@@ -345,6 +346,7 @@ export default function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route element={<LazyRouteView />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/engagement" element={<ActionGate anyOf={["ATTENDANCE_VIEW", "HOMEWORK_COMPLIANCE_VIEW", "STAFF_RECORD_VIEW"]}><EngagementOverviewPage /></ActionGate>} />
             <Route path="/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
             <Route path="/community" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.community}><CommunityPage /></ActionGate>} />
             <Route path="/admissions/apply" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicantPortal}><ApplicantPortalPage /></ActionGate>} />
