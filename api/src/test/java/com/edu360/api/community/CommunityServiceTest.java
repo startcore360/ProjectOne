@@ -366,7 +366,7 @@ class CommunityServiceTest {
                 .thenReturn(com.edu360.api.rbac.PermissionDecision.allow());
         when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_APPROVE"),
                 eq(RbacScope.institution(institution)),eq(RbacTarget.of(organiser))))
-                .thenReturn(com.edu360.api.rbac.PermissionDecision.deny());
+                .thenReturn(com.edu360.api.rbac.PermissionDecision.deny("NOT_ALLOWED", "Not permitted."));
         when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
                 "content_type","image/jpeg","scan_status","PENDING","status","ACTIVE"));
 
