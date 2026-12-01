@@ -83,6 +83,98 @@ public class CommunityService {
     }
 
     @Transactional(readOnly=true)
+    public List<Map<String,Object>> studentTagCandidates(RbacPrincipal p,UUID institution,
+            String audienceKind,UUID audienceTargetId) {
+        return resolveStudentTagCandidates(p,institution,audienceKind,audienceTargetId,"COMMUNITY");
+    }
+
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> eventStudentTagCandidates(RbacPrincipal p,UUID institution,UUID event) {
+        authorizeEventManager(p,institution,event);
+        List<Map<String,Object>> rows=jdbc.queryForList(
+                "select audience_kind,audience_target_id from app.event where tenant_id=? and institution_id=? and community_event_id=? and status in('APPROVED','COMPLETED')",
+                p.tenantId(),institution,event);
+        if(rows.isEmpty()) throw new ResourceNotFoundException("The event is unavailable for student tagging. Next: choose an approved or completed event. Contact your institution Admin if the event should be visible.");
+        return resolveStudentTagCandidates(p,institution,String.valueOf(rows.get(0).get("audience_kind")),
+                (UUID)rows.get(0).get("audience_target_id"),"EVENT_GALLERY");
+    }
+
+    private List<Map<String,Object>> resolveStudentTagCandidates(RbacPrincipal p,UUID institution,
+            String audienceKind,UUID audienceTargetId,String consentScope) {
+        requireInstitution(p,institution);
+        audiences.resolve(p,institution);
+        requireAudience(p.tenantId(),institution,audienceKind,audienceTargetId);
+        if(!Set.of("INSTITUTION","STAFF","PARENTS").contains(audienceKind)
+                && !audiences.canSee(p,institution,audienceKind,audienceTargetId))
+            throw new UnauthorizedException("Student tags were not shown because the selected audience is outside your current role scope. Next: choose an assigned audience. Contact your institution Admin if the assignment is incorrect.");
+        if(!Set.of("COMMUNITY","EVENT_GALLERY").contains(consentScope))
+            throw new IllegalArgumentException("The photo-consent scope is invalid. Contact your institution Admin.");
+
+        String audiencePredicate=switch(audienceKind) {
+            case "INSTITUTION" -> "";
+            case "STAFF" -> " AND 1=0";
+            case "PARENTS" -> """
+                 AND EXISTS(SELECT 1 FROM app.student_guardian_link gl
+                              WHERE gl.tenant_id=sp.tenant_id AND gl.student_profile_id=sp.student_profile_id
+                                AND gl.status='ACTIVE')
+                """;
+            case "CLASS" -> " AND sec.class_id=?";
+            case "SECTION" -> " AND e.section_id=?";
+            case "DEPARTMENT" -> " AND pr.department_id=?";
+            case "PROGRAM" -> " AND pr.program_id=?";
+            case "SEMESTER" -> " AND sem.semester_id=?";
+            default -> throw new IllegalArgumentException("Choose a supported student audience.");
+        };
+        String sql="""
+            SELECT sp.student_profile_id,
+                   split_part(btrim(sp.full_name),' ',1) AS first_name,
+                   CASE WHEN inst.institution_type='SCHOOL'
+                        THEN COALESCE(concat_ws(' · ',sc.class_name,sec.section_name),'')
+                        ELSE COALESCE(concat_ws(' · ',pr.program_name,sem.label),pr.program_name,sem.label,'')
+                   END AS class_name,
+                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'"""+consentScope+"""') AS photo_consent
+              FROM app.student_profile sp
+              JOIN app.institution inst ON inst.tenant_id=sp.tenant_id AND inst.institution_id=sp.institution_id
+              JOIN app.student_enrollment e ON e.tenant_id=sp.tenant_id
+                AND e.student_profile_id=sp.student_profile_id AND e.institution_id=sp.institution_id
+              JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
+                AND sec.section_id=e.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id
+                AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id
+                AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id
+                AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id
+                AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+             WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
+               AND e.outcome='IN_PROGRESS' AND e.started_on<=current_date
+               AND (e.ended_on IS NULL OR e.ended_on>=current_date)
+            """+audiencePredicate+"""
+             ORDER BY first_name,class_name
+             LIMIT 500
+            """;
+        List<Object> params=new ArrayList<>();
+        params.add(p.tenantId());params.add(institution);
+        if(Set.of("CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER").contains(audienceKind))
+            params.add(audienceTargetId);
+        return jdbc.queryForList(sql,params.toArray());
+    }
+
+    private void requireStudentTagConsent(RbacPrincipal p,UUID institution,String audienceKind,
+            UUID audienceTargetId,UUID student,String consentScope) {
+        if(student==null) throw new BusinessRuleViolationException("COMMUNITY_STUDENT_TAG_INVALID",
+                "The student tag was not saved because the student reference is missing. Next: choose a student from the audience picker. Contact your institution Admin if the list is incorrect.");
+        Map<String,Object> candidate=resolveStudentTagCandidates(p,institution,audienceKind,audienceTargetId,consentScope)
+                .stream().filter(row->student.equals(row.get("student_profile_id"))).findFirst().orElse(null);
+        if(candidate==null) throw new BusinessRuleViolationException("COMMUNITY_STUDENT_TAG_OUT_OF_AUDIENCE",
+                "The student tag was not saved because the student is outside the post or event audience. Next: choose a student from the current audience picker. Contact your institution Admin if the audience is incorrect.");
+        if(!Boolean.TRUE.equals(candidate.get("photo_consent")))
+            throw new BusinessRuleViolationException("CHILD_PHOTO_CONSENT_REQUIRED",
+                    "The student tag was blocked because current guardian photo consent is missing. Next: ask a linked guardian to grant consent or remove the tag. Contact your institution Admin if the guardian link is incorrect.");
+    }
+
+    @Transactional(readOnly=true)
     public List<Map<String,Object>> linkedChildrenPhotoConsent(RbacPrincipal p,UUID institution){
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||!Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(role))
@@ -150,9 +242,14 @@ public class CommunityService {
             jdbc.update("insert into app.community_post_attachment(tenant_id,community_post_attachment_id,community_post_id,institution_id,file_id,created_by) values(?,?,?,?,?,?)",
                     p.tenantId(),UUID.randomUUID(),id,command.institutionId(),file,p.userAccountId());
         }
-        if(command.studentTags()!=null) for(UUID student:command.studentTags()){
-            jdbc.update("insert into app.community_post_student_tag(tenant_id,community_post_student_tag_id,community_post_id,institution_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
-                    p.tenantId(),UUID.randomUUID(),id,command.institutionId(),student,p.userAccountId());
+        if(command.studentTags()!=null) {
+            if(new HashSet<>(command.studentTags()).size()!=command.studentTags().size())
+                throw new BusinessRuleViolationException("COMMUNITY_STUDENT_TAG_DUPLICATE","The same student was selected more than once. Next: remove duplicate tags and retry.");
+            for(UUID student:command.studentTags()) {
+                requireStudentTagConsent(p,command.institutionId(),command.audienceKind(),command.audienceTargetId(),student,"COMMUNITY");
+                jdbc.update("insert into app.community_post_student_tag(tenant_id,community_post_student_tag_id,community_post_id,institution_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
+                        p.tenantId(),UUID.randomUUID(),id,command.institutionId(),student,p.userAccountId());
+            }
         }
         return Map.of("postId",id,"status",status,"message",command.direct()?"Your post is published because your role permits direct publishing. Next: review it in the selected audience feed. Contact your institution Admin if the audience or visibility is incorrect.":"Your post was submitted because your role requires approval before publishing. Next: wait for the approval decision; it will appear to the selected audience after approval. Contact your institution Admin if the decision is delayed.");
     }
@@ -495,7 +592,12 @@ public class CommunityService {
     @Transactional
     public void tagGalleryStudent(RbacPrincipal p,UUID institution,UUID galleryItem,UUID student){
         Map<String,Object> row=jdbc.queryForMap("select community_event_id from app.community_event_gallery_item where tenant_id=? and institution_id=? and gallery_item_id=?",p.tenantId(),institution,galleryItem);
-        authorizeEventManager(p,institution,(UUID)row.get("community_event_id"));
+        UUID event=(UUID)row.get("community_event_id");
+        authorizeEventManager(p,institution,event);
+        List<Map<String,Object>> eventRows=jdbc.queryForList("select audience_kind,audience_target_id from app.event where tenant_id=? and institution_id=? and community_event_id=?",p.tenantId(),institution,event);
+        if(eventRows.isEmpty()) throw new ResourceNotFoundException("The event is unavailable. Next: refresh the event details. Contact your institution Admin if the event should be visible.");
+        requireStudentTagConsent(p,institution,String.valueOf(eventRows.get(0).get("audience_kind")),
+                (UUID)eventRows.get(0).get("audience_target_id"),student,"EVENT_GALLERY");
         jdbc.update("insert into app.community_event_gallery_student_tag(tenant_id,gallery_student_tag_id,institution_id,gallery_item_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
                 p.tenantId(),UUID.randomUUID(),institution,galleryItem,student,p.userAccountId());
     }
