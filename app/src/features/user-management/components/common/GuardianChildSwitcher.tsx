@@ -3,6 +3,7 @@ import { Badge, Button, EmptyState, ErrorState, Notice, Panel, SelectField, Skel
 import api from "../../../../services/axios";
 import { RolePortalFeed } from "../../../dashboard/components/RolePortalFeed";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
+import { EngagementStudentPanel } from "../../../dashboard/components/EngagementPanels";
 
 export type GuardianChild = {
   studentProfileId: string;
@@ -71,7 +72,12 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
           <SkeletonCard><SkeletonText height="1rem" width="40%" /><SkeletonText height="2.5rem" /></SkeletonCard>
         </div>
       </Panel>
-      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+        {selected && <EngagementStudentPanel
+          endpoint={`/api/tenants/${tenantId}/engagement/guardian/children/${selected.studentProfileId}`}
+          title="Your child's streaks and badges"
+        />}
+      </div>
     </div>
   );
   if (error) return (
