@@ -62,6 +62,10 @@ final class LifecycleApiScenario {
         step(8, "Configure the staff leave policy", List.of(4, 6), this::configureLeavePolicy);
         step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(6), this::createSalaryStructureAndCheckIsolation);
         step(10, "Create timetable draft and publish it", List.of(6), this::createAndPublishTimetable);
+        step(11, "Create fee setup and approve it as a different person", List.of(5, 7), this::createAndApproveFeeStructure);
+        step(12, "Take the first attendance register", List.of(7, 10), this::recordFirstAttendance);
+        step(13, "Assign first student invoice and record payment checkout", List.of(7, 11), this::createFirstStudentInvoiceAndPayment);
+        step(14, "Create, approve and publish the first notice", List.of(5, 11), this::publishFirstNotice);
         blocked(11, "Set up fees and require a different second approver", "C8",
                 "Needs fee heads/structure and a separately provisioned second approver. The first Admin must never approve their own setup.");
         blocked(12, "Record first attendance", "C6",
@@ -723,6 +727,195 @@ final class LifecycleApiScenario {
         HttpResponse<String> saved = request("PUT", base, tenantAdminToken, JSON.writeValueAsString(policy), Map.of());
         if (saved.statusCode() != 200) return httpOutcome(saved, "C3", "Saving the staff leave policy failed.");
         return Outcome.pass(saved.statusCode(), "leaveTypeId=" + leaveTypeId + "; staffCategory=TEACHING; daysPerYear=12");
+    }
+
+    private Outcome createAndApproveFeeStructure() throws Exception {
+        String base = "/api/tenants/" + tenantId;
+        HttpResponse<String> head = request("POST", base + "/fee-heads", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("institutionId", institutionId, "name", "C11 Tuition", "category", "ACADEMIC")), Map.of());
+        if (head.statusCode() != 200 && head.statusCode() != 201) return httpOutcome(head, "C8", "Fee head creation failed.");
+        feeHeadId = text(JSON.readTree(head.body()), "feeHeadId");
+        if (blank(feeHeadId)) return Outcome.fail(head.statusCode(), "Fee head response omitted feeHeadId.",
+                "Check FeeSetupService.createHead response.", "C8 owner");
+        HttpResponse<String> policy = request("POST", base + "/fee-policies/standard", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("institutionId", institutionId, "effectiveFrom", LocalDate.now().toString())), Map.of());
+        if (policy.statusCode() != 200 && policy.statusCode() != 201) return httpOutcome(policy, "C8", "Standard fee policy creation failed.");
+        feePolicyId = text(JSON.readTree(policy.body()), "feePolicyId");
+        if (blank(feePolicyId)) return Outcome.fail(policy.statusCode(), "Fee policy response omitted feePolicyId.",
+                "Check FeeSetupService.createStandardPolicy response.", "C8 owner");
+        Map<String,Object> structure = new LinkedHashMap<>();
+        structure.put("institutionId", institutionId);
+        structure.put("academicSessionId", academicSessionId);
+        if (type.equals("SCHOOL")) structure.put("classId", classId);
+        else {
+            structure.put("programYearId", programYearId);
+            structure.put("semesterId", null);
+        }
+        structure.put("feePolicyId", feePolicyId);
+        structure.put("appliesFromDate", LocalDate.now().toString());
+        structure.put("lines", List.of(Map.of("feeHeadId", feeHeadId, "amount", 1000)));
+        structure.put("installments", List.of(Map.of("installmentNo", 1,
+                "dueDate", LocalDate.now().plusDays(1).toString(), "amount", 1000)));
+        HttpResponse<String> created = request("POST", base + "/fee-structures", tenantAdminToken,
+                JSON.writeValueAsString(structure), Map.of());
+        if (created.statusCode() != 200) return httpOutcome(created, "C8", "Fee structure creation failed.");
+        feeStructureId = text(JSON.readTree(created.body()), "feeStructureId");
+        if (blank(feeStructureId)) return Outcome.fail(created.statusCode(), "Fee structure response omitted feeStructureId.",
+                "Check FeeStructureService.create.", "C8 owner");
+
+        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        Map<String,Object> approver = new LinkedHashMap<>();
+        approver.put("staffCode", "C11M" + suffix.substring(0, 8));
+        approver.put("fullName", "C11 Independent Fee and Payroll Approver");
+        approver.put("officialEmail", "c11-manager-" + suffix + "@example.test");
+        approver.put("initialRoleCode", "MANAGEMENT");
+        approver.put("employmentStatus", "ACTIVE");
+        approver.put("staffCategory", "NON_TEACHING");
+        approver.put("joinedOn", LocalDate.now().toString());
+        HttpResponse<String> manager = request("POST", base + "/staff", tenantAdminToken,
+                JSON.writeValueAsString(approver), Map.of());
+        if (manager.statusCode() != 201) return httpOutcome(manager, "C3", "Independent Management approver creation failed.");
+        JsonNode managerBody = JSON.readTree(manager.body());
+        secondApproverUserId = text(managerBody.path("login"), "userAccountId");
+        String managerTemporary = text(managerBody.path("login"), "temporaryPassword");
+        if (blank(secondApproverUserId) || blank(managerTemporary))
+            return Outcome.fail(manager.statusCode(), "Independent approver onboarding omitted user ID or temporary password.",
+                    "Check StaffOnboardingResponse.", "C3 owner");
+        secondApproverToken = changePasswordAndGetToken(realm, "c11-manager-" + suffix + "@example.test", managerTemporary);
+        if (blank(secondApproverToken)) return Outcome.fail(manager.statusCode(), "Second approver could not sign in with a fresh token.",
+                "Verify Keycloak user provisioning and password change.", "C1/C3 owners");
+
+        HttpResponse<String> submitted = request("POST", base + "/fee-structures/" + feeStructureId + "/submit",
+                tenantAdminToken, null, Map.of());
+        if (submitted.statusCode() != 200) return httpOutcome(submitted, "C8", "Fee structure submission failed.");
+        feeApprovalRequestId = text(JSON.readTree(submitted.body()), "approvalRequestId");
+        if (blank(feeApprovalRequestId)) return Outcome.fail(submitted.statusCode(), "Fee structure submission omitted approvalRequestId.",
+                "Check FeeStructureService.submit.", "C8 owner");
+        HttpResponse<String> selfDecision = request("POST", base + "/approval-requests/" + feeApprovalRequestId + "/decisions",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED",
+                        "remark", "C11 self-approval security assertion")), Map.of());
+        boolean selfApprovalRefused = selfDecision.statusCode() == 400 || selfDecision.statusCode() == 403;
+        if (!selfApprovalRefused)
+            return Outcome.fail(selfDecision.statusCode(), "Fee preparer was not refused when attempting to approve their own fee setup.",
+                    "Enforce the no-self-approval rule in the approval workflow; do not change it in C11.",
+                    "C8 owner and approval-governance owner");
+        HttpResponse<String> decision = request("POST", base + "/approval-requests/" + feeApprovalRequestId + "/decisions",
+                secondApproverToken, JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED",
+                        "remark", "Independent C11 fee approval")), Map.of());
+        if (decision.statusCode() != 200) return httpOutcome(decision, "C8", "Independent second-person fee approval failed.");
+        return Outcome.pass(decision.statusCode(), "feeStructureId=" + feeStructureId + "; approvalRequestId="
+                + feeApprovalRequestId + "; selfApprovalRefused=true; secondApproverUserId=" + secondApproverUserId
+                + "; decision=" + text(JSON.readTree(decision.body()), "subjectNewStatus"));
+    }
+
+    private Outcome recordFirstAttendance() throws Exception {
+        String rosterPath = "/api/tenants/" + tenantId + "/attendance/sections/" + sectionId
+                + "/roster?institutionId=" + institutionId + "&date=" + LocalDate.now();
+        HttpResponse<String> roster = request("GET", rosterPath, tenantAdminToken, null, Map.of());
+        if (roster.statusCode() != 200) return httpOutcome(roster, "C6", "Attendance roster retrieval failed.");
+        JsonNode rows = JSON.readTree(roster.body());
+        if (!rows.isArray() || rows.isEmpty())
+            return Outcome.blocked(roster.statusCode(), "No enrolled students were returned for the section attendance roster.",
+                    "Complete student enrolment in step 7 before taking attendance.", "C4/C6 owners");
+        List<Map<String,Object>> entries = new ArrayList<>();
+        for (JsonNode row : rows) {
+            String id = text(row, "enrollmentId");
+            if (!blank(id)) {
+                if (enrollmentId == null) enrollmentId = id;
+                entries.add(Map.of("enrollmentId", id, "status", "PRESENT"));
+            }
+        }
+        if (entries.isEmpty()) return Outcome.blocked(roster.statusCode(), "Roster rows did not include enrollmentId.",
+                "Check AttendanceService.roster response contract.", "C6 owner");
+        Map<String,Object> session = new LinkedHashMap<>();
+        session.put("institutionId", institutionId);
+        session.put("sectionId", sectionId);
+        session.put("timetableSlotId", timetableSlotId);
+        session.put("subjectAllocationId", subjectAllocationId);
+        session.put("attendanceDate", LocalDate.now().toString());
+        session.put("sessionKind", "DAILY");
+        session.put("notHeld", false);
+        session.put("entries", entries);
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/attendance/sessions",
+                tenantAdminToken, JSON.writeValueAsString(session), Map.of());
+        if (created.statusCode() != 201) return httpOutcome(created, "C6", "First attendance session creation failed.");
+        attendanceSessionId = text(JSON.readTree(created.body()), "attendanceSessionId");
+        if (blank(attendanceSessionId)) return Outcome.fail(created.statusCode(), "Attendance session response omitted attendanceSessionId.",
+                "Check AttendanceService.createSession response.", "C6 owner");
+        return Outcome.pass(created.statusCode(), "attendanceSessionId=" + attendanceSessionId + "; enrollmentId="
+                + enrollmentId + "; presentEntries=" + entries.size());
+    }
+
+    private Outcome createFirstStudentInvoiceAndPayment() throws Exception {
+        if (blank(enrollmentId) || blank(feeStructureId))
+            return Outcome.blocked("Student enrollment or approved fee structure ID is unavailable.",
+                    "Complete steps 7, 11 and 12 before assigning a fee invoice.", "C4/C6/C8 owners");
+        HttpResponse<String> assigned = request("POST", "/api/tenants/" + tenantId + "/fee-structures/"
+                + feeStructureId + "/assignments", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("enrollmentIds", List.of(enrollmentId))), Map.of());
+        if (assigned.statusCode() != 200) return httpOutcome(assigned, "C8", "Fee assignment to first student failed.");
+        HttpResponse<String> accounts = request("GET", "/api/tenants/" + tenantId + "/me/student-fee-accounts",
+                studentToken, null, Map.of());
+        if (accounts.statusCode() != 200) return httpOutcome(accounts, "C8", "Student fee-account read failed.");
+        JsonNode list = JSON.readTree(accounts.body());
+        if (!list.isArray() || list.isEmpty()) return Outcome.blocked(accounts.statusCode(),
+                "Fee structure was assigned, but the student self-service account list is empty.",
+                "Confirm the fee assignment and student account mapping before checkout.", "C8 owner");
+        studentFeeAccountId = text(list.get(0), "studentFeeAccountId");
+        HttpResponse<String> invoices = request("GET", "/api/tenants/" + tenantId + "/student-fee-accounts/"
+                + studentFeeAccountId + "/invoices", studentToken, null, Map.of());
+        if (invoices.statusCode() != 200) return httpOutcome(invoices, "C8", "Student invoice list failed.");
+        JsonNode invoiceList = JSON.readTree(invoices.body());
+        if (!invoiceList.isArray() || invoiceList.isEmpty()) return Outcome.blocked(invoices.statusCode(),
+                "Fee assignment did not produce an invoice/installment for the student.",
+                "Check fee assignment invoice generation in C8.", "C8 owner");
+        JsonNode first = invoiceList.get(0);
+        studentInvoiceId = text(first, "studentInstallmentId");
+        String checkoutInstallment = text(first, "studentInstallmentId");
+        if (blank(studentFeeAccountId) || blank(checkoutInstallment))
+            return Outcome.fail(invoices.statusCode(), "Fee account or installment response omitted its identifier.",
+                    "Check FeeReadService invoice response.", "C8 owner");
+        HttpResponse<String> checkout = request("POST", "/api/tenants/" + tenantId + "/payments/checkout",
+                studentToken, JSON.writeValueAsString(Map.of("studentFeeAccountId", studentFeeAccountId,
+                        "installmentIds", List.of(checkoutInstallment), "provider", "RAZORPAY",
+                        "requestKey", "c11-payment-" + runId)), Map.of());
+        if (checkout.statusCode() != 200)
+            return Outcome.blocked(checkout.statusCode(), "Student invoice was created, but payment checkout could not be started.",
+                    "Configure a local payment-provider test credential or use the documented sandbox callback to complete payment.",
+                    "C8 payment integration owner");
+        return Outcome.pass(checkout.statusCode(), "studentFeeAccountId=" + studentFeeAccountId
+                + "; studentInstallmentId=" + checkoutInstallment + "; paymentId="
+                + text(JSON.readTree(checkout.body()), "paymentId") + "; checkoutCreated=true");
+    }
+
+    private Outcome publishFirstNotice() throws Exception {
+        if (blank(secondApproverToken))
+            return Outcome.blocked("The independent approver token was not created in step 11.",
+                    "Complete step 11's second-person user provisioning before publishing a notice.", "C3/C18 owners");
+        Map<String,Object> notice = new LinkedHashMap<>();
+        notice.put("institutionId", institutionId);
+        notice.put("title", "C11 first lifecycle notice");
+        notice.put("body", "This is the first notice in the C11 throwaway tenant acceptance journey.");
+        notice.put("targetRoles", List.of("STUDENT", "GUARDIAN", "TEACHER"));
+        notice.put("targetKind", "INSTITUTION");
+        notice.put("urgent", false);
+        notice.put("requiresAcknowledgment", false);
+        notice.put("audienceKind", "INSTITUTION");
+        notice.put("approvalRequired", true);
+        HttpResponse<String> draft = request("POST", "/api/tenants/" + tenantId + "/notice-bulletins/drafts",
+                tenantAdminToken, JSON.writeValueAsString(notice), Map.of());
+        if (draft.statusCode() != 201) return httpOutcome(draft, "C18", "First notice draft creation failed.");
+        String noticeId = text(JSON.readTree(draft.body()), "noticeId");
+        if (blank(noticeId)) return Outcome.fail(draft.statusCode(), "Notice draft response omitted noticeId.",
+                "Check NoticeBulletinService.saveNoticeDraft.", "C18 owner");
+        HttpResponse<String> approved = request("POST", "/api/tenants/" + tenantId + "/notice-bulletins/"
+                + noticeId + "/approve?institutionId=" + institutionId, secondApproverToken,
+                JSON.writeValueAsString(Map.of("reason", "Independent C11 notice approval")), Map.of());
+        if (approved.statusCode() != 200) return httpOutcome(approved, "C18", "Independent notice approval failed.");
+        HttpResponse<String> published = request("POST", "/api/tenants/" + tenantId + "/notice-bulletins/"
+                + noticeId + "/publish?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
+        if (published.statusCode() != 200) return httpOutcome(published, "C18", "First notice publish failed.");
+        return Outcome.pass(published.statusCode(), "noticeId=" + noticeId + "; approvedByDifferentUser=true; published=true");
     }
 
     private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
