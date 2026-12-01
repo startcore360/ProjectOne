@@ -238,6 +238,42 @@ class GuardianLinkControllerTest {
     }
 
     @Test
+    @DisplayName("C17: student feed refuses an enrollment at an institution outside the active role")
+    void c17_studentFeedDeniesForeignInstitution() {
+        UUID studentUser=UUID.randomUUID();
+        UUID foreignInstitution=UUID.randomUUID();
+        StudentProfile own=new StudentProfile(UUID.randomUUID(),t.tenantId,inst,studentUser,"STU-OWN","ACTIVE");
+        when(portalStudents.findByTenantIdAndUserAccountId(t.tenantId,studentUser)).thenReturn(Optional.of(own));
+        when(portalJdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
+                "enrollment_id",UUID.randomUUID(),"section_id",UUID.randomUUID(),
+                "institution_id",foreignInstitution,"institution_type","COLLEGE","student_login_enabled",true));
+        when(portalPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,studentUser,UserType.STUDENT,"Student",false);
+
+        assertThatThrownBy(() -> portalController.studentFeed(t.tenantId,"timetable",t.auth(signedIn)))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("another institution");
+        verify(portalJdbc,org.mockito.Mockito.never()).queryForList(anyString(),any(Object[].class));
+    }
+
+    @Test
+    @DisplayName("C17: teacher feed refuses an active assignment at a second institution outside the active role")
+    void c17_teacherFeedDeniesForeignInstitutionAssignment() {
+        UUID teacherUser=UUID.randomUUID();
+        UUID foreignInstitution=UUID.randomUUID();
+        when(portalJdbc.queryForList(anyString(),eq(UUID.class),any(Object[].class)))
+                .thenReturn(List.of(inst,foreignInstitution));
+        when(portalPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,teacherUser,UserType.STAFF,"Teacher",false);
+
+        assertThatThrownBy(() -> portalController.teacherFeed(t.tenantId,"timetable",t.auth(signedIn)))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("another institution");
+        verify(portalPermissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
+        verify(portalJdbc,org.mockito.Mockito.never()).queryForList(anyString(),any(Object[].class));
+    }
+
+    @Test
     @DisplayName("C17: forged guardian child reference is refused before any child read")
     void c17_guardianForgedChildReferenceIsRefused() {
         UUID guardianUser=UUID.randomUUID(), forgedStudent=UUID.randomUUID();
