@@ -72,7 +72,7 @@ final class LifecycleApiScenario {
         step(13, "Assign first student invoice and record payment checkout", List.of(11, 12), this::createFirstStudentInvoiceAndPayment);
         step(14, "Create, approve and publish the first notice", List.of(5), this::publishFirstNotice);
         step(15, "Suspend tenant and prove tenant users receive a plain refusal", List.of(5), this::suspendTenantAndAssertRefusal);
-        step(16, "Renew tenant subscription", List.of(14), this::renewTenant);
+        step(16, "Renew tenant subscription", List.of(15), this::renewTenant);
         step(17, "Reach the plan student limit and refuse the next student", List.of(5, 15), this::assertStudentPlanLimit);
         step(18, "Request export, require separate DPO approval and verify tenant-only export", List.of(15), this::requestAndApproveTenantExport);
         step(19, "Run payroll with a second approver and generate the staff payslip", List.of(5, 15), this::runPayrollWithSecondApprover);
@@ -228,12 +228,24 @@ final class LifecycleApiScenario {
                 && probe.body().toLowerCase().contains("approver")
                 && probe.body().toLowerCase().contains("configure an active leave approver");
         String finding = refused && plainMessage && principalMissing && ownerAndActionPresent ? "PASS" : "FAIL";
+        String findingReason = finding.equals("PASS")
+                ? "Platform tenant activation was refused before first-Admin sign-in because the Principal leave approver was missing; the refusal message and readiness action/contact were present."
+                : "The pre-first-Admin activation attempt did not satisfy all expected refusal, Principal-approver blocker, plain-message and readiness action/contact assertions.";
+        String findingNext = finding.equals("PASS")
+                ? "Continue the approved setup order: first Admin changes the temporary password, creates the first staff member and configures the Principal's-leave approver, then the platform owner retries activation."
+                : "Review the activation response and readiness blockers; restore the pre-sign-in Principal-approver gate and actionable user-facing guidance without weakening the statutory guard.";
+        String findingContact = principalBlocker == null ? "C1 platform lifecycle owner and C3 leave-approver owner"
+                : text(principalBlocker, "requiredRole") + " via " + text(principalBlocker, "resolutionPath");
         String fields = "invoiceId=" + invoiceId + "; preAdminActivationHttp=" + probe.statusCode()
-                + "; productFinding=" + finding + "; plainMessage=" + plainMessage
+                + "; productFinding=" + finding + "; productFindingReason=" + findingReason
+                + "; productFindingNext=" + findingNext + "; productFindingContact=" + findingContact
+                + "; plainMessage=" + plainMessage
                 + "; principalApproverBlocker=" + principalMissing + "; readinessRequiredRoleAndResolution=" + ownerAndActionPresent
                 + "; contactRole=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "requiredRole"))
                 + "; nextAction=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "resolutionLabel"))
                 + "; resolutionPath=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "resolutionPath"))
+                + "; platformGuard=TenantManagementService.java:1172-1188,1258-1264"
+                + "; separateInstitutionApprovalGuard=ApprovalInboxService.java:498-502"
                 + "; findingMessage=" + safe(probe.body());
         return Outcome.pass(payment.statusCode(), fields);
     }
