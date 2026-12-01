@@ -4174,6 +4174,13 @@ html:has(.app-shell) .app-modal__body > form > div[style*="margin"],
 .app-engagement__class-heading strong {
   overflow-wrap: anywhere;
 }
+.app-engagement__class-heading small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+  font-weight: 400;
+}
 .app-engagement__switch-state {
   display: inline-block;
   margin-inline-start: var(--space-2);
