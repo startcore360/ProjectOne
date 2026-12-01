@@ -49,7 +49,7 @@ final class LifecycleApiScenario {
     private String studentToken, parentToken, studentId, studentUserId, otherStudentId;
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
-    private String promotionTargetSessionId, promotionTargetProgramYearId, promotionTargetSemesterId, promotionTargetClassId;
+    private String promotionTargetSessionId, promotionTargetProgramYearId, promotionTargetSemesterId, promotionTargetClassId, promotionTargetSectionId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
     private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId, renewalInvoiceId, secondApproverStaffId;
     private String principalToken, principalStaffId, parentEmail, parentMobile, forgedStudentId, libraryBookId, libraryCopyId, libraryCirculationId;
@@ -1377,6 +1377,9 @@ final class LifecycleApiScenario {
                     JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "classId", nextClassId,
                             "sectionName", "A", "capacity", 30)), Map.of());
             if (nextSection.statusCode() != 201) return httpOutcome(nextSection, "C2", "Next class section creation failed.");
+            promotionTargetSectionId = text(JSON.readTree(nextSection.body()), "sectionId");
+            if (blank(promotionTargetSectionId)) return Outcome.fail(nextSection.statusCode(),
+                    "Next School Section response omitted sectionId.", "Check SectionResponse.", "C2 owner");
         } else {
             HttpResponse<String> nextProgramYear = request("POST", "/api/tenants/" + tenantId + "/institutions/"
                     + institutionId + "/programs/" + programId + "/years", tenantAdminToken,
@@ -1397,6 +1400,9 @@ final class LifecycleApiScenario {
                     JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "semesterId", nextSemesterId,
                             "sectionName", "C11-A", "capacity", 30)), Map.of());
             if (nextSection.statusCode() != 201) return httpOutcome(nextSection, "C2", "Next Program Year section creation failed.");
+            promotionTargetSectionId = text(JSON.readTree(nextSection.body()), "sectionId");
+            if (blank(promotionTargetSectionId)) return Outcome.fail(nextSection.statusCode(),
+                    "Next College Section response omitted sectionId.", "Check SectionResponse.", "C2 owner");
         }
 
         HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/promotion-runs",
@@ -1443,6 +1449,10 @@ final class LifecycleApiScenario {
         if (type.equals("SCHOOL") && blank(promotionTargetClassId))
             return Outcome.blocked(preview.statusCode(), "The School promotion target Class was not created.",
                     "Complete C2 next-Class and Section setup before applying promotion.", "C2 owner");
+        if (!targetSection.equals(promotionTargetSectionId))
+            return Outcome.blocked(preview.statusCode(), "The C15 preview targetSectionId does not match the C11-created next-year section.",
+                    "Align C15 target-section mapping with the C2-created next Class/Program Year section before applying promotion.",
+                    "C15 promotion owner and C2 structure owner");
 
         HttpResponse<String> submitted = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/submission", tenantAdminToken, null, Map.of());
@@ -1516,8 +1526,8 @@ final class LifecycleApiScenario {
         } else {
             classId = promotionTargetClassId;
         }
-        return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; previewDecision=PROMOTE"
-                + "; applied=true; newYearAttendance=true; undoStatus=" + undoStatus + "; blockedItems=" + blocked
+        return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; previewDecision=PROMOTE; targetSessionId=" + promotionTargetSessionId
+                + "; targetSectionId=" + promotionTargetSectionId + "; applied=true; newYearAttendance=true; undoStatus=" + undoStatus + "; blockedItems=" + blocked
                 + "; studentStillInTargetSection=true; message=" + safeEvidence(undoMessage));
     }
 
