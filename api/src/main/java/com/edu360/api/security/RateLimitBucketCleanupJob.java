@@ -2,23 +2,22 @@ package com.edu360.api.security;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Removes expired rate-limit counters; the database function owns the privileged table delete. */
+/** Removes expired rate-limit counters through the shared platform database function. */
 @Component
 public class RateLimitBucketCleanupJob {
     private static final Logger log = LoggerFactory.getLogger(RateLimitBucketCleanupJob.class);
-    private final JdbcTemplate jdbc;
+    private final RateLimitService rateLimits;
 
-    public RateLimitBucketCleanupJob(JdbcTemplate jdbc) {
-        this.jdbc = jdbc;
+    public RateLimitBucketCleanupJob(RateLimitService rateLimits) {
+        this.rateLimits = rateLimits;
     }
 
     @Scheduled(cron = "0 */30 * * * *", zone = "UTC")
     public void removeExpiredBuckets() {
-        Long removed = jdbc.queryForObject("SELECT platform.fn_rate_limit_cleanup()", Long.class);
-        log.info("Expired rate-limit buckets removed: {}", removed == null ? 0 : removed);
+        long removed = rateLimits.cleanupExpiredBuckets();
+        log.info("Expired rate-limit buckets removed: {}", removed);
     }
 }
