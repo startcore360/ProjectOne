@@ -154,8 +154,23 @@ final class LifecycleApiScenario {
         for (JsonNode candidate : planList)
             if (candidate.hasNonNull("planName") && candidate.get("planName").asText().toLowerCase().contains(planWord))
                 matchingPlans.add(candidate);
-        JsonNode selectedPlan = matchingPlans.isEmpty() ? planList.get(0) : matchingPlans.stream()
-                .min(java.util.Comparator.comparingInt(p -> p.path("maxStudents").asInt(Integer.MAX_VALUE))).orElse(planList.get(0));
+        JsonNode selectedPlan = matchingPlans.isEmpty() ? planList.get(0) : matchingPlans.get(0);
+        JsonNode smallCapPlan = null;
+        int bestSmallCap = 0;
+        for (JsonNode candidate : matchingPlans) {
+            int cap = candidate.path("maxStudents").asInt(0);
+            if (cap >= 2 && cap <= 5 && cap > bestSmallCap) {
+                smallCapPlan = candidate;
+                bestSmallCap = cap;
+            }
+        }
+        if (smallCapPlan != null) {
+            selectedPlan = smallCapPlan;
+        } else if (!matchingPlans.isEmpty()) {
+            selectedPlan = matchingPlans.stream()
+                    .min(java.util.Comparator.comparingInt(p -> p.path("maxStudents").asInt(Integer.MAX_VALUE)))
+                    .orElse(planList.get(0));
+        }
         tenantStudentLimit = selectedPlan.path("maxStudents").isNumber() ? selectedPlan.path("maxStudents").asInt() : null;
 
         String compact = runId.toLowerCase().replaceAll("[^a-z0-9]", "");
