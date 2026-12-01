@@ -226,6 +226,8 @@ final class LifecycleApiScenario {
         String fields = "invoiceId=" + invoiceId + "; preAdminActivationHttp=" + probe.statusCode()
                 + "; productFinding=" + finding + "; plainMessage=" + plainMessage
                 + "; principalApproverBlocker=" + principalMissing + "; readinessRequiredRoleAndResolution=" + ownerAndActionPresent
+                + "; contactRole=" + (blockers != null && blockers.isArray() && !blockers.isEmpty() ? text(blockers.get(0), "requiredRole") : "not-returned")
+                + "; nextAction=" + (blockers != null && blockers.isArray() && !blockers.isEmpty() ? text(blockers.get(0), "resolutionLabel") : "not-returned")
                 + "; findingMessage=" + safe(probe.body());
         return Outcome.pass(payment.statusCode(), fields);
     }
