@@ -232,7 +232,7 @@ final class LifecycleApiScenario {
                 JSON.writeValueAsString(Map.of("currentPassword", firstAdminTemporaryPassword, "newPassword", replacement)), Map.of());
         if (changed.statusCode() < 200 || changed.statusCode() >= 300)
             return httpOutcome(changed, "C1", "First Admin password change failed.");
-        token(realm, firstAdminEmail, replacement);
+        tenantAdminToken = token(realm, firstAdminEmail, replacement);
         return Outcome.pass(changed.statusCode(), "firstAdminLogin=PASS; passwordChanged=true; freshLogin=PASS; credentials redacted");
     }
 
@@ -240,7 +240,38 @@ final class LifecycleApiScenario {
         HttpResponse<String> response = request("GET", "/api/platform/tenants/" + tenantId + "/provisioning",
                 platformToken, null, Map.of());
         if (response.statusCode() != 200) return httpOutcome(response, "C1", "Setup guide request failed.");
-        return Outcome.pass(response.statusCode(), "tenantId=" + tenantId + "; provisioningResponse=received");
+        String detail = "tenantId=" + tenantId + "; provisioningResponse=received";
+        if (!blank(tenantAdminToken)) {
+            HttpResponse<String> dashboard = request("GET", "/api/tenants/" + tenantId + "/dashboard/summary",
+                    tenantAdminToken, null, Map.of());
+            if (dashboard.statusCode() == 200) {
+                JsonNode setup = JSON.readTree(dashboard.body()).get("setup");
+                if (setup != null && setup.isArray() && !setup.isEmpty()) {
+                    List<String> labels = new ArrayList<>();
+                    for (JsonNode item : setup) if (item.hasNonNull("label")) labels.add(item.get("label").asText());
+                    boolean schoolLabels = labels.contains("Class and Section") && labels.contains("Subjects");
+                    boolean collegeLabels = labels.contains("Program") && labels.contains("Semester") && labels.contains("Courses");
+                    boolean wrongSchoolLabels = labels.contains("Program") || labels.contains("Semester") || labels.contains("Courses");
+                    boolean wrongCollegeLabels = labels.contains("Class and Section") || labels.contains("Subjects");
+                    if (type.equals("SCHOOL") && (!schoolLabels || wrongSchoolLabels))
+                        return Outcome.fail(dashboard.statusCode(), "School dashboard setup labels did not use Class and Section and Subjects exclusively: " + labels,
+                                "Correct the school dashboard terminology in the owning chunk; C11 must not change production labels.",
+                                "C11 owner and C2/dashboard owner");
+                    if (type.equals("COLLEGE") && (!collegeLabels || wrongCollegeLabels))
+                        return Outcome.fail(dashboard.statusCode(), "College dashboard setup labels did not use Program, Semester and Courses exclusively: " + labels,
+                                "Correct the college dashboard terminology in the owning chunk; C11 must not change production labels.",
+                                "C11 owner and C2/dashboard owner");
+                    detail += "; dashboardLabels=" + labels;
+                } else {
+                    detail += "; dashboardLabels=not-returned";
+                }
+            } else {
+                return httpOutcome(dashboard, "C2", "Tenant dashboard summary could not be read for institution terminology assertion.");
+            }
+        } else {
+            detail += "; dashboardLabels=BLOCKED-first-admin-token-unavailable";
+        }
+        return Outcome.pass(response.statusCode(), detail);
     }
 
     private String token(String tokenRealm, String username, String password) throws Exception {
@@ -313,7 +344,7 @@ final class LifecycleApiScenario {
             JsonNode node = JSON.readTree(raw);
             if (node == null || !node.isObject()) return "";
             List<String> keys = List.of("tenantId", "tenantName", "tenantType", "state", "planId", "invoiceId",
-                    "keycloakRealm", "rowVersion", "status", "errorCode", "message");
+                    "keycloakRealm", "rowVersion", "status", "errorCode");
             List<String> values = new ArrayList<>();
             for (String key : keys) if (node.hasNonNull(key)) values.add(key + "=" + safe(node.get(key).asText()));
             return String.join("; ", values);
