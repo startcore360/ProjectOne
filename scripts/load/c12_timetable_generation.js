@@ -49,7 +49,11 @@ export default function () {
   );
   check(response, {
     "40-section x 40-teacher solver accepted": (r) => r.status === 201,
-    "solver returned a result payload": (r) => Boolean(r.body && r.body.length > 0),
+    "solver returned a run identifier": (r) => r.status === 201 && Boolean(r.json("generation_run_id")),
+    "solver returned placement and unplaced counts": (r) => r.status === 201
+      && Number.isFinite(Number(r.json("placed_period_count")))
+      && Number.isFinite(Number(r.json("unplaced_period_count"))),
+    "solver returned explicit constraint report": (r) => r.status === 201 && Boolean(r.json("report_json")),
   });
   if (response.status !== 201) fail("Timetable generation did not return CREATED.");
   sleep(1);
