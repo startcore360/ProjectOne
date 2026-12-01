@@ -1,5 +1,6 @@
 package com.edu360.api.community;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -406,7 +407,7 @@ public class CommunityService {
         int n=jdbc.update("update app.event_rsvp set status='CANCELLED',waitlist_position=NULL,cancelled_at=?,updated_at=?,updated_by=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
                 Instant.now(),Instant.now(),p.userAccountId(),p.tenantId(),institution,event,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("Your registration was not cancelled because no active RSVP was found. Next: refresh the event details and check your registration status. Contact your institution Admin if it is still shown as active.");
-        if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED");
+        if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED",p.userAccountId());
     }
 
     @Transactional
@@ -421,9 +422,13 @@ public class CommunityService {
                 rs->{List<UUID> values=new ArrayList<>();while(rs.next())values.add(rs.getObject(1,UUID.class));return values;},
                 p.tenantId(),institution,event);
         if(recipients.isEmpty()) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NO_CONFIRMED_RSVPS","Reminders were not queued because the event has no confirmed attendees. Next: check the RSVP list and retry when registrations are confirmed. Contact your institution Admin if the list is incorrect.");
-        for(UUID recipient:recipients) jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_REMINDER')",
-                p.tenantId(),UUID.randomUUID(),institution,event,recipient);
-        if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"EVENT_REMINDER");
+        for(UUID recipient:recipients) {
+            UUID notificationId=UUID.nameUUIDFromBytes(("EDU360_C18_EVENT_REMINDER_V1:"+p.tenantId()+":"+event+":"+recipient)
+                    .getBytes(StandardCharsets.UTF_8));
+            jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_REMINDER') on conflict(tenant_id,notification_id) do nothing",
+                    p.tenantId(),notificationId,institution,event,recipient);
+        }
+        if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"EVENT_REMINDER",p.userAccountId());
     }
 
     @Transactional(readOnly=true)
