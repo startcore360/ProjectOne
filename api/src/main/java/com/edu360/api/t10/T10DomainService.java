@@ -1145,8 +1145,11 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
         String creditOutcome="No C8 credit was posted because the waiver was rejected.";
         if(approved) {
             Map<String,Object> fine=jdbc.query("""
-                SELECT amount,amount_paid,waived_amount,borrower_role FROM app.library_fine
-                 WHERE id=? AND tenant_id=? AND institution_id=? FOR UPDATE
+                SELECT f.amount,f.amount_paid,f.waived_amount,c.borrower_role
+                  FROM app.library_fine f
+                  JOIN app.book_circulation c
+                    ON c.tenant_id=f.tenant_id AND c.institution_id=f.institution_id AND c.id=f.circulation_id
+                 WHERE f.id=? AND f.tenant_id=? AND f.institution_id=? FOR UPDATE OF f
                 """,rs->rs.next()?Map.of("amount",rs.getBigDecimal(1),"paid",rs.getBigDecimal(2),
                     "waived",rs.getBigDecimal(3),"borrowerRole",rs.getString(4)):null,
                 fineId,tenant,institution);
