@@ -42,16 +42,18 @@ class FeeAssignmentServiceReversalTest {
         UUID reference = UUID.randomUUID();
         UUID actor = UUID.randomUUID();
         String reversalNarrative = "C12_SOURCE_REVERSAL:LIBRARY_FINE:" + source + ":REFERENCE:" + reference;
-        AtomicInteger priorChecks = new AtomicInteger();
+        AtomicInteger priorChecks = new AtomicInteger();\n        AtomicInteger sourceChecks = new AtomicInteger();
 
         when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(ResultSetExtractor.class)))
                 .thenAnswer(invocation -> {
                     String sql = invocation.getArgument(0);
                     if (sql.contains("SELECT le.ledger_entry_id")) {
+                        String status = sourceChecks.incrementAndGet() == 1 ? "UNPAID" : "CANCELLED";
                         return Map.of("ledgerId", sourceLedger, "institutionId", institution,
                                 "accountId", account, "sessionId", session,
                                 "amount", new BigDecimal("25.00"), "currency", "INR",
-                                "feeHeadId", feeHead, "installmentId", installment, "direction", "DEBIT", "installmentStatus", "UNPAID");
+                                "feeHeadId", feeHead, "installmentId", installment, "direction", "DEBIT",
+                                "installmentStatus", status);
                     }
                     if (sql.contains("SELECT narrative")) {
                         return priorChecks.incrementAndGet() == 1 ? null : Map.of("narrative", reversalNarrative);
