@@ -47,9 +47,10 @@ public class EngagementService {
     public record StudentView(Streak attendance, Streak homework, Streak library,
             WeeklyGoal weeklyGoal, ClassProgress classProgress, List<Badge> badges) {}
     public record TeacherView(Streak marking, boolean allHomeworkCheckedThisWeek,
-            int classesTakenThisWeek, int homeworkCheckedThisWeek, List<Badge> badges) {}
+            int classesTakenThisWeek, int homeworkCheckedThisWeek, UUID classSectionRef,
+            BigDecimal classGoalPercent, List<Badge> badges) {}
     public record ClassSummary(String classOrProgram, String sectionOrSemester,
-            BigDecimal progressPercent, BigDecimal targetPercent) {}
+            BigDecimal progressPercent, BigDecimal targetPercent, UUID sectionRef) {}
     public record LeadershipSummary(BigDecimal activeAttendanceStreakPercent,
             BigDecimal homeworkOnTimeRateThisWeek, long badgesEarnedThisWeek,
             long teachersOnMarkingStreak, List<ClassSummary> classes) {}
@@ -228,8 +229,18 @@ public class EngagementService {
                AND sub.status='GRADED' AND sub.submitted_at>=?::date
                AND sub.submitted_at<(?::date+interval '7 days')
             """,Long.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
+        UUID classSectionRef=jdbc.query("""
+            SELECT section_id FROM app.section
+             WHERE tenant_id=? AND institution_id=? AND class_teacher_user_id=? AND status='ACTIVE'
+             ORDER BY section_name LIMIT 1
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,institutionId,actor.userAccountId());
+        BigDecimal classGoal=classSectionRef==null?null:jdbc.query("""
+            SELECT target_attendance_percent FROM app.engagement_class_goal
+             WHERE tenant_id=? AND institution_id=? AND section_id=?
+               AND goal_month=date_trunc('month',current_date)::date
+            """,rs->rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,classSectionRef);
         return new TeacherView(streak(tenantId,institutionId,"STAFF",actor.userAccountId(),"TEACHER_MARKING"),
-                submitted>0 && graded>=submitted,classesTaken,homeworkChecked,
+                submitted>0 && graded>=submitted,classesTaken,homeworkChecked,classSectionRef,classGoal,
                 badges(tenantId,institutionId,"STAFF",actor.userAccountId()));
     }
 
@@ -294,7 +305,7 @@ public class EngagementService {
             """,Long.class,tenantId,idCsv);
         List<ClassSummary> classes=jdbc.query("""
             SELECT COALESCE(sc.class_name,pr.program_name) AS class_or_program,
-                   COALESCE(sec.section_name,sem.label) AS section_or_semester,
+                   COALESCE(sec.section_name,sem.label) AS section_or_semester,sec.section_id,
                    COALESCE(round(100.0*count(*) FILTER(WHERE d.qualifies)/NULLIF(count(d.engagement_daily_activity_id),0),2),0) AS progress_percent,
                    COALESCE(goal.target_attendance_percent,90.00) AS target_percent
               FROM app.section sec
@@ -310,9 +321,9 @@ public class EngagementService {
                AND d.subject_kind='STUDENT' AND d.subject_id=e.student_profile_id AND d.activity_kind='ATTENDANCE'
                AND d.activity_date>=date_trunc('month',current_date)::date AND d.activity_date<=current_date
              WHERE sec.tenant_id=? AND sec.institution_id=ANY(string_to_array(?,',')::uuid[]) AND sec.status='ACTIVE'
-             GROUP BY COALESCE(sc.class_name,pr.program_name),COALESCE(sec.section_name,sem.label),goal.target_attendance_percent
+             GROUP BY COALESCE(sc.class_name,pr.program_name),COALESCE(sec.section_name,sem.label),sec.section_id,goal.target_attendance_percent
              ORDER BY class_or_program,section_or_semester
-            """,(rs,n)->new ClassSummary(rs.getString(1),rs.getString(2),rs.getBigDecimal(3),rs.getBigDecimal(4)),tenantId,idCsv);
+            """,(rs,n)->new ClassSummary(rs.getString(1),rs.getString(2),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getObject(3,UUID.class)),tenantId,idCsv);
         return new LeadershipSummary(streakPercent,homeworkRate,badges,teachers,classes);
     }
 
