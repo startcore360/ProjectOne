@@ -12,7 +12,7 @@ The API now emits the following log events. Log aggregation should parse the `ev
 | `scheduled_job_run` / attendance | job, tenants, created, finalized, unchanged, failed | End-of-day attendance job |
 | `scheduled_job_run` / grievance_escalation | job, tenants, institutions, escalated, failed | Grievance escalation job |
 | `scheduled_job_run` / staff_leave_accrual | job, tenants, policies, failed | Leave accrual job |
-| `scheduled_job_run` / engagement_daily_badges | job, institutions, disabled, failed | Daily engagement and badge generation |
+| `scheduled_job_run` / engagement_daily_badges | job, institutions, disabled, failed, skipped_system | Daily engagement and badge generation |
 | `dispatch_queue_depth` | tenant_ref (one-way hash), queued, processing, oldest_queued_age_seconds | Dispatch queue depth and age |
 
 The HTTP telemetry filter logs only the Spring route template. If no route template is resolved, it logs `unmatched`; it does not fall back to the raw URI or query string. The dispatch queue metric uses a one-way tenant reference, not the tenant ID.
