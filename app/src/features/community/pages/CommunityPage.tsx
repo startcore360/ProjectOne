@@ -303,6 +303,18 @@ export default function CommunityPage() {
       .catch(()=>{if(active)setError("The attendee list could not be loaded because the request failed or your event-management access is unavailable. Next: refresh the event details. Contact your institution Admin if the list remains unavailable.");});
     return ()=>{active=false;};
   },[tenant,institution,currentEvent?.community_event_id,currentEventManager]);
+  useEffect(()=>{
+    let active=true;
+    if(!tenant||!institution||!currentEvent||!currentEventManager||currentEvent.status!=="COMPLETED"){
+      setGalleryTagCandidates([]);setGalleryStudentTags([]);return ()=>{active=false;};
+    }
+    setGalleryTagsLoading(true);setGalleryStudentTags([]);
+    communityApi.eventStudentTagCandidates(tenant,institution,currentEvent.community_event_id)
+      .then((rows)=>{if(active)setGalleryTagCandidates(rows);})
+      .catch(()=>{if(active){setGalleryTagCandidates([]);setError("Gallery student tags were not loaded because the event audience or photo-consent status is unavailable. Next: refresh the event and retry. Contact your institution Admin if the list remains unavailable.");}})
+      .finally(()=>{if(active)setGalleryTagsLoading(false);});
+    return ()=>{active=false;};
+  },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status,currentEventManager]);
   const tabs=[{id:"feed",label:"Feed",count:posts.length},{id:"events",label:school?"School events":"College events",count:events.length},...(canModerate?[{id:"moderation",label:"Moderation",count:queue.length}]:[])];
 
   return (
