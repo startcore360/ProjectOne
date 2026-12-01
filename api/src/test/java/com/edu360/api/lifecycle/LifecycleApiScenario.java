@@ -1341,8 +1341,12 @@ final class LifecycleApiScenario {
     private Outcome runPromotionPreviewApplyAndUndo() throws Exception {
         if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; promotion cannot be attempted.",
                 "Resolve step 16 reactivation before running year-end promotion.", "C1 platform lifecycle owner");
+        if (blank(studentId) || blank(enrollmentId))
+            return Outcome.blocked("The C11 Student profile/enrollment from step 7 is unavailable.",
+                    "Complete student creation and enrollment before year-end promotion.", "C4 owner");
         Outcome principalReady = ensurePrincipalToken();
         if (!"PASS".equals(principalReady.status)) return principalReady;
+
         HttpResponse<String> targetSession = request("POST", "/api/tenants/" + tenantId + "/academic-sessions",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "sessionLabel", "C11N" + runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 8),
@@ -1353,6 +1357,7 @@ final class LifecycleApiScenario {
         String nextSessionId = text(JSON.readTree(targetSession.body()), "academicSessionId");
         if (blank(nextSessionId)) return Outcome.fail(targetSession.statusCode(), "Next academic session response omitted academicSessionId.",
                 "Check MasterCalendarController.createAcademicSession.", "C2 owner");
+
         if (type.equals("SCHOOL")) {
             HttpResponse<String> sameClassSection = request("POST", "/api/tenants/" + tenantId + "/institutions/"
                     + institutionId + "/sections", tenantAdminToken,
@@ -1382,12 +1387,13 @@ final class LifecycleApiScenario {
                             "endDate", LocalDate.now().plusDays(548).toString())), Map.of());
             if (nextSemester.statusCode() != 201) return httpOutcome(nextSemester, "C2", "Next Program Year Semester 1 creation failed.");
             String nextSemesterId = text(JSON.readTree(nextSemester.body()), "semesterId");
-            HttpResponse<String> nextSection = request("POST", "/api/tenants/" + tenantId + "/institutions/"
-                    + institutionId + "/sections", tenantAdminToken,
+            HttpResponse<String> nextSection = request("POST", "/api/tenants/" + tenantId + "/institutions/" + institutionId
+                    + "/sections", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "semesterId", nextSemesterId,
                             "sectionName", "C11-A", "capacity", 30)), Map.of());
             if (nextSection.statusCode() != 201) return httpOutcome(nextSection, "C2", "Next Program Year section creation failed.");
         }
+
         HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/promotion-runs",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "fromSessionId", academicSessionId, "toSessionId", nextSessionId)), Map.of());
@@ -1398,22 +1404,35 @@ final class LifecycleApiScenario {
         HttpResponse<String> preview = request("GET", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/preview", tenantAdminToken, null, Map.of());
         if (preview.statusCode() != 200) return httpOutcome(preview, "C15", "Promotion preview failed.");
+
         JsonNode sections = JSON.readTree(preview.body()).path("sections");
-        if (!sections.isArray() || sections.isEmpty() || !sections.get(0).path("students").isArray()
-                || sections.get(0).path("students").isEmpty())
-            return Outcome.blocked(preview.statusCode(), "Promotion preview has no student decisions to apply.",
-                    "Ensure the new student is actively enrolled in the source session and C15 can produce a student-by-student preview.",
+        JsonNode studentDecision = null;
+        if (sections.isArray()) for (JsonNode section : sections) {
+            JsonNode decisions = section.path("students");
+            if (decisions.isArray()) for (JsonNode candidate : decisions) {
+                if (studentId.equals(text(candidate, "studentProfileId"))) {
+                    studentDecision = candidate;
+                    break;
+                }
+            }
+            if (studentDecision != null) break;
+        }
+        if (studentDecision == null)
+            return Outcome.blocked(preview.statusCode(), "Promotion preview did not include the C11 student's enrollment.",
+                    "Confirm the student remains actively enrolled in the source session and C15 includes that enrollment in its preview.",
                     "C4/C15 owners");
-        JsonNode firstDecision = sections.get(0).path("students").get(0);
-        String previewDecision = text(firstDecision, "decision");
-        if (blank(previewDecision)) previewDecision = text(firstDecision, "outcome");
-        String targetSection = text(firstDecision, "targetSectionId");
-        if (blank(targetSection) && type.equals("COLLEGE"))
-            return Outcome.fail(preview.statusCode(), "College year-end preview did not map Program Year 1 / Semester 2 to Program Year 2 / Semester 1; the preview returned no targetSectionId even though the next Program Year and Semester 1 section were created through C2.",
-                    "Implement the C15 college program-year rollover mapping; C11 does not alter C15 production logic.", "C15 promotion owner and C2 structure owner");
-        if (blank(targetSection)) return Outcome.blocked(preview.statusCode(),
-                "Promotion preview has no targetSectionId. The next-year section may not match the promotion engine's same-class/next-class placement rule.",
-                "Check C2 target-year section mapping and the C15 preview placement result before applying.", "C2/C15 owners");
+        String previewDecision = text(studentDecision, "decision");
+        String targetSection = text(studentDecision, "targetSectionId");
+        if (!"PROMOTE".equalsIgnoreCase(previewDecision))
+            return Outcome.blocked(preview.statusCode(), "The C11 student's promotion preview decision is " + previewDecision
+                    + ", not PROMOTE. PromotionPreviewService requires a result plus a PUBLISHED result_publication before it can derive a passing promotion decision.",
+                    "Publish the student's final result through the supported C15 results workflow, then rerun C11. The current ResultPublicationController has no initial result/publication POST route (only exam/publication reads, withdraw and republish).",
+                    "C15 result/promotion owner and C6 examination/results owner");
+        if (blank(targetSection))
+            return Outcome.blocked(preview.statusCode(), "The PROMOTE preview omitted targetSectionId for the C11 student.",
+                    "Correct the C15 target-section mapping for this institution type before applying promotion.",
+                    "C15 promotion owner and C2 structure owner");
+
         HttpResponse<String> submitted = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/submission", tenantAdminToken, null, Map.of());
         if (submitted.statusCode() != 200) return httpOutcome(submitted, "C15", "Promotion run submission failed.");
@@ -1424,57 +1443,62 @@ final class LifecycleApiScenario {
         HttpResponse<String> applied = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/execution", tenantAdminToken, null, Map.of());
         if (applied.statusCode() != 200) return httpOutcome(applied, "C15", "Promotion execution failed.");
+
         HttpResponse<String> roster = request("GET", "/api/tenants/" + tenantId + "/attendance/sections/"
                 + targetSection + "/roster?institutionId=" + institutionId + "&date=" + LocalDate.now().plusDays(366),
                 tenantAdminToken, null, Map.of());
         if (roster.statusCode() != 200) return httpOutcome(roster, "C6", "New-year attendance roster could not be read after promotion.");
         JsonNode rosterRows = JSON.readTree(roster.body());
-        if (!rosterRows.isArray() || rosterRows.isEmpty())
-            return Outcome.blocked(roster.statusCode(), "Promotion was applied, but no promoted enrollment appeared in the target section roster.",
-                    "Verify C15 target enrollment creation and the targetSectionId returned by the preview before attempting the post-attendance undo guard.",
-                    "C15/C6 owners");
-        List<Map<String,Object>> entries = new ArrayList<>();
-        for (JsonNode row : rosterRows) {
-            String id = text(row, "enrollmentId");
-            if (!blank(id)) entries.add(Map.of("enrollmentId", id, "status", "PRESENT"));
+        String promotedEnrollmentId = null;
+        if (rosterRows.isArray()) for (JsonNode row : rosterRows) {
+            if (studentId.equals(text(row, "studentProfileId"))) {
+                promotedEnrollmentId = text(row, "enrollmentId");
+                break;
+            }
         }
-        if (entries.isEmpty()) return Outcome.blocked(roster.statusCode(), "Target roster omitted enrollment IDs; no new-year attendance could be recorded.",
-                "Check C6 roster response before testing the C15 undo guard.", "C6 owner");
+        if (blank(promotedEnrollmentId))
+            return Outcome.blocked(roster.statusCode(), "Promotion was applied, but the C11 student did not appear in the target section roster.",
+                    "Verify C15 target enrollment creation and the targetSectionId returned by the student's preview.",
+                    "C15/C6 owners");
+
         Map<String,Object> attendance = new LinkedHashMap<>();
         attendance.put("institutionId", institutionId);
         attendance.put("sectionId", targetSection);
         attendance.put("attendanceDate", LocalDate.now().plusDays(366).toString());
         attendance.put("sessionKind", "DAILY");
         attendance.put("notHeld", false);
-        attendance.put("entries", entries);
+        attendance.put("entries", List.of(Map.of("enrollmentId", promotedEnrollmentId, "status", "PRESENT")));
         HttpResponse<String> marked = request("POST", "/api/tenants/" + tenantId + "/attendance/sessions",
                 tenantAdminToken, JSON.writeValueAsString(attendance), Map.of());
-        if (marked.statusCode() != 201) {
-            if (marked.statusCode() == 400 && marked.body().toLowerCase().contains("future"))
-                return new Outcome("BLOCKED", marked.statusCode(),
-                        "promotionRunId=" + promotionRunId + "; targetSectionId=" + targetSection
-                                + "; promotionApplied=true; targetAttendanceRefused=future-date",
-                        "Promotion was applied, but C6 refused target-session attendance because the target academic session starts in the future.",
-                        "Provide a test-clock/attendance simulation for the target session, then rerun the post-attendance promotion undo guard.", "C6/C15 owners");
-            return httpOutcome(marked, "C6", "New-year attendance creation failed.");
-        }
+        if (marked.statusCode() != 201) return httpOutcome(marked, "C6", "New-year attendance creation failed.");
+
         HttpResponse<String> undo = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/undo", tenantAdminToken, null, Map.of());
-        if (undo.statusCode() >= 400 && undo.statusCode() < 500
-                && undo.body().toLowerCase().contains("attendance"))
-            if (!"PROMOTE".equalsIgnoreCase(previewDecision))
-            return new Outcome("BLOCKED", undo.statusCode(),
-                    "promotionRunId=" + promotionRunId + "; previewDecision=" + previewDecision
-                            + "; applied=true; newYearAttendance=true; undoRefusedAfterAttendance=true",
-                    "School preview, apply and post-attendance undo refusal executed, but the only student decision was " + previewDecision
-                            + " because no published final result exists. PromotionPreviewService.resultOutcome requires app.result plus a PUBLISHED app.result_publication; the branch exposes no initial result-publication POST route.",
-                    "Provide the supported initial result publication workflow and a passing published final result, then rerun C11 to assert an actual PROMOTE decision.",
-                    "C15 result/promotion owner and C6 examination/results owner");
-        return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; previewDecision=PROMOTE; applied=true; newYearAttendance=true; undoRefusedAfterAttendance=true; message=" + safe(undo.body()));
-        if (undo.statusCode() >= 200 && undo.statusCode() < 300)
-            return Outcome.fail(undo.statusCode(), "Promotion undo succeeded even though new-year attendance exists.",
-                    "Verify the C15 undo guard against target-session attendance records.", "C15 promotion owner");
-        return httpOutcome(undo, "C15", "Promotion undo did not return the expected attendance refusal.");
+        if (undo.statusCode() != 200) return httpOutcome(undo, "C15", "Promotion undo did not return its execution summary.");
+        JsonNode undoBody = JSON.readTree(undo.body());
+        String undoStatus = text(undoBody, "status");
+        int blocked = undoBody.path("executionSummary").path("blocked").asInt(0);
+        String undoMessage = text(undoBody, "message");
+        if (!"PARTIAL_EXECUTED".equalsIgnoreCase(undoStatus) || blocked < 1
+                || !undoMessage.toLowerCase().contains("attendance"))
+            return Outcome.fail(undo.statusCode(), "Promotion undo did not report an attendance-based refusal for the applied C11 student's placement.",
+                    "PromotionService.undoPromotionRun must preserve the target enrollment when attendance exists in the destination academic session.",
+                    "C15 promotion owner and C6 attendance owner");
+        HttpResponse<String> rosterAfterUndo = request("GET", "/api/tenants/" + tenantId + "/attendance/sections/"
+                + targetSection + "/roster?institutionId=" + institutionId + "&date=" + LocalDate.now().plusDays(366),
+                tenantAdminToken, null, Map.of());
+        if (rosterAfterUndo.statusCode() != 200) return httpOutcome(rosterAfterUndo, "C6", "Could not verify the promoted student remains after undo refusal.");
+        boolean remainsPromoted = false;
+        JsonNode afterRows = JSON.readTree(rosterAfterUndo.body());
+        if (afterRows.isArray()) for (JsonNode row : afterRows)
+            if (studentId.equals(text(row, "studentProfileId"))) remainsPromoted = true;
+        if (!remainsPromoted)
+            return Outcome.fail(rosterAfterUndo.statusCode(), "The C11 student's target enrollment disappeared after the undo attempt.",
+                    "Check C15 PromotionStudentTransactionService undo guard and target-session attendance enforcement.",
+                    "C15 promotion owner");
+        return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; previewDecision=PROMOTE"
+                + "; applied=true; newYearAttendance=true; undoStatus=" + undoStatus + "; blockedItems=" + blocked
+                + "; studentStillInTargetSection=true; message=" + safe(undoMessage));
     }
 
     private Outcome verifyStudentAndParentPortals() throws Exception {
