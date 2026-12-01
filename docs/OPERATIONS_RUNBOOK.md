@@ -204,6 +204,19 @@ The production key-management service, key custody, rotation schedule, backup-ke
 
 Jobs requiring metrics and alerting include end-of-day attendance, leave accrual, grievance escalation, badge generation, event reminders, and message dispatch.
 
+## 12A. Missing tenant SYSTEM actor alert
+
+Every new tenant receives its deterministic, active, non-login SYSTEM user during provisioning step P01. The scheduled backfill checks existing ACTIVE/TRIAL tenants every 15 minutes. Attendance, grievance escalation, file-scan retry and other tenant jobs must call the shared provisioner before writing as SYSTEM.
+
+**Alert: a scheduled job skips a tenant because its SYSTEM user is missing or inactive.**
+
+- What happened: the job could not obtain the tenant's reserved SYSTEM actor, so it skipped that tenant rather than writing with a human account or creating an ad-hoc identity.
+- Why: tenant provisioning may not have completed, the backfill may have failed, or the reserved identity record may have been changed.
+- Next: check the tenant provisioning history and SYSTEM actor backfill summary; confirm the tenant is ACTIVE/TRIAL; rerun the idempotent backfill after the underlying issue is corrected.
+- Contact: Platform Operations and the owning job team. Do not manually reactivate or repurpose a human account as SYSTEM.
+
+The backfill logs aggregate checked/failed counts and do not log personal data. Its code is written, not verified.
+
 ## 13. Monitoring and alerts
 
 Use structured logs with correlation IDs and stable event names. Do not log passwords, access/refresh tokens, bank account numbers, student/staff names, contact details, grievance narratives, student notes, file contents, or request bodies containing personal data.
