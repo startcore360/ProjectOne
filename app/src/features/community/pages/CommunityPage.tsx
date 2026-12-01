@@ -269,9 +269,27 @@ export default function CommunityPage() {
     if(!tenant||!institution||!currentEvent||!galleryFile)return;
     if(!galleryConsent){setError("The gallery photo was not added because the declaration is missing. Next: confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");return;}
     setBusy(true);setError("");
-    try{const file=await communityApi.upload(tenant,institution,galleryFile);if((file.scanStatus??file.scan_status)==="PENDING"){setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The gallery image remains hidden until the scan is CLEAN. Next: wait and retry. Contact your institution Admin if the check remains pending.");return;}const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");const created=await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);for(const studentId of galleryStudentTags)await communityApi.tagGalleryStudent(tenant,institution,created.galleryItemId,studentId);setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setGalleryStudentTags([]);setSuccess("The gallery photo and selected student tags were saved after the CLEAN file scan. Guardian photo consent was checked for each tag; contact your institution Admin if a permitted tag is missing.");setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
-    catch{setError("The gallery photo was not added because the event may not be complete or the file scan may not be CLEAN. Next: wait for a CLEAN scan and retry. Contact your institution Admin if the file remains blocked.");}
-    finally{setBusy(false);}
+    let createdGalleryItemId:string|null=null;
+    try {
+      const file=await communityApi.upload(tenant,institution,galleryFile);
+      if((file.scanStatus??file.scan_status)==="PENDING"){
+        setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The gallery image remains hidden until the scan is CLEAN. Next: wait and retry. Contact your institution Admin if the check remains pending.");
+        return;
+      }
+      const fileId=file.fileId??file.file_id;
+      if(!fileId)throw new Error("No file reference returned");
+      const created=await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);
+      createdGalleryItemId=created.galleryItemId;
+      for(const studentId of galleryStudentTags)
+        await communityApi.tagGalleryStudent(tenant,institution,created.galleryItemId,studentId);
+      setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));
+      setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setGalleryStudentTags([]);
+      setSuccess("The gallery photo and selected student tags were saved after the CLEAN file scan. Guardian photo consent was checked for each tag; contact your institution Admin if a permitted tag is missing.");
+    } catch {
+      setError(createdGalleryItemId
+        ? "The gallery photo was saved, but one or more student tags were not saved because audience or guardian-consent validation failed. Next: review the gallery, remove unconsented tags and retry. Contact your institution Admin if a permitted tag is missing."
+        : "The gallery photo was not added because the event may not be complete or the file scan may not be CLEAN. Next: wait for a CLEAN scan and retry. Contact your institution Admin if the file remains blocked.");
+    } finally {setBusy(false);}
   };
 
   const updatePhotoConsent = async (studentId:string,scope:"COMMUNITY"|"EVENT_GALLERY",status:"GRANTED"|"WITHDRAWN") => {
