@@ -3,6 +3,7 @@ package com.edu360.api.finance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -34,9 +35,11 @@ class FeeAssignmentServiceExtraChargeTest {
         Map<String,Object> sourceRow=Map.of(
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
-                "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT");
+                "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT","installmentStatus","UNPAID");
         String reversalNarrative="C12_SOURCE_REVERSAL:TRANSPORT_STOP:"+allocation+":REFERENCE:"+allocation;
         Map<String,Object> priorRow=Map.of("narrative",reversalNarrative);
+        when(raw.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
+        when(jdbc.update(anyString(),any(MapSqlParameterSource.class))).thenReturn(1);
         org.mockito.Mockito.doReturn(sourceRow).doReturn(null).doReturn(sourceRow).doReturn(priorRow)
                 .when(jdbc).query(anyString(),any(MapSqlParameterSource.class),any(ResultSetExtractor.class));
         FeeAssignmentService service=new FeeAssignmentService(jdbc,
@@ -45,7 +48,7 @@ class FeeAssignmentServiceExtraChargeTest {
         assertThat(service.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,actor)).isTrue();
         assertThat(service.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,actor)).isTrue();
 
-        verify(jdbc,times(1)).update(anyString(),any(MapSqlParameterSource.class));
+        verify(jdbc,times(2)).update(anyString(),any(MapSqlParameterSource.class));
         verify(raw,times(2)).execute(anyString());
     }
 
