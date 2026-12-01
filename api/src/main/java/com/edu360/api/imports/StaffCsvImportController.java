@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.edu360.api.config.TenantPrincipal;
@@ -20,12 +22,14 @@ import com.edu360.api.imports.dto.ImportJobResponse;
 import com.edu360.api.imports.dto.ImportRowErrorResponse;
 import com.edu360.api.imports.dto.ImportTemplateResponse;
 import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.security.RateLimitService;
 
 /** STAFF CSV endpoints sharing C1 import job and sign-in-sheet resources. */
 @RestController
 @RequestMapping({"/v1/tenants/{tenantId}","/api/tenants/{tenantId}"})
 public class StaffCsvImportController {
     private final StaffCsvImportService service;
+    @Autowired(required = false) private RateLimitService rateLimits;
     public StaffCsvImportController(StaffCsvImportService service) { this.service=service; }
 
     @GetMapping("/staff-import-template")
@@ -35,8 +39,10 @@ public class StaffCsvImportController {
     }
     @PostMapping("/staff-imports/check")
     public ResponseEntity<ImportJobResponse> check(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
-            @RequestBody CsvBody body,Authentication authentication) {
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.check(principal(tenantId,authentication),institutionId,body.csvContent()));
+            @RequestBody CsvBody body,Authentication authentication,HttpServletRequest httpRequest) {
+        RbacPrincipal actor = principal(tenantId,authentication);
+        if(rateLimits!=null) rateLimits.checkBulkImport(tenantId,actor.userAccountId(),httpRequest.getRemoteAddr());
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.check(actor,institutionId,body.csvContent()));
     }
     @PostMapping("/staff-imports/{jobId}/start")
     public ImportJobResponse start(@PathVariable UUID tenantId,@PathVariable UUID jobId,@RequestBody StartBody body,
