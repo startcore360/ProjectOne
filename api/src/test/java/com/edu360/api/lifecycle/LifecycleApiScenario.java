@@ -44,7 +44,7 @@ final class LifecycleApiScenario {
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
-    private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId;
+    private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId, renewalInvoiceId;
     private String principalToken, principalStaffId, parentEmail, parentMobile, forgedStudentId, libraryBookId, libraryCopyId, libraryCirculationId;
     private Integer tenantRowVersion, tenantStudentLimit;
     private String platformOwnerUsername;
@@ -1040,11 +1040,31 @@ final class LifecycleApiScenario {
         HttpResponse<String> invoices = request("GET", "/api/platform/invoices?tenantId=" + tenantId,
                 platformToken, null, Map.of());
         if (invoices.statusCode() != 200) return httpOutcome(invoices, "C1", "Tenant invoice history could not be read.");
+        HttpResponse<String> renewal = request("POST", "/api/platform/invoices", platformToken,
+                JSON.writeValueAsString(Map.of("tenantId", tenantId,
+                        "periodStart", LocalDate.now().toString(),
+                        "periodEnd", LocalDate.now().plusDays(30).toString(),
+                        "subtotalAmount", "1.00", "currencyCode", "INR")),
+                Map.of("Idempotency-Key", "c11-renewal-invoice-" + runId));
+        if (renewal.statusCode() != 201) return httpOutcome(renewal, "C1", "Renewal-period invoice creation failed.");
+        renewalInvoiceId = text(JSON.readTree(renewal.body()), "invoiceId");
+        if (blank(renewalInvoiceId)) return Outcome.fail(renewal.statusCode(), "Renewal invoice response omitted invoiceId.",
+                "Check platform invoice response contract.", "C1 billing owner");
+        HttpResponse<String> approval = request("POST", "/api/platform/invoices/" + renewalInvoiceId + "/approval",
+                platformToken, null, Map.of("Idempotency-Key", "c11-renewal-approval-" + runId));
+        if (approval.statusCode() < 200 || approval.statusCode() >= 300)
+            return httpOutcome(approval, "C1", "Renewal invoice approval failed.");
+        HttpResponse<String> payment = request("POST", "/api/platform/invoices/" + renewalInvoiceId + "/record-payment",
+                platformToken, JSON.writeValueAsString(Map.of("paymentMode", "UPI",
+                        "paymentReference", "C11-RENEW-" + runId)),
+                Map.of("Idempotency-Key", "c11-renewal-payment-" + runId));
+        if (payment.statusCode() < 200 || payment.statusCode() >= 300)
+            return httpOutcome(payment, "C1", "Renewal invoice payment failed.");
         HttpResponse<String> reactivated = request("POST", "/api/platform/tenants/" + tenantId + "/reactivation",
                 platformToken, null, Map.of());
-        if (reactivated.statusCode() != 200) return httpOutcome(reactivated, "C1", "Tenant reactivation after suspension failed.");
-        return Outcome.blocked(reactivated.statusCode(), "Tenant reactivation succeeded so the remaining tenant journeys can continue, but this is not a subscription renewal. The branch exposes no HTTP renewal trigger; PlatformTenantRenewalJob.scheduledDailyRenewal calls PlatformTenantRenewalService.processDueRenewals on a schedule.",
-                "Provide a supported renewal API or arrange the documented scheduled renewal execution in the local stack, then assert nextRenewalAt advances after a paid renewal-period invoice.",
+        if (reactivated.statusCode() != 200) return httpOutcome(reactivated, "C1", "Tenant reactivation after renewal payment failed.");
+        return Outcome.blocked(reactivated.statusCode(), "A renewal-period invoice was created, approved and paid, and the suspended tenant was reactivated. The branch has no HTTP renewal trigger and TenantSettingsResponse does not expose nextRenewalAt, so the test cannot prove that PlatformTenantRenewalService advanced the subscription period. The scheduled job is the only discovered renewal trigger.",
+                "Expose a supported renewal operation or renewal-date readback, or arrange the scheduled renewal job in the local stack; then assert the paid renewal advances the next period.",
                 "C1 platform billing/renewal owner");
     }
 
