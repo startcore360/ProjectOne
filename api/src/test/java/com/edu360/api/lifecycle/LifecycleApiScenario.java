@@ -1739,7 +1739,7 @@ final class LifecycleApiScenario {
                     "CertificateService.prepare must refuse issuance until approval and no-dues clearance are complete.",
                     "C9 certificate owner");
         HttpResponse<String> issuances = request("GET", base + "/issuances?institutionId=" + institutionId,
-                tenantAdminToken, null, Map.of());
+                principalToken, null, Map.of());
         if (issuances.statusCode() != 200) return httpOutcome(issuances, "C9", "Could not verify that no transfer certificate was issued.");
         JsonNode issued = JSON.readTree(issuances.body());
         if (issued.isArray()) for (JsonNode item : issued)
