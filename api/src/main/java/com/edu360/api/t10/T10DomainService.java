@@ -1142,11 +1142,13 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
         String decisionReason=approvalRemark==null||approvalRemark.isBlank()
             ?(approved?"Approved through the PO-T04 fee concession approval action.":"Rejected through the approval inbox.")
             :approvalRemark.trim();
+        String creditOutcome="No C8 credit was posted because the waiver was rejected.";
         if(approved) {
             Map<String,Object> fine=jdbc.query("""
-                SELECT amount,amount_paid,waived_amount FROM app.library_fine
+                SELECT amount,amount_paid,waived_amount,borrower_role FROM app.library_fine
                  WHERE id=? AND tenant_id=? AND institution_id=? FOR UPDATE
-                """,rs->rs.next()?Map.of("amount",rs.getBigDecimal(1),"paid",rs.getBigDecimal(2),"waived",rs.getBigDecimal(3)):null,
+                """,rs->rs.next()?Map.of("amount",rs.getBigDecimal(1),"paid",rs.getBigDecimal(2),
+                    "waived",rs.getBigDecimal(3),"borrowerRole",rs.getString(4)):null,
                 fineId,tenant,institution);
             if(fine==null) throw new com.edu360.api.exception.ResourceNotFoundException("Library fine not found.");
             BigDecimal balance=((BigDecimal)fine.get("amount")).subtract((BigDecimal)fine.get("paid")).subtract((BigDecimal)fine.get("waived"));
@@ -1158,19 +1160,23 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
                     throw new BusinessRuleViolationException("LIBRARY_FINE_CREDIT_NOT_POSTED",
                             "The library fine waiver was not approved because its C8 reversal credit could not be posted. Next: reconcile the original fee charge and C8 adapter, then retry approval. Contact the institution Accounts office.");
                 }
-            } else if(!"STAFF".equalsIgnoreCase(borrowerRole)) {
+                creditOutcome="The linked student C8 reversal credit was posted.";
+            } else if("STAFF".equalsIgnoreCase(borrowerRole)) {
+                creditOutcome="No student fee credit was required because the borrower is staff.";
+            } else {
                 throw new BusinessRuleViolationException("LIBRARY_FINE_BORROWER_UNKNOWN",
                         "The library fine waiver was not approved because its borrower type could not be confirmed. Next: reconcile the circulation record. Contact the institution Admin.");
             }
             jdbc.update("UPDATE app.library_fine SET waived_amount=waived_amount+? WHERE id=? AND tenant_id=? AND institution_id=?",
                 balance,fineId,tenant,institution);
         }
+        String finalDecisionReason=(decisionReason+" "+creditOutcome).trim();
         jdbc.update("""
             UPDATE app.library_fine_waiver SET status=?,decided_by_user_id=?,decided_at=now(),decision_reason=?
              WHERE id=? AND tenant_id=? AND institution_id=? AND status='PENDING'
-            """,approved?"APPROVED":"REJECTED",actor,decisionReason,waiverId,tenant,institution);
+            """,approved?"APPROVED":"REJECTED",actor,finalDecisionReason,waiverId,tenant,institution);
         audit.record(AuditEventType.APPROVAL,null,actor.toString(),tenant.toString(),
-            approved?"Library fine waiver approved; the linked student C8 reversal credit was posted, or no student fee charge applied.":"Library fine waiver request rejected.");
+            approved?"Library fine waiver approved. "+creditOutcome:"Library fine waiver rejected. "+creditOutcome);
     }
 }
 
