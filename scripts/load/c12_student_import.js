@@ -109,6 +109,12 @@ export default function () {
     "student import reports completed": (r) => {
       try { return JSON.parse(r.body).status === "COMPLETED"; } catch (_) { return false; }
     },
+    "all 5,000 rows imported without row errors": (r) => {
+      try {
+        const result = JSON.parse(r.body);
+        return Number(result.validRows) === 5000 && Number(result.errorRows) === 0;
+      } catch (_) { return false; }
+    },
   });
   if (started.status !== 202) fail("Student import execution did not return ACCEPTED.");
 }
