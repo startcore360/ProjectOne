@@ -120,10 +120,12 @@ export default function CommunityPage() {
     if (!tenant || !institution || !audienceChoice) {
       setStudentTagCandidates([]);
       setSelectedStudentTags([]);
+      setStudentTagsLoading(false);
       return;
     }
     let active=true;
     const [kind,target]=audienceChoice.split("|");
+    setStudentTagCandidates([]);
     setStudentTagsLoading(true);
     setSelectedStudentTags([]);
     communityApi.studentTagCandidates(tenant,institution,kind,target||null)
