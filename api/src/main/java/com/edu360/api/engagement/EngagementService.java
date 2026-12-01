@@ -52,7 +52,7 @@ public class EngagementService {
             int classesTakenThisWeek, int homeworkCheckedThisWeek, UUID classSectionRef,
             BigDecimal classGoalPercent, List<Badge> badges) {}
     public record ClassSummary(String institutionLabel, String classOrProgram, String sectionOrSemester,
-            BigDecimal progressPercent, BigDecimal targetPercent, UUID sectionRef) {}
+            BigDecimal progressPercent, BigDecimal targetPercent, UUID sectionRef, UUID programRef, UUID semesterRef) {}
     public record LeadershipSummary(BigDecimal activeAttendanceStreakPercent,
             BigDecimal homeworkOnTimeRateThisWeek, long badgesEarnedThisWeek,
             long teachersOnMarkingStreak, List<ClassSummary> classes) {}
@@ -135,12 +135,11 @@ public class EngagementService {
         Map<String,Object> enrollment;
         try {
             enrollment = jdbc.queryForMap("""
-                SELECT e.institution_id,e.section_id,ins.institution_type,
+                SELECT e.institution_id,e.section_id,sec.semester_id,ins.institution_type,
                        COALESCE(sc.student_login_enabled,false) AS student_login_enabled
                   FROM app.student_enrollment e
                   JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
                    AND sec.section_id=e.section_id
-                  JOIN app.institution ins ON ins.tenant_id=e.tenant_id AND ins.institution_id=e.institution_id
                   JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id
                    AND sc.class_id=sec.class_id
@@ -153,6 +152,8 @@ public class EngagementService {
         }
         UUID institutionId=(UUID)enrollment.get("institution_id");
         UUID sectionId=(UUID)enrollment.get("section_id");
+        UUID semesterId=(UUID)enrollment.get("semester_id");
+        String institutionType=(String)enrollment.get("institution_type");
         if (actor.userType()==UserType.STUDENT && "SCHOOL".equals(enrollment.get("institution_type"))
                 && !Boolean.TRUE.equals(enrollment.get("student_login_enabled"))) {
             return null;
@@ -175,16 +176,31 @@ public class EngagementService {
               FROM app.engagement_daily_activity d
               JOIN app.student_enrollment e ON e.tenant_id=d.tenant_id
                AND e.student_profile_id=d.subject_id AND e.institution_id=d.institution_id
+              JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
+               AND sec.section_id=e.section_id
              WHERE d.tenant_id=? AND d.institution_id=? AND d.subject_kind='STUDENT'
                AND d.activity_kind='ATTENDANCE' AND d.activity_date>=date_trunc('month',current_date)::date
-               AND d.activity_date<=current_date AND e.section_id=? AND e.outcome='IN_PROGRESS'
-               AND e.ended_on IS NULL
-            """,BigDecimal.class,tenantId,institutionId,sectionId);
-        BigDecimal target=jdbc.query("""
-            SELECT target_attendance_percent FROM app.engagement_class_goal
-             WHERE tenant_id=? AND institution_id=? AND section_id=?
-               AND goal_month=date_trunc('month',current_date)::date
-            """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,sectionId);
+               AND d.activity_date<=current_date AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+               AND ((?='SCHOOL' AND e.section_id=?) OR (?='COLLEGE' AND sec.semester_id=?))
+            """,BigDecimal.class,tenantId,institutionId,institutionType,sectionId,institutionType,semesterId);
+        BigDecimal target;
+        if("SCHOOL".equals(institutionType)) {
+            target=jdbc.query("""
+                SELECT target_attendance_percent FROM app.engagement_class_goal
+                 WHERE tenant_id=? AND institution_id=? AND section_id=?
+                   AND goal_month=date_trunc('month',current_date)::date
+                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,sectionId);
+        } else {
+            target=jdbc.query("""
+                SELECT g.target_attendance_percent FROM app.engagement_class_goal g
+                  JOIN app.semester sem ON sem.tenant_id=g.tenant_id AND sem.institution_id=g.institution_id
+                   AND sem.semester_id=g.semester_id
+                  JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id
+                   AND py.program_year_id=sem.program_year_id AND py.program_id=g.program_id
+                 WHERE g.tenant_id=? AND g.institution_id=? AND g.semester_id=?
+                   AND g.goal_month=date_trunc('month',current_date)::date
+                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,semesterId);
+        }
         return new StudentView(streak(tenantId,institutionId,"STUDENT",profile.getStudentProfileId(),"ATTENDANCE"),
                 streak(tenantId,institutionId,"STUDENT",profile.getStudentProfileId(),"HOMEWORK_ON_TIME"),
                 streak(tenantId,institutionId,"STUDENT",profile.getStudentProfileId(),"LIBRARY_ON_TIME"),
@@ -315,8 +331,11 @@ public class EngagementService {
             """,Long.class,tenantId,idCsv);
         List<ClassSummary> classes=jdbc.query("""
             SELECT ins.institution_name AS institution_label,
-                   COALESCE(sc.class_name,pr.program_name) AS class_or_program,
-                   COALESCE(sec.section_name,sem.label) AS section_or_semester,sec.section_id,
+                   CASE WHEN ins.institution_type='SCHOOL' THEN sc.class_name ELSE pr.program_name END AS class_or_program,
+                   CASE WHEN ins.institution_type='SCHOOL' THEN sec.section_name ELSE sem.label END AS section_or_semester,
+                   CASE WHEN ins.institution_type='SCHOOL' THEN sec.section_id END AS section_ref,
+                   CASE WHEN ins.institution_type='COLLEGE' THEN pr.program_id END AS program_ref,
+                   CASE WHEN ins.institution_type='COLLEGE' THEN sem.semester_id END AS semester_ref,
                    COALESCE(round(100.0*count(*) FILTER(WHERE d.qualifies)/NULLIF(count(d.engagement_daily_activity_id),0),2),0) AS progress_percent,
                    COALESCE(goal.target_attendance_percent,90.00) AS target_percent
               FROM app.section sec
@@ -326,16 +345,24 @@ public class EngagementService {
               LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
               LEFT JOIN app.engagement_class_goal goal ON goal.tenant_id=sec.tenant_id AND goal.institution_id=sec.institution_id
-               AND goal.section_id=sec.section_id AND goal.goal_month=date_trunc('month',current_date)::date
+               AND goal.goal_month=date_trunc('month',current_date)::date
+               AND ((ins.institution_type='SCHOOL' AND goal.section_id=sec.section_id)
+                 OR (ins.institution_type='COLLEGE' AND goal.program_id=pr.program_id AND goal.semester_id=sem.semester_id))
               LEFT JOIN app.student_enrollment e ON e.tenant_id=sec.tenant_id AND e.institution_id=sec.institution_id
                AND e.section_id=sec.section_id AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
               LEFT JOIN app.engagement_daily_activity d ON d.tenant_id=e.tenant_id AND d.institution_id=e.institution_id
                AND d.subject_kind='STUDENT' AND d.subject_id=e.student_profile_id AND d.activity_kind='ATTENDANCE'
                AND d.activity_date>=date_trunc('month',current_date)::date AND d.activity_date<=current_date
              WHERE sec.tenant_id=? AND sec.institution_id=ANY(string_to_array(?,',')::uuid[]) AND sec.status='ACTIVE'
-             GROUP BY ins.institution_name,COALESCE(sc.class_name,pr.program_name),COALESCE(sec.section_name,sem.label),sec.section_id,goal.target_attendance_percent
+             GROUP BY ins.institution_name,ins.institution_type,
+               CASE WHEN ins.institution_type='SCHOOL' THEN sc.class_name ELSE pr.program_name END,
+               CASE WHEN ins.institution_type='SCHOOL' THEN sec.section_name ELSE sem.label END,
+               CASE WHEN ins.institution_type='SCHOOL' THEN sec.section_id END,
+               CASE WHEN ins.institution_type='COLLEGE' THEN pr.program_id END,
+               CASE WHEN ins.institution_type='COLLEGE' THEN sem.semester_id END,goal.target_attendance_percent
              ORDER BY class_or_program,section_or_semester,institution_label
-            """,(rs,n)->new ClassSummary(rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getObject(4,UUID.class)),tenantId,idCsv);
+            """,(rs,n)->new ClassSummary(rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(7),
+                rs.getBigDecimal(8),rs.getObject(4,UUID.class),rs.getObject(5,UUID.class),rs.getObject(6,UUID.class)),tenantId,idCsv);
         return new LeadershipSummary(streakPercent,homeworkRate,badges,teachers,classes);
     }
 
@@ -348,10 +375,13 @@ public class EngagementService {
             throw new IllegalArgumentException("Choose a monthly attendance target from 0 to 100 percent.");
         }
         Map<String,Object> section=jdbc.queryForMap("""
-            SELECT institution_id FROM app.section
-             WHERE tenant_id=? AND section_id=? AND status='ACTIVE'
+            SELECT sec.institution_id,ins.institution_type FROM app.section sec
+              JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
+             WHERE sec.tenant_id=? AND sec.section_id=? AND sec.status='ACTIVE'
             """,tenantId,sectionId);
         UUID institutionId=(UUID)section.get("institution_id");
+        if(!"SCHOOL".equals(section.get("institution_type")))
+            throw new IllegalArgumentException("College goals are set by Program and Semester.");
         RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
         boolean admin=permissions.can(principal,"STRUCTURE_MANAGE",scopeFor(institutionId),RbacTarget.NONE).allowed();
         boolean assignedClassTeacher=jdbc.query("""
@@ -369,14 +399,53 @@ public class EngagementService {
         if(!admin && !classTeacher) throw new UnauthorizedException("Only the institution Admin or assigned Class Teacher can set this shared class goal.");
         jdbc.update("""
             INSERT INTO app.engagement_class_goal
-              (tenant_id,engagement_class_goal_id,institution_id,section_id,goal_month,target_attendance_percent,created_by,updated_by)
-            VALUES (?,?,?,?,?,?,?,?)
-            ON CONFLICT (tenant_id,institution_id,section_id,goal_month)
+              (tenant_id,engagement_class_goal_id,institution_id,section_id,program_id,semester_id,
+               goal_month,target_attendance_percent,created_by,updated_by)
+            VALUES (?,?,?,?,NULL,NULL,?,?,?,?)
+            ON CONFLICT (tenant_id,institution_id,section_id,goal_month) WHERE section_id IS NOT NULL
             DO UPDATE SET target_attendance_percent=EXCLUDED.target_attendance_percent,
                           updated_at=now(),updated_by=EXCLUDED.updated_by,
                           row_version=app.engagement_class_goal.row_version+1
             """,tenantId,UUID.randomUUID(),institutionId,sectionId,request.month(),request.targetPercent(),
                 actor.userAccountId(),actor.userAccountId());
+    }
+
+    @Transactional
+    public void saveProgramSemesterGoal(UUID tenantId,TenantPrincipal actor,UUID programId,UUID semesterId,ClassGoalRequest request) {
+        requireTenant(tenantId,actor);
+        validateGoalRequest(request);
+        Map<String,Object> scope=jdbc.queryForMap("""
+            SELECT p.institution_id,ins.institution_type
+              FROM app.program p
+              JOIN app.program_year py ON py.tenant_id=p.tenant_id AND py.institution_id=p.institution_id AND py.program_id=p.program_id
+              JOIN app.semester sem ON sem.tenant_id=py.tenant_id AND sem.institution_id=py.institution_id
+               AND sem.program_year_id=py.program_year_id AND sem.semester_id=?
+              JOIN app.institution ins ON ins.tenant_id=p.tenant_id AND ins.institution_id=p.institution_id
+             WHERE p.tenant_id=? AND p.program_id=?
+            """,semesterId,tenantId,programId);
+        UUID institutionId=(UUID)scope.get("institution_id");
+        if(!"COLLEGE".equals(scope.get("institution_type")))
+            throw new IllegalArgumentException("Program and Semester goals are only available for colleges.");
+        authorize(actor,tenantId,"STRUCTURE_MANAGE",institutionId);
+        jdbc.update("""
+            INSERT INTO app.engagement_class_goal
+              (tenant_id,engagement_class_goal_id,institution_id,section_id,program_id,semester_id,
+               goal_month,target_attendance_percent,created_by,updated_by)
+            VALUES (?,?,?,NULL,?,?,?,?,?,?)
+            ON CONFLICT (tenant_id,institution_id,program_id,semester_id,goal_month) WHERE program_id IS NOT NULL
+            DO UPDATE SET target_attendance_percent=EXCLUDED.target_attendance_percent,
+                          updated_at=now(),updated_by=EXCLUDED.updated_by,
+                          row_version=app.engagement_class_goal.row_version+1
+            """,tenantId,UUID.randomUUID(),institutionId,programId,semesterId,request.month(),request.targetPercent(),
+                actor.userAccountId(),actor.userAccountId());
+    }
+
+    private static void validateGoalRequest(ClassGoalRequest request) {
+        if(request==null || request.targetPercent()==null || request.targetPercent().compareTo(BigDecimal.ZERO)<0
+                || request.targetPercent().compareTo(new BigDecimal("100"))>0 || request.month()==null
+                || request.month().getDayOfMonth()!=1) {
+            throw new IllegalArgumentException("Choose a monthly attendance target from 0 to 100 percent.");
+        }
     }
 
     private Streak streak(UUID tenantId,UUID institutionId,String subjectKind,UUID subjectId,String activityKind) {
