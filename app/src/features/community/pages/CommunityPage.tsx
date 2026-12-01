@@ -7,7 +7,7 @@ import {
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { institutionService } from "../../institution-admin/api/institutionService";
-import { communityApi, type Audience, type CommunityEvent, type CommunityPost } from "../api/communityApi";
+import { communityApi, type Audience, type CommunityEvent, type CommunityPost, type StudentTagCandidate } from "../api/communityApi";
 
 type Section = "feed" | "events" | "moderation";
 const formatDate = (value?: string | null) => value ? new Date(value).toLocaleString() : "Time unavailable";
@@ -38,6 +38,9 @@ export default function CommunityPage() {
   const [success, setSuccess] = useState("");
   const [postText, setPostText] = useState("");
   const [audienceChoice, setAudienceChoice] = useState("");
+  const [studentTagCandidates, setStudentTagCandidates] = useState<StudentTagCandidate[]>([]);
+  const [selectedStudentTags, setSelectedStudentTags] = useState<string[]>([]);
+  const [studentTagsLoading, setStudentTagsLoading] = useState(false);
   const [direct, setDirect] = useState(false);
   const [photoConsent, setPhotoConsent] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -61,6 +64,9 @@ export default function CommunityPage() {
   const [galleryFile, setGalleryFile] = useState<File | null>(null);
   const [galleryCaption, setGalleryCaption] = useState("");
   const [galleryConsent, setGalleryConsent] = useState(false);
+  const [galleryTagCandidates, setGalleryTagCandidates] = useState<StudentTagCandidate[]>([]);
+  const [galleryStudentTags, setGalleryStudentTags] = useState<string[]>([]);
+  const [galleryTagsLoading, setGalleryTagsLoading] = useState(false);
   const [wordFilter, setWordFilter] = useState("");
   const [pinReason, setPinReason] = useState("");
   const [moderationReason, setModerationReason] = useState("");
@@ -111,6 +117,23 @@ export default function CommunityPage() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
+    if (!tenant || !institution || !audienceChoice) {
+      setStudentTagCandidates([]);
+      setSelectedStudentTags([]);
+      return;
+    }
+    let active=true;
+    const [kind,target]=audienceChoice.split("|");
+    setStudentTagsLoading(true);
+    setSelectedStudentTags([]);
+    communityApi.studentTagCandidates(tenant,institution,kind,target||null)
+      .then((rows)=>{if(active)setStudentTagCandidates(rows);})
+      .catch(()=>{if(active){setStudentTagCandidates([]);setError("Student tags were not loaded because the audience list or consent status is unavailable. Next: refresh the audience and retry. Contact your institution Admin if the list remains unavailable.");}})
+      .finally(()=>{if(active)setStudentTagsLoading(false);});
+    return ()=>{active=false;};
+  },[tenant,institution,audienceChoice]);
+
+  useEffect(() => {
     if (!tenant || !institution) return;
     let active=true;
     institutionService.listInstitutions(tenant).then((r) => {
@@ -133,8 +156,8 @@ export default function CommunityPage() {
       const fileIds=fileRows.map((row)=>row.fileId??row.file_id).filter((id):id is string=>Boolean(id));
       if(fileIds.length!==selectedFiles.length) throw new Error("The uploaded file reference was not returned.");
       const [kind,target]=audienceChoice.split("|");
-      const result=await communityApi.createPost(tenant,{institutionId:institution,text:postText.trim(),audienceKind:kind,audienceTargetId:target||null,fileIds,studentTags:[],direct:canDirect&&(!canSubmit||direct),photoConsentDeclaration:photoConsent});
-      setPostText("");setSelectedFiles([]);setPhotoConsent(false);
+      const result=await communityApi.createPost(tenant,{institutionId:institution,text:postText.trim(),audienceKind:kind,audienceTargetId:target||null,fileIds,studentTags:selectedStudentTags,direct:canDirect&&(!canSubmit||direct),photoConsentDeclaration:photoConsent});
+      setPostText("");setSelectedFiles([]);setPhotoConsent(false);setSelectedStudentTags([]);
       setSuccess(result.status==="PUBLISHED"?"Your post was published because your role allows direct publishing. Next: review it in the feed. Contact your institution Admin if it is not visible.":"Your post was submitted for approval because your role uses the review route. Next: follow its status in the existing approval inbox. Contact your institution Admin if it does not update.");
       await load();
     } catch(e) {
@@ -246,7 +269,7 @@ export default function CommunityPage() {
     if(!tenant||!institution||!currentEvent||!galleryFile)return;
     if(!galleryConsent){setError("The gallery photo was not added because the declaration is missing. Next: confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");return;}
     setBusy(true);setError("");
-    try{const file=await communityApi.upload(tenant,institution,galleryFile);if((file.scanStatus??file.scan_status)==="PENDING"){setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The gallery image remains hidden until the scan is CLEAN. Next: wait and retry. Contact your institution Admin if the check remains pending.");return;}const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
+    try{const file=await communityApi.upload(tenant,institution,galleryFile);if((file.scanStatus??file.scan_status)==="PENDING"){setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The gallery image remains hidden until the scan is CLEAN. Next: wait and retry. Contact your institution Admin if the check remains pending.");return;}const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");const created=await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);for(const studentId of galleryStudentTags)await communityApi.tagGalleryStudent(tenant,institution,created.galleryItemId,studentId);setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setGalleryStudentTags([]);setSuccess("The gallery photo and selected student tags were saved after the CLEAN file scan. Guardian photo consent was checked for each tag; contact your institution Admin if a permitted tag is missing.");setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
     catch{setError("The gallery photo was not added because the event may not be complete or the file scan may not be CLEAN. Next: wait for a CLEAN scan and retry. Contact your institution Admin if the file remains blocked.");}
     finally{setBusy(false);}
   };
