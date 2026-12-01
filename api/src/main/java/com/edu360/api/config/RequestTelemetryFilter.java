@@ -36,7 +36,6 @@ public class RequestTelemetryFilter extends OncePerRequestFilter {
             String route = matched instanceof String pattern ? pattern : "unmatched";
             int status = response.getStatus();
             String event = status >= 500 ? "http_error" : "http_request";
-            String level = status >= 500 ? "ERROR" : status >= 400 ? "WARN" : "INFO";
             String line = "event=" + event + " method=" + request.getMethod()
                     + " route=" + route + " status=" + status + " duration_ms=" + durationMs;
             if (status >= 500) log.error(line);
