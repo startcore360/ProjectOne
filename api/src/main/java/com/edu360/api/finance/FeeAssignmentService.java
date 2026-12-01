@@ -286,7 +286,7 @@ public class FeeAssignmentService {
                     :postingDate,'CHARGE','DEBIT',:amount,:feeHeadId,:installmentId,
                     :narrative,:actorId,:actorId)
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
-                .addValue("ledgerId", UUID.randomUUID()).addValue("institutionId", institutionId)
+                .addValue("ledgerId", reversalLedgerId).addValue("institutionId", institutionId)
                 .addValue("accountId", assignment.get("accountId"))
                 .addValue("sessionId", assignment.get("sessionId"))
                 .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
