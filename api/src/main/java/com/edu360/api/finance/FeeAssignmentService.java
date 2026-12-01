@@ -202,7 +202,7 @@ public class FeeAssignmentService {
         UUID installmentId = UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
-                + ":" + installmentId + "', 0))");
+                + ":" + sourceKey + "', 0))");
         UUID existing = jdbc.query("""
                 SELECT student_installment_id FROM app.ledger_entry
                  WHERE tenant_id=:tenantId AND entry_type IN ('CHARGE','LATE_FEE')
