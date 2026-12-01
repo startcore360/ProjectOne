@@ -241,7 +241,9 @@ Alert runbook:
 - **Backup missing or stale:** treat as a production incident; call the named backup owner and incident commander.
 - **Privacy/security concern:** preserve evidence, restrict access, notify the DPO/security owner, and follow the incident response policy. Do not investigate by exporting more personal data.
 
-Thresholds and notification destinations are **OPEN: monitoring platform and on-call decision**.
+The API emits privacy-safe route-template request events, scheduled-job summaries for attendance/accrual/grievance/badges, and per-tenant-hash dispatch queue depth. See `docs/C12_MONITORING_METRICS.md` for event fields and metric derivation. These are structured logs, not a configured metrics exporter.
+
+Thresholds, log/metrics backend, retention, paging destinations and on-call rotations are **OPEN: monitoring platform and on-call decision**.
 
 ## 14. Load-test scenarios (written, not run)
 
