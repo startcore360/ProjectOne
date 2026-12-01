@@ -71,6 +71,7 @@ final class LifecycleApiScenario {
         step(16, "Renew tenant subscription", List.of(14), this::renewTenant);
         step(17, "Reach the plan student limit and refuse the next student", List.of(7, 15), this::assertStudentPlanLimit);
         step(18, "Request export, require separate DPO approval and verify tenant-only export", List.of(15), this::requestAndApproveTenantExport);
+        step(19, "Run payroll with a second approver and generate the staff payslip", List.of(6, 9, 11, 15), this::runPayrollWithSecondApprover);
         blocked(11, "Set up fees and require a different second approver", "C8",
                 "Needs fee heads/structure and a separately provisioned second approver. The first Admin must never approve their own setup.");
         blocked(12, "Record first attendance", "C6",
@@ -79,8 +80,6 @@ final class LifecycleApiScenario {
                 "Needs fee structure and student enrollment, followed by the tenant fee invoice/payment workflow.");
         blocked(14, "Publish first notice", "C18",
                 "Needs institution and a supported audience created through the notice-bulletin API.");
-        blocked(19, "Run payroll with a second approver and generate staff payslip", "C3",
-                "Needs staff salary assignments, payroll draft/submit/approve/lock and an independent approver identity.");
         blocked(20, "Preview and apply year-end promotion; refuse undo after attendance", "C15",
                 "Needs a real promotion cohort/target year and attendance; preview, apply and post-attendance undo refusal must be separate HTTP assertions.");
         blocked(21, "Read student and parent portals; enforce child-only and forged-ID denial", "C4",
@@ -945,7 +944,10 @@ final class LifecycleApiScenario {
         HttpResponse<String> invoices = request("GET", "/api/platform/invoices?tenantId=" + tenantId,
                 platformToken, null, Map.of());
         if (invoices.statusCode() != 200) return httpOutcome(invoices, "C1", "Tenant invoice history could not be read.");
-        return Outcome.blocked(settings.statusCode(), "The platform exposes tenant settings and invoice history, but no HTTP action to trigger renewal was found. PlatformTenantRenewalJob.scheduledDailyRenewal calls PlatformTenantRenewalService.processDueRenewals on a schedule; C11 cannot call that service directly.",
+        HttpResponse<String> reactivated = request("POST", "/api/platform/tenants/" + tenantId + "/reactivation",
+                platformToken, null, Map.of());
+        if (reactivated.statusCode() != 200) return httpOutcome(reactivated, "C1", "Tenant reactivation after suspension failed.");
+        return Outcome.blocked(reactivated.statusCode(), "Tenant reactivation succeeded so the remaining tenant journeys can continue, but this is not a subscription renewal. The branch exposes no HTTP renewal trigger; PlatformTenantRenewalJob.scheduledDailyRenewal calls PlatformTenantRenewalService.processDueRenewals on a schedule.",
                 "Provide a supported renewal API or arrange the documented scheduled renewal execution in the local stack, then assert nextRenewalAt advances after a paid renewal-period invoice.",
                 "C1 platform billing/renewal owner");
     }
@@ -1032,6 +1034,100 @@ final class LifecycleApiScenario {
         return Outcome.blocked(decision.statusCode(), "Separate DPO approval succeeded, but the controller exposes no export download endpoint and the A5 worker is responsible for generating the archive. Tenant-only archive contents cannot be verified by this API test yet.",
                 "Run the A5 export worker and provide a supported download/read endpoint; then inspect the archive manifest and assert every row belongs to tenantId=" + tenantId + ".",
                 "A5 export worker owner and C1 Data Protection owner");
+    }
+
+    private Outcome runPayrollWithSecondApprover() throws Exception {
+        if (blank(teacherStaffId) || blank(teacherToken) || blank(secondApproverToken))
+            return Outcome.blocked("Teacher staff record, teacher token or independent Management approver token is unavailable.",
+                    "Complete steps 6 and 11 before payroll.", "C3 owner");
+        if (!blank(salaryApprovalRequestId)) {
+            HttpResponse<String> salaryDecision = request("POST", "/api/tenants/" + tenantId
+                    + "/approval-requests/" + salaryApprovalRequestId + "/decisions", secondApproverToken,
+                    JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED",
+                            "remark", "Independent C11 salary assignment approval")), Map.of());
+            if (salaryDecision.statusCode() != 200)
+                return httpOutcome(salaryDecision, "C3", "Independent salary assignment approval failed.");
+        }
+        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        Map<String,Object> principalStaff = new LinkedHashMap<>();
+        principalStaff.put("staffCode", "C11P" + suffix.substring(0, 8));
+        principalStaff.put("fullName", "C11 Payroll Approver");
+        String principalEmail = "c11-payroll-principal-" + suffix + "@example.test";
+        principalStaff.put("officialEmail", principalEmail);
+        principalStaff.put("initialRoleCode", type.equals("SCHOOL") ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE");
+        principalStaff.put("employmentStatus", "ACTIVE");
+        principalStaff.put("staffCategory", "NON_TEACHING");
+        principalStaff.put("joinedOn", LocalDate.now().toString());
+        HttpResponse<String> principalCreated = request("POST", "/api/tenants/" + tenantId + "/staff",
+                tenantAdminToken, JSON.writeValueAsString(principalStaff), Map.of());
+        if (principalCreated.statusCode() != 201) return httpOutcome(principalCreated, "C3", "Payroll Principal approver creation failed.");
+        JsonNode principalBody = JSON.readTree(principalCreated.body());
+        String principalStaffId = text(principalBody.path("staff"), "id");
+        String principalTemporary = text(principalBody.path("login"), "temporaryPassword");
+        if (blank(principalStaffId) || blank(principalTemporary))
+            return Outcome.fail(principalCreated.statusCode(), "Payroll approver staff onboarding omitted staff ID or temporary password.",
+                    "Check StaffOnboardingResponse.", "C3 owner");
+        HttpResponse<String> principalAssignment = request("POST", "/api/tenants/" + tenantId + "/staff/"
+                + principalStaffId + "/assignments", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "designation", "Principal", "effectiveFrom", LocalDate.now().toString())), Map.of());
+        if (principalAssignment.statusCode() != 201) return httpOutcome(principalAssignment, "C3", "Payroll Principal institution assignment failed.");
+        String principalToken = changePasswordAndGetToken(realm, principalEmail, principalTemporary);
+        if (blank(principalToken)) return Outcome.fail(principalCreated.statusCode(), "Payroll Principal could not establish a fresh login.",
+                "Verify Keycloak tenant account provisioning.", "C1/C3 owners");
+
+        String payrollBase = "/api/tenants/" + tenantId + "/institutions/" + institutionId + "/payroll";
+        HttpResponse<String> draft = request("POST", payrollBase + "/drafts", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("month", java.time.YearMonth.now().toString())), Map.of());
+        if (draft.statusCode() != 201) return httpOutcome(draft, "C3", "Payroll draft creation failed.");
+        payrollRunId = text(JSON.readTree(draft.body()), "payrollRunId");
+        if (blank(payrollRunId)) return Outcome.fail(draft.statusCode(), "Payroll draft response omitted payrollRunId.",
+                "Check PayrollRunPreview.", "C3 owner");
+        JsonNode draftBody = JSON.readTree(draft.body());
+        if (draftBody.path("lines").isArray() && draftBody.path("lines").isEmpty())
+            return Outcome.blocked(draft.statusCode(), "Payroll draft contains no staff lines after salary setup.",
+                    "Confirm the teacher has an approved salary assignment and active institution staff assignment.", "C3 owner");
+        HttpResponse<String> submitted = request("POST", payrollBase + "/drafts/" + payrollRunId + "/submit",
+                tenantAdminToken, null, Map.of());
+        if (submitted.statusCode() != 200) return httpOutcome(submitted, "C3", "Payroll submission failed.");
+        HttpResponse<String> inbox = request("GET", "/api/tenants/" + tenantId + "/approvals/inbox",
+                principalToken, null, Map.of());
+        if (inbox.statusCode() != 200) return httpOutcome(inbox, "C3", "Payroll approver inbox could not be read.");
+        JsonNode items = JSON.readTree(inbox.body()).path("items");
+        String approvalId = null;
+        if (items.isArray()) for (JsonNode item : items) {
+            if (payrollRunId.equals(text(item, "subjectId")) && "PAYROLL_RUN".equalsIgnoreCase(text(item, "subjectType"))) {
+                approvalId = text(item, "approvalRequestId");
+                break;
+            }
+        }
+        if (blank(approvalId)) return Outcome.blocked(inbox.statusCode(), "Payroll was submitted but the separately authenticated Principal did not receive a PAYROLL_RUN approval inbox item.",
+                "Check the PayrollWorkflowService approver-role routing and active Principal role assignment; do not substitute the preparer's identity.",
+                "C3 payroll owner and approval-routing owner");
+        HttpResponse<String> selfDecision = request("POST", "/api/tenants/" + tenantId + "/approval-requests/"
+                + approvalId + "/decisions", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED",
+                        "remark", "C11 payroll self-approval security assertion")), Map.of());
+        if (selfDecision.statusCode() != 400 && selfDecision.statusCode() != 403)
+            return Outcome.fail(selfDecision.statusCode(), "Payroll preparer was not refused when approving their own run.",
+                    "Enforce payroll separation of duties; do not bypass the approval guard.", "C3 payroll owner");
+        HttpResponse<String> decision = request("POST", "/api/tenants/" + tenantId + "/approval-requests/"
+                + approvalId + "/decisions", principalToken,
+                JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED",
+                        "remark", "Independent C11 payroll approval")), Map.of());
+        if (decision.statusCode() != 200) return httpOutcome(decision, "C3", "Second-person payroll approval failed.");
+        HttpResponse<String> locked = request("POST", payrollBase + "/drafts/" + payrollRunId + "/lock",
+                tenantAdminToken, null, Map.of());
+        if (locked.statusCode() != 200) return httpOutcome(locked, "C3", "Approved payroll run could not be locked.");
+        HttpResponse<String> generated = request("POST", payrollBase + "/drafts/" + payrollRunId + "/payslips",
+                tenantAdminToken, null, Map.of());
+        if (generated.statusCode() != 200) return httpOutcome(generated, "C3", "Payroll payslip generation failed.");
+        HttpResponse<String> ownSlip = request("GET", payrollBase + "/drafts/" + payrollRunId + "/my-payslip",
+                teacherToken, null, Map.of());
+        if (ownSlip.statusCode() != 200) return httpOutcome(ownSlip, "C3", "Teacher could not read their own payslip.");
+        return Outcome.pass(ownSlip.statusCode(), "payrollRunId=" + payrollRunId + "; approvalRequestId=" + approvalId
+                + "; preparerSelfApprovalRefused=true; secondApprover=Principal; payslipsGenerated="
+                + text(JSON.readTree(generated.body()), "generated") + "; teacherOwnPayslip=PASS");
     }
 
     private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
