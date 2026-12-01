@@ -40,9 +40,8 @@ if [[ -n "${FILE_STORAGE_ARCHIVE:-}" ]]; then
     printf 'Refusing file restore: throwaway target directory must be empty.\n' >&2
     exit 2
   fi
-  if [[ -n "${FILE_STORAGE_CHECKSUM_FILE:-}" ]]; then
-    (cd "$(dirname "$FILE_STORAGE_ARCHIVE")" && sha256sum --check "$FILE_STORAGE_CHECKSUM_FILE")
-  fi
+  : "${FILE_STORAGE_CHECKSUM_FILE:?Set FILE_STORAGE_CHECKSUM_FILE to the file archive SHA256SUMS manifest}"
+  (cd "$(dirname "$FILE_STORAGE_ARCHIVE")" && sha256sum --check "$FILE_STORAGE_CHECKSUM_FILE")
   tar --extract --gzip --file="$FILE_STORAGE_ARCHIVE" \
     --directory="$RESTORE_TEST_FILE_STORAGE_ROOT" --numeric-owner --same-permissions
   printf 'File storage archive extracted to the throwaway restore-test directory. Review checksums and object counts before sign-off.\n'
