@@ -269,7 +269,7 @@ final class LifecycleApiScenario {
                 return httpOutcome(dashboard, "C2", "Tenant dashboard summary could not be read for institution terminology assertion.");
             }
         } else {
-            detail += "; dashboardLabels=BLOCKED-first-admin-token-unavailable";
+            return new Outcome("BLOCKED", response.statusCode(), "", "The setup guide was retrieved, but the dashboard terminology check could not run because step 3 did not establish the first Admin session.", "Complete step 3, then rerun to verify Class and Section / Program and Semester labels.", "C11 owner and C2/dashboard owner");
         }
         return Outcome.pass(response.statusCode(), detail);
     }
