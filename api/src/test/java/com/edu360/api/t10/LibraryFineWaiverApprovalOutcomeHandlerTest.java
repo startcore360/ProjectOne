@@ -54,11 +54,12 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
                 org.mockito.ArgumentMatchers.argThat(args -> args.length==4
                         && new BigDecimal("70.00").equals(args[0])));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET status=?,decided_by_user_id=?"),
-                any(Object[].class));
+                org.mockito.ArgumentMatchers.argThat(args -> args.length==6
+                        && args[2].toString().contains("C8 reversal credit was posted")));
         verify(fees).postReversalCredit(eq(tenant),eq("LIBRARY_FINE"),eq(fine),eq(waiver),eq(approver));
         verify(audit).record(com.edu360.api.audit.AuditEventType.APPROVAL,
                 org.mockito.ArgumentMatchers.isNull(),eq(approver.toString()),eq(tenant.toString()),
-                eq("Library fine waiver approved and balance waived."));
+                eq("Library fine waiver approved. The linked student C8 reversal credit was posted."));
     }
 
     @Test
