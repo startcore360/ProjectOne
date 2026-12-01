@@ -191,6 +191,7 @@ public class EngagementDailyJob {
                 LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id
                  AND sub.assignment_id=a.assignment_id AND sub.student_profile_id=e.student_profile_id
                WHERE a.tenant_id=? AND a.institution_id=? AND a.status IN ('PUBLISHED','CLOSED')
+                 AND a.assignment_kind='HOMEWORK'
                  AND (a.due_at AT TIME ZONE ? )::date=?
                  AND NOT EXISTS (SELECT 1 FROM app.academic_calendar_event h
                     WHERE h.tenant_id=a.tenant_id
@@ -252,13 +253,6 @@ public class EngagementDailyJob {
                       AND (h.institution_id=c.institution_id OR (h.institution_id IS NULL AND h.source_level='UNIVERSITY'))
                       AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
                       AND h.start_date<=? AND h.end_date>=?)
-                 AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
-                    WHERE w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
-                      AND w.day_of_week=extract(isodow FROM ?::date)
-                      AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date)
-                      AND (w.occurrence='ALL'
-                        OR (w.occurrence='ODD' AND mod(extract(week FROM ?::date)::integer,2)=1)
-                        OR (w.occurrence='EVEN' AND mod(extract(week FROM ?::date)::integer,2)=0)))
                  AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
                     WHERE w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
                       AND w.day_of_week=extract(isodow FROM ?::date)
@@ -346,7 +340,7 @@ public class EngagementDailyJob {
                    greatest(previous_best,CASE WHEN class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,timezone,tenant,institution,day,day,day,tenant,institution,day,tenant,institution,day);
+            """,timezone,tenant,institution,day,tenant,institution,day,tenant,institution,day);
     }
 
     private void materializeTeacherHomeworkCheck(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
@@ -354,13 +348,13 @@ public class EngagementDailyJob {
             INSERT INTO app.engagement_daily_activity
               (tenant_id,engagement_daily_activity_id,institution_id,subject_kind,subject_id,
                activity_kind,activity_date,qualifies,quantity,success_count,current_streak,best_streak)
-            SELECT ?,gen_random_uuid(),?,'STAFF',a.teacher_user_id,'TEACHER_HOMEWORK_CHECK',?,
+            SELECT ?,gen_random_uuid(),?,'STAFF',a.created_by_user_id,'TEACHER_HOMEWORK_CHECK',?,
                    true,count(*),count(*),0,0
               FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
              WHERE sub.tenant_id=? AND a.institution_id=? AND sub.status='GRADED'
                AND (sub.graded_at AT TIME ZONE ?)::date=?
-             GROUP BY a.teacher_user_id
+             GROUP BY a.created_by_user_id
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
             """,tenant,institution,day,tenant,institution,timezone,day);
     }
@@ -385,14 +379,14 @@ public class EngagementDailyJob {
     private void awardTeacherWeeklyHomeworkBadge(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
         jdbc.update("""
             WITH checked AS (
-              SELECT a.teacher_user_id,count(sub.submission_id)::integer AS submitted,
+              SELECT a.created_by_user_id,count(sub.submission_id)::integer AS submitted,
                      count(sub.submission_id) FILTER(WHERE sub.status='GRADED')::integer AS graded
                 FROM app.assignment a
                 JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.assignment_id=a.assignment_id
                WHERE a.tenant_id=? AND a.institution_id=? AND a.status IN ('PUBLISHED','CLOSED')
                  AND (sub.submitted_at AT TIME ZONE ?)::date>=date_trunc('week',?::date)::date
                  AND (sub.submitted_at AT TIME ZONE ?)::date<=?
-               GROUP BY a.teacher_user_id
+               GROUP BY a.created_by_user_id
               HAVING count(sub.submission_id)>0
                  AND count(sub.submission_id)=count(sub.submission_id) FILTER(WHERE sub.status='GRADED')
             )
