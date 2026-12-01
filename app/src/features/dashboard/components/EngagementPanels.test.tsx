@@ -104,7 +104,7 @@ describe("C19 engagement panels", () => {
       homeworkOnTimeRateThisWeek: 88.4,
       badgesEarnedThisWeek: 21,
       teachersOnMarkingStreak: 8,
-      classes: [{ classOrProgram: "Class 8", sectionOrSemester: "A", progressPercent: 82, targetPercent: 90, sectionRef: "section-1" }],
+      classes: [{ institutionLabel: "North Campus", classOrProgram: "Class 8", sectionOrSemester: "A", progressPercent: 82, targetPercent: 90, sectionRef: "section-1" }],
     } } as never);
     render(<MemoryRouter><EngagementLeadershipPanel tenantId="tenant-1" /></MemoryRouter>);
     expect(await screen.findByText("65.2%")).toBeInTheDocument();
