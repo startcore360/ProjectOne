@@ -38,6 +38,7 @@ public class StaffLeaveAccrualScheduler {
         List<Tenant> activeTenants = tenants.findAllByOrderByTenantNameAsc().stream()
                 .filter(tenant -> tenant.getState() == TenantState.ACTIVE || tenant.getState() == TenantState.TRIAL)
                 .toList();
+        long startedAt = System.nanoTime();
         int tenantsProcessed = 0, policiesProcessed = 0, failed = 0;
         for (Tenant tenant : activeTenants) {
             ZoneId tenantZone;
@@ -98,7 +99,7 @@ public class StaffLeaveAccrualScheduler {
                 TenantContext.clear();
             }
         }
-        log.info("event=scheduled_job_run job=staff_leave_accrual tenants={} policies={} failed={}",
-                tenantsProcessed, policiesProcessed, failed);
+        log.info("event=scheduled_job_run job=staff_leave_accrual tenants={} policies={} failed={} duration_ms={}",
+                tenantsProcessed, policiesProcessed, failed, (System.nanoTime()-startedAt)/1_000_000);
     }
 }
