@@ -988,8 +988,8 @@ public class T10DomainService {
         if(changed!=1) throw new BusinessRuleViolationException("ALLOCATION_NOT_ACTIVE","Active transport allocation not found.");
         return Map.of("allocationId",allocationId,"status","CANCELLED",
                 "feeCreditStatus",linkedStudent==null?"NOT_APPLICABLE":"POSTED",
-                "message",creditPosted?"The transport allocation was cancelled and its C8 charge reversal credit was posted. Next: review the student's fee account. Contact the institution Accounts office if the balance looks incorrect."
-                        :"The transport allocation was cancelled; no C8 charge was linked, so no credit was required. Next: review the allocation status. Contact your institution Admin if a fee should have been linked.");
+                "message",creditPosted?"The transport allocation was cancelled as requested. Why: a linked C8 fee charge was reversed and its credit was posted. Next: review the student fee account; any amount already paid remains as account credit, not a refund. Contact the institution Accounts office if the balance is unexpected."
+                        :"The transport allocation was cancelled as requested. Why: no C8 fee charge was linked, so no reversal credit was required. Next: review the allocation status. Contact your institution Admin if a fee should have been linked.");
     }
     @Transactional
     public Map<String,Object> cancelTransportRoute(UUID tenant,TenantPrincipal p,UUID institution,UUID routeId) {
@@ -1008,8 +1008,8 @@ public class T10DomainService {
         if(changed!=1) throw new BusinessRuleViolationException("ROUTE_NOT_ACTIVE","Active transport route not found.");
         jdbc.update("UPDATE app.transport_allocation SET status='CANCELLED' WHERE route_id=? AND tenant_id=? AND institution_id=? AND status='ACTIVE'",routeId,tenant,institution);
         return Map.of("routeId",routeId,"status","CANCELLED","feeCreditsPosted",linkedAllocations.size(),
-                "message",linkedAllocations.isEmpty()?"The transport route was cancelled; no linked C8 charges required credits. Next: review the route status. Contact your institution Admin if a fee should have been linked."
-                        :"The transport route was cancelled and "+linkedAllocations.size()+" C8 reversal credit(s) were posted. Next: review the affected student fee accounts. Contact the institution Accounts office if a balance looks incorrect.");
+                "message",linkedAllocations.isEmpty()?"The transport route was cancelled as requested. Why: no linked C8 charges required reversal credits. Next: review the route status. Contact your institution Admin if a fee should have been linked."
+                        :"The transport route was cancelled as requested and "+linkedAllocations.size()+" C8 reversal credit(s) were posted. Why: each linked allocation had a C8 fee charge. Next: review the affected student fee accounts; amounts already paid remain as account credits, not refunds. Contact the institution Accounts office if a balance is unexpected.");
     }
     @Transactional
     public Map<String,Object> createRoute(UUID tenant,TenantPrincipal p,TransportController.RouteRequest r) {
