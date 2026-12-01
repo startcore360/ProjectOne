@@ -28,11 +28,14 @@ public class StaffPayoutBankAccountService {
     private final PayrollOwnerAccessGuard access;
     private final PermissionEvaluatorService permissions;
     private final StaffPayoutBankAccessAudit audit;
+    private final BankAccountFieldEncryption encryption;
     private ApprovalCountPublisher approvalCounts;
 
     public StaffPayoutBankAccountService(JdbcTemplate jdbc, PayrollOwnerAccessGuard access,
-            PermissionEvaluatorService permissions, StaffPayoutBankAccessAudit audit) {
+            PermissionEvaluatorService permissions, StaffPayoutBankAccessAudit audit,
+            BankAccountFieldEncryption encryption) {
         this.jdbc=jdbc; this.access=access; this.permissions=permissions; this.audit=audit;
+        this.encryption=encryption;
     }
 
     @Autowired(required=false)
@@ -61,7 +64,8 @@ public class StaffPayoutBankAccountService {
             permissions.authorize(caller,"SELF_SERVICE_VIEW",RbacScope.institution(staff.institutionId()),
                     RbacTarget.of(principal.userAccountId()));
             BankRevision bank=jdbc.query("""
-                    SELECT b.account_holder_name,b.bank_name,b.account_number,b.ifsc_code,b.effective_from
+                    SELECT b.account_holder_name,b.bank_name,b.account_number,b.account_number_ciphertext,
+                           b.account_number_key_id,b.account_number_last4,b.ifsc_code,b.effective_from
                       FROM app.staff_payout_bank_revision b
                       JOIN app.staff_payout_bank_decision d
                         ON d.tenant_id=b.tenant_id AND d.institution_id=b.institution_id
@@ -71,7 +75,9 @@ public class StaffPayoutBankAccountService {
                        AND b.effective_from<=CURRENT_DATE
                      ORDER BY b.effective_from DESC,b.revision_no DESC LIMIT 1
                     """,rs->rs.next()?new BankRevision(rs.getString("account_holder_name"),
-                        rs.getString("bank_name"),rs.getString("account_number"),rs.getString("ifsc_code"),
+                        rs.getString("bank_name"),rs.getString("account_number"),
+                        rs.getBytes("account_number_ciphertext"),rs.getString("account_number_key_id"),
+                        rs.getString("account_number_last4"),rs.getString("ifsc_code"),
                         rs.getDate("effective_from").toLocalDate()):null,
                     tenantId,staff.institutionId(),staff.staffProfileId());
             String status=jdbc.query("""
@@ -84,9 +90,12 @@ public class StaffPayoutBankAccountService {
                     """,rs->rs.next()?rs.getString(1):"NONE",tenantId,staff.institutionId(),staff.staffProfileId());
             if(bank!=null) audit.record(tenantId,staff.institutionId(),staff.staffProfileId(),
                     principal.userAccountId(),"STAFF_SELF_VIEW");
+            String fullAccountNumber = bank == null ? null
+                    : bank.ciphertext() != null ? encryption.decrypt(bank.ciphertext(), bank.keyId())
+                    : bank.legacyAccountNumber();
             result.add(new OwnBankAccountView(staff.institutionId(),staff.institutionName(),
                     bank==null?null:bank.accountHolder(),bank==null?null:bank.bankName(),
-                    bank==null?null:bank.accountNumber(),bank==null?null:bank.ifscCode(),
+                    fullAccountNumber,bank==null?null:bank.ifscCode(),
                     bank==null?null:bank.effectiveFrom(),bank==null?"MISSING":"AVAILABLE",
                     "PENDING".equals(status)));
         }
@@ -139,13 +148,16 @@ public class StaffPayoutBankAccountService {
         UUID revisionId=UUID.randomUUID(),approvalId=UUID.randomUUID();
         Instant now=Instant.now();
         LocalDate effectiveFrom=command.effectiveFrom()==null?LocalDate.now():command.effectiveFrom();
+        BankAccountFieldEncryption.EncryptedValue encrypted = encryption.encrypt(command.accountNumber());
         jdbc.update("""
                 INSERT INTO app.staff_payout_bank_revision
                   (tenant_id,staff_payout_bank_revision_id,institution_id,staff_profile_id,revision_no,
-                   account_holder_name,bank_name,account_number,ifsc_code,effective_from,approval_request_id,created_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                   account_holder_name,bank_name,account_number,account_number_ciphertext,
+                   account_number_key_id,account_number_last4,ifsc_code,effective_from,approval_request_id,created_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,tenantId,revisionId,institutionId,staffProfileId,revisionNo,
-                command.accountHolderName().trim(),command.bankName().trim(),command.accountNumber().trim(),
+                command.accountHolderName().trim(),command.bankName().trim(),null,encrypted.ciphertext(),
+                encrypted.keyId(),BankAccountFieldEncryption.lastFour(command.accountNumber()),
                 command.ifscCode().trim().toUpperCase(java.util.Locale.ROOT),effectiveFrom,approvalId,principal.userAccountId());
         jdbc.update("""
                 INSERT INTO app.approval_request
@@ -174,7 +186,7 @@ public class StaffPayoutBankAccountService {
         RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
         List<AdminBankAccountView> rows=jdbc.query("""
                 SELECT sp.staff_profile_id,sp.staff_code,sp.full_name,b.account_holder_name,b.bank_name,
-                       b.ifsc_code,right(b.account_number,4) AS account_last4,b.effective_from
+                       b.ifsc_code,COALESCE(b.account_number_last4,right(b.account_number,4)) AS account_last4,b.effective_from
                   FROM app.staff_assignment sa
                   JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
                   LEFT JOIN LATERAL (
@@ -263,6 +275,6 @@ public class StaffPayoutBankAccountService {
             String accountHolderName,String bankName,String maskedAccountNumber,String ifscCode,
             LocalDate effectiveFrom,String status) {}
     private record StaffInstitution(UUID staffProfileId,UUID institutionId,String institutionName) {}
-    private record BankRevision(String accountHolder,String bankName,String accountNumber,String ifscCode,
-            LocalDate effectiveFrom) {}
+    private record BankRevision(String accountHolder,String bankName,String legacyAccountNumber,
+            byte[] ciphertext,String keyId,String lastFour,String ifscCode,LocalDate effectiveFrom) {}
 }
