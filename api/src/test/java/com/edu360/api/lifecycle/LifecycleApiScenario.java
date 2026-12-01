@@ -479,6 +479,8 @@ final class LifecycleApiScenario {
             classId = text(JSON.readTree(createdClass.body()), "classId");
             if (blank(classId)) return Outcome.fail(createdClass.statusCode(), "Class response omitted classId.",
                     "Check the SchoolClassResponse contract.", "C2 owner");
+            Outcome studentLogin = enableSchoolStudentLogin();
+            if (!"PASS".equals(studentLogin.status)) return studentLogin;
             HttpResponse<String> createdSection = request("POST", base + "/sections", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("academicSessionId", academicSessionId, "classId", classId,
                             "sectionName", "A", "capacity", 30)), Map.of());
@@ -489,7 +491,7 @@ final class LifecycleApiScenario {
             Outcome offering = ensureSubjectAndCourseOffering();
             if (!"PASS".equals(offering.status)) return offering;
             return Outcome.pass(createdSection.statusCode(), "institutionId=" + institutionId + "; academicSessionId="
-                    + academicSessionId + "; classId=" + classId + "; sectionId=" + sectionId + "; " + offering.fields);
+                    + academicSessionId + "; classId=" + classId + "; sectionId=" + sectionId + "; " + studentLogin.fields + "; " + offering.fields);
         }
 
         HttpResponse<String> createdDepartment = request("POST", base + "/departments", tenantAdminToken,
@@ -532,6 +534,21 @@ final class LifecycleApiScenario {
         return Outcome.pass(createdSection.statusCode(), "institutionId=" + institutionId + "; academicSessionId=" + academicSessionId
                 + "; departmentId=" + departmentId + "; programId=" + programId + "; programYearId=" + programYearId
                 + "; semesterId=" + semesterId + "; sectionId=" + sectionId + "; " + offering.fields);
+    }
+
+    private Outcome enableSchoolStudentLogin() throws Exception {
+        HttpResponse<String> state = request("GET", "/api/tenants/" + tenantId + "/classes/" + classId,
+                tenantAdminToken, null, Map.of());
+        if (state.statusCode() != 200) return httpOutcome(state, "C2", "School class student-login state read failed.");
+        JsonNode current = JSON.readTree(state.body());
+        if (current.path("studentLoginEnabled").asBoolean(false))
+            return Outcome.pass(state.statusCode(), "studentLoginEnabled=true; alreadyOn=true");
+        int version = current.path("rowVersion").asInt(1);
+        HttpResponse<String> enabled = request("PUT", "/api/tenants/" + tenantId + "/classes/" + classId
+                + "/student-login", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("enabled", true)), Map.of("If-Match", "\"" + version + "\""));
+        if (enabled.statusCode() != 200) return httpOutcome(enabled, "C2", "School class student-login switch could not be enabled.");
+        return Outcome.pass(enabled.statusCode(), "studentLoginEnabled=" + JSON.readTree(enabled.body()).path("studentLoginEnabled").asBoolean(false));
     }
 
     private Outcome ensureSubjectAndCourseOffering() throws Exception {
