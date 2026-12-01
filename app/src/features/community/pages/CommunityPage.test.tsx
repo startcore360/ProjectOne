@@ -30,7 +30,11 @@ function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="CO
 }
 
 describe("CommunityPage",()=>{
-  beforeEach(()=>vi.clearAllMocks());
+  beforeEach(()=>{
+    vi.clearAllMocks();
+    vi.mocked(communityApi.studentTagCandidates).mockResolvedValue([]);
+    vi.mocked(communityApi.eventStudentTagCandidates).mockResolvedValue([]);
+  });
 
   it("shows first name and class only, and disables tags without guardian consent",async()=>{
     vi.mocked(communityApi.studentTagCandidates).mockResolvedValue([
