@@ -143,6 +143,14 @@ run edu360_v4_test 95_v41_staff_payout_bank.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/95t_tests_staff_payout_bank.sql" > /dev/null
 run edu360_v4_test 102_v41_staff_payout_bank_access_audit.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/102t_tests_staff_payout_bank_access_audit.sql" > /dev/null
+# C12 SQL 97/98: shared rate-limit counters and staged bank field-encryption storage.
+run edu360_v4_test 97_v41_c12_rate_limit_buckets.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/97t_tests_c12_rate_limit_buckets.sql" > /dev/null
+run edu360_v4_test 98_v41_c12_staff_bank_field_encryption.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/98t_tests_c12_staff_bank_field_encryption.sql" > /dev/null
+# C12 rollback checks run before the C6 bank tables are removed.
+run edu360_v4_test 98r_v41_c12_staff_bank_field_encryption_rollback.sql > /dev/null
+run edu360_v4_test 97r_v41_c12_rate_limit_buckets_rollback.sql > /dev/null
 run edu360_v4_test 92r_v41_timetable_pins_rollback.sql > /dev/null
 run edu360_v4_test 91r_v41_timetable_generation_runs_rollback.sql > /dev/null
 run edu360_v4_test 90r_v41_timetable_requirements_and_teacher_availability_rollback.sql > /dev/null
