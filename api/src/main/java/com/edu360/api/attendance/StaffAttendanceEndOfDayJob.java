@@ -105,7 +105,7 @@ public class StaffAttendanceEndOfDayJob {
                 TenantContext.clear();
             }
         }
-        log.info("C13 EOD complete: tenants={}, created={}, finalized={}, unchanged={}, failed={}",
+        log.info("event=scheduled_job_run job=staff_attendance_eod tenants={} created={} finalized={} unchanged={} failed={}",
                 tenantCount,created,finalized,unchanged,failed);
     }
 
