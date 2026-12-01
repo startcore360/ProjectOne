@@ -29,7 +29,9 @@ type ClassSummary = {
   sectionOrSemester: string;
   progressPercent: number;
   targetPercent: number;
-  sectionRef: string;
+  sectionRef?: string | null;
+  programRef?: string | null;
+  semesterRef?: string | null;
 };
 type LeadershipView = {
   activeAttendanceStreakPercent: number;
@@ -136,8 +138,9 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
   </Panel>;
 }
 
-export function EngagementClassGoalEditor({ tenantId, sectionRef, targetPercent }: {
-  tenantId: string; sectionRef: string; targetPercent: number;
+export function EngagementClassGoalEditor({ tenantId, sectionRef, programRef, semesterRef, targetPercent }: {
+  tenantId: string; sectionRef?: string | null; programRef?: string | null;
+  semesterRef?: string | null; targetPercent: number;
 }) {
   const [value, setValue] = useState(String(targetPercent ?? 90));
   const [saving, setSaving] = useState(false);
@@ -148,9 +151,10 @@ export function EngagementClassGoalEditor({ tenantId, sectionRef, targetPercent 
     try {
       const now = new Date();
       const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-      await api.put(`/api/tenants/${tenantId}/engagement/sections/${sectionRef}/goal`, {
-        targetPercent: Number(value), month,
-      });
+      const goalPath = sectionRef
+        ? `/api/tenants/${tenantId}/engagement/sections/${sectionRef}/goal`
+        : `/api/tenants/${tenantId}/engagement/programs/${programRef}/semesters/${semesterRef}/goal`;
+      await api.put(goalPath, { targetPercent: Number(value), month });
       setSaved(true);
     } catch (cause) { setError(message(cause).text); }
     finally { setSaving(false); }
@@ -305,10 +309,10 @@ export function EngagementOverviewPage() {
       </div>
       <Panel title="Class and section goals" description="MONTH-TO-DATE ATTENDANCE · ALPHABETICAL ORDER">
         {data.classes.length===0?<p className="app-engagement__muted">Class progress will appear when daily records are available.</p>:
-          <div className="app-engagement__class-list">{data.classes.map((item)=><article key={item.sectionRef}>
+          <div className="app-engagement__class-list">{data.classes.map((item)=><article key={item.sectionRef ?? `${item.programRef}-${item.semesterRef}`}>
             <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}<small>{item.institutionLabel}</small></strong><span>{item.progressPercent.toFixed(1)}% / {item.targetPercent.toFixed(1)}%</span></div>
             <ProgressBar value={item.progressPercent} label="Monthly attendance progress"/>
-            {tenantId&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} targetPercent={item.targetPercent}/>}
+            {tenantId&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} programRef={item.programRef} semesterRef={item.semesterRef} targetPercent={item.targetPercent}/>}
           </article>)}</div>}
       </Panel>
     </>}
