@@ -70,7 +70,7 @@ Exact drain time, orchestration commands, and service identifiers are **OPEN: ho
 
 **Target objective from the V4.0 specification: RPO 15 minutes and RTO 4 hours. These are targets, not verified capabilities.**
 
-- Take a full logical backup at least daily, using the supplied `scripts/backup/postgres_daily_backup.sh` only after the database owner configures its environment.
+- Take a full logical backup at least daily, using the supplied `scripts/backup/postgres_backup.sh` only after the database owner configures its environment.
 - Configure PostgreSQL continuous WAL archiving / point-in-time recovery (PITR) separately in the selected hosting platform. A daily `pg_dump` alone does not provide a 15-minute RPO.
 - Encrypt backups at rest and in transit. Keep a protected off-site or immutable copy. Restrict restore access to the named database owner and approved incident commander.
 - Record backup start/end, database identifier, backup file checksum, size, retention expiry, and outcome. Never include credentials or row contents in logs.
@@ -80,7 +80,7 @@ Exact drain time, orchestration commands, and service identifiers are **OPEN: ho
 ## 7. File-storage backup
 
 1. Identify the production file-storage root or object-storage bucket. Do not guess it from a development path.
-2. Use `scripts/backup/file_storage_daily_backup.sh` for a mounted filesystem only. For object storage, the storage owner must provide the approved provider-native versioning/replication procedure.
+2. Use `scripts/backup/file_storage_backup.sh` for a mounted filesystem only. For object storage, the storage owner must provide the approved provider-native versioning/replication procedure.
 3. Preserve object keys, metadata, checksums, access controls, and tenant ownership metadata.
 4. Encrypt the backup and restrict access. Keep an off-site/immutable copy.
 5. Record counts, bytes, checksums, and failures without logging file names that may contain personal information.
@@ -116,7 +116,7 @@ Use `docs/RESTORE_DRILL_CHECKLIST.md` for the evidence and sign-off checklist. T
 1. Obtain incident commander and database-owner approval.
 2. Select a backup and, if PITR is configured, a recovery timestamp. Record the intended recovery point.
 3. Create an isolated throwaway database with a unique name and no production application traffic.
-4. Restore using `scripts/backup/restore_test_throwaway.sh`. The script refuses to target the configured production database name.
+4. Restore using `scripts/backup/restore_postgres_drill.sh`. The script refuses to target the configured production database name.
 5. Restore the matching file backup into a separate throwaway storage location.
 6. Apply only the documented restore-time key/secret access needed to decrypt backups. Never print secret values.
 7. Check database connectivity, schema version, row counts by tenant, referential integrity, audit append-only triggers, and a sample of tenant-scoped reads.
