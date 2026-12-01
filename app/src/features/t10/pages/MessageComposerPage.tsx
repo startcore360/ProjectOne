@@ -222,7 +222,7 @@ export default function MessageComposerPage() {
         {historyLoading && <Spinner />}
         {historyError && <Notice tone="danger">{historyError}</Notice>}
         {history.length === 0 && !historyError && !historyLoading && (
-          <p style={{ color: "var(--color-text-muted)" }}>No dispatch attempts recorded for this institution.</p>
+          <p style={{ color: "var(--color-text-muted)" }}>No messages have been sent from this institution yet. Send a test message after confirming the recipient group and provider setup, or contact your Admin if you expected delivery history.</p>
         )}
         {history.length > 0 && (
           <div className="app-table-wrap">
