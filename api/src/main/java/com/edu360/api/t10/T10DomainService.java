@@ -144,6 +144,7 @@ public class T10DomainService {
     public interface FeeAccountExtraChargePort {
         void postExtraCharge(UUID tenantId,UUID institutionId,UUID studentProfileId,BigDecimal amount,
                 String feeStructureReference,String sourceType,UUID sourceId,UUID actorUserId);
+        boolean postReversalCredit(UUID tenantId,String sourceType,UUID sourceId,UUID referenceId,UUID actorUserId);
     }
 
     private String noticePublishAction() {
@@ -968,20 +969,47 @@ public class T10DomainService {
     @Transactional
     public Map<String,Object> cancelTransportAllocation(UUID tenant,TenantPrincipal p,UUID institution,UUID allocationId) {
         allow(tenant,p.userAccountId(),"TRANSPORT_MANAGE",institution);
+        UUID linkedStudent=jdbc.query("SELECT student_profile_id FROM app.transport_fee_link WHERE tenant_id=? AND institution_id=? AND transport_allocation_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,allocationId);
+        boolean creditPosted=false;
+        if(linkedStudent!=null) {
+            if(feeAccountExtraChargePort==null)
+                throw new BusinessRuleViolationException("TRANSPORT_CREDIT_ADAPTER_MISSING",
+                        "The transport allocation was not cancelled because its C8 fee credit could not be posted. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
+            creditPosted=feeAccountExtraChargePort.postReversalCredit(tenant,"TRANSPORT_STOP",allocationId,allocationId,p.userAccountId());
+            if(!creditPosted)
+                throw new BusinessRuleViolationException("TRANSPORT_CREDIT_NOT_POSTED",
+                        "The transport allocation was not cancelled because its original C8 charge could not be found for reversal. Next: reconcile the fee link and retry. Contact the institution Accounts office.");
+        }
         int changed=jdbc.update("""
             UPDATE app.transport_allocation SET status='CANCELLED'
              WHERE id=? AND tenant_id=? AND institution_id=? AND status='ACTIVE'
             """,allocationId,tenant,institution);
         if(changed!=1) throw new BusinessRuleViolationException("ALLOCATION_NOT_ACTIVE","Active transport allocation not found.");
-        return Map.of("allocationId",allocationId,"status","CANCELLED");
+        return Map.of("allocationId",allocationId,"status","CANCELLED",
+                "feeCreditStatus",linkedStudent==null?"NOT_APPLICABLE":"POSTED",
+                "message",creditPosted?"The transport allocation was cancelled and its C8 charge reversal credit was posted. Next: review the student's fee account. Contact the institution Accounts office if the balance looks incorrect."
+                        :"The transport allocation was cancelled; no C8 charge was linked, so no credit was required. Next: review the allocation status. Contact your institution Admin if a fee should have been linked.");
     }
     @Transactional
     public Map<String,Object> cancelTransportRoute(UUID tenant,TenantPrincipal p,UUID institution,UUID routeId) {
         allow(tenant,p.userAccountId(),"TRANSPORT_MANAGE",institution);
+        List<UUID> linkedAllocations=jdbc.query("SELECT a.id FROM app.transport_allocation a JOIN app.transport_fee_link l ON l.tenant_id=a.tenant_id AND l.transport_allocation_id=a.id WHERE a.tenant_id=? AND a.institution_id=? AND a.route_id=? AND a.status='ACTIVE' ORDER BY a.id",
+                (rs,n)->rs.getObject(1,UUID.class),tenant,institution,routeId);
+        if(!linkedAllocations.isEmpty()&&feeAccountExtraChargePort==null)
+            throw new BusinessRuleViolationException("TRANSPORT_CREDIT_ADAPTER_MISSING",
+                    "The transport route was not cancelled because C8 credits could not be posted for its linked student charges. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
+        for(UUID allocation:linkedAllocations) {
+            boolean posted=feeAccountExtraChargePort.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,p.userAccountId());
+            if(!posted) throw new BusinessRuleViolationException("TRANSPORT_CREDIT_NOT_POSTED",
+                    "The transport route was not cancelled because a linked C8 charge could not be reversed. Next: reconcile the fee link and retry. Contact the institution Accounts office.");
+        }
         int changed=jdbc.update("UPDATE app.transport_route SET active=false WHERE id=? AND tenant_id=? AND institution_id=? AND active=true",routeId,tenant,institution);
         if(changed!=1) throw new BusinessRuleViolationException("ROUTE_NOT_ACTIVE","Active transport route not found.");
         jdbc.update("UPDATE app.transport_allocation SET status='CANCELLED' WHERE route_id=? AND tenant_id=? AND institution_id=? AND status='ACTIVE'",routeId,tenant,institution);
-        return Map.of("routeId",routeId,"status","CANCELLED");
+        return Map.of("routeId",routeId,"status","CANCELLED","feeCreditsPosted",linkedAllocations.size(),
+                "message",linkedAllocations.isEmpty()?"The transport route was cancelled; no linked C8 charges required credits. Next: review the route status. Contact your institution Admin if a fee should have been linked."
+                        :"The transport route was cancelled and "+linkedAllocations.size()+" C8 reversal credit(s) were posted. Next: review the affected student fee accounts. Contact the institution Accounts office if a balance looks incorrect.");
     }
     @Transactional
     public Map<String,Object> createRoute(UUID tenant,TenantPrincipal p,TransportController.RouteRequest r) {
@@ -1081,8 +1109,10 @@ public class T10DomainService {
 class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval.ApprovalOutcomeHandler {
     private final JdbcTemplate jdbc;
     private final AuditLogService audit;
-    LibraryFineWaiverApprovalOutcomeHandler(JdbcTemplate jdbc,AuditLogService audit) {
-        this.jdbc=jdbc; this.audit=audit;
+    private final T10DomainService.FeeAccountExtraChargePort feeAccountExtraChargePort;
+    LibraryFineWaiverApprovalOutcomeHandler(JdbcTemplate jdbc,AuditLogService audit,
+            T10DomainService.FeeAccountExtraChargePort feeAccountExtraChargePort) {
+        this.jdbc=jdbc; this.audit=audit; this.feeAccountExtraChargePort=feeAccountExtraChargePort;
     }
     @Override
     public boolean supports(com.edu360.api.approval.ApprovalRequest request) {
@@ -1121,6 +1151,17 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
             if(fine==null) throw new com.edu360.api.exception.ResourceNotFoundException("Library fine not found.");
             BigDecimal balance=((BigDecimal)fine.get("amount")).subtract((BigDecimal)fine.get("paid")).subtract((BigDecimal)fine.get("waived"));
             if(balance.signum()<=0) throw new BusinessRuleViolationException("LIBRARY_FINE_NOT_OUTSTANDING","The library fine no longer has an outstanding balance.");
+            String borrowerRole=String.valueOf(fine.get("borrowerRole"));
+            if("STUDENT".equalsIgnoreCase(borrowerRole)) {
+                if(feeAccountExtraChargePort==null || !feeAccountExtraChargePort.postReversalCredit(
+                        tenant,"LIBRARY_FINE",fineId,waiverId,actor)) {
+                    throw new BusinessRuleViolationException("LIBRARY_FINE_CREDIT_NOT_POSTED",
+                            "The library fine waiver was not approved because its C8 reversal credit could not be posted. Next: reconcile the original fee charge and C8 adapter, then retry approval. Contact the institution Accounts office.");
+                }
+            } else if(!"STAFF".equalsIgnoreCase(borrowerRole)) {
+                throw new BusinessRuleViolationException("LIBRARY_FINE_BORROWER_UNKNOWN",
+                        "The library fine waiver was not approved because its borrower type could not be confirmed. Next: reconcile the circulation record. Contact the institution Admin.");
+            }
             jdbc.update("UPDATE app.library_fine SET waived_amount=waived_amount+? WHERE id=? AND tenant_id=? AND institution_id=?",
                 balance,fineId,tenant,institution);
         }
@@ -1129,7 +1170,7 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
              WHERE id=? AND tenant_id=? AND institution_id=? AND status='PENDING'
             """,approved?"APPROVED":"REJECTED",actor,decisionReason,waiverId,tenant,institution);
         audit.record(AuditEventType.APPROVAL,null,actor.toString(),tenant.toString(),
-            approved?"Library fine waiver approved and balance waived.":"Library fine waiver request rejected.");
+            approved?"Library fine waiver approved; the linked student C8 reversal credit was posted, or no student fee charge applied.":"Library fine waiver request rejected.");
     }
 }
 
