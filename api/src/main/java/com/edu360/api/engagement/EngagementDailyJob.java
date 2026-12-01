@@ -78,12 +78,10 @@ public class EngagementDailyJob {
                     try {
                         ZoneId zone=ZoneId.of(institution.timezone());
                         LocalDate day=LocalDate.now(zone).minusDays(1);
-                        if(!engagement.isEnabled(institution.tenantId(),institution.institutionId())) {
+                        if(!materializeIfEnabled(institution,day,zone,systemActor)) {
                             disabled++;
                             continue;
                         }
-                        transactions.executeWithoutResult(status ->
-                                materializeInstitutionDay(institution,day,zone,systemActor));
                         institutions++;
                     } catch(RuntimeException ex) {
                         failed++;
@@ -100,6 +98,13 @@ public class EngagementDailyJob {
         }
         log.info("C19 daily materialization complete: institutions={}, disabled={}, failed={}",
                 institutions,disabled,failed);
+    }
+
+    boolean materializeIfEnabled(InstitutionZone institution,LocalDate day,ZoneId zone,UUID systemActor) {
+        if(!engagement.isEnabled(institution.tenantId(),institution.institutionId())) return false;
+        transactions.executeWithoutResult(status ->
+                materializeInstitutionDay(institution,day,zone,systemActor));
+        return true;
     }
 
     void materializeInstitutionDay(InstitutionZone institution,LocalDate day,ZoneId zone,UUID systemActor) {
