@@ -142,7 +142,7 @@ class CommunityServiceTest {
         verify(permissions).authorize(new RbacPrincipal(tenant,user),"COMMUNITY_LIKE_COMMENT",
                 RbacScope.institution(institution),RbacTarget.of(comment));
         org.mockito.ArgumentCaptor<String> sql=org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(jdbc,org.mockito.atLeastOnce()).update(sql.capture(),any(Object[].class));
+        verify(jdbc,org.mockito.Mockito.atLeastOnce()).update(sql.capture(),any(Object[].class));
         assertThat(sql.getAllValues()).anyMatch(value->value.contains("insert into app.community_comment_report"));
     }
 

@@ -61,7 +61,7 @@ class UserBulkUploadServiceStudentFamilyImportTest {
                 .thenReturn(new StudentImportResolver.Placement(UUID.randomUUID(), UUID.randomUUID()));
         service = new UserBulkUploadService(jobs, errors, mock(FileObjectRepository.class), storage,
                 mock(PermissionEvaluatorService.class), accounts, mock(UserBulkImportRowService.class),
-                mock(AuditLogService.class), resolver, studentProfiles, idFormats);
+                mock(AuditLogService.class), resolver, studentProfiles, idFormats, mock(com.edu360.api.institution.InstitutionRepository.class), mock(StudentCredentialHandoff.class));
     }
 
     private com.edu360.api.imports.dto.ImportJobResponse validate(String rows) {

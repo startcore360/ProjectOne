@@ -2,6 +2,7 @@ package com.edu360.api.academic;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;

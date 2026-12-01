@@ -49,7 +49,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
         handler.apply(tenant,request,true,approver);
 
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET waived_amount=waived_amount+?"),
-                org.mockito.ArgumentMatchers.argThat(args -> args.length==4
+                org.mockito.ArgumentMatchers.<Object[]>argThat(args -> args.length==4
                         && new BigDecimal("70.00").equals(args[0])));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET status=?,decided_by_user_id=?"),
                 any(Object[].class));

@@ -32,7 +32,7 @@ class CommunityApprovalOutcomeHandlerTest {
     @Mock AcademicCalendarEventRepository calendar;
 
     private CommunityApprovalOutcomeHandler handler(){
-        return new CommunityApprovalOutcomeHandler(jdbc,calendar,null,null);
+        return new CommunityApprovalOutcomeHandler(jdbc,calendar,(CommunityMessagePort)null,(CommunityFeePort)null);
     }
 
     private ApprovalRequest request(UUID tenant,UUID approval,String process,UUID subject){

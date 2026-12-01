@@ -83,7 +83,7 @@ public class StaffBulkImportRowService {
         boolean hod = "HEAD_OF_DEPARTMENT".equals(row.roleCode());
         StaffOnboardingResponse created = onboarding.onboard(actor, new StaffProfileRequest(
                 null, row.fullName(), null, row.email(), hod ? null : row.roleCode(), null, null, null, null,
-                "ACTIVE", row.joiningDate(), null));
+                "ACTIVE", null, row.joiningDate(), null));
         UUID staffId = created.staff().id();
         jdbc.update("update app.user_account set mobile=? where tenant_id=? and user_account_id=?",
                 normalizeMobile(row.mobile()), actor.tenantId(), created.login().userAccountId());

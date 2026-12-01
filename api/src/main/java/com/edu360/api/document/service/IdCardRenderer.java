@@ -79,13 +79,13 @@ public class IdCardRenderer {
                 int photoW=landscape?104:132;
                 int photoH=landscape?116:148;
                 if(card.photoDataUri()!=null && card.photoDataUri().startsWith("data:image/")) {
-                    svg.append("<image href=\\"").append(card.photoDataUri()).append("\\" x=\\"")
-                        .append(photoX).append("\\" y=\\"").append(photoY).append("\\" width=\\"")
-                        .append(photoW).append("\\" height=\\"").append(photoH).append("\\" preserveAspectRatio=\\"xMidYMid slice\\"/>");
+                    svg.append("<image href=\"").append(card.photoDataUri()).append("\" x=\"")
+                        .append(photoX).append("\" y=\"").append(photoY).append("\" width=\"")
+                        .append(photoW).append("\" height=\"").append(photoH).append("\" preserveAspectRatio=\"xMidYMid slice\"/>");
                 } else {
-                    svg.append("<rect x=\\"").append(photoX).append("\\" y=\\"").append(photoY)
-                        .append("\\" width=\\"").append(photoW).append("\\" height=\\"").append(photoH)
-                        .append("\\" rx=\\"10\\" fill=\\"#e2e8f0\\" stroke=\\"#94a3b8\\"/>");
+                    svg.append("<rect x=\"").append(photoX).append("\" y=\"").append(photoY)
+                        .append("\" width=\"").append(photoW).append("\" height=\"").append(photoH)
+                        .append("\" rx=\"10\" fill=\"#e2e8f0\" stroke=\"#94a3b8\"/>");
                     svg.append(text(photoX+photoW/2-30,photoY+photoH/2+5,14,"#475569",true,"PHOTO"));
                 }
             }

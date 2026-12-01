@@ -192,6 +192,10 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
     @Autowired(required = false)
     private PayrollOwnerAccessGuard payrollOwnerAccess;
 
+    // Optional: decides whether a published community post's photo is visible to this reader's audience.
+    @Autowired(required = false)
+    private com.edu360.api.community.CommunityAudienceResolver communityAudiences;
+
     // Optional like `permissions`: used only to recognise the routed approver of a check-in selfie.
     @Autowired(required = false)
     private ApprovalRouting approvalRouting;

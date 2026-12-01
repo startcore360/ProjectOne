@@ -135,8 +135,6 @@ public class PromotionPreviewService {
                 .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_STUDENT_NOT_FOUND","The student is not part of this promotion preview."));
         PromotionRunItem selected=item;
         if("PROMOTE".equals(decision)||"DETAIN".equals(decision)) {
-            PromotionRun run=runs.findByIdTenantIdAndIdPromotionRunId(tenantId,runId)
-                    .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","The promotion run was not found."));
             Map<String,Object> current=jdbc.queryForMap("""
                 SELECT s.class_id,s.semester_id,s.section_name FROM app.student_enrollment e
                 JOIN app.section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id

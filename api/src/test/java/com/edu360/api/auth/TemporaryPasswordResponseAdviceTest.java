@@ -34,7 +34,7 @@ class TemporaryPasswordResponseAdviceTest {
     @DisplayName("REG-I05-1: create-user response carrying a temporary password gets Cache-Control: no-store")
     void createUserResponseIsNoStore() {
         CreateUserResponse body = new CreateUserResponse(UUID.randomUUID(), UUID.randomUUID(), UserType.STAFF, "A", "a@x.test",
-                null, UserAccountStatus.ACTIVE, "Temp-Pass-123", "CLASS_TEACHER", Instant.now());
+                null, UserAccountStatus.ACTIVE, "Temp-Pass-123", "CLASS_TEACHER", Instant.now(), null);
 
         assertThat(bodyWrittenWith(body).getCacheControl()).isEqualTo("no-store");
     }

@@ -48,7 +48,7 @@ class StaffDirectoryManageAllowTest {
 
         StaffProfileResponse response = service.create(actor, new StaffProfileRequest(
                 "HR-001", "Asha Rao", null, null, null, null, null, null, null, "ACTIVE",
-                LocalDate.of(2026, 1, 1), null));
+                null, LocalDate.of(2026, 1, 1), null));
 
         assertThat(response.staffCode()).isEqualTo("HR-001");
         assertThat(response.fullName()).isEqualTo("Asha Rao");

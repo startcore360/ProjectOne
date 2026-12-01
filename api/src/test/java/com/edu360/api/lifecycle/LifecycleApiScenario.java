@@ -37,7 +37,7 @@ final class LifecycleApiScenario {
     private final String runId = RUN_TIME.format(Instant.now()) + "-" + UUID.randomUUID().toString().substring(0, 8);
     private final List<StepResult> results = new ArrayList<>();
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
-    private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
+    private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword, tenantAdminToken;
     private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
 
     private LifecycleApiScenario(String type) { this.type = type; }

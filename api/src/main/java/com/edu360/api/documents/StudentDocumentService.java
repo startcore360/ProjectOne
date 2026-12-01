@@ -284,7 +284,7 @@ public class StudentDocumentService {
         document.setStatus("REJECTED");
         document.setRejectionReason(reason.trim());
         document.setUpdatedBy(actor.userAccountId());
-        return StudentDocumentResponse.from(documents.save(document));
+        return response(documents.save(document));
     }
 
     @Transactional
@@ -381,7 +381,7 @@ public class StudentDocumentService {
 
     private static String safeFilename(String original) {
         if (original == null || original.isBlank()) return "student-document";
-        String normalized = original.replace('\\\\', '/');
+        String normalized = original.replace('\\', '/');
         int separator = normalized.lastIndexOf('/');
         String name = separator >= 0 ? normalized.substring(separator + 1) : normalized;
         name = name.replaceAll("[\\\\p{Cntrl}]", "").trim();
