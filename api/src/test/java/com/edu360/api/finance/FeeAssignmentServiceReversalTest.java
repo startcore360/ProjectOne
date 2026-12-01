@@ -53,7 +53,7 @@ class FeeAssignmentServiceReversalTest {
                                 "accountId", account, "sessionId", session,
                                 "amount", new BigDecimal("25.00"), "currency", "INR",
                                 "feeHeadId", feeHead, "installmentId", installment, "direction", "DEBIT",
-                                "installmentStatus", status);
+                                "installmentStatus", status, "paidAmount", new BigDecimal("0.00"));
                     }
                     if (sql.contains("SELECT narrative")) {
                         return priorChecks.incrementAndGet() == 1 ? null : Map.of("narrative", reversalNarrative);
