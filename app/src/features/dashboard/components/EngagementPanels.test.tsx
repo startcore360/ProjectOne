@@ -38,12 +38,15 @@ describe("C19 engagement panels", () => {
       attendance: { currentDays: 0, bestDays: 0 },
       homework: { currentDays: 0, bestDays: 0 },
       library: { currentDays: 0, bestDays: 0 },
-      weeklyGoal: { progress: 0, target: 5 },
-      classProgress: { attendancePercent: 0, targetPercent: 90 },
+      weeklyGoal: { progress: 0, target: 0 },
+      classProgress: { attendancePercent: 0, targetPercent: null },
       badges: [],
     } } as never);
     render(<EngagementStudentPanel endpoint="/engagement/student" />);
     expect(await screen.findByText("Start your first streak today")).toBeInTheDocument();
+    expect(screen.getByText("No scheduled attendance days this week.")).toBeInTheDocument();
+    expect(screen.getByText("Attendance · class goal not set")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: /weekly goal/i })).not.toBeInTheDocument();
   });
 
   it("renders student streaks, best streaks, shared class progress and append-only badges", async () => {
@@ -98,6 +101,12 @@ describe("C19 engagement panels", () => {
       expect.stringContaining("/sections/opaque-section-ref/goal"),
       expect.objectContaining({ targetPercent: 90, month: expect.stringMatching(/^\d{4}-\d{2}-01$/) }),
     ));
+  });
+
+  it("does not invent a class target when none has been configured", () => {
+    render(<EngagementClassGoalEditor tenantId="tenant-1" sectionRef="section-1" targetPercent={null} />);
+    expect(screen.getByRole("spinbutton", { name: /class attendance target/i })).toHaveValue(null);
+    expect(screen.getByRole("button", { name: "Save class goal" })).toBeDisabled();
   });
 
   it("saves a college goal against its program and semester scope", async () => {
