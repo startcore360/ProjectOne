@@ -35,7 +35,9 @@ public class ProductionSecretsStartupCheck implements ApplicationRunner, Environ
             "app.keycloak.identity-events-client-secret",
             "app.keycloak.public-base-url",
             "app.keycloak.tenant-host-suffix",
-            "app.keycloak.frontend-redirect-uris"
+            "app.keycloak.frontend-redirect-uris",
+            "edu360.security.bank-account.active-key-id",
+            "edu360.security.bank-account.keys"
     );
 
     private Environment environment;
