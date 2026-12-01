@@ -10,6 +10,12 @@ import { dashboardService } from "../api/dashboardService";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { RoleWorkspace } from "./RoleWorkspace";
 
+vi.mock("./EngagementPanels", () => ({
+  EngagementFeatureSwitch: () => <div data-testid="engagement-feature-switch" />,
+  EngagementLeadershipPanel: () => <div data-testid="engagement-leadership" />,
+  EngagementTeacherPanel: () => <div data-testid="engagement-teacher" />,
+}));
+
 vi.mock("./RolePortalFeed", () => ({
   RolePortalFeed: ({ title, actionHref, actionLabel }: { title:string; actionHref?:string; actionLabel?:string }) => (
     <div><h3>{title}</h3>{actionHref && <a href={actionHref}>{actionLabel ?? "Open"}</a>}</div>
