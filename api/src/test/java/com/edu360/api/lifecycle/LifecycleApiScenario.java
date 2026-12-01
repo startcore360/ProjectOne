@@ -38,6 +38,7 @@ final class LifecycleApiScenario {
     private final List<StepResult> results = new ArrayList<>();
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
     private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
+    private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
 
     private LifecycleApiScenario(String type) { this.type = type; }
     static void runSchool() throws Exception { new LifecycleApiScenario("SCHOOL").run(); }
@@ -50,8 +51,7 @@ final class LifecycleApiScenario {
         step(3, "First Admin signs in and changes temporary password before using tenant", List.of(1), this::changeFirstAdminPassword);
         step(4, "Read tenant setup guide", List.of(1), this::readSetupGuide);
 
-        blocked(5, "Create institution structure: Class and Section / Program and Semester", "C2",
-                "The real institution, academic-session, class/program and section/semester request sequence and IDs still need to be wired.");
+        step(5, "Create institution structure: Class and Section / Program and Semester", List.of(3), this::createStructure);
         blocked(6, "Staff import and sign-in sheet", "C1/C3",
                 "Needs the institution ID from step 5 and the staff CSV import plus sign-in-sheet response sequence.");
         blocked(7, "Student import and sign-in sheet", "C1/C4",
@@ -278,6 +278,84 @@ final class LifecycleApiScenario {
             return new Outcome("BLOCKED", response.statusCode(), "", "The setup guide was retrieved, but the dashboard terminology check could not run because step 3 did not establish the first Admin session.", "Complete step 3, then rerun to verify Class and Section / Program and Semester labels.", "C11 owner and C2/dashboard owner");
         }
         return Outcome.pass(response.statusCode(), detail);
+    }
+
+    private Outcome createStructure() throws Exception {
+        HttpResponse<String> institutions = request("GET", "/api/tenants/" + tenantId + "/institutions",
+                tenantAdminToken, null, Map.of());
+        if (institutions.statusCode() != 200) return httpOutcome(institutions, "C2", "Could not list the auto-provisioned institution.");
+        JsonNode items = JSON.readTree(institutions.body()).get("items");
+        if (items == null || !items.isArray() || items.isEmpty())
+            return Outcome.blocked(institutions.statusCode(), "No institution was returned for the new standalone tenant.",
+                    "Confirm the default-institution provisioning step in C1/C2 before continuing.", "C11 owner and C2 owner");
+        JsonNode institution = items.get(0);
+        institutionId = text(institution, "institutionId");
+        String returnedType = text(institution, "institutionType");
+        if (blank(institutionId)) return Outcome.fail(institutions.statusCode(), "Institution response omitted institutionId.",
+                "Check the InstitutionResponse contract.", "C2 owner");
+        if (!type.equalsIgnoreCase(returnedType))
+            return Outcome.fail(institutions.statusCode(), "Expected " + type + " institution but received " + returnedType + ".",
+                    "Check tenant-type provisioning and default-institution mapping.", "C1/C2 owners");
+
+        String base = "/api/tenants/" + tenantId + "/institutions/" + institutionId;
+        if (type.equals("SCHOOL")) {
+            HttpResponse<String> sessions = request("GET", base + "/academic-sessions", tenantAdminToken, null, Map.of());
+            if (sessions.statusCode() != 200) return httpOutcome(sessions, "C2", "Could not list school academic sessions.");
+            JsonNode sessionList = JSON.readTree(sessions.body());
+            if (!sessionList.isArray() || sessionList.isEmpty())
+                return Outcome.blocked(sessions.statusCode(), "The default school institution has no academic session; Class/Section creation needs an academicSessionId.",
+                        "C2 currently exposes session listing and current-session selection; verify the supported academic-year creation workflow and add it before this test can create a Section.",
+                        "C11 owner and C2 owner");
+            JsonNode current = sessionList.get(0);
+            for (JsonNode candidate : sessionList) if (candidate.path("current").asBoolean(false)) { current = candidate; break; }
+            academicSessionId = text(current, "academicSessionId");
+            HttpResponse<String> createdClass = request("POST", base + "/classes", tenantAdminToken,
+                    JSON.writeValueAsString(Map.of("className", "C11 Class", "displayOrder", 1)), Map.of());
+            if (createdClass.statusCode() != 201) return httpOutcome(createdClass, "C2", "School Class creation failed.");
+            classId = text(JSON.readTree(createdClass.body()), "classId");
+            if (blank(classId)) return Outcome.fail(createdClass.statusCode(), "Class response omitted classId.",
+                    "Check the SchoolClassResponse contract.", "C2 owner");
+            HttpResponse<String> createdSection = request("POST", base + "/sections", tenantAdminToken,
+                    JSON.writeValueAsString(Map.of("academicSessionId", academicSessionId, "classId", classId,
+                            "sectionName", "A", "capacity", 30)), Map.of());
+            if (createdSection.statusCode() != 201) return httpOutcome(createdSection, "C2", "School Section creation failed.");
+            sectionId = text(JSON.readTree(createdSection.body()), "sectionId");
+            if (blank(sectionId)) return Outcome.fail(createdSection.statusCode(), "Section response omitted sectionId.",
+                    "Check the SectionResponse contract.", "C2 owner");
+            return Outcome.pass(createdSection.statusCode(), "institutionId=" + institutionId + "; academicSessionId="
+                    + academicSessionId + "; classId=" + classId + "; sectionId=" + sectionId);
+        }
+
+        HttpResponse<String> createdDepartment = request("POST", base + "/departments", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("departmentCode", "C11", "departmentName", "C11 Department")), Map.of());
+        if (createdDepartment.statusCode() != 201) return httpOutcome(createdDepartment, "C2", "College department creation failed.");
+        departmentId = text(JSON.readTree(createdDepartment.body()), "departmentId");
+        if (blank(departmentId)) return Outcome.fail(createdDepartment.statusCode(), "Department response omitted departmentId.",
+                "Check the DepartmentResponse contract.", "C2 owner");
+        String compact = runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 6).toUpperCase();
+        HttpResponse<String> createdProgram = request("POST", base + "/programs", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("departmentId", departmentId, "programCode", "C11" + compact,
+                        "programName", "C11 Lifecycle Program", "durationYears", 1, "semestersPerYear", 2,
+                        "degreeLevel", "UG", "totalCredits", "30.00")), Map.of());
+        if (createdProgram.statusCode() != 201) return httpOutcome(createdProgram, "C2", "College Program creation failed.");
+        programId = text(JSON.readTree(createdProgram.body()), "programId");
+        if (blank(programId)) return Outcome.fail(createdProgram.statusCode(), "Program response omitted programId.",
+                "Check the ProgramResponse contract.", "C2 owner");
+        HttpResponse<String> createdYear = request("POST", base + "/programs/" + programId + "/years",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("yearNumber", 1, "label", "Year 1")), Map.of());
+        if (createdYear.statusCode() != 201) return httpOutcome(createdYear, "C2", "College program-year creation failed.");
+        programYearId = text(JSON.readTree(createdYear.body()), "programYearId");
+        if (blank(programYearId)) return Outcome.fail(createdYear.statusCode(), "Program-year response omitted programYearId.",
+                "Check the ProgramYearResponse contract.", "C2 owner");
+        HttpResponse<String> createdSemester = request("POST", base + "/program-years/" + programYearId + "/semesters",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("semesterNumber", 1, "label", "Semester 1",
+                        "startDate", LocalDate.now().toString(), "endDate", LocalDate.now().plusMonths(6).toString())), Map.of());
+        if (createdSemester.statusCode() != 201) return httpOutcome(createdSemester, "C2", "College Semester creation failed.");
+        semesterId = text(JSON.readTree(createdSemester.body()), "semesterId");
+        if (blank(semesterId)) return Outcome.fail(createdSemester.statusCode(), "Semester response omitted semesterId.",
+                "Check the SemesterResponse contract.", "C2 owner");
+        return Outcome.pass(createdSemester.statusCode(), "institutionId=" + institutionId + "; departmentId=" + departmentId
+                + "; programId=" + programId + "; programYearId=" + programYearId + "; semesterId=" + semesterId);
     }
 
     private String token(String tokenRealm, String username, String password) throws Exception {
