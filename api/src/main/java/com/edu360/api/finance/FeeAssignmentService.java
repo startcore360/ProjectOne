@@ -334,6 +334,7 @@ public class FeeAssignmentService {
         UUID reversalLedgerId = UUID.nameUUIDFromBytes(("EDU360_C8_REVERSAL_V1:" + tenantId + ":"
                 + sourceType + ":" + sourceId + ":" + referenceId)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String legacyReversalNarrative = "C12_SOURCE_REVERSAL:" + sourceKey + ":REFERENCE:" + referenceId;
         String reversalNarrative = "LIBRARY_FINE".equals(sourceType)
                 ? "Library fine waiver reversal" : "Transport charge cancellation reversal";
         String sourceLabel = "LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport charge";
@@ -369,14 +370,15 @@ public class FeeAssignmentService {
         if (source == null) return false;
 
         Map<String,Object> prior = jdbc.query("""
-            SELECT ledger_entry_id FROM app.ledger_entry
+            SELECT ledger_entry_id,narrative FROM app.ledger_entry
              WHERE tenant_id=:tenantId AND entry_type='REVERSAL' AND reverses_entry_id=:sourceLedgerId
              FOR UPDATE
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("sourceLedgerId", source.get("ledgerId")),
-                rs -> rs.next() ? Map.of("ledgerId", rs.getObject("ledger_entry_id",UUID.class)) : null);
+                rs -> rs.next() ? Map.of("ledgerId", rs.getObject("ledger_entry_id",UUID.class),
+                        "narrative", rs.getString("narrative")) : null);
         if (prior != null) {
-            if (reversalLedgerId.equals(prior.get("ledgerId"))) {
+            if (reversalLedgerId.equals(prior.get("ledgerId")) || legacyReversalNarrative.equals(prior.get("narrative"))) {
                 if ("UNPAID".equals(source.get("installmentStatus"))) {
                     cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
                     audit.record(AuditEventType.UPDATE,null,actorUserId.toString(),tenantId.toString(),
