@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import api from "../../../services/axios";
 import engagementStyles from "../../../design-system/components.css?raw";
 import {
+  EngagementClassGoalEditor,
   EngagementFeatureSwitch,
   EngagementLeadershipPanel,
   EngagementStudentPanel,
@@ -95,6 +96,16 @@ describe("C19 engagement panels", () => {
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       expect.stringContaining("/sections/opaque-section-ref/goal"),
       expect.objectContaining({ targetPercent: 90, month: expect.stringMatching(/^\d{4}-\d{2}-01$/) }),
+    ));
+  });
+
+  it("saves a college goal against its program and semester scope", async () => {
+    vi.mocked(api.put).mockResolvedValueOnce({ status: 204, data: undefined } as never);
+    render(<EngagementClassGoalEditor tenantId="tenant-1" programRef="program-1" semesterRef="semester-2" targetPercent={92} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save class goal" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      expect.stringContaining("/programs/program-1/semesters/semester-2/goal"),
+      expect.objectContaining({ targetPercent: 92, month: expect.stringMatching(/^\\d{4}-\\d{2}-01$/) }),
     ));
   });
 
