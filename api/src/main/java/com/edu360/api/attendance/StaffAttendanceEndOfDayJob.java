@@ -55,6 +55,7 @@ public class StaffAttendanceEndOfDayJob {
     /** Poll frequently so institutions in different time zones are evaluated on their own day. */
     @Scheduled(cron = "0 */5 * * * *", zone = "UTC")
     public void runInstitutionLocalDays() {
+        long startedAt = System.nanoTime();
         int created = 0, finalized = 0, unchanged = 0, failed = 0, tenantCount = 0;
         for (Tenant tenant : tenants.findAllByOrderByTenantNameAsc()) {
             if (tenant.getState() != TenantState.ACTIVE && tenant.getState() != TenantState.TRIAL) continue;
@@ -105,8 +106,8 @@ public class StaffAttendanceEndOfDayJob {
                 TenantContext.clear();
             }
         }
-        log.info("event=scheduled_job_run job=staff_attendance_eod tenants={} created={} finalized={} unchanged={} failed={}",
-                tenantCount,created,finalized,unchanged,failed);
+        log.info("event=scheduled_job_run job=staff_attendance_eod tenants={} created={} finalized={} unchanged={} failed={} duration_ms={}",
+                tenantCount,created,finalized,unchanged,failed,(System.nanoTime()-startedAt)/1_000_000);
     }
 
     public int[] materializeInstitutionDay(InstitutionZone institution, LocalDate day, Instant now, ZoneId zone, UUID systemActor) {
