@@ -68,7 +68,7 @@ final class LifecycleApiScenario {
         step(11, "Create fee setup and approve it as a different person", List.of(5), this::createAndApproveFeeStructure);
         step(12, "Take the first attendance register", List.of(5, 10), this::recordFirstAttendance);
         step(13, "Assign first student invoice and record payment checkout", List.of(11, 12), this::createFirstStudentInvoiceAndPayment);
-        step(14, "Create, approve and publish the first notice", List.of(5, 11), this::publishFirstNotice);
+        step(14, "Create, approve and publish the first notice", List.of(5), this::publishFirstNotice);
         step(15, "Suspend tenant and prove tenant users receive a plain refusal", List.of(14), this::suspendTenantAndAssertRefusal);
         step(16, "Renew tenant subscription", List.of(14), this::renewTenant);
         step(17, "Reach the plan student limit and refuse the next student", List.of(7, 15), this::assertStudentPlanLimit);
@@ -77,7 +77,7 @@ final class LifecycleApiScenario {
         step(20, "Preview and apply year-end promotion; refuse undo after attendance", List.of(5, 12), this::runPromotionPreviewApplyAndUndo);
         step(21, "Verify student and parent portal isolation and forged student ID refusal", List.of(7, 15), this::verifyStudentAndParentPortals);
         step(22, "Submit community post and approve it as a different person", List.of(5), this::submitAndApproveCommunityPost);
-        step(23, "Refuse transfer certificate while student dues remain", List.of(5, 12), this::refuseTransferCertificateWithDues);
+        step(23, "Refuse transfer certificate while student dues remain", List.of(5, 11, 12), this::refuseTransferCertificateWithDues);
         step(24, "Accrue library fine and verify one-time fee-account posting", List.of(5, 11), this::verifyLibraryFinePosting);
         writeFooter();
         assertTrue(results.stream().allMatch(r -> r.status.equals("PASS")),
@@ -401,7 +401,7 @@ final class LifecycleApiScenario {
             if (!"PASS".equals(offering.status)) return offering;
         }
         if (blank(courseOfferingId) || blank(teacherAssignmentId))
-            return Outcome.blocked(createdOffering.statusCode(), "Course offering exists, but the teacher's institution assignment ID is unavailable.",
+            return Outcome.blocked("Course offering exists, but the teacher's institution assignment ID is unavailable.",
                     "Complete step 6 staff assignment response before creating a subject allocation.", "C3/C6 owners");
         Map<String,Object> allocation = new LinkedHashMap<>();
         allocation.put("institutionId", institutionId);
@@ -871,7 +871,7 @@ final class LifecycleApiScenario {
         if (!list.isArray() || list.isEmpty()) return Outcome.blocked(accounts.statusCode(),
                 "Fee structure was assigned, but the student self-service account list is empty.",
                 "Confirm the fee assignment and student account mapping before checkout.", "C8 owner");
-        studentFeeAccountId = text(list.get(0), "studentFeeAccountId");
+        studentFeeAccountId = text(list.get(0), "accountId");
         HttpResponse<String> invoices = request("GET", "/api/tenants/" + tenantId + "/student-fee-accounts/"
                 + studentFeeAccountId + "/invoices", studentToken, null, Map.of());
         if (invoices.statusCode() != 200) return httpOutcome(invoices, "C8", "Student invoice list failed.");
@@ -880,8 +880,8 @@ final class LifecycleApiScenario {
                 "Fee assignment did not produce an invoice/installment for the student.",
                 "Check fee assignment invoice generation in C8.", "C8 owner");
         JsonNode first = invoiceList.get(0);
-        studentInvoiceId = text(first, "studentInstallmentId");
-        String checkoutInstallment = text(first, "studentInstallmentId");
+        studentInvoiceId = text(first, "invoiceId");
+        String checkoutInstallment = text(first, "invoiceId");
         if (blank(studentFeeAccountId) || blank(checkoutInstallment))
             return Outcome.fail(invoices.statusCode(), "Fee account or installment response omitted its identifier.",
                     "Check FeeReadService invoice response.", "C8 owner");
@@ -898,16 +898,49 @@ final class LifecycleApiScenario {
                 + text(JSON.readTree(checkout.body()), "paymentId") + "; checkoutCreated=true");
     }
 
+    private Outcome ensurePrincipalToken() throws Exception {
+        if (!blank(principalToken)) return Outcome.pass(200, "principalToken=already-provisioned; credentials redacted");
+        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        String email = "c11-principal-" + suffix + "@example.test";
+        Map<String,Object> staff = new LinkedHashMap<>();
+        staff.put("staffCode", "C11PR" + suffix.substring(0, 7));
+        staff.put("fullName", "C11 Independent Principal Approver");
+        staff.put("officialEmail", email);
+        staff.put("initialRoleCode", type.equals("SCHOOL") ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE");
+        staff.put("employmentStatus", "ACTIVE");
+        staff.put("staffCategory", "NON_TEACHING");
+        staff.put("joinedOn", LocalDate.now().toString());
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/staff",
+                tenantAdminToken, JSON.writeValueAsString(staff), Map.of());
+        if (created.statusCode() != 201) return httpOutcome(created, "C3", "Principal approver onboarding failed.");
+        JsonNode body = JSON.readTree(created.body());
+        principalStaffId = text(body.path("staff"), "id");
+        String temporary = text(body.path("login"), "temporaryPassword");
+        if (blank(principalStaffId) || blank(temporary))
+            return Outcome.fail(created.statusCode(), "Principal onboarding omitted staff ID or temporary password.",
+                    "Check StaffOnboardingResponse.", "C3 owner");
+        HttpResponse<String> assignment = request("POST", "/api/tenants/" + tenantId + "/staff/"
+                + principalStaffId + "/assignments", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "designation", "Principal", "effectiveFrom", LocalDate.now().toString())), Map.of());
+        if (assignment.statusCode() != 201) return httpOutcome(assignment, "C3", "Principal institution assignment failed.");
+        principalToken = changePasswordAndGetToken(realm, email, temporary);
+        if (blank(principalToken)) return Outcome.fail(assignment.statusCode(), "Principal could not establish a fresh Keycloak session.",
+                "Verify the Principal role and tenant realm account provisioning.", "C1/C3 owners");
+        return Outcome.pass(assignment.statusCode(), "principalStaffId=" + principalStaffId + "; separatePrincipalLogin=PASS");
+    }
+
     private Outcome publishFirstNotice() throws Exception {
-        if (blank(secondApproverToken))
-            return Outcome.blocked("The independent approver token was not created in step 11.",
-                    "Complete step 11's second-person user provisioning before publishing a notice.", "C3/C18 owners");
+        Outcome principalReady = ensurePrincipalToken();
+        if (!"PASS".equals(principalReady.status)) return principalReady;
         Map<String,Object> notice = new LinkedHashMap<>();
         notice.put("institutionId", institutionId);
         notice.put("title", "C11 first lifecycle notice");
         notice.put("body", "This is the first notice in the C11 throwaway tenant acceptance journey.");
         notice.put("targetRoles", List.of("STUDENT", "GUARDIAN", "TEACHER"));
         notice.put("targetKind", "INSTITUTION");
+        notice.put("targetId", institutionId);
+        notice.put("audienceId", institutionId);
         notice.put("urgent", false);
         notice.put("requiresAcknowledgment", false);
         notice.put("audienceKind", "INSTITUTION");
@@ -919,7 +952,7 @@ final class LifecycleApiScenario {
         if (blank(noticeId)) return Outcome.fail(draft.statusCode(), "Notice draft response omitted noticeId.",
                 "Check NoticeBulletinService.saveNoticeDraft.", "C18 owner");
         HttpResponse<String> approved = request("POST", "/api/tenants/" + tenantId + "/notice-bulletins/"
-                + noticeId + "/approve?institutionId=" + institutionId, secondApproverToken,
+                + noticeId + "/approve?institutionId=" + institutionId, principalToken,
                 JSON.writeValueAsString(Map.of("reason", "Independent C11 notice approval")), Map.of());
         if (approved.statusCode() != 200) return httpOutcome(approved, "C18", "Independent notice approval failed.");
         HttpResponse<String> published = request("POST", "/api/tenants/" + tenantId + "/notice-bulletins/"
@@ -1048,45 +1081,19 @@ final class LifecycleApiScenario {
     }
 
     private Outcome runPayrollWithSecondApprover() throws Exception {
-        if (blank(teacherStaffId) || blank(teacherToken) || blank(secondApproverToken))
+        if (blank(teacherStaffId) || blank(teacherToken))
             return Outcome.blocked("Teacher staff record, teacher token or independent Management approver token is unavailable.",
                     "Complete steps 6 and 11 before payroll.", "C3 owner");
+        Outcome principalReady = ensurePrincipalToken();
+        if (!"PASS".equals(principalReady.status)) return principalReady;
         if (!blank(salaryApprovalRequestId)) {
             HttpResponse<String> salaryDecision = request("POST", "/api/tenants/" + tenantId
-                    + "/approval-requests/" + salaryApprovalRequestId + "/decisions", secondApproverToken,
+                    + "/approval-requests/" + salaryApprovalRequestId + "/decisions", principalToken,
                     JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED",
                             "remark", "Independent C11 salary assignment approval")), Map.of());
             if (salaryDecision.statusCode() != 200)
                 return httpOutcome(salaryDecision, "C3", "Independent salary assignment approval failed.");
         }
-        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
-        Map<String,Object> principalStaff = new LinkedHashMap<>();
-        principalStaff.put("staffCode", "C11P" + suffix.substring(0, 8));
-        principalStaff.put("fullName", "C11 Payroll Approver");
-        String principalEmail = "c11-payroll-principal-" + suffix + "@example.test";
-        principalStaff.put("officialEmail", principalEmail);
-        principalStaff.put("initialRoleCode", type.equals("SCHOOL") ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE");
-        principalStaff.put("employmentStatus", "ACTIVE");
-        principalStaff.put("staffCategory", "NON_TEACHING");
-        principalStaff.put("joinedOn", LocalDate.now().toString());
-        HttpResponse<String> principalCreated = request("POST", "/api/tenants/" + tenantId + "/staff",
-                tenantAdminToken, JSON.writeValueAsString(principalStaff), Map.of());
-        if (principalCreated.statusCode() != 201) return httpOutcome(principalCreated, "C3", "Payroll Principal approver creation failed.");
-        JsonNode principalBody = JSON.readTree(principalCreated.body());
-        String principalStaffId = text(principalBody.path("staff"), "id");
-        String principalTemporary = text(principalBody.path("login"), "temporaryPassword");
-        if (blank(principalStaffId) || blank(principalTemporary))
-            return Outcome.fail(principalCreated.statusCode(), "Payroll approver staff onboarding omitted staff ID or temporary password.",
-                    "Check StaffOnboardingResponse.", "C3 owner");
-        HttpResponse<String> principalAssignment = request("POST", "/api/tenants/" + tenantId + "/staff/"
-                + principalStaffId + "/assignments", tenantAdminToken,
-                JSON.writeValueAsString(Map.of("institutionId", institutionId,
-                        "designation", "Principal", "effectiveFrom", LocalDate.now().toString())), Map.of());
-        if (principalAssignment.statusCode() != 201) return httpOutcome(principalAssignment, "C3", "Payroll Principal institution assignment failed.");
-        principalToken = changePasswordAndGetToken(realm, principalEmail, principalTemporary);
-        if (blank(principalToken)) return Outcome.fail(principalCreated.statusCode(), "Payroll Principal could not establish a fresh login.",
-                "Verify Keycloak tenant account provisioning.", "C1/C3 owners");
-
         String payrollBase = "/api/tenants/" + tenantId + "/institutions/" + institutionId + "/payroll";
         HttpResponse<String> draft = request("POST", payrollBase + "/drafts", tenantAdminToken,
                 JSON.writeValueAsString(Map.of("month", java.time.YearMonth.now().toString())), Map.of());
