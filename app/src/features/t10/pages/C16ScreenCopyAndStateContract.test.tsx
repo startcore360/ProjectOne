@@ -20,7 +20,7 @@ describe("C16 screen copy and state contract", () => {
     expect(source).toMatch(/No .*|EmptyState|length\s*===\s*0/);
     expect(source).toMatch(/error|Error|role="alert"|tone="danger"/);
     expect(source).toMatch(/required|validation|setError|invalid/i);
-    expect(source).toMatch(/can[A-Z]|actions\\.includes|allowedActions/);
+    expect(source).toMatch(/can[A-Z]|actions\.includes|allowedActions/);
     expect(source).toMatch(/notice|Notice|role="status"|success|Success/);
     expect(source).toMatch(/var\(--color-/);
     expect(source).toMatch(/md:|lg:|app-stack|app-table-wrap|overflow-x/);
