@@ -325,9 +325,14 @@ public class FeeAssignmentService {
         }
         String sourceKey = sourceType + ":" + sourceId;
         String sourceNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
-        String reversalNarrative = "C12_SOURCE_REVERSAL:" + sourceKey + ":REFERENCE:" + referenceId;
+        UUID reversalLedgerId = UUID.nameUUIDFromBytes(("EDU360_C8_REVERSAL_V1:" + tenantId + ":"
+                + sourceType + ":" + sourceId + ":" + referenceId)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String reversalNarrative = "LIBRARY_FINE".equals(sourceType)
+                ? "Library fine waiver reversal" : "Transport charge cancellation reversal";
+        String sourceLabel = "LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport charge";
         jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
-                + ":" + reversalNarrative + "', 0))");
+                + ":" + reversalLedgerId + "', 0))");
 
         Map<String,Object> source = jdbc.query("""
             SELECT le.ledger_entry_id,le.institution_id,le.student_fee_account_id,le.academic_session_id,
@@ -357,18 +362,18 @@ public class FeeAssignmentService {
         if (source == null) return false;
 
         Map<String,Object> prior = jdbc.query("""
-            SELECT narrative FROM app.ledger_entry
+            SELECT ledger_entry_id FROM app.ledger_entry
              WHERE tenant_id=:tenantId AND entry_type='REVERSAL' AND reverses_entry_id=:sourceLedgerId
              FOR UPDATE
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("sourceLedgerId", source.get("ledgerId")),
-                rs -> rs.next() ? Map.of("narrative", rs.getString(1)) : null);
+                rs -> rs.next() ? Map.of("ledgerId", rs.getObject("ledger_entry_id",UUID.class)) : null);
         if (prior != null) {
-            if (reversalNarrative.equals(prior.get("narrative"))) {
+            if (reversalLedgerId.equals(prior.get("ledgerId"))) {
                 if ("UNPAID".equals(source.get("installmentStatus"))) {
                     cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
                     audit.record(AuditEventType.UPDATE,null,actorUserId.toString(),tenantId.toString(),
-                            "Existing C8 reversal reconciled by cancelling the unpaid installment for " + sourceKey + ".");
+                            "An existing C8 reversal for the linked " + sourceLabel + " was reconciled by cancelling the unpaid installment.");
                 } else if (!"CANCELLED".equals(source.get("installmentStatus"))
                         || ((java.math.BigDecimal)source.get("paidAmount")).signum() > 0) {
                     throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_SETTLED",
@@ -414,8 +419,7 @@ public class FeeAssignmentService {
                 .addValue("actorId", actorUserId));
         cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
         audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
-                "C8 reversal credit posted for " + sourceKey + " with reference " + referenceId
-                        + "; the unpaid linked installment was cancelled.");
+                "C8 reversal credit posted for the linked " + sourceLabel + "; the unpaid installment was cancelled.");
         return true;
     }
 
