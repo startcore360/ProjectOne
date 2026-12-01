@@ -1142,7 +1142,7 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
         String decisionReason=approvalRemark==null||approvalRemark.isBlank()
             ?(approved?"Approved through the PO-T04 fee concession approval action.":"Rejected through the approval inbox.")
             :approvalRemark.trim();
-        String creditOutcome="No fee credit was posted because the waiver was rejected.";
+        String creditOutcome="No fee credit was posted because the waiver was rejected. Next: review the decision reason. Contact the institution Accounts office if the decision is incorrect.";
         if(approved) {
             Map<String,Object> fine=jdbc.query("""
                 SELECT f.amount,f.amount_paid,f.waived_amount,c.borrower_role
@@ -1163,9 +1163,9 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
                     throw new BusinessRuleViolationException("LIBRARY_FINE_CREDIT_NOT_POSTED",
                             "The library fine waiver was not approved because its fee reversal credit could not be posted. Next: reconcile the original fee charge and fee-account service, then retry approval. Contact the institution Accounts office.");
                 }
-                creditOutcome="The linked student fee reversal credit was posted.";
+                creditOutcome="The linked student fee reversal credit was posted. Next: review the student fee account. Contact the institution Accounts office if the balance is unexpected.";
             } else if("STAFF".equalsIgnoreCase(borrowerRole)) {
-                creditOutcome="No student fee credit was required because the borrower is staff.";
+                creditOutcome="No student fee credit was required because the borrower is staff. Next: review the waiver decision. Contact the institution Accounts office if the account should be linked.";
             } else {
                 throw new BusinessRuleViolationException("LIBRARY_FINE_BORROWER_UNKNOWN",
                         "The library fine waiver was not approved because its borrower type could not be confirmed. Next: reconcile the circulation record. Contact the institution Admin.");
