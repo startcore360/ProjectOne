@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import api from "../../../services/axios";
+import engagementStyles from "../../../design-system/components.css?raw";
 import {
   EngagementFeatureSwitch,
   EngagementLeadershipPanel,
@@ -112,6 +113,10 @@ describe("C19 engagement panels", () => {
     expect(screen.getByText("8")).toBeInTheDocument();
     expect(screen.queryByText(/student name|teacher name|rank|leaderboard/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/engagement");
+  });
+
+  it("keeps progress animation opt-in to users who have not requested reduced motion", () => {
+    expect(engagementStyles).toMatch(/@media\\s*\\(prefers-reduced-motion:\\s*no-preference\\)[\\s\\S]*?\\.app-engagement__ring-value[\\s\\S]*?transition:/);
   });
 
   it("explains the feature-off setting and submits the institution switch", async () => {
