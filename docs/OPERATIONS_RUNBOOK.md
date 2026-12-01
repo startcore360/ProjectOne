@@ -152,6 +152,24 @@ This procedure is written, not run. The backup owner must schedule and evidence 
 
 The production key-management service and key-encryption-key lifecycle are **OPEN: security decision**. Bank-account field-encryption keys must have key IDs, rotation overlap, backup/recovery, and access audit.
 
+## 9A. Staff payout bank account encryption backfill and key rotation
+
+SQL 98 adds ciphertext, key ID and last-four fields. The API writes new bank changes as AES-256-GCM ciphertext; full numbers are decrypted only in the existing audited staff-self and payroll-export read paths. The one-off `StaffBankAccountEncryptionBackfill` runner encrypts legacy plaintext rows and can re-encrypt old key IDs after rotation.
+
+Before the first backfill:
+1. Obtain Security, Payroll, Database and change-owner approval.
+2. Take and verify a protected database backup; confirm restore keys are available.
+3. Put the affected tenant(s) into an approved maintenance window. Stop payroll exports and prevent tenant writes while the backfill is running.
+4. Provision `EDU360_BANK_ACCOUNT_ACTIVE_KEY_ID` and `EDU360_BANK_ACCOUNT_KEYS` through the approved secrets manager. Each decoded AES key must be 32 bytes. Keep all old key IDs in the ring during rotation.
+5. Run the same release artifact with active profiles `prod,bank-encryption-migration` and `EDU360_BANK_ENCRYPTION_BACKFILL_APPROVED=true`. Do not enable this profile in the normal web deployment.
+6. The runner is idempotent: it converts plaintext rows or re-encrypts rows whose key ID differs from the active key. It logs only tenant/row counts, never account numbers.
+7. Confirm the runner completed with zero plaintext rows. Review the bank self-service audited read path, masked Admin view, payroll export audit and key-rotation tests before reopening traffic.
+8. Keep prior key IDs available until all required backups and restore points encrypted under them have expired or been rewrapped. Retire an old key only after Security and the backup owner approve.
+
+If the runner stops, do not resume payroll exports. It can be rerun after correcting the key or database issue because each completed row is marked encrypted. SQL 98 rollback deliberately refuses while any encrypted row exists; do not bypass that refusal. Restore from a verified backup or use a reviewed decrypt-and-rollback utility.
+
+The production key-management service, key custody, rotation schedule, backup-key recovery and key retirement approval are **OPEN: Security decision**. The environment key ring is a supported integration input, not a substitute for the human KMS decision. This backfill is written, not run.
+
 ## 10. Onboard a tenant
 
 1. A Platform Owner or authorized platform role creates the tenant through the existing tenant lifecycle workflow.
