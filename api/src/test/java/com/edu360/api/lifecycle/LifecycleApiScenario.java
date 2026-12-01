@@ -520,12 +520,19 @@ final class LifecycleApiScenario {
         programYearId = text(JSON.readTree(createdYear.body()), "programYearId");
         if (blank(programYearId)) return Outcome.fail(createdYear.statusCode(), "Program-year response omitted programYearId.",
                 "Check the ProgramYearResponse contract.", "C2 owner");
-        HttpResponse<String> createdSemester = request("POST", base + "/program-years/" + programYearId + "/semesters",
+        HttpResponse<String> firstSemester = request("POST", base + "/program-years/" + programYearId + "/semesters",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("semesterNumber", 1, "label", "Semester 1",
-                        "startDate", LocalDate.now().toString(), "endDate", LocalDate.now().plusMonths(6).toString())), Map.of());
-        if (createdSemester.statusCode() != 201) return httpOutcome(createdSemester, "C2", "College Semester creation failed.");
-        semesterId = text(JSON.readTree(createdSemester.body()), "semesterId");
-        if (blank(semesterId)) return Outcome.fail(createdSemester.statusCode(), "Semester response omitted semesterId.",
+                        "startDate", LocalDate.now().toString(), "endDate", LocalDate.now().plusDays(182).toString())), Map.of());
+        if (firstSemester.statusCode() != 201) return httpOutcome(firstSemester, "C2", "College Semester 1 creation failed.");
+        String semesterOneId = text(JSON.readTree(firstSemester.body()), "semesterId");
+        if (blank(semesterOneId)) return Outcome.fail(firstSemester.statusCode(), "Semester 1 response omitted semesterId.",
+                "Check the SemesterResponse contract.", "C2 owner");
+        HttpResponse<String> secondSemester = request("POST", base + "/program-years/" + programYearId + "/semesters",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("semesterNumber", 2, "label", "Semester 2",
+                        "startDate", LocalDate.now().plusDays(183).toString(), "endDate", LocalDate.now().plusDays(365).toString())), Map.of());
+        if (secondSemester.statusCode() != 201) return httpOutcome(secondSemester, "C2", "College Semester 2 creation failed.");
+        semesterId = text(JSON.readTree(secondSemester.body()), "semesterId");
+        if (blank(semesterId)) return Outcome.fail(secondSemester.statusCode(), "Semester 2 response omitted semesterId.",
                 "Check the SemesterResponse contract.", "C2 owner");
         HttpResponse<String> createdSection = request("POST", base + "/sections", tenantAdminToken,
                 JSON.writeValueAsString(Map.of("academicSessionId", academicSessionId, "semesterId", semesterId,
@@ -622,7 +629,7 @@ final class LifecycleApiScenario {
                 cells[2] = "+919876543212";
                 if (cells.length > 4) cells[4] = "C11 Lifecycle Subject";
                 if (cells.length > 5) cells[5] = type.equals("SCHOOL")
-                        ? "C11 Class/A" : "C11 Lifecycle Program/Semester 1/C11-A";
+                        ? "C11 Class/A" : "C11 Lifecycle Program/Semester 2/C11-A";
                 if (type.equals("COLLEGE") && cells.length > 6) cells[6] = "C11 Department";
                 if (cells.length > 11) cells[11] = String.valueOf(LocalDate.now().getYear());
                 rows[1] = String.join(",", cells);
@@ -692,7 +699,7 @@ final class LifecycleApiScenario {
         values.put("className", "C11 Class");
         values.put("programName", "C11 Lifecycle Program");
         values.put("programYear", "1");
-        values.put("semester", "1");
+        values.put("semester", "2");
         values.put("sectionName", type.equals("SCHOOL") ? "A" : "C11-A");
         values.put("academicYear", String.valueOf(LocalDate.now().getYear()));
         values.put("dateOfBirth", type.equals("SCHOOL") ? "2014-05-12" : "2007-05-12");
