@@ -10,45 +10,50 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class PayrollCalculationServiceTest {
+    /** Compares by numeric value: 22 and 22.0 are the same number of days even though their scale differs. */
+    private static void assertNumber(String expected, BigDecimal actual) {
+        assertEquals(0, new BigDecimal(expected).compareTo(actual), "expected " + expected + " but was " + actual);
+    }
+
     private final PayrollCalculationService service = new PayrollCalculationService();
 
     @Test
     @DisplayName("Half-day attendance pays half the scheduled day and calculates the remaining loss of pay")
     void halfDayIsCountedAsHalfPaidDay() {
         var result = service.calculate(input(30, 30, 10, 1, 0));
-        assertEquals(new BigDecimal("19.50"), result.paidDays());
-        assertEquals(new BigDecimal("10.50"), result.lossOfPayDays());
+        assertNumber("19.50", result.paidDays());
+        assertNumber("10.50", result.lossOfPayDays());
     }
 
     @Test
     @DisplayName("Daily loss-of-pay rate rounds monthly recurring gross to the nearest rupee before multiplying")
     void dailyRateUsesHalfUpRupeeRounding() {
         var result = service.calculate(input(31, 31, 30, 0, 0));
-        assertEquals(new BigDecimal("323"), result.roundedDailyLossRate());
+        assertNumber("323", result.roundedDailyLossRate());
     }
 
     @Test
     @DisplayName("Mid-month joiner receives only the working-day fraction after the effective joining date")
     void proratesPartialMonthJoiner() {
         var result = service.calculate(input(22, 11, 11, 0, 0));
-        assertEquals(new BigDecimal("5000.00"), result.gross());
-        assertEquals(new BigDecimal("0.00"), result.lossOfPayDays());
+        assertNumber("5000.00", result.gross());
+        assertNumber("0.00", result.lossOfPayDays());
     }
 
     @Test
     @DisplayName("Zero attendance in an eligible month produces full loss of pay and zero net")
     void zeroAttendanceProducesNoNetPay() {
         var result = service.calculate(input(22, 22, 0, 0, 0));
-        assertEquals(new BigDecimal("22"), result.lossOfPayDays());
-        assertEquals(new BigDecimal("0.00"), result.net());
+        assertNumber("22", result.lossOfPayDays());
+        assertNumber("0.00", result.net());
     }
 
     @Test
     @DisplayName("Paid leave counts as paid time and is not deducted as loss of pay")
     void paidLeaveIsNotLossOfPay() {
         var result = service.calculate(input(22, 22, 18, 0, 4));
-        assertEquals(new BigDecimal("0"), result.lossOfPayDays());
-        assertEquals(new BigDecimal("10000.00"), result.net());
+        assertNumber("0", result.lossOfPayDays());
+        assertNumber("10000.00", result.net());
     }
 
     @Test
@@ -58,9 +63,9 @@ class PayrollCalculationServiceTest {
                 List.of(), List.of(new PayrollCalculationService.SalaryComponent(new BigDecimal("1000"), false)),
                 22, 22, 0, 0, 0, BigDecimal.ZERO, BigDecimal.ZERO);
         var result = service.calculate(input);
-        assertEquals(new BigDecimal("0.00"), result.componentDeductions());
-        assertEquals(new BigDecimal("10000.00"), result.lossOfPayAmount());
-        assertEquals(new BigDecimal("0.00"), result.net());
+        assertNumber("0.00", result.componentDeductions());
+        assertNumber("10000.00", result.lossOfPayAmount());
+        assertNumber("0.00", result.net());
     }
 
     @Test
@@ -84,8 +89,8 @@ class PayrollCalculationServiceTest {
         var result = service.calculate(new PayrollCalculationService.PayrollInput(
                 new BigDecimal("10000.00"), List.of(), List.of(), 22, 22,
                 18, 0, new BigDecimal("3.5"), BigDecimal.ZERO, BigDecimal.ZERO));
-        assertEquals(new BigDecimal("21.50"), result.paidDays());
-        assertEquals(new BigDecimal("0.50"), result.lossOfPayDays());
+        assertNumber("21.50", result.paidDays());
+        assertNumber("0.50", result.lossOfPayDays());
     }
 
     @Test

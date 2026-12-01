@@ -45,7 +45,7 @@ final class LifecycleApiScenario {
     private final List<StepResult> results = new ArrayList<>();
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
     private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
-    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId, teacherEmail;
+    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId, teacherEmail, teacherToken;
     private String studentToken, parentToken, studentId, studentUserId, otherStudentId;
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
@@ -2118,8 +2118,8 @@ final class LifecycleApiScenario {
     private static String safeEvidence(String value) {
         if (value == null || value.isBlank()) return "";
         String clean = safe(value);
-        clean = clean.replaceAll("(?i)(\\"(?:email|mobile|phone|fullName|studentName|guardianName)\\"\\s*:\\s*\\")[^\\"]*(\\")", "$1[redacted]$2");
-        clean = clean.replaceAll("(?i)(password|temporaryPassword|access_token|refresh_token|authorization|secret|client_secret)[\\"'=:\\s]+[^,\\s\\"}]+", "$1=[redacted]");
+        clean = clean.replaceAll("(?i)(\"(?:email|mobile|phone|fullName|studentName|guardianName)\"\\s*:\\s*\")[^\"]*(\")", "$1[redacted]$2");
+        clean = clean.replaceAll("(?i)(password|temporaryPassword|access_token|refresh_token|authorization|secret|client_secret)[\"'=:\\s]+[^,\\s\"}]+", "$1=[redacted]");
         clean = clean.replaceAll("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [redacted]");
         clean = clean.replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[email redacted]");
         clean = clean.replaceAll("(?<![A-Za-z0-9])\\+?\\d[\\d .()\\-]{8,}\\d(?![A-Za-z0-9])", "[phone redacted]");

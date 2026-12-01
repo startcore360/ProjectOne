@@ -195,7 +195,7 @@ export default function LibraryCatalogPage() {
             }}>Withdraw</button>}
           </li>)}</ul>}
       </section>}
-    </section>
+    </section>}
 
     {can("BOOK_ISSUE_RETURN") && <section className="app-panel">
       <h2>Issue a copy</h2>

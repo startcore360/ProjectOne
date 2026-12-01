@@ -159,11 +159,11 @@ public class IdCardRenderer {
                                 PDImageXObject photo=PDImageXObject.createFromByteArray(document,photoBytes,"profile-photo");
                                 stream.drawImage(photo,photoX,photoY,photoW,photoH);
                             } catch(Exception ignored) {
-                                stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                                stream.setNonStrokingColor(226 / 255f, 232 / 255f, 240 / 255f);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
                                 drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
                             }
                         } else {
-                            stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                            stream.setNonStrokingColor(226 / 255f, 232 / 255f, 240 / 255f);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
                             drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
                         }
                     }

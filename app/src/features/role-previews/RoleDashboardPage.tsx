@@ -95,7 +95,7 @@ export default function RoleDashboardPage() {
             All roles <Icon name="more" size={15} />
           </Link>
         </div>
-        <StudentDashboard name="Student" />
+        <StudentDashboard name="Student" tenantId="" />
       </section>
     );
   }

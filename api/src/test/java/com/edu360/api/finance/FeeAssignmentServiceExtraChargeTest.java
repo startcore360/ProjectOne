@@ -28,6 +28,9 @@ import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 
 class FeeAssignmentServiceExtraChargeTest {
+    // Map.of allows only 10 pairs; the source ledger row has 11 fields.
+    private static Map<String,Object> m(Object... kv){ Map<String,Object> r=new java.util.LinkedHashMap<>(); for(int i=0;i<kv.length;i+=2) r.put((String)kv[i],kv[i+1]); return r; }
+
     @Test
     void transportStopReversalUsesSameIdempotentC8LedgerPath() {
         NamedParameterJdbcTemplate jdbc=mock(NamedParameterJdbcTemplate.class);
@@ -35,7 +38,7 @@ class FeeAssignmentServiceExtraChargeTest {
         when(jdbc.getJdbcTemplate()).thenReturn(raw);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),allocation=UUID.randomUUID();
         UUID actor=UUID.randomUUID(),sourceLedger=UUID.randomUUID();
-        Map<String,Object> sourceRow=Map.of(
+        Map<String,Object> sourceRow=m(
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT","installmentStatus","UNPAID","paidAmount",new BigDecimal("0.00"));
@@ -64,7 +67,7 @@ class FeeAssignmentServiceExtraChargeTest {
         when(jdbc.getJdbcTemplate()).thenReturn(raw);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),allocation=UUID.randomUUID();
         UUID actor=UUID.randomUUID(),sourceLedger=UUID.randomUUID();
-        Map<String,Object> sourceRow=Map.of(
+        Map<String,Object> sourceRow=m(
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT",
@@ -86,7 +89,7 @@ class FeeAssignmentServiceExtraChargeTest {
         when(jdbc.getJdbcTemplate()).thenReturn(raw);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),allocation=UUID.randomUUID();
         UUID actor=UUID.randomUUID(),sourceLedger=UUID.randomUUID();
-        Map<String,Object> sourceRow=Map.of(
+        Map<String,Object> sourceRow=m(
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT",
@@ -109,7 +112,7 @@ class FeeAssignmentServiceExtraChargeTest {
         when(raw.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(true);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),allocation=UUID.randomUUID();
         UUID actor=UUID.randomUUID(),sourceLedger=UUID.randomUUID();
-        Map<String,Object> sourceRow=Map.of(
+        Map<String,Object> sourceRow=m(
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT",

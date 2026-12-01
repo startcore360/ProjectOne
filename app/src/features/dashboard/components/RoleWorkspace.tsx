@@ -231,7 +231,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions", status: "SUCCESS" },
       ]
     : role.code === "UNIVERSITY_ADMIN" ? []
-    : metricSpecs.length > 0 ? metricSpecs.flatMap((spec) => {
+    : metricSpecs.length > 0 ? metricSpecs.flatMap((spec): LiveMetric[] => {
         const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ?? summary?.metrics?.[spec.key] ??
           (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
             : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }

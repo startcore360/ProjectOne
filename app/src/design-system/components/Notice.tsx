@@ -7,6 +7,8 @@ import type { ToastPosition, ToastVariant } from "./toastRegistry";
 export interface NoticeProps {
   tone?: "info" | "danger" | "success" | "warning";
   children: ReactNode;
+  /** Optional short heading shown in bold above the message (for example "Access denied"). */
+  title?: string;
   className?: string;
   style?: React.CSSProperties;
   /**
@@ -58,6 +60,7 @@ const VARIANT_MAP: Record<NonNullable<NoticeProps["tone"]>, ToastVariant> = {
 
 export function Notice({
   tone = "info",
+  title,
   children,
   className,
   style,
@@ -77,7 +80,7 @@ export function Notice({
       <Toast
         alert
         variant={VARIANT_MAP[tone] ?? "info"}
-        content={children}
+        content={title ? <><strong>{title}</strong> {children}</> : children}
         position={position}
         alertDuration={autoDismiss ? duration : undefined}
         onDismiss={onDismiss}
@@ -99,7 +102,7 @@ export function Notice({
       <span className="eds-notice__icon" aria-hidden="true">
         <Icon name={iconName} size={18} />
       </span>
-      <div className="eds-notice__content">{children}</div>
+      <div className="eds-notice__content">{title && <strong className="eds-notice__title">{title}</strong>}{title && " "}{children}</div>
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, PageHeader, Panel } from "../../../design-system/components";
 import api from "../../../services/axios";
-import { Icon } from "../../../components/ui/Icon";
 import { useAppSelector } from "../../../store/hooks";
 
 type Badge = { code: string; earnedOn: string; reason: string };

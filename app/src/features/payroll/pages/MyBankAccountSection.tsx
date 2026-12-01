@@ -31,7 +31,7 @@ export default function MyBankAccountSection({ tenantId }: Props) {
     if(!selectedInstitution)return;
     setSaving(true);setError("");setMessage("");
     try {
-      const result=await payrollService.requestBankAccountChange(tenantId,selectedInstitution,draft);
+      await payrollService.requestBankAccountChange(tenantId,selectedInstitution,draft);
       setMessage("Your bank account change was sent for approval. It will be used only after an authorised approver accepts it and the effective date arrives.");
       setDraft({accountHolderName:"",bankName:"",accountNumber:"",ifscCode:"",effectiveFrom:new Date().toISOString().slice(0,10)});
       await load();

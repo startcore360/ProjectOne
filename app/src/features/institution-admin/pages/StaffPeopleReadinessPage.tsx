@@ -3,9 +3,9 @@ import { useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
 import { institutionService } from "../api/institutionService";
 import { Link } from "react-router-dom";
-import { Badge,Notice,Panel,SkeletonTable } from "../../../../design-system/components";
-import { getApiErrorMessage } from "../../../../services/apiHelper";
-import { staffReadinessService,type StaffReadiness } from "../../api/staffReadinessService";
+import { Badge,Notice,Panel,SkeletonTable } from "../../../design-system/components";
+import { getApiErrorMessage } from "../../../services/apiHelper";
+import { staffReadinessService,type StaffReadiness } from "../api/staffReadinessService";
 
 export function StaffPeopleReadinessPage({tenantId,institutionId,institutionType}:{tenantId:string;institutionId:string;institutionType:"SCHOOL"|"COLLEGE"}) {
   const [data,setData]=useState<StaffReadiness|null>(null);const [loading,setLoading]=useState(true);

@@ -15,6 +15,6 @@ export function StaffOnboardingChecklistPanel({tenantId,institutionId,staffId}:{
       <>{success&&<Notice tone="success" inline>{success}</Notice>}<div style={{display:"grid",gap:"var(--space-2)"}}>{items.map(item=><div key={item.itemId} style={{display:"flex",justifyContent:"space-between",gap:"var(--space-3)",alignItems:"center",borderBottom:"1px solid var(--color-border-divider)",padding:"var(--space-2) 0"}}>
         <div><strong>{item.label}</strong><div style={{fontSize:".8rem",color:"var(--color-text-muted)"}}>{item.owner} · {item.displayStatus.replaceAll("_"," ").toLowerCase()}{item.dueDate?" · Due "+item.dueDate:""}{item.waivedReason?" · Reason: "+item.waivedReason:""}</div></div>
         <div style={{display:"flex",gap:"var(--space-1)",flexWrap:"wrap"}}><Button size="sm" variant="secondary" disabled={!!saving} busy={saving===item.itemId} onClick={()=>void update(item,"DONE")}>Done</Button><Button size="sm" variant="tertiary" disabled={!!saving} onClick={()=>void update(item,"WAIVED")}>Waive</Button></div>
-      </div>)}</div>}
+      </div>)}</div></>}
   </Panel>;
 }

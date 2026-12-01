@@ -4,11 +4,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
+import org.springframework.stereotype.Service;
+
 /**
  * Deterministic payroll arithmetic. Data access, attendance and approval are deliberately
  * outside this class. Daily loss-of-pay rate is monthly recurring gross divided by the
  * institution working-day count, rounded to the nearest rupee using HALF_UP.
  */
+@Service
 public final class PayrollCalculationService {
     private static final BigDecimal HALF = new BigDecimal("0.5");
     private static final BigDecimal ZERO = BigDecimal.ZERO;

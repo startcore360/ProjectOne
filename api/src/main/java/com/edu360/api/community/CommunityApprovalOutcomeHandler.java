@@ -76,14 +76,14 @@ public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
                         tenantId,UUID.randomUUID(),event.institutionId(),subject,request.getRequestedByUserId());
                 if(event.feeAmount()!=null&&event.feeAmount().signum()>0&&fees!=null)
                     fees.requestEventFee(tenantId,event.institutionId(),subject,event.feeAmount());
-                if(messages!=null) messages.enqueue(tenantId,event.institutionId(),subject,"EVENT_APPROVED");
+                if(messages!=null) messages.enqueue(tenantId,event.institutionId(),subject,"EVENT_APPROVED",actorUserId);
             }else{
                 int changed=jdbc.update("update app.event set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
                         actorUserId,now,reason,actorUserId,tenantId,subject,actorUserId);
                 if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event was not rejected because it is no longer awaiting approval or the requester is its organiser. Next: refresh the approval inbox and open a pending event. Contact your institution Admin if the request should still be available.");
                 jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_REJECTED')",
                         tenantId,UUID.randomUUID(),request.getInstitutionId(),subject,request.getRequestedByUserId());
-                if(messages!=null) messages.enqueue(tenantId,request.getInstitutionId(),subject,"EVENT_REJECTED");
+                if(messages!=null) messages.enqueue(tenantId,request.getInstitutionId(),subject,"EVENT_REJECTED",actorUserId);
             }
         }
     }

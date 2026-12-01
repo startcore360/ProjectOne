@@ -59,7 +59,7 @@ public class StaffPeopleReadinessService {
                     where sec.tenant_id=? and sec.institution_id=? and sec.status='ACTIVE'
                       and cta.class_teacher_assignment_id is null
                     order by sc.display_order,sec.section_name
-                    """,rs->gaps.add(new Gap("CLASS_WITHOUT_TEACHER",
+                    """,(org.springframework.jdbc.core.RowCallbackHandler) rs->gaps.add(new Gap("CLASS_WITHOUT_TEACHER",
                     "Class "+rs.getString(1)+", section "+rs.getString(2)+" has no Class Teacher. Assign one in class and section setup.",
                     "/university/setup/class-teacher")),actor.tenantId(),institutionId);
         }
@@ -75,14 +75,14 @@ public class StaffPeopleReadinessService {
                   and sa.status='ACTIVE' and (sa.section_id=sec.section_id or sa.subject_group_id is not null)
                 where s.tenant_id=? and s.institution_id=? and s.status='ACTIVE'
                   and sa.subject_allocation_id is null
-                """,rs->gaps.add(new Gap("SUBJECT_WITHOUT_TEACHER",
+                """,(org.springframework.jdbc.core.RowCallbackHandler) rs->gaps.add(new Gap("SUBJECT_WITHOUT_TEACHER",
                 "Subject "+rs.getString(1)+" in "+rs.getString(2)+" has no teacher. Assign a teacher in subject allocation.",
                 "/university/setup/structure")),actor.tenantId(),institutionId);
         if("COLLEGE".equals(type)) {
             jdbc.query("""
                     select department_name from app.department where tenant_id=? and institution_id=?
                       and status='ACTIVE' and hod_staff_assignment_id is null order by department_name
-                    """,rs->gaps.add(new Gap("PROGRAM_WITHOUT_HOD",
+                    """,(org.springframework.jdbc.core.RowCallbackHandler) rs->gaps.add(new Gap("PROGRAM_WITHOUT_HOD",
                     "Department "+rs.getString(1)+" has no HOD. Assign a Head of Department in department setup.",
                     "/university/setup/structure")),actor.tenantId(),institutionId);
         }

@@ -6,12 +6,14 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.edu360.api.attendance.StaffAttendancePolicyService;
 
 /** Uses C13's canonical attendance policy and academic calendar; does not maintain a payroll calendar. */
+@Primary
 @Repository
 public class InstitutionWorkingDayReadAdapter implements InstitutionWorkingDayReadPort {
     private final StaffAttendancePolicyService attendancePolicy;

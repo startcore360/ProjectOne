@@ -1,6 +1,10 @@
+/// <reference types="node" />
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+
+// The paths below start at the repository root; vitest runs from app/, so step up when needed.
+const repoRoot = resolve(process.cwd(), process.cwd().split("\\").join("/").endsWith("/app") ? ".." : ".");
 
 const screens = [
   ["notices", "app/src/features/t10/pages/NoticeBulletinPage.tsx"],
@@ -15,7 +19,7 @@ const screens = [
 
 describe("C16 screen copy and state contract", () => {
   it.each(screens)("%s exposes loading, empty, validation/error and denied/success states", (_name, path) => {
-    const source = readFileSync(resolve(process.cwd(), path), "utf8");
+    const source = readFileSync(resolve(repoRoot, path), "utf8");
     expect(source).toMatch(/Loading|loading|Spinner|busy/);
     expect(source).toMatch(/No .*|EmptyState|length\s*===\s*0/);
     expect(source).toMatch(/error|Error|role="alert"|tone="danger"/);
@@ -27,11 +31,11 @@ describe("C16 screen copy and state contract", () => {
   });
 
   it("uses school Class/Section and college Program/Semester labels", () => {
-    const notices = readFileSync(resolve(process.cwd(), screens[0][1]), "utf8");
-    const messages = readFileSync(resolve(process.cwd(), screens[1][1]), "utf8");
-    const cards = readFileSync(resolve(process.cwd(), screens[4][1]), "utf8");
-    const certificates = readFileSync(resolve(process.cwd(), screens[5][1]), "utf8");
-    const grievances = readFileSync(resolve(process.cwd(), screens[6][1]), "utf8");
+    const notices = readFileSync(resolve(repoRoot, screens[0][1]), "utf8");
+    const messages = readFileSync(resolve(repoRoot, screens[1][1]), "utf8");
+    const cards = readFileSync(resolve(repoRoot, screens[4][1]), "utf8");
+    const certificates = readFileSync(resolve(repoRoot, screens[5][1]), "utf8");
+    const grievances = readFileSync(resolve(repoRoot, screens[6][1]), "utf8");
     for (const source of [notices, messages, cards]) {
       expect(source).toContain("Class");
       expect(source).toContain("Program");
@@ -40,7 +44,7 @@ describe("C16 screen copy and state contract", () => {
       expect(source).toContain("Principal");
       expect(source).toContain("Dean or HOD");
     }
-    const discipline = readFileSync(resolve(process.cwd(), screens[7][1]), "utf8");
+    const discipline = readFileSync(resolve(repoRoot, screens[7][1]), "utf8");
     expect(grievances).toContain("categoryLabel(c.category)");
     expect(discipline).toContain("severityLabel(row.severity)");
     expect(grievances).not.toContain("{c.category}");

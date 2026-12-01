@@ -49,7 +49,7 @@ class EngagementControllerTest {
         assertNoPersonalFields(EngagementService.TeacherView.class);
         assertNoPersonalFields(EngagementService.LeadershipSummary.class);
         assertNoPersonalFields(EngagementService.ClassSummary.class);
-        assertNoPersonalFields(EngagementService.BadgeView.class);
+        assertNoPersonalFields(EngagementService.Badge.class);
     }
 
     private static void assertNoPersonalFields(Class<?> recordType) {

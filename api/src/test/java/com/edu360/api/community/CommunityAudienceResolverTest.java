@@ -43,7 +43,6 @@ class CommunityAudienceResolverTest {
         TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"STUDENT_SCHOOL",ScopeType.INSTITUTION);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
 
-        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),INSTITUTION))
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessageContaining("School students do not have access");
@@ -142,7 +141,6 @@ class CommunityAudienceResolverTest {
     @Test
     void callerCannotAskForAnInstitutionOutsideTheAuthenticatedScope(){
         TenantContext.set(TENANT,IsolationMode.SHARED,null,"LIST",Set.of(INSTITUTION),"COLLEGE_STUDENT",ScopeType.INSTITUTION);
-        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),UUID.randomUUID()))
                 .isInstanceOf(UnauthorizedException.class)

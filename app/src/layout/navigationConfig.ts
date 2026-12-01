@@ -60,10 +60,10 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   // People
   T({ label: "Students", to: "/tenants/students", icon: "users", important: true, group: GROUP.people, anyOf: ["STUDENT_SEARCH"] }),
   T({ label: "Staff", to: "/university/staff", icon: "users", important: false, group: GROUP.people, anyOf: A.staffRecords }),
-  T({ label: "Salary & payroll", to: "/university/payroll", icon: "wallet", important: false, group: GROUP.payroll, anyOf: A.payroll }),
   T({ label: "Users & roles", to: "/university/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users }),
   T({ label: "Roles & permissions", to: "/university/roles", icon: "shield", important: false, group: GROUP.people, anyOf: A.roles }),
   T({ label: "Missing roles", to: "/university/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
+  T({ label: "Salary & payroll", to: "/university/payroll", icon: "wallet", important: false, group: GROUP.payroll, anyOf: A.payroll }),
 
   // Academics
   T({ label: "Institutions", to: "/university/institutions", icon: "building", important: false, group: GROUP.academics, anyOf: A.institutions, levels: ["university"] }),

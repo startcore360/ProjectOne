@@ -8,7 +8,7 @@ import { governanceApi, type DisciplinaryIncident, type Evidence, type Governanc
 import api from "../../../services/axios";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
-import StudentPicker from "../../institution-admin/components/StudentPicker";
+import { StudentPicker } from "../../students/components/StudentPicker";
 
 const field="w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)]";
 export default function DisciplinaryIncidentManagementPage(){

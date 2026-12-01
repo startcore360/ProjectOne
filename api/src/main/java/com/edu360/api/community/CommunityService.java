@@ -197,8 +197,7 @@ public class CommunityService {
             throw new UnauthorizedException("Photo consent was not shown because this account is not an active linked parent or guardian. Next: sign in with the linked guardian account or ask the institution Admin to correct the link.");
         requireInstitution(p,institution);
         return jdbc.queryForList("select sp.student_profile_id,sp.full_name,"+
-                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,?) AS photo_consent
-                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,?) AS photo_consent
+                "app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'COMMUNITY') AS photo_consent "+
                 "from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id and gl.guardian_profile_id=gp.guardian_profile_id "+
                 "join app.student_profile sp on sp.tenant_id=gl.tenant_id and sp.student_profile_id=gl.student_profile_id "+
                 "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' and sp.institution_id=? and sp.status='ACTIVE' order by sp.full_name",

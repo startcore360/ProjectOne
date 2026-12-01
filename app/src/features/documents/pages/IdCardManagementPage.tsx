@@ -179,7 +179,8 @@ export default function IdCardManagementPage() {
     const reason = window.prompt("Describe why this card needs replacement (lost, damaged, or incorrect):");
     if (!reason?.trim()) return;
     const feeReceiptNumber = window.prompt("Enter the receipt number printed on the paid, non-void replacement receipt:");
-    if (!feeReceiptNumber?.trim()) return;\n    if (feeReceiptNumber.trim().length > 80) { setError("Enter the receipt number exactly as printed on the paid replacement receipt (up to 80 characters). Contact your Admin if the receipt is unavailable."); return; }
+    if (!feeReceiptNumber?.trim()) return;
+    if (feeReceiptNumber.trim().length > 80) { setError("Enter the receipt number exactly as printed on the paid replacement receipt (up to 80 characters). Contact your Admin if the receipt is unavailable."); return; }
     setBusy(true); setError(""); setNotice("");
     try {
       await documentsApi.requestReplacement(tenantId, card.issuanceId, {

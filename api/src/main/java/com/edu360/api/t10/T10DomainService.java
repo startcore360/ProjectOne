@@ -250,8 +250,8 @@ public class T10DomainService {
         if(!"PENDING_APPROVAL".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_PENDING_APPROVAL","This notice is not awaiting approval.");
         jdbc.update("UPDATE app.notice_bulletin SET status='PUBLISHED',published_at=now(),approved_by_user_id=?,approved_at=now(),approved_reason=? WHERE tenant_id=? AND institution_id=? AND id=?",
             p.userAccountId(),reason.trim(),tenant,institution,notice);
-        audit.record(AuditEventType.APPROVAL,"NOTICE_PUBLISH_INSTITUTION","NOTICE_BULLETIN",notice,institution,
-            Map.of("status","PENDING_APPROVAL"),Map.of("status","PUBLISHED","reason",reason.trim()),1,"P","SUCCESS");
+        audit.record(new com.edu360.api.audit.AuditEntry(AuditEventType.APPROVAL,"NOTICE_PUBLISH_INSTITUTION","NOTICE_BULLETIN",notice,institution,
+            Map.<String,Object>of("status","PENDING_APPROVAL"),Map.<String,Object>of("status","PUBLISHED","reason",reason.trim()),1,"P","SUCCESS"));
         return Map.of("noticeId",notice,"status","PUBLISHED");
     }
 

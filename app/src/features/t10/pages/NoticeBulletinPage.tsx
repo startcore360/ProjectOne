@@ -23,7 +23,7 @@ import {
 
 export default function NoticeBulletinPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const currentUserId = useAppSelector((s) => s.auth.user?.userAccountId ?? "");
+  const currentUserId = useAppSelector((s) => s.auth.user?.id ?? "");
   const activeInstitution = useActiveInstitutionId();
   const actions = useAppSelector(
     (s) => s.tenantPermissions.current?.allowedActions ?? []
@@ -44,7 +44,7 @@ export default function NoticeBulletinPage() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [targetRoleCodes, setTargetRoleCodes] = useState<string[]>([]);
-  const [targetKind, setTargetKind] = useState<"ROLE" | "INSTITUTION">("ROLE");
+  const [targetKind] = useState<"ROLE" | "INSTITUTION">("ROLE");
   const [audienceKind, setAudienceKind] = useState("INSTITUTION");
   const [audienceId, setAudienceId] = useState("");
   const [audienceOptions, setAudienceOptions] = useState<Array<{ value: string; label: string }>>([]);

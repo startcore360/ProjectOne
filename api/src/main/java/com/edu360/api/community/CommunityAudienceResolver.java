@@ -25,8 +25,8 @@ import com.edu360.api.tenant.TenantContext;
 public class CommunityAudienceResolver {
     public record Audience(UUID institutionId, String kind, UUID targetId) {}
 
-    private static final Set<String> SCHOOL_STUDENT_ROLES = Set.of("SCHOOL_STUDENT", "STUDENT_SCHOOL");
-    private static final Set<String> COLLEGE_STUDENT_ROLES = Set.of("COLLEGE_STUDENT", "STUDENT_COLLEGE");
+    private static final Set<String> SCHOOL_STUDENT_ROLES = Set.of("STUDENT_SCHOOL");
+    private static final Set<String> COLLEGE_STUDENT_ROLES = Set.of("STUDENT_COLLEGE");
     private static final Set<String> PARENT_ROLES = Set.of("PARENT_SCHOOL", "PARENT_COLLEGE");
     private static final Set<String> COMMUNITY_ACTIONS = Set.of(
             "COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT",
