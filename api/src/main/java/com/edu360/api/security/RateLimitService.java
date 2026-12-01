@@ -79,9 +79,11 @@ public class RateLimitService {
     }
 
     public void checkPublicCertificate(String host, String remoteAddress) {
-        check("PUBLIC_CERTIFICATE", null, safe(host) + "|" + safe(remoteAddress), 60, 20,
-                "Certificate verification is temporarily paused because this network has made too many checks. "
-                + "Wait a minute and try again. If you still need help, contact the issuing institution.");
+        if (!consume("PUBLIC_CERTIFICATE", null, safe(host) + "|" + safe(remoteAddress), 60, 20)) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                    "Certificate verification is temporarily paused because this network has made too many checks. "
+                    + "Wait a minute and try again. If you still need help, contact the issuing institution.");
+        }
     }
 
     public void checkPair(String firstScope, String firstSubject, int firstWindow, int firstLimit,
