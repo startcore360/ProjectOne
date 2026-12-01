@@ -82,8 +82,25 @@ BEGIN
 END;
 $rate_limit$;
 
+CREATE OR REPLACE FUNCTION platform.fn_rate_limit_cleanup()
+RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, platform
+AS $cleanup$
+DECLARE
+  v_deleted bigint;
+BEGIN
+  DELETE FROM platform.request_rate_limit_bucket WHERE expires_at < clock_timestamp();
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+  RETURN v_deleted;
+END;
+$cleanup$;
+
 REVOKE ALL ON platform.request_rate_limit_bucket FROM PUBLIC;
 REVOKE ALL ON FUNCTION platform.fn_rate_limit_allow(uuid,text,text,integer,integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION platform.fn_rate_limit_cleanup() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform.fn_rate_limit_allow(uuid,text,text,integer,integer) TO edu_app;
+GRANT EXECUTE ON FUNCTION platform.fn_rate_limit_cleanup() TO edu_app;
 
 COMMIT;
