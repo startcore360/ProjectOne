@@ -48,7 +48,7 @@ public class EngagementDailyJob {
 
     @Scheduled(cron="0 20 2 * * *",zone="UTC")
     public void materializeYesterdayForEnabledInstitutions() {
-        int institutions=0,disabled=0,failed=0;
+        int institutions=0,disabled=0,failed=0,skippedSystem=0;
         for(Tenant tenant:tenants.findAllByOrderByTenantNameAsc()) {
             if(tenant.getState()!=TenantState.ACTIVE && tenant.getState()!=TenantState.TRIAL) continue;
             SecurityContext previous=SecurityContextHolder.getContext();
@@ -60,7 +60,11 @@ public class EngagementDailyJob {
                      WHERE tenant_id=? AND user_type='SYSTEM' AND status='ACTIVE'
                      ORDER BY created_at LIMIT 1
                     """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant.getTenantId());
-                if(systemActor==null) continue;
+                if(systemActor==null) {
+                    skippedSystem++;
+                    log.warn("C19 badge materialization skipped tenant: missing SYSTEM actor; skipped=1.");
+                    continue;
+                }
                 var auth=SecurityContextHolder.createEmptyContext();
                 auth.setAuthentication(new UsernamePasswordAuthenticationToken(
                         new TenantPrincipal(tenant.getTenantId(),systemActor,UserType.SYSTEM,
@@ -96,8 +100,8 @@ public class EngagementDailyJob {
                 TenantContext.clear();
             }
         }
-        log.info("event=scheduled_job_run job=engagement_daily_badges institutions={} disabled={} failed={}",
-                institutions,disabled,failed);
+        log.info("event=scheduled_job_run job=engagement_daily_badges institutions={} disabled={} failed={} skipped_system={}",
+                institutions,disabled,failed,skippedSystem);
     }
 
     boolean materializeIfEnabled(InstitutionZone institution,LocalDate day,ZoneId zone,UUID systemActor) {
