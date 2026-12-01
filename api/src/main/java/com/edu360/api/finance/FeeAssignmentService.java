@@ -361,7 +361,17 @@ public class FeeAssignmentService {
                     .addValue("sourceLedgerId", source.get("ledgerId")),
                 rs -> rs.next() ? Map.of("narrative", rs.getString(1)) : null);
         if (prior != null) {
-            if (reversalNarrative.equals(prior.get("narrative"))) return true;
+            if (reversalNarrative.equals(prior.get("narrative"))) {
+                if ("UNPAID".equals(source.get("installmentStatus"))) {
+                    cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
+                    audit.record(AuditEventType.UPDATE,null,actorUserId.toString(),tenantId.toString(),
+                            "Existing C8 reversal reconciled by cancelling the unpaid installment for " + sourceKey + ".");
+                } else if (!"CANCELLED".equals(source.get("installmentStatus"))) {
+                    throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_SETTLED",
+                            "An earlier C8 reversal exists but the source installment is paid. Next: ask Finance to review the existing reversal and approve the refund or account-credit treatment. Contact the institution Accounts office.");
+                }
+                return true;
+            }
             throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_REVERSED",
                     "The original C8 charge already has a different reversal. Next: review the existing ledger reversal and do not retry this request. Contact the institution Accounts office.");
         }
@@ -397,20 +407,24 @@ public class FeeAssignmentService {
                 .addValue("installmentId", source.get("installmentId"))
                 .addValue("sourceLedgerId", source.get("ledgerId")).addValue("narrative", reversalNarrative)
                 .addValue("actorId", actorUserId));
-        int cancelled = jdbc.update("""
-            UPDATE app.student_installment
-               SET status='CANCELLED',updated_by=:actorId
-             WHERE tenant_id=:tenantId AND student_installment_id=:installmentId AND status='UNPAID'
-            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
-                    .addValue("installmentId", source.get("installmentId")).addValue("actorId", actorUserId));
-        if (cancelled != 1) {
-            throw new BusinessRuleViolationException("FEE_INSTALLMENT_CANCEL_FAILED",
-                    "The C8 reversal credit was not completed because the linked installment could not be cancelled. Next: review the installment and retry after resolving its status. Contact the institution Accounts office.");
-        }
+        cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
         audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
                 "C8 reversal credit posted for " + sourceKey + " with reference " + referenceId
                         + "; the unpaid linked installment was cancelled.");
         return true;
+    }
+
+    private void cancelUnpaidSourceInstallment(UUID tenantId,Object installmentId,UUID actorUserId) {
+        int cancelled=jdbc.update("""
+            UPDATE app.student_installment
+               SET status='CANCELLED',updated_by=:actorId
+             WHERE tenant_id=:tenantId AND student_installment_id=:installmentId AND status='UNPAID'
+            """,new MapSqlParameterSource().addValue("tenantId",tenantId)
+                    .addValue("installmentId",installmentId).addValue("actorId",actorUserId));
+        if(cancelled!=1) {
+            throw new BusinessRuleViolationException("FEE_INSTALLMENT_CANCEL_FAILED",
+                    "The C8 reversal credit was not completed because the linked installment could not be cancelled. Next: review the installment and retry after resolving its status. Contact the institution Accounts office.");
+        }
     }
 
     private boolean isUuid(String value) {
