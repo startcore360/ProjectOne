@@ -34,7 +34,9 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
         AuditLogService audit=mock(AuditLogService.class);
-        LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(jdbc,audit);
+        T10DomainService.FeeAccountExtraChargePort fees=mock(T10DomainService.FeeAccountExtraChargePort.class);
+        when(fees.postReversalCredit(any(),eq("LIBRARY_FINE"),any(),any(),any())).thenReturn(true);
+        LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(jdbc,audit,fees);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
         UUID fine=UUID.randomUUID(),requester=UUID.randomUUID(),approver=UUID.randomUUID(),approvalId=UUID.randomUUID();
         ApprovalRequest request=request(waiver,approvalId);
@@ -42,7 +44,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
             String sql=invocation.getArgument(0);
             if(sql.contains("approval_step")) return "Approved with supporting evidence.";
             if(sql.contains("FROM app.library_fine ")) return Map.of("amount",new BigDecimal("100.00"),
-                    "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"));
+                    "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"),"borrowerRole","STUDENT");
             return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
         }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
 
@@ -53,6 +55,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
                         && new BigDecimal("70.00").equals(args[0])));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET status=?,decided_by_user_id=?"),
                 any(Object[].class));
+        verify(fees).postReversalCredit(eq(tenant),eq("LIBRARY_FINE"),eq(fine),eq(waiver),eq(approver));
         verify(audit).record(com.edu360.api.audit.AuditEventType.APPROVAL,
                 org.mockito.ArgumentMatchers.isNull(),eq(approver.toString()),eq(tenant.toString()),
                 eq("Library fine waiver approved and balance waived."));
@@ -62,7 +65,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
     void requesterCannotApproveOrRejectTheirOwnWaiver() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
         LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(
-                jdbc,mock(AuditLogService.class));
+                jdbc,mock(AuditLogService.class),mock(T10DomainService.FeeAccountExtraChargePort.class));
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
         UUID requester=UUID.randomUUID();
         ApprovalRequest request=request(waiver,UUID.randomUUID());
