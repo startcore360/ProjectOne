@@ -50,6 +50,31 @@ class FeeAssignmentServiceExtraChargeTest {
     }
 
     @Test
+    void transportStopReversalUsesSameIdempotentC8LedgerPath() {
+        NamedParameterJdbcTemplate jdbc=mock(NamedParameterJdbcTemplate.class);
+        JdbcTemplate raw=mock(JdbcTemplate.class);
+        when(jdbc.getJdbcTemplate()).thenReturn(raw);
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),allocation=UUID.randomUUID();
+        UUID actor=UUID.randomUUID(),sourceLedger=UUID.randomUUID();
+        Map<String,Object> sourceRow=Map.of(
+                "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
+                "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
+                "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT");
+        String reversalNarrative="C12_SOURCE_REVERSAL:TRANSPORT_STOP:"+allocation+":REFERENCE:"+allocation;
+        Map<String,Object> priorRow=Map.of("narrative",reversalNarrative);
+        org.mockito.Mockito.doReturn(sourceRow).doReturn(null).doReturn(sourceRow).doReturn(priorRow)
+                .when(jdbc).query(anyString(),any(MapSqlParameterSource.class),any(ResultSetExtractor.class));
+        FeeAssignmentService service=new FeeAssignmentService(jdbc,
+                mock(PermissionEvaluatorService.class),mock(AuditLogService.class));
+
+        assertThat(service.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,actor)).isTrue();
+        assertThat(service.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,actor)).isTrue();
+
+        verify(jdbc,times(1)).update(anyString(),any(MapSqlParameterSource.class));
+        verify(raw,times(2)).execute(anyString());
+    }
+
+    @Test
     void existingSourceReferenceMakesEveryRepeatANoOp() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         JdbcTemplate raw = mock(JdbcTemplate.class);
