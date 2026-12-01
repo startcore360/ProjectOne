@@ -2,7 +2,8 @@ package com.edu360.api.t10;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.security.RateLimitService;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.beans.factory.annotation.Autowired;
 import java.util.List;
 import java.util.Map;
@@ -19,15 +20,15 @@ public class CommunicationDispatchController {
     private final T10DomainService service;
     @Autowired(required = false)
     private RateLimitService rateLimits;
-    @PostMapping("/dispatch") public Map<String,Object> dispatch(@PathVariable UUID tenantId,@RequestBody DispatchRequest request,Authentication auth,HttpServletRequest httpRequest) {
+    @PostMapping("/dispatch") public Map<String,Object> dispatch(@PathVariable UUID tenantId,@RequestBody DispatchRequest request,Authentication auth) {
         TenantPrincipal actor = principal(auth,tenantId);
-        if (rateLimits != null) rateLimits.checkMessageDispatch(tenantId, actor.userAccountId(), httpRequest.getRemoteAddr());
+        if (rateLimits != null) rateLimits.checkMessageDispatch(tenantId, actor.userAccountId(), remoteAddress());
         return service.dispatch(tenantId,actor,request);
     }
     @PostMapping("/dispatch/groups")
-    public Map<String,Object> dispatchGroup(@PathVariable UUID tenantId,@RequestBody GroupDispatchRequest request,Authentication auth,HttpServletRequest httpRequest) {
+    public Map<String,Object> dispatchGroup(@PathVariable UUID tenantId,@RequestBody GroupDispatchRequest request,Authentication auth) {
         TenantPrincipal actor = principal(auth,tenantId);
-        if (rateLimits != null) rateLimits.checkMessageDispatch(tenantId, actor.userAccountId(), httpRequest.getRemoteAddr());
+        if (rateLimits != null) rateLimits.checkMessageDispatch(tenantId, actor.userAccountId(), remoteAddress());
         return service.dispatchGroup(tenantId,actor,request);
     }
     @GetMapping("/templates")
@@ -49,6 +50,13 @@ public class CommunicationDispatchController {
     @GetMapping("/dispatch") public List<Map<String,Object>> history(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
         return service.dispatchHistory(tenantId,principal(auth,tenantId),institutionId);
     }
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
+    }
+
     private TenantPrincipal principal(Authentication a,UUID t) {
         if(a==null || !(a.getPrincipal() instanceof TenantPrincipal p)) throw new AccessDeniedException("Tenant authentication required");
         if(!t.equals(p.tenantId())) throw new AccessDeniedException("Cross-tenant access forbidden");
