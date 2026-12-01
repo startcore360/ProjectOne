@@ -115,7 +115,7 @@ export default function TransportRoutePage() {
           </td>}
         </tr>)}</tbody>
       </table></div>
-      {!loading && routes.length === 0 && <p>No transport routes configured for this institution.</p>}
+      {!loading && routes.length === 0 && <p>No transport routes are configured for this institution. Add a route and its stops if you manage transport, or contact your Admin to confirm the transport setup.</p>}
     </section>
 
     {canManage && <section className="app-panel">
@@ -231,7 +231,7 @@ export default function TransportRoutePage() {
           }}>Cancel</button>}</td>
         </tr>)}</tbody>
       </table></div>
-      {!loading && allocations.length === 0 && <p>No passenger allocations recorded.</p>}
+      {!loading && allocations.length === 0 && <p>No passengers are assigned to the available routes yet. Allocate a passenger after confirming the route and stop, or contact your Transport Admin.</p>}
     </section>}
   </main>;
 }
