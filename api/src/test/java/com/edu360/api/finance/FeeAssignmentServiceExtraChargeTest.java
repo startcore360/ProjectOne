@@ -80,6 +80,28 @@ class FeeAssignmentServiceExtraChargeTest {
     }
 
     @Test
+    void partiallyPaidTransportChargeIsNotReversed() {
+        NamedParameterJdbcTemplate jdbc=mock(NamedParameterJdbcTemplate.class);
+        JdbcTemplate raw=mock(JdbcTemplate.class);
+        when(jdbc.getJdbcTemplate()).thenReturn(raw);
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),allocation=UUID.randomUUID();
+        UUID actor=UUID.randomUUID(),sourceLedger=UUID.randomUUID();
+        Map<String,Object> sourceRow=Map.of(
+                "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
+                "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
+                "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT",
+                "installmentStatus","UNPAID","paidAmount",new BigDecimal("25.00"));
+        org.mockito.Mockito.doReturn(sourceRow).doReturn(null).when(jdbc)
+                .query(anyString(),any(MapSqlParameterSource.class),any(ResultSetExtractor.class));
+        FeeAssignmentService service=new FeeAssignmentService(jdbc,
+                mock(PermissionEvaluatorService.class),mock(AuditLogService.class));
+
+        assertThatThrownBy(()->service.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,actor))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("partially paid");
+        verify(jdbc,never()).update(anyString(),any(MapSqlParameterSource.class));
+    }
+
+    @Test
     void lockedAccountingPeriodBlocksTransportReversal() {
         NamedParameterJdbcTemplate jdbc=mock(NamedParameterJdbcTemplate.class);
         JdbcTemplate raw=mock(JdbcTemplate.class);
