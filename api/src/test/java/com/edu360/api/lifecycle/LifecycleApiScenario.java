@@ -227,13 +227,19 @@ final class LifecycleApiScenario {
             return Outcome.blocked("First-admin credentials are unavailable because tenant creation did not complete.",
                     "Complete step 1 before retrying.", "C1 owner");
         String temporaryToken = token(realm, firstAdminEmail, firstAdminTemporaryPassword);
+        HttpResponse<String> guarded = request("GET", "/api/tenants/" + tenantId + "/dashboard/summary",
+                temporaryToken, null, Map.of());
+        if (guarded.statusCode() != 403 || !guarded.body().contains("PASSWORD_CHANGE_REQUIRED"))
+            return Outcome.fail(guarded.statusCode(), "The first Admin's temporary token was not blocked from the dashboard before password change.",
+                    "Verify MustChangePasswordFilter blocks protected tenant routes until the password is changed.",
+                    "C1 identity/security owner");
         String replacement = "C11-" + UUID.randomUUID().toString().replace("-", "") + "aA9!";
         HttpResponse<String> changed = request("POST", "/api/auth/change-password", temporaryToken,
                 JSON.writeValueAsString(Map.of("currentPassword", firstAdminTemporaryPassword, "newPassword", replacement)), Map.of());
         if (changed.statusCode() < 200 || changed.statusCode() >= 300)
             return httpOutcome(changed, "C1", "First Admin password change failed.");
         tenantAdminToken = token(realm, firstAdminEmail, replacement);
-        return Outcome.pass(changed.statusCode(), "firstAdminLogin=PASS; passwordChanged=true; freshLogin=PASS; credentials redacted");
+        return Outcome.pass(changed.statusCode(), "temporaryTokenDashboard=403/PASSWORD_CHANGE_REQUIRED; passwordChanged=true; freshLogin=PASS; credentials redacted");
     }
 
     private Outcome readSetupGuide() throws Exception {
