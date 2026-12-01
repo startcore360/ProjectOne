@@ -396,22 +396,10 @@ final class LifecycleApiScenario {
 
     private Outcome createAndPublishTimetable() throws Exception {
         String structureBase = "/api/tenants/" + tenantId + "/institutions/" + institutionId;
-        HttpResponse<String> subject = request("POST", structureBase + "/subjects", tenantAdminToken,
-                JSON.writeValueAsString(Map.of("subjectCode", "C11SUB", "subjectName", "C11 Lifecycle Subject",
-                        "credits", 1, "isElective", false, "category", "COMPULSORY")), Map.of());
-        if (subject.statusCode() != 201) return httpOutcome(subject, "C2", "Subject creation for timetable failed.");
-        subjectId = text(JSON.readTree(subject.body()), "subjectId");
-        if (blank(subjectId)) return Outcome.fail(subject.statusCode(), "Subject response omitted subjectId.",
-                "Check SubjectResponse.", "C2 owner");
-        Map<String,Object> offering = new LinkedHashMap<>();
-        offering.put("subjectId", subjectId);
-        offering.put("academicSessionId", academicSessionId);
-        if (type.equals("SCHOOL")) offering.put("classId", classId);
-        else offering.put("semesterId", semesterId);
-        HttpResponse<String> createdOffering = request("POST", structureBase + "/course-offerings",
-                tenantAdminToken, JSON.writeValueAsString(offering), Map.of());
-        if (createdOffering.statusCode() != 201) return httpOutcome(createdOffering, "C2", "Course offering creation failed.");
-        courseOfferingId = text(JSON.readTree(createdOffering.body()), "courseOfferingId");
+        if (blank(subjectId) || blank(courseOfferingId)) {
+            Outcome offering = ensureSubjectAndCourseOffering();
+            if (!"PASS".equals(offering.status)) return offering;
+        }
         if (blank(courseOfferingId) || blank(teacherAssignmentId))
             return Outcome.blocked(createdOffering.statusCode(), "Course offering exists, but the teacher's institution assignment ID is unavailable.",
                     "Complete step 6 staff assignment response before creating a subject allocation.", "C3/C6 owners");
@@ -495,8 +483,10 @@ final class LifecycleApiScenario {
             sectionId = text(JSON.readTree(createdSection.body()), "sectionId");
             if (blank(sectionId)) return Outcome.fail(createdSection.statusCode(), "Section response omitted sectionId.",
                     "Check the SectionResponse contract.", "C2 owner");
+            Outcome offering = ensureSubjectAndCourseOffering();
+            if (!"PASS".equals(offering.status)) return offering;
             return Outcome.pass(createdSection.statusCode(), "institutionId=" + institutionId + "; academicSessionId="
-                    + academicSessionId + "; classId=" + classId + "; sectionId=" + sectionId);
+                    + academicSessionId + "; classId=" + classId + "; sectionId=" + sectionId + "; " + offering.fields);
         }
 
         HttpResponse<String> createdDepartment = request("POST", base + "/departments", tenantAdminToken,
@@ -534,9 +524,34 @@ final class LifecycleApiScenario {
         sectionId = text(JSON.readTree(createdSection.body()), "sectionId");
         if (blank(sectionId)) return Outcome.fail(createdSection.statusCode(), "College section response omitted sectionId.",
                 "Check SectionResponse for a semester-backed college section.", "C2 owner");
+        Outcome offering = ensureSubjectAndCourseOffering();
+        if (!"PASS".equals(offering.status)) return offering;
         return Outcome.pass(createdSection.statusCode(), "institutionId=" + institutionId + "; academicSessionId=" + academicSessionId
                 + "; departmentId=" + departmentId + "; programId=" + programId + "; programYearId=" + programYearId
-                + "; semesterId=" + semesterId + "; sectionId=" + sectionId);
+                + "; semesterId=" + semesterId + "; sectionId=" + sectionId + "; " + offering.fields);
+    }
+
+    private Outcome ensureSubjectAndCourseOffering() throws Exception {
+        String base = "/api/tenants/" + tenantId + "/institutions/" + institutionId;
+        HttpResponse<String> subject = request("POST", base + "/subjects", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("subjectCode", "C11SUB", "subjectName", "C11 Lifecycle Subject",
+                        "credits", 1, "isElective", false, "category", "COMPULSORY")), Map.of());
+        if (subject.statusCode() != 201) return httpOutcome(subject, "C2", "Subject creation failed before staff import.");
+        subjectId = text(JSON.readTree(subject.body()), "subjectId");
+        if (blank(subjectId)) return Outcome.fail(subject.statusCode(), "Subject response omitted subjectId.",
+                "Check SubjectResponse.", "C2 owner");
+        Map<String,Object> offering = new LinkedHashMap<>();
+        offering.put("subjectId", subjectId);
+        offering.put("academicSessionId", academicSessionId);
+        if (type.equals("SCHOOL")) offering.put("classId", classId);
+        else offering.put("semesterId", semesterId);
+        HttpResponse<String> createdOffering = request("POST", base + "/course-offerings",
+                tenantAdminToken, JSON.writeValueAsString(offering), Map.of());
+        if (createdOffering.statusCode() != 201) return httpOutcome(createdOffering, "C2", "Course offering creation failed before staff import.");
+        courseOfferingId = text(JSON.readTree(createdOffering.body()), "courseOfferingId");
+        if (blank(courseOfferingId)) return Outcome.fail(createdOffering.statusCode(), "Course offering response omitted courseOfferingId.",
+                "Check CourseOfferingResponse.", "C2 owner");
+        return Outcome.pass(createdOffering.statusCode(), "subjectId=" + subjectId + "; courseOfferingId=" + courseOfferingId);
     }
 
     private Outcome createTeacherAndStaffImport() throws Exception {
@@ -580,6 +595,11 @@ final class LifecycleApiScenario {
                 cells[0] = "C11 Import Staff";
                 cells[1] = "c11-import-" + suffix + "@example.test";
                 cells[2] = "+919876543212";
+                if (cells.length > 4) cells[4] = "C11 Lifecycle Subject";
+                if (cells.length > 5) cells[5] = type.equals("SCHOOL")
+                        ? "C11 Class/A" : "C11 Lifecycle Program/Semester 1/C11-A";
+                if (type.equals("COLLEGE") && cells.length > 6) cells[6] = "C11 Department";
+                if (cells.length > 11) cells[11] = String.valueOf(LocalDate.now().getYear());
                 rows[1] = String.join(",", cells);
                 csv = String.join("\n", rows);
             }
