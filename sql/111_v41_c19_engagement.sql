@@ -74,7 +74,9 @@ CREATE TABLE app.engagement_class_goal (
     tenant_id uuid NOT NULL,
     engagement_class_goal_id uuid NOT NULL,
     institution_id uuid NOT NULL,
-    section_id uuid NOT NULL,
+    section_id uuid,
+    program_id uuid,
+    semester_id uuid,
     goal_month date NOT NULL,
     target_attendance_percent numeric(5,2) NOT NULL DEFAULT 90.00,
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -83,20 +85,30 @@ CREATE TABLE app.engagement_class_goal (
     updated_by uuid NOT NULL,
     row_version integer NOT NULL DEFAULT 1,
     CONSTRAINT pk_engagement_class_goal PRIMARY KEY (tenant_id,engagement_class_goal_id),
-    CONSTRAINT uq_engagement_class_goal UNIQUE (tenant_id,institution_id,section_id,goal_month),
     CONSTRAINT fk_engagement_class_goal_tenant
         FOREIGN KEY (tenant_id) REFERENCES app.tenant_local(tenant_id) ON DELETE RESTRICT,
     CONSTRAINT fk_engagement_class_goal_institution
         FOREIGN KEY (tenant_id,institution_id) REFERENCES app.institution(tenant_id,institution_id) ON DELETE RESTRICT,
     CONSTRAINT fk_engagement_class_goal_section
         FOREIGN KEY (tenant_id,institution_id,section_id) REFERENCES app.section(tenant_id,institution_id,section_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_engagement_class_goal_program
+        FOREIGN KEY (tenant_id,institution_id,program_id) REFERENCES app.program(tenant_id,institution_id,program_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_engagement_class_goal_semester
+        FOREIGN KEY (tenant_id,institution_id,semester_id) REFERENCES app.semester(tenant_id,institution_id,semester_id) ON DELETE RESTRICT,
+    CONSTRAINT ck_engagement_class_goal_scope CHECK (
+        (section_id IS NOT NULL AND program_id IS NULL AND semester_id IS NULL)
+        OR (section_id IS NULL AND program_id IS NOT NULL AND semester_id IS NOT NULL)),
     CONSTRAINT ck_engagement_class_goal_month CHECK (extract(day FROM goal_month)=1),
     CONSTRAINT ck_engagement_class_goal_target CHECK (target_attendance_percent BETWEEN 0 AND 100),
     CONSTRAINT ck_engagement_class_goal_version CHECK (row_version>=1),
     CONSTRAINT ck_engagement_class_goal_updated CHECK (updated_at>=created_at)
 );
+CREATE UNIQUE INDEX uq_engagement_goal_section
+    ON app.engagement_class_goal(tenant_id,institution_id,section_id,goal_month) WHERE section_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_engagement_goal_program_semester
+    ON app.engagement_class_goal(tenant_id,institution_id,program_id,semester_id,goal_month) WHERE program_id IS NOT NULL;
 CREATE INDEX ix_engagement_class_goal_month
-    ON app.engagement_class_goal(tenant_id,institution_id,goal_month,section_id);
+    ON app.engagement_class_goal(tenant_id,institution_id,goal_month,section_id,program_id,semester_id);
 
 DO $c19$
 DECLARE t text;
