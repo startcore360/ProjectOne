@@ -258,13 +258,15 @@ public class EngagementService {
             throw new UnauthorizedException("Choose an active institution scope before viewing engagement.");
         }
         if(institutionIds.isEmpty()) throw new UnauthorizedException("No institution is available in your active scope.");
+        List<UUID> enabledInstitutions=new ArrayList<>();
         for(UUID institutionId:institutionIds) {
             authorize(actor,tenantId,"ATTENDANCE_VIEW",institutionId);
             authorize(actor,tenantId,"HOMEWORK_COMPLIANCE_VIEW",institutionId);
             authorize(actor,tenantId,"STAFF_RECORD_VIEW",institutionId);
-            if(!isEnabled(tenantId,institutionId)) return null;
+            if(isEnabled(tenantId,institutionId)) enabledInstitutions.add(institutionId);
         }
-        String idCsv=String.join(",",institutionIds.stream().map(UUID::toString).toList());
+        if(enabledInstitutions.isEmpty()) return null;
+        String idCsv=String.join(",",enabledInstitutions.stream().map(UUID::toString).toList());
         BigDecimal streakPercent=jdbc.query("""
             WITH enrolled AS (
               SELECT DISTINCT e.student_profile_id,e.institution_id
