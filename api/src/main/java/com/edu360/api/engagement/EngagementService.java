@@ -172,7 +172,7 @@ public class EngagementService {
             """,Integer.class,tenantId,institutionId,profile.getStudentProfileId(),weekStart,today);
         int weekTarget=5;
         BigDecimal classPercent=jdbc.queryForObject("""
-            SELECT COALESCE(round(100.0*count(*) FILTER (WHERE d.qualifies)/NULLIF(count(*),0),2),0)
+            SELECT COALESCE(round(100.0*count(d.engagement_daily_activity_id) FILTER (WHERE d.qualifies)/NULLIF(count(d.engagement_daily_activity_id),0),2),0)
               FROM app.engagement_daily_activity d
               JOIN app.student_enrollment e ON e.tenant_id=d.tenant_id
                AND e.student_profile_id=d.subject_id AND e.institution_id=d.institution_id
