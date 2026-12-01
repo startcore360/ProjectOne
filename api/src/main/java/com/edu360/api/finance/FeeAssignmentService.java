@@ -321,7 +321,7 @@ public class FeeAssignmentService {
         if (tenantId == null || sourceId == null || referenceId == null || actorUserId == null
                 || sourceType == null || !List.of("LIBRARY_FINE", "TRANSPORT_STOP").contains(sourceType)) {
             throw new BusinessRuleViolationException("FEE_REVERSAL_INVALID",
-                    "A supported source charge, reference and actor are required before a credit can be posted.");
+                    "A C8 reversal credit was not posted because the source charge, reference or actor is missing or unsupported. Next: verify the linked charge and approval/cancellation reference, then retry. Contact the institution Accounts office.");
         }
         String sourceKey = sourceType + ":" + sourceId;
         String sourceNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
@@ -359,7 +359,7 @@ public class FeeAssignmentService {
         if (prior != null) {
             if (reversalNarrative.equals(prior.get("narrative"))) return true;
             throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_REVERSED",
-                    "The original C8 charge already has a different reversal. Contact the institution Accounts office before retrying.");
+                    "The original C8 charge already has a different reversal. Next: review the existing ledger reversal and do not retry this request. Contact the institution Accounts office.");
         }
 
         LocalDate postingDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
