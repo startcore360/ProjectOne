@@ -1,5 +1,8 @@
 package com.edu360.api.student;
 
+import com.edu360.api.audit.AuditEntry;
+import com.edu360.api.audit.AuditEventType;
+import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.approval.ApprovalRequest;
 import com.edu360.api.approval.ApprovalRequestId;
@@ -35,12 +38,15 @@ public class StudentDirectoryService {
     private final NoDuesVerificationService noDues;
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
+    private final AuditLogService audit;
 
     public StudentDirectoryService(NamedParameterJdbcTemplate jdbc, PermissionEvaluatorService permissions,
             ObjectMapper objectMapper, NoDuesVerificationService noDues,
-            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
+            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps,
+            AuditLogService audit) {
         this.jdbc = jdbc; this.permissions = permissions; this.objectMapper = objectMapper;
         this.noDues = noDues; this.approvalRequests = approvalRequests; this.approvalSteps = approvalSteps;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -146,6 +152,9 @@ public class StudentDirectoryService {
             .addValue("institutionId",student.get("institution_id")).addValue("category",category).addValue("body",r.body())
             .addValue("actor",actor.userAccountId()).addValue("activeRole",activeRole(tenantId, actor.userAccountId()))
             .addValue("correctsNoteId",uuid(r.correctsNoteId())).addValue("deleteAfter",date(r.deleteAfter())));
+        audit.record(new AuditEntry(AuditEventType.CREATE, "STUDENT_NOTE_CREATE",
+                "STUDENT_NOTE", noteId, (UUID) student.get("institution_id"), null,
+                Map.of("noteType", category), 1, "H", "SUCCESS"));
         return jdbc.queryForMap("SELECT * FROM app.student_note WHERE tenant_id=:tenantId AND student_note_id=:noteId",
           Map.of("tenantId",tenantId,"noteId",noteId));
     }
@@ -169,6 +178,10 @@ public class StudentDirectoryService {
                 .addValue("category",category).addValue("body",request.body()).addValue("actor",actor.userAccountId())
                 .addValue("activeRole",activeRole(tenantId,actor.userAccountId())).addValue("oldNoteId",oldNoteId)
                 .addValue("deleteAfter",date(request.deleteAfter())));
+        audit.record(new AuditEntry(AuditEventType.EDIT, "STUDENT_NOTE_CORRECT",
+                "STUDENT_NOTE", newNoteId, (UUID) old.get("institution_id"),
+                Map.of("correctsNoteId", oldNoteId.toString()),
+                Map.of("noteType", category), 1, "H", "SUCCESS"));
         return jdbc.getJdbcTemplate().queryForMap("SELECT student_note_id,student_profile_id,note_type,body,corrects_note_id,created_at FROM app.student_note WHERE tenant_id=? AND student_note_id=?",tenantId,newNoteId);
     }
 
