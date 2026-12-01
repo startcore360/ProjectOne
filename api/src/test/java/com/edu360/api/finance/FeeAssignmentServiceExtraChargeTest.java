@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
@@ -38,10 +39,10 @@ class FeeAssignmentServiceExtraChargeTest {
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT","installmentStatus","UNPAID","paidAmount",new BigDecimal("0.00"));
-        String reversalNarrative="C12_SOURCE_REVERSAL:TRANSPORT_STOP:"+allocation+":REFERENCE:"+allocation;
+        UUID reversalLedgerId=UUID.nameUUIDFromBytes(("EDU360_C8_REVERSAL_V1:"+tenant+":TRANSPORT_STOP:"+allocation+":"+allocation).getBytes(StandardCharsets.UTF_8));
         Map<String,Object> sourceRowCancelled=new java.util.HashMap<>(sourceRow);
         sourceRowCancelled.put("installmentStatus","CANCELLED");
-        Map<String,Object> priorRow=Map.of("narrative",reversalNarrative);
+        Map<String,Object> priorRow=Map.of("ledgerId",reversalLedgerId);
         when(raw.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
         when(jdbc.update(anyString(),any(MapSqlParameterSource.class))).thenReturn(1);
         org.mockito.Mockito.doReturn(sourceRow).doReturn(null).doReturn(sourceRowCancelled).doReturn(priorRow)
