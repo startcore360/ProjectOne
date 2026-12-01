@@ -948,7 +948,10 @@ final class LifecycleApiScenario {
         String providerOrderId = text(checkoutBody, "providerOrderId");
         String webhookSecret = System.getenv("EDU360_C11_RAZORPAY_WEBHOOK_SECRET");
         if (blank(webhookSecret))
-            return Outcome.blocked(checkout.statusCode(), "Checkout was created but no local Razorpay webhook secret was supplied to sign a deterministic payment.captured event.",
+            return new Outcome("BLOCKED", checkout.statusCode(),
+                    "studentFeeAccountId=" + studentFeeAccountId + "; invoiceId=" + checkoutInstallment
+                            + "; paymentId=" + paymentId + "; providerOrderId=" + providerOrderId + "; checkoutCreated=true",
+                    "Checkout was created but no local Razorpay webhook secret was supplied to sign a deterministic payment.captured event.",
                     "Set EDU360_C11_RAZORPAY_WEBHOOK_SECRET to the same local institution webhook secret configured in the payment gateway credentials resolver.",
                     "C8 payment integration owner");
         if (blank(paymentId) || blank(providerOrderId))
@@ -968,7 +971,10 @@ final class LifecycleApiScenario {
         HttpResponse<String> webhook = request("POST", "/api/webhooks/payments/" + tenantId + "/razorpay",
                 null, rawEvent, Map.of("X-Razorpay-Signature", signature, "X-Razorpay-Event-Id", eventId));
         if (webhook.statusCode() == 401)
-            return Outcome.blocked(webhook.statusCode(), "The signed payment.captured webhook was rejected by the local credential resolver; the supplied test secret did not match the institution webhook secret.",
+            return new Outcome("BLOCKED", webhook.statusCode(),
+                    "studentFeeAccountId=" + studentFeeAccountId + "; invoiceId=" + checkoutInstallment
+                            + "; paymentId=" + paymentId + "; providerOrderId=" + providerOrderId + "; webhook=401",
+                    "The signed payment.captured webhook was rejected by the local credential resolver; the supplied test secret did not match the institution webhook secret.",
                     "Use the exact secret configured for this tenant/institution and rerun step 13.", "C8 payment integration owner");
         if (webhook.statusCode() != 200) return httpOutcome(webhook, "C8", "Payment reconciliation webhook failed.");
         HttpResponse<String> receipt = request("GET", "/api/tenants/" + tenantId + "/payments/" + paymentId + "/receipt",
@@ -1094,7 +1100,9 @@ final class LifecycleApiScenario {
                 platformToken, null, Map.of());
         if (reactivated.statusCode() != 200) return httpOutcome(reactivated, "C1", "Tenant reactivation after renewal payment failed.");
         tenantReactivated = true;
-        return Outcome.blocked(reactivated.statusCode(), "A renewal-period invoice was created, approved and paid, and the suspended tenant was reactivated. The branch has no HTTP renewal trigger and TenantSettingsResponse does not expose nextRenewalAt, so the test cannot prove that PlatformTenantRenewalService advanced the subscription period. The scheduled job is the only discovered renewal trigger.",
+        return new Outcome("BLOCKED", reactivated.statusCode(),
+                "renewalInvoiceId=" + renewalInvoiceId + "; invoiceApproval=PASS; invoicePayment=PASS; tenantReactivated=true",
+                "A renewal-period invoice was created, approved and paid, and the suspended tenant was reactivated. The branch has no HTTP renewal trigger and TenantSettingsResponse does not expose nextRenewalAt, so the test cannot prove that PlatformTenantRenewalService advanced the subscription period. The scheduled job is the only discovered renewal trigger.",
                 "Expose a supported renewal operation or renewal-date readback, or arrange the scheduled renewal job in the local stack; then assert the paid renewal advances the next period.",
                 "C1 platform billing/renewal owner");
     }
@@ -1103,7 +1111,8 @@ final class LifecycleApiScenario {
         if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; the plan-limit request was not attempted.",
                 "Resolve step 16 reactivation before testing the student quota boundary.", "C1 platform lifecycle owner");
         if (tenantStudentLimit == null || tenantStudentLimit < 1 || tenantStudentLimit > 5)
-            return Outcome.blocked("The selected plan's maxStudents limit is not available or exceeds the safe C11 fixture ceiling of five.",
+            return new Outcome("BLOCKED", null, "selectedPlanMaxStudents=" + tenantStudentLimit,
+                    "The selected plan's maxStudents limit is not available or exceeds the safe C11 fixture ceiling of five.",
                     "Provide a low-cap plan fixture (maxStudents <= 5) for this tenant or a supported tenant-only plan override; C11 will not alter a global plan.",
                     "C1 plan owner and C4 student-onboarding owner");
         HttpResponse<String> directory = request("GET", "/api/tenants/" + tenantId + "/institutions/"
@@ -1386,7 +1395,10 @@ final class LifecycleApiScenario {
                 tenantAdminToken, JSON.writeValueAsString(attendance), Map.of());
         if (marked.statusCode() != 201) {
             if (marked.statusCode() == 400 && marked.body().toLowerCase().contains("future"))
-                return Outcome.blocked(marked.statusCode(), "Promotion was applied, but C6 refused target-session attendance because the target academic session starts in the future.",
+                return new Outcome("BLOCKED", marked.statusCode(),
+                        "promotionRunId=" + promotionRunId + "; targetSectionId=" + targetSection
+                                + "; promotionApplied=true; targetAttendanceRefused=future-date",
+                        "Promotion was applied, but C6 refused target-session attendance because the target academic session starts in the future.",
                         "Provide a test-clock/attendance simulation for the target session, then rerun the post-attendance promotion undo guard.", "C6/C15 owners");
             return httpOutcome(marked, "C6", "New-year attendance creation failed.");
         }
@@ -1567,7 +1579,9 @@ final class LifecycleApiScenario {
             }
         }
         if (clearance.path("clear").asBoolean(true))
-            return Outcome.blocked(dues.statusCode(), "The student still has no outstanding dues, so the transfer-certificate no-dues guard cannot be exercised.",
+            return new Outcome("BLOCKED", dues.statusCode(),
+                    "studentId=" + studentId + "; noDuesClear=true; transferCertificateRequest=notAttempted",
+                    "The student still has no outstanding dues, so the transfer-certificate no-dues guard cannot be exercised.",
                     "Complete the C8 fee assignment and ensure the first installment remains unpaid before retrying step 23.", "C8/C9 owners");
         HttpResponse<String> templates = request("GET", base + "/templates?institutionId=" + institutionId,
                 tenantAdminToken, null, Map.of());
@@ -1643,7 +1657,10 @@ final class LifecycleApiScenario {
         BigDecimal fineAssessed = returnBody.hasNonNull("fineAssessed")
                 ? returnBody.get("fineAssessed").decimalValue() : BigDecimal.ZERO;
         if (fineAssessed.signum() <= 0)
-            return Outcome.blocked(returned.statusCode(), "The real library circulation was issued and returned, but the database date calculation assessed no overdue fine because the API forbids a past due date at issue time. The C8 adapter is connected; a deterministic overdue clock is missing.",
+            return new Outcome("BLOCKED", returned.statusCode(),
+                    "circulationId=" + libraryCirculationId + "; fineAssessed=" + fineAssessed
+                            + "; feePostingStatus=" + feePostingStatus + "; dueDate=" + LocalDate.now(),
+                    "The real library circulation was issued and returned, but the database date calculation assessed no overdue fine because the API forbids a past due date at issue time. The C8 adapter is connected; a deterministic overdue clock is missing.",
                     "Provide a test-clock/overdue simulation hook or run this step after the due date; then assert the fine is posted once to the student fee account.",
                     "C18 library owner and C8 fee-adapter owner");
         HttpResponse<String> fines = request("GET", "/api/tenants/" + tenantId + "/library/fines?institutionId="
