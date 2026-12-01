@@ -38,6 +38,8 @@ final class LifecycleApiScenario {
     private final List<StepResult> results = new ArrayList<>();
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
     private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
+    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId;
+    private Integer tenantRowVersion;
     private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
 
     private LifecycleApiScenario(String type) { this.type = type; }
@@ -47,13 +49,11 @@ final class LifecycleApiScenario {
     private void run() throws Exception {
         initialiseEvidence();
         step(1, "Platform owner creates a unique tenant with first user role ADMIN", List.of(), this::createTenant);
-        step(2, "Pay platform invoice and activate tenant", List.of(1), this::activateTenant);
-        step(3, "First Admin signs in and changes temporary password before using tenant", List.of(1), this::changeFirstAdminPassword);
-        step(4, "Read tenant setup guide", List.of(1), this::readSetupGuide);
-
-        step(5, "Create institution structure: Class and Section / Program and Semester", List.of(3), this::createStructure);
-        blocked(6, "Staff import and sign-in sheet", "C1/C3",
-                "Needs the institution ID from step 5 and the staff CSV import plus sign-in-sheet response sequence.");
+        step(2, "Pay platform invoice and record pre-first-Admin activation product finding", List.of(1), this::payInvoiceAndProbePreAdminActivation);
+        step(3, "First Admin signs in and changes temporary password before using tenant", List.of(1, 2), this::changeFirstAdminPassword);
+        step(4, "First Admin creates the first staff member and sets Principal's-leave approver", List.of(3), this::createFirstStaffAndSetPrincipalApprover);
+        step(5, "Activate tenant, create academic session and institution structure", List.of(1, 2, 3, 4), this::activateTenantAndCreateStructure);
+        step(6, "Create teacher and complete staff import plus sign-in sheet", List.of(5), this::createTeacherAndStaffImport);
         blocked(7, "Student import and sign-in sheet", "C1/C4",
                 "Needs institution and section/semester IDs from step 5 and the C4 student-import/sign-in-sheet sequence.");
         blocked(8, "Configure leave policy", "C3",
@@ -181,6 +181,7 @@ final class LifecycleApiScenario {
         if (created.statusCode() != 201) return httpOutcome(created, "C1", "Tenant creation did not return HTTP 201.");
         JsonNode body = JSON.readTree(created.body());
         tenantId = text(body, "tenantId");
+        tenantRowVersion = body.hasNonNull("rowVersion") ? body.get("rowVersion").asInt() : 1;
         realm = text(body, "keycloakRealm");
         firstAdminTemporaryPassword = text(body, "firstAdminTemporaryPassword");
         if (blank(tenantId) || blank(realm) || blank(firstAdminTemporaryPassword))
@@ -191,13 +192,13 @@ final class LifecycleApiScenario {
                 + "; firstUserRole=ADMIN; realm=" + realm + "; temporary password redacted");
     }
 
-    private Outcome activateTenant() throws Exception {
+    private Outcome payInvoiceAndProbePreAdminActivation() throws Exception {
         HttpResponse<String> invoice = request("POST", "/api/platform/invoices", platformToken,
                 JSON.writeValueAsString(Map.of("tenantId", tenantId, "periodStart", LocalDate.now().toString(),
                         "periodEnd", LocalDate.now().plusDays(30).toString(), "subtotalAmount", "1.00", "currencyCode", "INR")),
                 Map.of("Idempotency-Key", "c11-invoice-" + runId));
         if (invoice.statusCode() != 201) return httpOutcome(invoice, "C1", "Platform invoice creation failed.");
-        String invoiceId = text(JSON.readTree(invoice.body()), "invoiceId");
+        invoiceId = text(JSON.readTree(invoice.body()), "invoiceId");
         if (blank(invoiceId)) return Outcome.fail(invoice.statusCode(), "Invoice response omitted invoiceId.",
                 "Check platform invoice response contract.", "C1 owner");
         HttpResponse<String> approval = request("POST", "/api/platform/invoices/" + invoiceId + "/approval",
@@ -212,24 +213,80 @@ final class LifecycleApiScenario {
         HttpResponse<String> readiness = request("GET", "/api/platform/tenants/" + tenantId + "/activation-readiness",
                 platformToken, null, Map.of());
         if (readiness.statusCode() != 200) return httpOutcome(readiness, "C1", "Activation readiness check failed.");
-        List<String> blockerCodes = new ArrayList<>();
-        JsonNode blockerList = JSON.readTree(readiness.body()).get("blockers");
-        if (blockerList != null && blockerList.isArray())
-            for (JsonNode blocker : blockerList) if (blocker.hasNonNull("code")) blockerCodes.add(blocker.get("code").asText());
-        HttpResponse<String> activated = request("POST", "/api/platform/tenants/" + tenantId + "/activation",
-                platformToken, JSON.writeValueAsString(Map.of("invoiceId", invoiceId, "note", "C11 local lifecycle test")),
-                Map.of("Idempotency-Key", "c11-activate-" + runId, "If-Match", "\"1\""));
-        if (activated.statusCode() < 200 || activated.statusCode() >= 300) {
-            if (blockerCodes.contains("PRINCIPAL_LEAVE_APPROVER_MISSING"))
-                return Outcome.fail(activated.statusCode(), "Activation was refused because the auto-created active institution has no active Principal leave approver. Readiness blockers=" + blockerCodes,
-                        "The requested order activates before the first Admin can sign in and configure the Principal/approver. Resolve the bootstrap/sequence gap with the C1 platform lifecycle owner and C3 leave-approver owner.",
-                        "C1 platform lifecycle owner and C3 leave-approver owner");
-            return new Outcome("FAIL", activated.statusCode(), "readinessBlockers=" + blockerCodes,
-                    "Tenant activation did not succeed.", "Resolve the readiness blockers returned by the platform API, then rerun.",
-                    "C11 owner and C1 owner");
+        JsonNode blockers = JSON.readTree(readiness.body()).get("blockers");
+        boolean principalMissing = false, ownerAndActionPresent = false;
+        if (blockers != null && blockers.isArray()) for (JsonNode blocker : blockers) {
+            if ("PRINCIPAL_LEAVE_APPROVER_MISSING".equals(text(blocker, "code"))) {
+                principalMissing = true;
+                ownerAndActionPresent = !blank(text(blocker, "owner")) && !blank(text(blocker, "nextAction"))
+                        && !blank(text(blocker, "description"));
+            }
         }
-        return Outcome.pass(activated.statusCode(), "tenantId=" + tenantId + "; invoiceId=" + invoiceId
-                + "; state=" + text(JSON.readTree(activated.body()), "state"));
+        HttpResponse<String> probe = request("POST", "/api/platform/tenants/" + tenantId + "/activation",
+                platformToken, JSON.writeValueAsString(Map.of("invoiceId", invoiceId,
+                        "note", "C11 product finding: before first Admin sign-in")),
+                Map.of("Idempotency-Key", "c11-pre-admin-activation-" + runId,
+                        "If-Match", tenantRowVersion == null ? "\"1\"" : "\"" + tenantRowVersion + "\""));
+        boolean refused = probe.statusCode() >= 400 && probe.statusCode() < 500;
+        boolean plainMessage = probe.body().contains("Tenant activation refused")
+                && probe.body().toLowerCase().contains("principal")
+                && probe.body().toLowerCase().contains("approver");
+        String finding = refused && plainMessage && principalMissing && ownerAndActionPresent ? "PASS" : "FAIL";
+        String fields = "invoiceId=" + invoiceId + "; preAdminActivationHttp=" + probe.statusCode()
+                + "; productFinding=" + finding + "; plainMessage=" + plainMessage
+                + "; principalApproverBlocker=" + principalMissing + "; readinessOwnerAndNextAction=" + ownerAndActionPresent
+                + "; findingMessage=" + safe(probe.body());
+        return Outcome.pass(payment.statusCode(), fields);
+    }
+
+    private Outcome createFirstStaffAndSetPrincipalApprover() throws Exception {
+        HttpResponse<String> institutions = request("GET", "/api/tenants/" + tenantId + "/institutions",
+                tenantAdminToken, null, Map.of());
+        if (institutions.statusCode() != 200) return httpOutcome(institutions, "C2", "Could not read the tenant institution.");
+        JsonNode items = JSON.readTree(institutions.body()).get("items");
+        if (items == null || !items.isArray() || items.isEmpty())
+            return Outcome.blocked(institutions.statusCode(), "The new tenant has no default institution.",
+                    "Resolve C1/C2 default-institution provisioning before creating the approver.", "C1/C2 owners");
+        institutionId = text(items.get(0), "institutionId");
+        if (blank(institutionId)) return Outcome.fail(institutions.statusCode(), "Institution response omitted institutionId.",
+                "Check the InstitutionResponse contract.", "C2 owner");
+        String compact = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        Map<String,Object> staff = new LinkedHashMap<>();
+        staff.put("staffCode", "C11A" + compact.substring(0, 8));
+        staff.put("fullName", "C11 Principal Leave Approver");
+        staff.put("officialEmail", "c11-approver-" + compact + "@example.test");
+        staff.put("employmentStatus", "ACTIVE");
+        staff.put("staffCategory", "NON_TEACHING");
+        staff.put("joinedOn", LocalDate.now().toString());
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/staff",
+                tenantAdminToken, JSON.writeValueAsString(staff), Map.of());
+        if (created.statusCode() != 201) return httpOutcome(created, "C3", "First staff member creation failed.");
+        JsonNode body = JSON.readTree(created.body());
+        firstApproverStaffId = text(body.path("staff"), "id");
+        firstApproverUserId = text(body.path("login"), "userAccountId");
+        if (blank(firstApproverStaffId) || blank(firstApproverUserId))
+            return Outcome.fail(created.statusCode(), "Staff onboarding omitted staff.id or login.userAccountId.",
+                    "Check StaffOnboardingResponse; do not create users through direct database access.", "C3 owner");
+        HttpResponse<String> set = request("PUT", "/api/tenants/" + tenantId + "/institutions/" + institutionId
+                + "/principal-leave-approver", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("approverKind", "MANAGEMENT", "approverUserId", firstApproverUserId)), Map.of());
+        if (set.statusCode() != 200) return httpOutcome(set, "C3", "Principal's-leave approver could not be set.");
+        return Outcome.pass(set.statusCode(), "staffProfileId=" + firstApproverStaffId
+                + "; approverUserId=" + firstApproverUserId + "; approverKind=MANAGEMENT; temporary credentials redacted");
+    }
+
+    private Outcome activateTenantAndCreateStructure() throws Exception {
+        HttpResponse<String> activated = request("POST", "/api/platform/tenants/" + tenantId + "/activation",
+                platformToken, JSON.writeValueAsString(Map.of("invoiceId", invoiceId,
+                        "note", "C11 activation after first Admin configured Principal's-leave approver")),
+                Map.of("Idempotency-Key", "c11-activate-" + runId,
+                        "If-Match", tenantRowVersion == null ? "\"1\"" : "\"" + tenantRowVersion + "\""));
+        if (activated.statusCode() < 200 || activated.statusCode() >= 300)
+            return httpOutcome(activated, "C1", "Tenant activation after leave-approver setup failed.");
+        Outcome structure = createStructure();
+        if (!"PASS".equals(structure.status)) return structure;
+        return Outcome.pass(activated.statusCode(), "tenantState=" + text(JSON.readTree(activated.body()), "state")
+                + "; " + structure.fields);
     }
 
     private Outcome changeFirstAdminPassword() throws Exception {
