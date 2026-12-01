@@ -21,7 +21,7 @@ Required environment:
 - School fixture: `CLASS_NAME`, `SECTION_NAME`, `ACADEMIC_YEAR`
 - College fixture: `PROGRAM_NAME`, `PROGRAM_YEAR`, `SEMESTER`, `SECTION_NAME`, `ACADEMIC_YEAR`
 
-The script creates 5,000 synthetic student-family CSV rows, requests validation, and starts the import in `CLEAN_ONLY` mode. The selected institution must already have the matching class/program, section, and academic-year fixtures. All 5,000 rows must validate and the import must complete.
+The script creates 5,000 synthetic student-family CSV rows, requests validation, and starts the import in `CLEAN_ONLY` mode. The selected institution must already have the matching class/program, section, and academic-year fixtures. The file scanner must return CLEAN; a PENDING or INFECTED result correctly stops the import before storage/processing. The script checks the final job status, 5,000 valid rows and zero row errors.
 
 Pass thresholds:
 - One 5,000-row import validates and executes within 5 minutes.
