@@ -22,7 +22,8 @@ import com.edu360.api.imports.dto.StartImportRequest;
 import com.edu360.api.imports.dto.UserImportRequest;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.security.RateLimitService;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -67,11 +68,10 @@ public class UserBulkUploadController {
     public ResponseEntity<ImportJobResponse> createUserImport(
             @PathVariable UUID tenantId,
             @Valid @RequestBody UserImportRequest request,
-            Authentication authentication,
-            HttpServletRequest httpRequest) {
+            Authentication authentication) {
 
         RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
-        if (rateLimits != null) rateLimits.checkBulkImport(tenantId, principal.userAccountId(), httpRequest.getRemoteAddr());
+        if (rateLimits != null) rateLimits.checkBulkImport(tenantId, principal.userAccountId(), remoteAddress());
         ImportJobResponse response = userBulkUploadService.createUserImport(principal, tenantId, request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
     }
@@ -109,6 +109,13 @@ public class UserBulkUploadController {
         RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
         ImportJobResponse response = userBulkUploadService.startImport(principal, tenantId, importJobId, request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
+    }
+
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
     }
 
     private RbacPrincipal extractTenantPrincipal(UUID tenantId, Authentication authentication) {
