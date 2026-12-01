@@ -353,6 +353,14 @@ export default function CommunityPage() {
           {canDirect&&canSubmit&&<CheckboxField id="community-post-direct" label="Publish directly" checked={direct} onChange={(e)=>setDirect(e.target.checked)} hint="Leave unchecked to submit for approval." />}
           <TextField id="community-post-files" label="Photos or files" type="file" multiple onChange={(e)=>setSelectedFiles(Array.from(e.target.files??[]))} />
           {selectedFiles.some(file=>file.type.toLowerCase().startsWith("image/")||/\.(jpe?g|png|gif|webp|bmp|heic|tiff?)$/i.test(file.name))&&<CheckboxField id="community-photo-consent" checked={photoConsent} onChange={(e)=>setPhotoConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="This confirmation is recorded in the audit log. Tagged students are checked separately against recorded guardian consent." />}
+           <fieldset className="community-student-tag-picker" aria-describedby="community-student-tag-help">
+             <legend>Tag students in this post (optional)</legend>
+             <p id="community-student-tag-help">Only students in the selected audience are listed. Only first names and class are shown; tags require current guardian photo consent.</p>
+             {studentTagsLoading?<p role="status">Loading students and photo-consent status…</p>:studentTagCandidates.length===0?<p>No active students are available in this audience for tagging.</p>:studentTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+               <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={selectedStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setSelectedStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
+               <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Photo consent recorded":"No current photo consent — tagging unavailable"}</small></span>
+             </label>)}
+           </fieldset>
           <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {canDirect&&(!canSubmit||direct)?"Publish post":"Submit for approval"} </Button>
         </Panel>}
         {!canDirect&&!canSubmit&&<Notice tone="info" inline>You can read the posts available to your audience. Publishing is not enabled for your current role; contact your institution Admin if you need it.</Notice>}
@@ -466,7 +474,15 @@ export default function CommunityPage() {
             <TextField id="community-gallery-file" label="Gallery photo" type="file" accept="image/*" onChange={(e)=>setGalleryFile(e.target.files?.[0]??null)}/>
             <TextField id="community-gallery-caption" label="Caption (optional)" value={galleryCaption} onChange={(e)=>setGalleryCaption(e.target.value)} maxLength={1000}/>
             {galleryFile&&<CheckboxField id="community-gallery-consent" checked={galleryConsent} onChange={(e)=>setGalleryConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="The declaration is recorded in the audit log. Tagged students still require recorded guardian consent."/>}
-            <Button size="sm" disabled={busy||!galleryFile||!galleryConsent} onClick={()=>void addGallery()}>Add gallery photo</Button>
+            <fieldset className="community-student-tag-picker" aria-describedby="community-gallery-tag-help">
+              <legend>Tag students in this gallery photo (optional)</legend>
+              <p id="community-gallery-tag-help">Only students in this event's audience are listed. Only first names and class are shown; tags require current guardian gallery-photo consent.</p>
+              {galleryTagsLoading?<p role="status">Loading students and photo-consent status…</p>:galleryTagCandidates.length===0?<p>No active students are available in this event audience for tagging.</p>:galleryTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+                <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={galleryStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setGalleryStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
+                <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Gallery photo consent recorded":"No current gallery consent — tagging unavailable"}</small></span>
+              </label>)}
+            </fieldset>
+            <Button size="sm" disabled={busy||!galleryFile||!galleryConsent||galleryTagsLoading} onClick={()=>void addGallery()}>Add gallery photo</Button>
           </div>}
           <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent("")}>Close details</Button>
         </Panel>}
