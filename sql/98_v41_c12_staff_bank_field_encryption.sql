@@ -112,5 +112,8 @@ $bank_backfill$;
 
 REVOKE ALL ON FUNCTION app.fn_staff_payout_bank_encrypt_backfill(uuid,bytea,varchar,char) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.fn_staff_payout_bank_encrypt_backfill(uuid,bytea,varchar,char) TO edu_app;
+-- Bank revisions are append-only for the application role; the security-definer
+-- backfill function is the sole permitted UPDATE path.
+REVOKE UPDATE, DELETE ON app.staff_payout_bank_revision FROM edu_app;
 
 COMMIT;
