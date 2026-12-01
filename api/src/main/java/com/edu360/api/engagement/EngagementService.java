@@ -320,6 +320,7 @@ public class EngagementService {
                    COALESCE(round(100.0*count(*) FILTER(WHERE d.qualifies)/NULLIF(count(d.engagement_daily_activity_id),0),2),0) AS progress_percent,
                    COALESCE(goal.target_attendance_percent,90.00) AS target_percent
               FROM app.section sec
+              JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
               LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
               LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
