@@ -141,9 +141,6 @@ public class EngagementService {
                   JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
                    AND sec.section_id=e.section_id
                   JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
-              JOIN LATERAL (SELECT l.timezone FROM app.institution_attendance_location l
-                 WHERE l.tenant_id=sec.tenant_id AND l.institution_id=sec.institution_id
-                 ORDER BY l.timezone LIMIT 1) tz ON true
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id
                    AND sc.class_id=sec.class_id
                  WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS'
@@ -355,6 +352,9 @@ public class EngagementService {
                    COALESCE(goal.target_attendance_percent,90.00) AS target_percent
               FROM app.section sec
               JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
+              JOIN LATERAL (SELECT l.timezone FROM app.institution_attendance_location l
+                 WHERE l.tenant_id=sec.tenant_id AND l.institution_id=sec.institution_id
+                 ORDER BY l.timezone LIMIT 1) tz ON true
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
               LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
               LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
