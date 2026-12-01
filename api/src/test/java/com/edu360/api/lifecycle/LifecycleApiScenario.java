@@ -58,8 +58,7 @@ final class LifecycleApiScenario {
                 "Needs institution and section/semester IDs from step 5 and the C4 student-import/sign-in-sheet sequence.");
         blocked(8, "Configure leave policy", "C3",
                 "The leave-policy API exists, but the institution and leave-type fixtures must first be created through HTTP.");
-        blocked(9, "Create salary structure and deny platform staff access to tenant salary data", "C3",
-                "Needs a staff profile and verified salary-template/assignment payload; the denial assertion needs a platform token against the tenant salary endpoint.");
+        step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(3), this::salarySecurityCheck);
         blocked(10, "Create timetable draft and publish it", "C6",
                 "Needs institution, session, class/program, section/semester, subject allocation and room IDs created through HTTP.");
         blocked(11, "Set up fees and require a different second approver", "C8",
@@ -278,6 +277,25 @@ final class LifecycleApiScenario {
             return new Outcome("BLOCKED", response.statusCode(), "", "The setup guide was retrieved, but the dashboard terminology check could not run because step 3 did not establish the first Admin session.", "Complete step 3, then rerun to verify Class and Section / Program and Semester labels.", "C11 owner and C2/dashboard owner");
         }
         return Outcome.pass(response.statusCode(), detail);
+    }
+
+    private Outcome salarySecurityCheck() throws Exception {
+        if (blank(institutionId))
+            return Outcome.blocked("Institution ID is unavailable; the salary access boundary could not be tested.",
+                    "Complete step 5, then rerun the platform-token denial assertion.", "C2 and C3 owners");
+        String path = "/v1/tenants/" + tenantId + "/institutions/" + institutionId + "/payroll/salary-templates";
+        HttpResponse<String> response = request("GET", path, platformToken, null, Map.of());
+        if (response.statusCode() == 404) return httpOutcome(response, "C3", "Salary endpoint was not found.");
+        if (response.statusCode() == 200)
+            return Outcome.fail(response.statusCode(), "Platform owner token unexpectedly read tenant salary templates.",
+                    "Treat this as a tenant-isolation/security defect; C11 must not patch production authorization.",
+                    "C3 payroll owner and platform security owner");
+        if (response.statusCode() != 401 && response.statusCode() != 403)
+            return httpOutcome(response, "C3", "Platform-token salary access returned an unexpected status.");
+        return new Outcome("BLOCKED", response.statusCode(), "platformSalaryReadDenied=true; http=" + response.statusCode(),
+                "The platform salary-read denial assertion passed, but salary structure creation remains blocked until a staff profile and salary-assignment fixture are created through tenant HTTP APIs.",
+                "Complete staff onboarding and salary-template/assignment requests, then rerun this step.",
+                "C11 owner and C3 payroll owner");
     }
 
     private Outcome createStructure() throws Exception {
