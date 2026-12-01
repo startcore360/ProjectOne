@@ -194,7 +194,7 @@ public class FeeAssignmentService {
         if (amount == null || amount.signum() <= 0 || sourceId == null
                 || sourceType == null || !List.of("LIBRARY_FINE", "TRANSPORT_STOP").contains(sourceType)) {
             throw new BusinessRuleViolationException("FEE_EXTRA_CHARGE_INVALID",
-                    "A positive assessed charge and supported source record are required.");
+                    "The C8 charge was not posted because the amount or source record is missing or unsupported. Next: verify the assessed charge and linked source, then retry. Contact the institution Accounts office.");
         }
         String sourceKey = sourceType + ":" + sourceId;
         String legacyNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
@@ -312,7 +312,7 @@ public class FeeAssignmentService {
                     .addValue("installmentId", installmentId).addValue("actorId", actorUserId));
         }
         audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
-                "A " + ("LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport stop") + " charge was posted to the student fee account.");
+                "A " + ("LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport stop") + " charge was posted to the student fee account. Next: review the invoice. Contact the institution Accounts office if the amount is unexpected.");
         return installmentId;
     }
 
