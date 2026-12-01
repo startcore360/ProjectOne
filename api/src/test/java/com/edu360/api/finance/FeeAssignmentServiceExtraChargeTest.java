@@ -90,7 +90,7 @@ class FeeAssignmentServiceExtraChargeTest {
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT",
-                "installmentStatus","UNPAID");
+                "installmentStatus","UNPAID","paidAmount",new BigDecimal("0.00"));
         org.mockito.Mockito.doReturn(sourceRow).doReturn(null).when(jdbc)
                 .query(anyString(),any(MapSqlParameterSource.class),any(ResultSetExtractor.class));
         FeeAssignmentService service=new FeeAssignmentService(jdbc,
