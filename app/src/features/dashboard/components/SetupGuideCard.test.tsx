@@ -35,8 +35,21 @@ describe("SetupGuideCard", () => {
     expect(screen.getByText("Students screen")).toBeInTheDocument();
   });
 
-  it("disappears when every step is done", () => {
-    const { container } = renderCard(steps.map((s) => ({ ...s, done: true })));
-    expect(container).toBeEmptyDOMElement();
+  it("shows only the next step until all steps are asked for", () => {
+    renderCard();
+    expect(screen.queryByText("Academic year")).not.toBeInTheDocument();
+    expect(screen.queryByText("Fees")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    expect(screen.getByText("Academic year")).toBeInTheDocument();
+    expect(screen.getByText("Fees")).toBeInTheDocument();
+  });
+
+  it("says the school is ready when every step is done, and can be dismissed", () => {
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+    renderCard(steps.map((s) => ({ ...s, done: true })));
+    expect(screen.getByText("Your school is ready")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("Your school is ready")).not.toBeInTheDocument();
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
   });
 });

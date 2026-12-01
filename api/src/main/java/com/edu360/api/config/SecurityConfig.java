@@ -51,7 +51,7 @@ public class SecurityConfig {
     private final TokenHostMatchingFilter tokenHostMatchingFilter;
     private final Environment environment;
 
-    @Value("${app.cors.allowed-origin:http://localhost:5173}")
+    @Value("${app.cors.allowed-origin:http://localhost:5273}")
     private String allowedOrigin;
 
     // Dev-only: lets several local tenant hostnames (abc.edu360.local, etc.) share one CORS
@@ -123,7 +123,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        // Patterns (e.g. http://*.edu360.local:5173) only ever come from the dev profile's own
+        // Patterns (e.g. http://*.edu360.local:5273) only ever come from the dev profile's own
         // property - if that property is blank (every other profile, including prod), this
         // falls through to the single exact origin exactly as before. A pattern can never reach
         // production by accident; it has to be deliberately configured in that profile's own

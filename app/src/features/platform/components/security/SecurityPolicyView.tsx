@@ -115,7 +115,18 @@ export function SecurityPolicyView() {
         defaultBackupRetentionDays,
       });
       setPolicy(updated);
-      setMessage("Platform security policy updated successfully.");
+      // Show what is really stored, not our own request echoed back: read it again from the server.
+      // The server may have raised a value to the platform minimum, and the form must show that.
+      await loadPolicy();
+      const failedRealms = (updated.realmSync ?? []).filter((r) => !r.applied).map((r) => r.realm);
+      if (failedRealms.length > 0) {
+        // Saved, but some sign-in realms still run the old rules. Never call that a success.
+        setActionError(
+          `Saved, but ${failedRealms.length} sign-in ${failedRealms.length === 1 ? "area" : "areas"} did not accept the new rules and still use the old ones: ${failedRealms.join(", ")}. Use "Preview Realm Sync" and then "Apply to Previewed Realms" in the section below to try again.`,
+        );
+      } else {
+        setMessage("Platform security policy updated and applied to every sign-in area.");
+      }
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Failed to save security policy");
     } finally {
@@ -341,7 +352,7 @@ export function SecurityPolicyView() {
                     onChange={(e) => setMaxFailedLogins(Number(e.target.value))}
                     min={5}
                     max={10}
-                    hint="5 to 10 attempts."
+                    hint="5 to 10 attempts. Users are locked after this many wrong attempts."
                     disabled={!canEditPolicy}
                     required
                   />

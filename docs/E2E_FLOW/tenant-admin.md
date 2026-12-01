@@ -175,6 +175,43 @@ URL.
   | `POST /api/tenants/{t}/payments/checkout` | `FeePaymentController.java:21-30` | `OnlinePaymentCheckoutService.start` | `FEE_PAY_ONLINE` (`OnlinePaymentCheckoutService.java:78`) | `app.gateway_order`, `app.payment_intent_item` |
   | `GET .../payments/{paymentId}/receipt` | `FeePaymentController.java:32-41` | `FeeReceiptService.getReceipt` | `FEE_VIEW_OWN` (own payer) or `LEDGER_VIEW` (institution-scoped staff view) (`FeeReceiptService.java:81,83`) | `app.payment`, `app.receipt`, `app.payment_allocation` |
 
+### Staff self-attendance check-in: settings and review (V4.1 — beyond V4.0)
+
+**✅ API + ✅ Screen.** An approved addition beyond V4.0 (SAC-01 in
+`docs/GOVERNANCE_DECISION_LOG.md`, 2026-12-01). The staff side (consent, submit, own history)
+is in `staff.md` §2. This is the leadership side. Each endpoint also has a `/v1/...` alias.
+Not yet checked on a live dev stack or in a real browser.
+
+| Endpoint | Controller:line | Service method | Action code | DB table(s) | Screen |
+|---|---|---|---|---|---|
+| `GET /api/tenants/{t}/institutions/{institutionId}/attendance-checkin-location` | `AttendanceLocationConfigController.java:30-39` | `AttendanceLocationConfigService.get` (`AttendanceLocationConfigService.java:48-55`) | `STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE` (institution scope) | `app.institution_attendance_location` | `/university/setup/check-in-location` (`CheckInLocationSettingsPage`, `Routes.tsx:219`) |
+| `PUT .../institutions/{institutionId}/attendance-checkin-location` | `AttendanceLocationConfigController.java:41-51` | `AttendanceLocationConfigService.upsert` (`:58-130`) | `STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE` | `app.institution_attendance_location`; may also start `BLOCKED` reviews in `app.approval_request` / `app.approval_step` | same screen |
+| `GET /api/tenants/{t}/attendance-checkins/pending` | `StaffCheckInReviewController.java:39-46` | `StaffCheckInService.pendingForApprover` (`StaffCheckInService.java:432-492`) | `STAFF_ATTENDANCE_CHECKIN_REVIEW` (checked per row, at the engine's scope) | `app.staff_attendance_checkin`, `app.approval_request`, `app.approval_step` | `/attendance/check-ins/review` (`StaffCheckInReviewPage`, `Routes.tsx:315`), "Waiting for you" tab |
+| `GET /api/tenants/{t}/attendance-checkins/reviewed?before=&limit=` | `StaffCheckInReviewController.java:48-57` | `StaffCheckInService.reviewedHistory` (`:504-586`) | `STAFF_ATTENDANCE_CHECKIN_REVIEW`, or "I decided it" | same tables | same screen, "Reviewed" tab |
+| `POST /api/tenants/{t}/attendance-checkins/{checkinId}/approve` | `StaffCheckInReviewController.java:59-70` | `StaffCheckInService.approve` (`:389-392`) → `ApprovalInboxService.decideApproval` | `STAFF_ATTENDANCE_CHECKIN_REVIEW` | `app.approval_step`, `app.approval_request`, `app.staff_attendance_checkin` | same screen |
+| `POST .../attendance-checkins/{checkinId}/reject` (reason required) | `StaffCheckInReviewController.java:72-83` | `StaffCheckInService.reject` (`:395-400`) → `ApprovalInboxService.decideApproval` | `STAFF_ATTENDANCE_CHECKIN_REVIEW` | same tables | same screen |
+| `GET /api/tenants/{t}/files/{fileId}/download` (a selfie) | existing files endpoint | `FileService.download` (`FileService.java:145-231`) + `JdbcFileAccessPolicy.canViewAttendanceSelfie` (`JdbcFileAccessPolicy.java:257-295`) | rules below; audited `SENSITIVE_VIEW` (`FileService.java:210-214`) | `app.file_object`, `app.staff_attendance_checkin` | photo in the review screen |
+
+The generic approvals inbox (`/approvals`) also lists these requests, with a link to the
+check-in review screen (`app/src/features/approvals/pages/ApprovalInboxPage.tsx:180-184`).
+Approve/reject from either place runs the same `decideApproval`, so they always agree.
+
+Frontend wiring: `app/src/routes/tenantRouteActions.ts:19-20`; menu items "Staff check-ins"
+(`app/src/layout/navigationConfig.ts:73`) and "Check-in location" (`navigationConfig.ts:107`).
+
+**HOD department-scope fix in the shared approval engine.** New class
+`api/src/main/java/com/edu360/api/approval/ApprovalScopeResolver.java`. `scopeFor`
+(lines 58-64) is used by `ApprovalInboxService.approvalScope` (`ApprovalInboxService.java:109-111`)
+for the inbox list, the request view and the decision. For an approver whose active role is
+department-scoped (an HOD) it passes the request's department; for everyone else it keeps the
+institution, exactly as before. The department comes from `departmentOf` (lines 67-96): only
+for staff-raised subject types (`LEAVE_REQUEST`, `STAFF_LEAVE_REQUEST`,
+`STAFF_ATTENDANCE_CHECKIN`, lines 43-44), from the requester's ACTIVE, current staff
+assignment at that institution. Effect on leave: HOD steps on staff leave (including college
+faculty leave) used to be checked at institution level, never matched the HOD's department
+role, and were always denied. They now work for the HOD of that department only. Tests:
+`api/src/test/java/com/edu360/api/approval/ApprovalDepartmentScopeTest.java`.
+
 ## 4. Role restrictions
 
 ### Most senior/complex role: Management (tenant-wide top post) / University Admin

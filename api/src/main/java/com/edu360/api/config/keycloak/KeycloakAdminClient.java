@@ -137,9 +137,9 @@ public class KeycloakAdminClient {
                     // https://*.edu360.com/* - HTTPS only, the real domain covered by the wildcard
                     // DNS record and certificate. Verified custom school domains are added on top.
                     "redirectUris", List.of(
-                            "http://*.edu360.localhost:5173/*",
-                            "http://*.edu360.local:5173/*",
-                            "http://localhost:5173/*"));
+                            "http://*.edu360.localhost:5273/*",
+                            "http://*.edu360.local:5273/*",
+                            "http://localhost:5273/*"));
             restClient.post()
                     .uri(properties.getBaseUrl() + "/admin/realms/" + realm + "/clients")
                     .header("Authorization", "Bearer " + adminToken)
@@ -781,6 +781,21 @@ public class KeycloakAdminClient {
                 .retrieve()
                 .body(Map.class);
         return status != null && Boolean.TRUE.equals(status.get("disabled"));
+    }
+
+    /**
+     * How many failures Keycloak currently holds against this account (attack-detection
+     * "numFailures"). Used only to tell the user how many tries are left. -1 when unknown.
+     */
+    @SuppressWarnings("unchecked")
+    public int bruteForceFailureCount(String realm, String keycloakUserId) {
+        String adminToken = fetchMasterAdminAccessToken();
+        Map<String, Object> status = restClient.get()
+                .uri(properties.getBaseUrl() + "/admin/realms/" + realm + "/attack-detection/brute-force/users/" + keycloakUserId)
+                .header("Authorization", "Bearer " + adminToken)
+                .retrieve()
+                .body(Map.class);
+        return status != null && status.get("numFailures") instanceof Number n ? n.intValue() : -1;
     }
 
     // Generic admin calls for KeycloakRealmSecurityService (same package): one master-admin

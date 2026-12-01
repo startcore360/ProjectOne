@@ -70,6 +70,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Mentors", to: "/university/setup/mentor", icon: "edit", important: false, group: GROUP.academics, anyOf: A.mentorAssignment }),
   T({ label: "Timetable", to: "/academic/timetable", icon: "calendar", important: true, group: GROUP.academics, anyOf: A.timetable }),
   T({ label: "Attendance", to: "/academic/attendance", icon: "check-circle", important: true, group: GROUP.academics, anyOf: A.attendance }),
+  T({ label: "Staff check-ins", to: "/attendance/check-ins/review", icon: "check-circle", important: false, group: GROUP.academics, anyOf: A.staffCheckInReview }),
   T({ label: "Assignments", to: "/academic/assignments", icon: "book", important: false, group: GROUP.academics, anyOf: A.assignments }),
   T({ label: "Exams", to: "/academic/exams", icon: "file-text", important: false, group: GROUP.academics, anyOf: A.exams }),
   T({ label: "Marks entry", to: "/academic/marks", icon: "edit", important: false, group: GROUP.academics, anyOf: A.marks }),
@@ -103,6 +104,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Student login", to: "/university/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
   T({ label: "Delegations & approvals", to: "/university/setup/delegations", icon: "check-circle", important: false, group: GROUP.setup, anyOf: A.delegations }),
   T({ label: "Term lock", to: "/university/setup/term-lock", icon: "lock", important: false, group: GROUP.setup, anyOf: A.termLock }),
+  T({ label: "Check-in location", to: "/university/setup/check-in-location", icon: "building", important: false, group: GROUP.setup, anyOf: A.staffCheckInLocation }),
 
   // Governance
   T({ label: "Grievances", to: "/governance/grievances", icon: "alert", important: false, group: GROUP.governance, anyOf: A.confidentialGrievances }),
@@ -112,6 +114,9 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   // Help & compliance
   T({ label: "Support", to: "/support", icon: "help", important: false, group: GROUP.help, anyOf: A.support }),
   T({ label: "Data protection", to: "/tenant/data-protection", icon: "key", important: false, group: GROUP.help, anyOf: A.dataProtection }),
+
+  // My space (permission-gated personal page; sits just before the always-shown personal links)
+  T({ label: "My check-in", to: "/attendance/check-in", icon: "clock", important: false, group: GROUP.mySpace, anyOf: A.staffCheckIn }),
 ];
 
 /** Self-service and sessions: personal, always shown to a tenant user, never permission-gated. */

@@ -99,9 +99,21 @@ public class MasterCalendarService {
 
         permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
 
-        List<AcademicSession> sessions = institutionId == null
-                ? academicSessionRepository.findByTenantIdOrderByAcademicYearDesc(principal.tenantId())
-                : academicSessionRepository.findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(principal.tenantId(), institutionId);
+        // An institution sees its own academic years AND the tenant-wide ones ("shared across the tenant").
+        // Before, a year created on the Calendar page (tenant-wide) was invisible to the institution, so
+        // Sections kept saying "create the academic year first" although one existed.
+        List<AcademicSession> sessions;
+        if (institutionId == null) {
+            sessions = academicSessionRepository.findByTenantIdOrderByAcademicYearDesc(principal.tenantId());
+        } else {
+            sessions = new java.util.ArrayList<>(academicSessionRepository
+                    .findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(principal.tenantId(), institutionId));
+            academicSessionRepository.findByTenantIdOrderByAcademicYearDesc(principal.tenantId()).stream()
+                    .filter(s -> s.getInstitutionId() == null)
+                    .forEach(sessions::add);
+            sessions.sort(java.util.Comparator.comparing(AcademicSession::getAcademicYear,
+                    java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        }
 
         return sessions.stream().map(this::toSessionResponse).toList();
     }

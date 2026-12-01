@@ -256,6 +256,31 @@ class JdbcFileAccessPolicyTest {
     }
 
     @Test
+    void selfie_theReviewerWhoDecidedIt_canReadItAgain_withoutAReviewGrant() {
+        UUID hod = UUID.randomUUID();
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        // The linked check-in row, with reviewed_by = the HOD who decided it.
+        when(jdbc.query(anyString(), any(org.springframework.jdbc.core.ResultSetExtractor.class),
+                eq(selfieTenant), eq(selfieFile))).thenAnswer(invocation -> {
+                    java.sql.ResultSet rs = mock(java.sql.ResultSet.class);
+                    when(rs.next()).thenReturn(true);
+                    when(rs.getObject(1, UUID.class)).thenReturn(selfieOwner);
+                    when(rs.getObject(2, UUID.class)).thenReturn(selfieInstitution);
+                    when(rs.getObject(4, UUID.class)).thenReturn(hod);
+                    @SuppressWarnings("unchecked")
+                    org.springframework.jdbc.core.ResultSetExtractor<Object> extractor =
+                            (org.springframework.jdbc.core.ResultSetExtractor<Object>) invocation.getArgument(1);
+                    return extractor.extractData(rs);
+                });
+        JdbcFileAccessPolicy policy = new JdbcFileAccessPolicy(jdbc);
+        PermissionEvaluatorService permissions = reviewPermission(hod, false);
+        ReflectionTestUtils.setField(policy, "permissions", permissions);
+
+        assertThat(policy.canAccess(selfie(), new TenantPrincipal(selfieTenant, hod, UserType.STAFF, "HOD", false))).isTrue();
+        verify(permissions, org.mockito.Mockito.never()).can(any(), anyString(), any(), any());
+    }
+
+    @Test
     void selfie_reviewHolderAtTheCheckinInstitution_canRead() {
         UUID principalUser = UUID.randomUUID();
         JdbcFileAccessPolicy policy = new JdbcFileAccessPolicy(jdbcWithLinkedCheckin(true, null));

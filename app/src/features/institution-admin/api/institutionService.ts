@@ -490,6 +490,18 @@ export const institutionService = {
     return res.data;
   },
 
+  async createSubject(
+    tenantId: string,
+    institutionId: string,
+    payload: { subjectCode: string; subjectName: string; credits?: number; isElective?: boolean }
+  ): Promise<SubjectItem> {
+    const res = await api.post<SubjectItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/subjects`,
+      payload
+    );
+    return res.data;
+  },
+
   async listCourseOfferings(tenantId: string, institutionId: string, academicSessionId?: string): Promise<CourseOfferingItem[]> {
     const res = await api.get<CourseOfferingItem[]>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings`,

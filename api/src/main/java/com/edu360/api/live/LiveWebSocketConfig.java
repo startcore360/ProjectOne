@@ -12,7 +12,7 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @EnableScheduling
 public class LiveWebSocketConfig implements WebSocketConfigurer {
     private final LiveSocketHandler handler;
-    @Value("${app.cors.allowed-origin:http://localhost:5173}")
+    @Value("${app.cors.allowed-origin:http://localhost:5273}")
     private String allowedOrigin;
     @Value("${app.cors.allowed-origin-patterns:}")
     private String allowedOriginPatterns;

@@ -101,11 +101,11 @@ public class OwnerSummaryService {
         boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')", p);
         boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId", p);
 
-        steps.add(new SetupStep("year", "Academic year", year, "/university/setup/structure",
+        steps.add(new SetupStep("year", "Academic year", year, "/university/setup/calendar-events",
                 "Create the current year so classes and students have a place."));
-        steps.add(new SetupStep("classes", "Classes and sections", activeSections > 0, "/university/setup/structure",
+        steps.add(new SetupStep("classes", "Classes and sections", activeSections > 0, "/university/setup/structure?tab=classes",
                 "Add each class and its sections (for example 8-A, 8-B)."));
-        steps.add(new SetupStep("subjects", "Subjects", subjects, "/university/setup/structure",
+        steps.add(new SetupStep("subjects", "Subjects", subjects, "/university/setup/structure?tab=subjects",
                 "List the subjects you teach, then give them to classes."));
         steps.add(new SetupStep("staff", "Teachers and staff", staff != null && staff > 0, "/university/staff",
                 "Add your teachers and office staff. A file upload is quickest."));

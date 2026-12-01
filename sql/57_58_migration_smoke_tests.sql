@@ -27,7 +27,11 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='program_curriculum_version' AND policyname='p_institution') THEN
     RAISE EXCEPTION 'DB-T2-07 curriculum institution scope policy missing';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ex_semester_nonoverlap') THEN
+  -- 58 replaced the per-program-year ex_semester_nonoverlap with the broader institution-wide
+  -- ex_semester_institution_nonoverlap (commits 1bc2be4a, c8a69e11); it covers the old rule.
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.semester'::regclass AND contype='x'
+                 AND conname='ex_semester_institution_nonoverlap'
+                 AND pg_get_constraintdef(oid) LIKE '%institution_id WITH =%') THEN
     RAISE EXCEPTION 'DB-T2-08 semester overlap exclusion missing';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid='app.program_curriculum_version'::regclass AND tgname='trg_program_curriculum_version_append_only' AND NOT tgisinternal) THEN

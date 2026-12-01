@@ -3,9 +3,9 @@ import { defineConfig, mergeConfig, type Plugin, type ProxyOptions } from "vite"
 import baseConfig from "./vite.config";
 
 /**
- * TEMPORARY: a second dev server (port 5174) for sharing the platform console AND every tenant through
+ * TEMPORARY: a second dev server (port 5274) for sharing the platform console AND every tenant through
  * ONE Cloudflare quick tunnel. Started by ..\dev-host.ps1. The normal dev server (vite.config.ts,
- * port 5173) and production builds never load this file.
+ * port 5273) and production builds never load this file.
  *
  * How one link serves every tenant:
  * - <link>/__tenant           redirects to <link>/?switch=1 - the real landing page's own
@@ -117,7 +117,7 @@ const tenantSwitch: Plugin = {
 export default mergeConfig(baseConfig, defineConfig({
   plugins: [tenantSwitch],
   server: {
-    port: 5174,
+    port: 5274,
     strictPort: true,
     allowedHosts: [".trycloudflare.com"],
     proxy: {

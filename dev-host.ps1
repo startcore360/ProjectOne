@@ -13,11 +13,11 @@
 #   <link>/__tenant/<subdomain>   open that tenant's sign-in (new tenants work at once)
 #
 # What it starts:
-#   1. a second frontend on port 5174 (app/vite.tunnel.config.ts) that calls /api and the live socket
+#   1. a second frontend on port 5274 (app/vite.tunnel.config.ts) that calls /api and the live socket
 #      on its own address and forwards them to the local backend as the chosen host
 #      (platform.edu360.local or <tenant>.edu360.local);
 #   2. a Cloudflare quick tunnel to that port.
-# The normal dev server (http://platform.edu360.local:5173), the backend and Keycloak are not exposed.
+# The normal dev server (http://platform.edu360.local:5273), the backend and Keycloak are not exposed.
 #
 # Needs the stack from .\dev-up.ps1 running first.
 # One browser opens one address at a time (a cookie on the link remembers it); use a private window for a second.
@@ -31,8 +31,15 @@ $logsDir = Join-Path $root 'logs'
 $pidFile = Join-Path $logsDir 'dev-host.pids'
 $tunnelLog = Join-Path $logsDir 'dev-host-tunnel.log'
 $frontendLog = Join-Path $logsDir 'dev-host-frontend.log'
-$port = 5174
+$port = 5274
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
+
+# The Cloudflare tunnels started for THIS project: cloudflared processes whose command line targets
+# this script's own port. Other cloudflared processes on the laptop are not ours and are left alone.
+function Get-OurTunnels {
+    Get-CimInstance Win32_Process -Filter "Name = 'cloudflared.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match "localhost:$port" }
+}
 
 function Stop-DevHost {
     $stopped = 0
@@ -49,8 +56,9 @@ function Stop-DevHost {
     if ($listener) {
         try { Stop-Process -Id $listener.OwningProcess -Force -ErrorAction Stop; $stopped++ } catch { }
     }
-    Get-Process -Name cloudflared -ErrorAction SilentlyContinue | ForEach-Object {
-        try { Stop-Process -Id $_.Id -Force -ErrorAction Stop; $stopped++ } catch { }
+    # Only this project's tunnel (the one pointed at its own port), never another project's cloudflared.
+    Get-OurTunnels | ForEach-Object {
+        try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $stopped++ } catch { }
     }
     return $stopped
 }
@@ -90,12 +98,15 @@ if (-not $cloudflared) {
 $Tenant = $Tenant.Trim().ToLower()
 if ($Tenant -notmatch '^[a-z0-9-]+$') { Write-Error "-Tenant must be a tenant subdomain such as abc (letters, digits, hyphens)."; exit 1 }
 
-# The tunnel frontend on port 5174, in its own window so its output stays readable.
+# The tunnel frontend on port 5274, in its own window so its output stays readable.
 function Start-TunnelFrontend {
     $listener = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($listener) { try { Stop-Process -Id $listener.OwningProcess -Force -ErrorAction Stop } catch { } }
     $appDir = Join-Path $root 'app'
-    $frontendCmd = "`$env:VITE_API_BASE_URL = '/api'; `$env:TUNNEL_TENANT = '$Tenant'; npx vite --config vite.tunnel.config.ts 2>&1 | Tee-Object -FilePath '$frontendLog'"
+    # A new PowerShell window does not inherit fnm's per-window PATH, so `npx` may not be found there.
+    # If npx is missing, put the newest fnm-installed Node on the PATH first (no effect when npx exists).
+    $nodeFix = "if (-not (Get-Command npx -ErrorAction SilentlyContinue)) { `$d = Get-ChildItem (Join-Path `$env:APPDATA 'fnm\node-versions') -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1; if (`$d) { `$env:Path = (Join-Path `$d.FullName 'installation') + ';' + `$env:Path } }; "
+    $frontendCmd = $nodeFix + "`$env:VITE_API_BASE_URL = '/api'; `$env:TUNNEL_TENANT = '$Tenant'; npx vite --config vite.tunnel.config.ts 2>&1 | Tee-Object -FilePath '$frontendLog'"
     $process = Start-Process powershell -ArgumentList '-NoExit', '-Command', $frontendCmd -WorkingDirectory $appDir -PassThru
     for ($i = 0; $i -lt 45; $i++) {
         Start-Sleep -Seconds 2
@@ -130,7 +141,8 @@ function Test-TunnelFailed($logPath) {
 #    stops the frontends but leaves the tunnel alone - and only restart the tunnel frontend.
 #    -New always starts a fresh link.
 $existingUrl = $null
-$existingTunnel = Get-Process -Name cloudflared -ErrorAction SilentlyContinue | Select-Object -First 1
+$existingTunnelProc = Get-OurTunnels | Select-Object -First 1
+$existingTunnel = if ($existingTunnelProc) { [pscustomobject]@{ Id = $existingTunnelProc.ProcessId } } else { $null }
 if ($existingTunnel -and -not $New -and (Test-Path $tunnelLog)) {
     $existingUrl = Get-ValidTunnelUrl $tunnelLog
 }
@@ -156,7 +168,7 @@ if (-not $existingUrl) {
     for ($attempt = 1; $attempt -le $maxAttempts -and -not $url; $attempt++) {
         if ($attempt -gt 1) {
             Write-Host "  Retrying tunnel creation (attempt $attempt of $maxAttempts)..." -ForegroundColor Yellow
-            Get-Process -Name cloudflared -ErrorAction SilentlyContinue | ForEach-Object { try { Stop-Process -Id $_.Id -Force } catch { } }
+            Get-OurTunnels | ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force } catch { } }
             Start-Sleep -Seconds 3
         }
         Remove-Item $tunnelLog -Force -ErrorAction SilentlyContinue

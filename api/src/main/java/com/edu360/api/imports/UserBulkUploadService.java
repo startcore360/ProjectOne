@@ -348,10 +348,6 @@ public class UserBulkUploadService {
             }
         }
 
-        if (!errorList.isEmpty()) {
-            importRowErrorRepository.saveAll(errorList);
-        }
-
         ImportJob job = ImportJob.builder()
                 .id(new ImportJobId(tenantId, importJobId))
                 .institutionId(request.institutionId())
@@ -369,7 +365,12 @@ public class UserBulkUploadService {
                 .rowVersion(1)
                 .build();
 
-        importJobRepository.save(job);
+        // The job must exist before the row errors that point at it: saving the errors first made the database
+        // reject them (foreign key), which showed as a vague "record could not be found" for any file with a problem row.
+        importJobRepository.saveAndFlush(job);
+        if (!errorList.isEmpty()) {
+            importRowErrorRepository.saveAll(errorList);
+        }
 
         log.info("Validated import job {} in tenant {}: total={}, valid={}, errors={}",
                 importJobId, tenantId, job.getTotalRows(), validRows, errorList.size());

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
 import { PageHeader, Panel } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
@@ -176,6 +177,11 @@ export default function ApprovalInboxPage() {
                 <div><dt>Request ID</dt><dd><code>{request.approvalRequestId}</code></dd></div>
                 <div><dt>Current step</dt><dd>{request.currentStepNo}</dd></div>
               </dl>
+              {request.processCode === "STAFF_ATTENDANCE_REVIEW" && (
+                <p className="app-approval-muted">
+                  This is a staff check-in. <Link to="/attendance/check-ins/review">Open staff check-in review</Link> to see the photo, location and accuracy before you decide.
+                </p>
+              )}
               <h3>Approval chain</h3>
               <ol className="app-approval-timeline">
                 {request.steps.map((step) => (

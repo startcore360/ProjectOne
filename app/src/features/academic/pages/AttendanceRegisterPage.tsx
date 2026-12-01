@@ -373,7 +373,7 @@ export default function AttendanceRegisterPage() {
         </div>
       </Panel>
 
-      <Panel title="Class register" description="Mark each student for this session. The complete student attendance history is intentionally not part of this task.">
+      <Panel title="Class register" description="Mark each student as present, absent or on approved leave for this session.">
         <div className="app-panel__body">
           <form onSubmit={submit}>
             <div
@@ -449,7 +449,7 @@ export default function AttendanceRegisterPage() {
                   {students.length === 0 && (
                     <tr>
                       <td colSpan={5} style={{ textAlign: "center", padding: "var(--space-6)", color: "var(--color-text-muted)" }}>
-                        No students loaded. Configure the section above and click "Load class roster".
+                        No students to mark yet. Choose the class and section above and press "Load class roster". If that class has no students, add them under <a href="/tenants/students">Students</a> first.
                       </td>
                     </tr>
                   )}

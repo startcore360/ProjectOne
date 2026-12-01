@@ -14,7 +14,9 @@ export interface InstitutionSelectorModalProps {
   onNavigate?: (url: string) => void;
 }
 
-const defaultNavigate = (url: string) => {
+const MAX_SUGGESTIONS = 5;
+
+const defaultNavigate =(url: string) => {
   window.location.assign(url);
 };
 
@@ -53,14 +55,22 @@ export function InstitutionSelectorModal({
   }, [isOpen]);
 
   const filteredInstitutions = useMemo(() => {
+    // Nothing is listed until the person types; then only the closest few matches are shown
+    // (names that start with the text come first), never the whole directory.
     const q = search.trim().toLowerCase();
-    if (!q) return institutions;
-    return institutions.filter(
-      (inst) =>
-        inst.name.toLowerCase().includes(q) ||
-        inst.slug.toLowerCase().includes(q) ||
-        inst.tenantType.toLowerCase().includes(q),
-    );
+    if (!q) return [];
+    const rank = (inst: PublicInstitutionItem) => {
+      const name = inst.name.toLowerCase();
+      const slug = inst.slug.toLowerCase();
+      if (name.startsWith(q) || slug.startsWith(q)) return 0;
+      if (name.split(/\s+/).some((w) => w.startsWith(q))) return 1;
+      if (name.includes(q) || slug.includes(q)) return 2;
+      return 3;
+    };
+    return institutions
+      .filter((inst) => rank(inst) < 3)
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+      .slice(0, MAX_SUGGESTIONS);
   }, [institutions, search]);
 
   const handleSelectSlug = (slug: string) => {
@@ -128,8 +138,8 @@ export function InstitutionSelectorModal({
         ) : (
           <div className="selector-empty">
             {search.trim()
-              ? `No listed institution matching "${search.trim()}".`
-              : "No public directory institutions listed yet. Use your institution code below or ask your Platform Admin to opt in."}
+              ? `No listed institution matching "${search.trim()}". Try the institution code below.`
+              : "Start typing your institution name to see matches, or use your institution code below."}
           </div>
         )}
 

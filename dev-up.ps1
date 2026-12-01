@@ -89,7 +89,16 @@ if ($backendProc.HasExited) {
     Write-Warning "Backend window closed immediately (exit code $($backendProc.ExitCode)); check the api/ setup."
 }
 
-$frontendCmd = "npm run dev 2>&1 | Tee-Object -FilePath '$frontendLog'"
+# A new PowerShell window does not inherit fnm's per-window PATH, so `npm` may not be found there.
+# If npm is missing, put the newest fnm-installed Node on the PATH first (no effect when npm exists).
+$frontendCmd = @"
+if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+    `$nodeDir = Get-ChildItem (Join-Path `$env:APPDATA 'fnm\node-versions') -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | Select-Object -First 1
+    if (`$nodeDir) { `$env:Path = (Join-Path `$nodeDir.FullName 'installation') + ';' + `$env:Path }
+}
+npm run dev 2>&1 | Tee-Object -FilePath '$frontendLog'
+"@
 $frontendProc = Start-Process powershell -ArgumentList '-NoExit', '-Command', $frontendCmd -WorkingDirectory (Join-Path $root 'app') -PassThru
 Start-Sleep -Seconds 3
 if ($frontendProc.HasExited) {
@@ -103,5 +112,5 @@ if ($frontendProc.HasExited) {
 # PRODUCTION has no equivalent step either: a wildcard DNS record (*.edu360.com) and a wildcard
 # certificate cover every tenant. See docker\PRODUCTION_TENANT_ROUTING.txt.
 Write-Host "Postgres + Keycloak running in Docker; backend and frontend starting in new windows."
-Write-Host "Open: http://platform.edu360.localhost:5173 (platform) or http://<tenant>.edu360.localhost:5173 - no hosts file needed."
+Write-Host "Open: http://platform.edu360.localhost:5273 (platform) or http://<tenant>.edu360.localhost:5273 - no hosts file needed."
 Write-Host "Logs: $backendLog / $frontendLog (or .\dev-logs.ps1)"

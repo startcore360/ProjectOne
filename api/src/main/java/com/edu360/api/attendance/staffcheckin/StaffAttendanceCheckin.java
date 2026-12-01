@@ -48,8 +48,17 @@ public class StaffAttendanceCheckin {
     @Column(name = "staff_user_id", nullable = false, updatable = false)
     private UUID staffUserId;
 
-    @Column(name = "photo_file_id", nullable = false, updatable = false)
+    /**
+     * The selfie. Written on insert and never updated through the entity; the only later change is
+     * the retention purge (StaffAttendanceCheckinRepository.purgePhoto, sql/78), which sets it to
+     * NULL together with photoPurgedAt - the one transition app.fn_checkin_capture_guard allows.
+     */
+    @Column(name = "photo_file_id", updatable = false)
     private UUID photoFileId;
+
+    /** When the retention job deleted the selfie; null while it is kept. Written only by purgePhoto. */
+    @Column(name = "photo_purged_at", insertable = false, updatable = false)
+    private Instant photoPurgedAt;
 
     @Column(name = "captured_at", nullable = false, updatable = false)
     private Instant capturedAt;

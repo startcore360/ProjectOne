@@ -278,6 +278,9 @@ public class AuthService {
         if (check != PasswordCheck.VERIFIED) {
             throw refused(realm, username, identifier, ipAddress, false);
         }
+        // Password proven during set-up: do not let the check itself eat the user's attempts.
+        keycloakAdminClient.findUser(realm, username)
+                .ifPresent(u -> forgetVerifiedPasswordCheck(realm, u.id()));
 
         KeycloakAdminClient.OtpConfirmResult result =
                 keycloakAdminClient.confirmOtpEnrolment(realm, username, enrolmentId, code, deviceName);
@@ -333,6 +336,7 @@ public class AuthService {
 
         if (state.mfaRequired()) {
             if (!state.hasOtp()) {
+                forgetVerifiedPasswordCheck(realm, kcUser.id());
                 auditLogService.record(AuditEventType.LOGIN_FAILURE, null, identifier, ipAddress,
                         "Two-step login required; no authenticator set up yet (MFA_ENROLMENT_REQUIRED)");
                 throw enrolmentRequired(realm, username);
@@ -445,10 +449,15 @@ public class AuthService {
     private AuthChallengeException refused(String realm, String username, String identifier, String ipAddress,
                                            boolean withCode) {
         boolean locked = false;
+        int failures = -1;
         try {
-            locked = keycloakAdminClient.findUser(realm, username)
-                    .map(u -> keycloakAdminClient.isBruteForceLocked(realm, u.id()))
-                    .orElse(false);
+            java.util.Optional<KeycloakUser> user = keycloakAdminClient.findUser(realm, username);
+            if (user.isPresent()) {
+                locked = keycloakAdminClient.isBruteForceLocked(realm, user.get().id());
+                if (!locked) {
+                    failures = keycloakAdminClient.bruteForceFailureCount(realm, user.get().id());
+                }
+            }
         } catch (RuntimeException ex) {
             log.warn("Could not read the lockout state from Keycloak for realm {}: {}", realm, ex.getMessage());
         }
@@ -456,7 +465,36 @@ public class AuthService {
         if (locked) {
             return AuthChallengeException.locked(securityPolicyService.current().lockoutMinutes());
         }
-        return withCode ? AuthChallengeException.invalidCode() : AuthChallengeException.invalidCredentials();
+        AuthChallengeException plain = withCode ? AuthChallengeException.invalidCode() : AuthChallengeException.invalidCredentials();
+        if (failures < 0) {
+            // Unknown account or Keycloak could not say: never reveal a number.
+            return plain;
+        }
+        int left;
+        try {
+            left = Math.max(0, securityPolicyService.current().maxFailedLogins() - failures);
+        } catch (RuntimeException ex) {
+            return plain;
+        }
+        return new AuthChallengeException(plain.getStatus(), plain.getCode(),
+                plain.getMessage() + ". " + left + (left == 1 ? " attempt" : " attempts")
+                        + " left before this account is locked.",
+                Map.of("attemptsLeft", left));
+    }
+
+    /**
+     * The password check counts as one "failure" in Keycloak even when the password is right
+     * (see KeycloakAuthClient.verifyPassword). While a user is still setting up their authenticator
+     * no real sign-in happens, so that count would only ever grow. Called only after the password
+     * was VERIFIED, and only on the set-up path: a locked account never gets this far, and
+     * once an authenticator exists the count is left alone so code guessing stays limited.
+     */
+    private void forgetVerifiedPasswordCheck(String realm, String keycloakUserId) {
+        try {
+            keycloakAdminClient.clearBruteForceLockout(realm, keycloakUserId);
+        } catch (RuntimeException ex) {
+            log.warn("Could not clear the password-check entry in Keycloak for realm {}: {}", realm, ex.getMessage());
+        }
     }
 
     /**

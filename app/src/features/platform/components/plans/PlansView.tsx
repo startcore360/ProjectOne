@@ -777,20 +777,21 @@ export function PlansView() {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          <SelectField
-            id="plan-pricing-filter"
-            label="Model"
-            value={pricingTypeFilter}
-            onChange={(e) => setPricingTypeFilter(e.target.value)}
-            options={[
-              { value: "ALL", label: "All pricing models" },
-              { value: "PER_STUDENT_YEAR", label: "Per Student / Year" },
-              { value: "FLAT", label: "Flat Fee" },
-              { value: "PER_MODULE", label: "Per Module" },
-              { value: "COMBO", label: "Combo Package" },
-              { value: "CUSTOM", label: "Custom Tier" },
-            ]}
-          />
+          <label className="app-select-label" htmlFor="plan-pricing-filter">
+            <span>Model</span>
+            <select
+              id="plan-pricing-filter"
+              value={pricingTypeFilter}
+              onChange={(e) => setPricingTypeFilter(e.target.value)}
+            >
+              <option value="ALL">All pricing models</option>
+              <option value="PER_STUDENT_YEAR">Per Student / Year</option>
+              <option value="FLAT">Flat Fee</option>
+              <option value="PER_MODULE">Per Module</option>
+              <option value="COMBO">Combo Package</option>
+              <option value="CUSTOM">Custom Tier</option>
+            </select>
+          </label>
         </div>
       </div>
 

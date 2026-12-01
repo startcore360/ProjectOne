@@ -1,18 +1,46 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Panel } from "../../../design-system/components";
 import type { DashboardSetupStep } from "../api/dashboardService";
 
+const DISMISS_KEY = "edu360.setupGuide.dismissed";
+
 /**
- * "Get your school ready": the owner's first-day guide. Shows the steps in the order a school is
- * really set up, ticks them from live data, and points at the first step still open. Hidden once
- * everything is done so it never nags.
+ * "Get your school ready": the owner's first-day guide. Shows the one step to do now, with the
+ * full list a click away. Steps tick from live data (the dashboard re-reads them each time it is
+ * opened). When everything is done it says so once and can be dismissed.
  */
 export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
   const navigate = useNavigate();
+  const [showAll, setShowAll] = useState(false);
+  const [dismissed, setDismissed] = useState(() => {
+    try { return window.localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; }
+  });
   const done = steps.filter((step) => step.done).length;
-  if (steps.length === 0 || done === steps.length) return null;
+  if (steps.length === 0) return null;
+  const allDone = done === steps.length;
+  if (allDone && dismissed) return null;
   const next = steps.find((step) => !step.done);
   const percent = Math.round((done / steps.length) * 100);
+
+  if (allDone) {
+    return (
+      <Panel title="Your school is ready" description={`All ${steps.length} setup steps are done.`}>
+        <div className="app-panel__body">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              try { window.localStorage.setItem(DISMISS_KEY, "1"); } catch { /* ignore */ }
+              setDismissed(true);
+            }}
+          >
+            Dismiss
+          </Button>
+        </div>
+      </Panel>
+    );
+  }
 
   return (
     <Panel
@@ -33,6 +61,8 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "var(--space-2)" }}>
           {steps.map((step) => {
             const isNext = next?.key === step.key;
+            // Finished steps fold away behind "Show all steps"; the current step is always visible.
+            if (!showAll && !isNext) return null;
             return (
               <li
                 key={step.key}
@@ -67,6 +97,11 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
             );
           })}
         </ol>
+        <div style={{ marginTop: "var(--space-3)" }}>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll}>
+            {showAll ? "Show only the next step" : "Show all steps"}
+          </Button>
+        </div>
       </div>
     </Panel>
   );

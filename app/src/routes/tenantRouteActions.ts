@@ -14,6 +14,10 @@ export const TENANT_ROUTE_ACTIONS = {
   calendarEvents: ["CALENDAR_LOCAL_SET"],
   timetable: ["TIMETABLE_VIEW", "TIMETABLE_BUILD"],
   attendance: ["ATTENDANCE_VIEW", "ATTENDANCE_MARK", "ATTENDANCE_CORRECTION_APPROVE"],
+  // Staff self check-in (sql/76): submit is personal; review and location are leadership actions.
+  staffCheckIn: ["STAFF_ATTENDANCE_CHECKIN_SUBMIT"],
+  staffCheckInReview: ["STAFF_ATTENDANCE_CHECKIN_REVIEW"],
+  staffCheckInLocation: ["STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE"],
   weeklyOff: ["WEEKLY_OFF_SET"],
   delegations: ["APPROVAL_DELEGATE", "APPROVAL_BULK"],
   academicGovernance: ["PROGRAM_RULES_SET", "GRADING_SCHEME_SET", "SUBJECT_ALLOCATE", "PROMOTION_RUN", "PROMOTION_APPROVE"],

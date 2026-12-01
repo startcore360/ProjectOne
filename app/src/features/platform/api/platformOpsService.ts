@@ -169,6 +169,8 @@ export type SecurityPolicyItem = {
   idleSessionTimeoutMinutes: number;
   mfaRequiredForPrivileged: boolean;
   defaultBackupRetentionDays: number;
+  /** One entry per sign-in realm the saved policy was pushed to (present after a save). */
+  realmSync?: RealmSyncResultItem[];
 };
 
 export type SecurityIncidentItem = {

@@ -107,6 +107,14 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     };
   }, [role?.code, tenantId, refreshVersion, activeRoleScopeType]);
 
+  // Re-read the setup progress when the person comes back to this tab, so steps finished on
+  // another screen are ticked without a manual reload.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
+
   if (!role) return null;
   const content = roleOverrides[role.code] ?? {
     ...familyCopy[role.family],

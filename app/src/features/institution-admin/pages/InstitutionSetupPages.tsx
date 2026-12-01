@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
@@ -50,6 +50,7 @@ import {
   type MasterCalendarEventItem,
   type InstitutionItem,
   type SchoolClassItem,
+  type SubjectItem,
   type SectionItem,
   type InstitutionHierarchyResponse,
   type ProgramYearItem,
@@ -887,7 +888,13 @@ export function CalendarEventsPage() {
             </div>
             {sessionsError && <div className="app-inline-error">{sessionsError}</div>}
             {sessions !== null && sessions.length === 0 && (
-              <p className="app-sample-note">No academic sessions found.</p>
+              <EmptyState title="No academic sessions yet" description="Create the current academic year so classes and sections have a place." action={!isSupportSession ? <Button type="button" onClick={() => setShowAddSessionModal(true)}>Create academic session</Button> : undefined} />
+            )}
+            {sessions !== null && sessions.length > 0 && !isSupportSession && (
+              <div className="app-inline-actions" style={{ margin: "0 var(--space-5) var(--space-4)" }}>
+                <span>Academic year is ready.</span>
+                <Link to="/university/setup/structure?tab=classes"><Button type="button">Next: add classes and sections</Button></Link>
+              </div>
             )}
             {sessions !== null && sessions.length > 0 && (
               <div className="app-table-wrap">
@@ -934,7 +941,7 @@ export function CalendarEventsPage() {
             </div>
             {masterEventsError && <div className="app-inline-error">{masterEventsError}</div>}
             {masterEvents !== null && masterEvents.length === 0 && (
-              <p className="app-sample-note">No master calendar events found.</p>
+              <EmptyState title="No calendar events yet" description="Add holidays, exam days and other dates for the year." action={!isSupportSession ? <Button type="button" onClick={() => setShowAddMasterEventModal(true)}>Add master event</Button> : undefined} />
             )}
             {masterEvents !== null && masterEvents.length > 0 && (
               <div className="app-table-wrap">
@@ -1592,7 +1599,13 @@ export function AcademicStructurePage() {
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
   // The page used to show every panel at once (up to nine forms). Now one section is shown at a time.
-  const [structureTabChoice, setStructureTab] = useState("");
+  // The setup guide opens this page with ?tab=classes or ?tab=subjects so each guide step lands on its own part.
+  const [searchParams] = useSearchParams();
+  const [structureTabChoice, setStructureTab] = useState(searchParams.get("tab") ?? "");
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [subjectCodeDraft, setSubjectCodeDraft] = useState("");
+  const [subjectNameDraft, setSubjectNameDraft] = useState("");
+  const [subjectSaving, setSubjectSaving] = useState(false);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -1625,11 +1638,13 @@ export function AcademicStructurePage() {
     setError(null);
     try {
       if (schoolContext) {
-        const [classes, sections, sessions] = await Promise.all([
+        const [classes, sections, sessions, subjectList] = await Promise.all([
           institutionService.listSchoolClasses(tenantId, id),
           institutionService.listSections(tenantId, id),
           institutionService.listAcademicSessions(tenantId, id),
+          institutionService.listSubjects(tenantId, id).catch(() => [] as SubjectItem[]),
         ]);
+        setSubjects(subjectList);
         setSchoolClasses(classes);
         setSchoolSections(sections);
         setSchoolSessions(sessions);
@@ -1694,6 +1709,32 @@ export function AcademicStructurePage() {
       setError(getApiErrorMessage(err));
     } finally {
       setClassSaving(false);
+    }
+  };
+
+  const createSubject = async (event: FormEvent) => {
+    event.preventDefault();
+    const code = subjectCodeDraft.trim().toUpperCase();
+    const name = subjectNameDraft.trim();
+    if (!isValidUuid(institutionId) || !name) {
+      setError("Enter a subject name before creating the subject.");
+      return;
+    }
+    if (!/^[A-Z0-9_.-]{2,20}$/.test(code)) {
+      setError("Subject code must be 2 to 20 letters or numbers, for example MATH.");
+      return;
+    }
+    setSubjectSaving(true);
+    setError(null);
+    try {
+      await institutionService.createSubject(tenantId, institutionId, { subjectCode: code, subjectName: name, credits: 0, isElective: false });
+      setSubjectCodeDraft("");
+      setSubjectNameDraft("");
+      await loadStructureFor(institutionId);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setSubjectSaving(false);
     }
   };
 
@@ -2053,7 +2094,7 @@ export function AcademicStructurePage() {
         <Tabs
           ariaLabel="Academic structure sections"
           items={isSchool
-            ? [{ id: "classes", label: "Classes" }, { id: "sections", label: "Sections" }]
+            ? [{ id: "classes", label: "Classes" }, { id: "sections", label: "Sections" }, { id: "subjects", label: "Subjects" }]
             : [{ id: "departments", label: "Departments" }, { id: "programmes", label: "Programmes" }, { id: "curriculum", label: "Curriculum" }, { id: "semesters", label: "Years & semesters" }]}
           activeId={structureTab}
           onChange={setStructureTab}
@@ -2125,6 +2166,11 @@ export function AcademicStructurePage() {
               </div>
             ) : null}
           </Panel>
+          {!isSupportSession && (
+            <div className="app-inline-actions">
+              <Button type="button" onClick={() => setStructureTab("sections")}>Next: add sections</Button>
+            </div>
+          )}
 
           </div>
 
@@ -2135,14 +2181,17 @@ export function AcademicStructurePage() {
             className="app-structure-data-panel"
           >
             {schoolSessions.length === 0 ? (
-              <Notice tone="warning">
-                No academic sessions are available for this school yet. Set up an academic session in Calendar and return here to create sections.
-                <div className="app-inline-actions">
-                  <a href="/university/setup/calendar-events">Open calendar and academic sessions</a>
-                </div>
-              </Notice>
+              <EmptyState
+                title="Create the academic year first"
+                description="Sections belong to an academic year. Create the current year, then come back here."
+                action={!isSupportSession ? <Link to="/university/setup/calendar-events"><Button type="button">Create academic year</Button></Link> : undefined}
+              />
             ) : schoolClasses.length === 0 ? (
-              <EmptyState title="Create a class first" description="Sections belong to a school class. Create at least one class before adding sections." />
+              <EmptyState
+                title="Create a class first"
+                description="Sections belong to a school class. Create at least one class before adding sections."
+                action={!isSupportSession ? <Button type="button" onClick={() => setStructureTab("classes")}>Go to Classes</Button> : undefined}
+              />
             ) : !isSupportSession ? (
               <form onSubmit={createSchoolSection} className="app-form">
                 <div className="app-form-grid">
@@ -2221,7 +2270,58 @@ export function AcademicStructurePage() {
               </div>
             ) : null}
           </Panel>
+          {!isSupportSession && (
+            <div className="app-inline-actions">
+              <Button type="button" variant="secondary" onClick={() => setStructureTab("classes")}>Back: classes</Button>
+              <Button type="button" onClick={() => setStructureTab("subjects")}>Next: add subjects</Button>
+            </div>
+          )}
 
+          </div>
+
+          <div role="tabpanel" id="structure-panel-subjects" aria-labelledby="tab-subjects" hidden={structureTab !== "subjects"} className="app-stack">
+          <Panel
+            title="School subjects"
+            description="List the subjects your school teaches. Give them to classes and teachers later."
+            className="app-structure-data-panel"
+          >
+            {!isSupportSession && (
+              <form onSubmit={createSubject} className="app-form">
+                <div className="app-form-grid">
+                  <TextField id="school-subject-name" label="Subject name" required maxLength={200} value={subjectNameDraft}
+                    onChange={(event) => setSubjectNameDraft(event.target.value)} placeholder="For example, Mathematics" />
+                  <TextField id="school-subject-code" label="Short code" required maxLength={20} value={subjectCodeDraft}
+                    onChange={(event) => setSubjectCodeDraft(event.target.value.toUpperCase())} placeholder="For example, MATH"
+                    hint="Letters and numbers only. Used on timetables and reports." />
+                </div>
+                <div className="app-inline-actions">
+                  <Button type="submit" busy={subjectSaving}>Create subject</Button>
+                </div>
+              </form>
+            )}
+            {!loading && !error && subjects.length === 0 ? (
+              <EmptyState title="No subjects yet" description="Add the first subject above, for example Mathematics." />
+            ) : subjects.length > 0 ? (
+              <div className="app-table-wrap">
+                <table className="app-table">
+                  <thead><tr><th>Subject</th><th>Code</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {subjects.map((subject) => (
+                      <tr key={subject.subjectId}>
+                        <td><strong>{subject.subjectName}</strong></td>
+                        <td>{subject.subjectCode}</td>
+                        <td><Badge tone={subject.status === "ACTIVE" ? "success" : "neutral"}>{subject.status === "ACTIVE" ? "Active" : subject.status}</Badge></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </Panel>
+          <div className="app-inline-actions">
+            <Button type="button" variant="secondary" onClick={() => setStructureTab("sections")}>Back: sections</Button>
+            <Link to="/dashboard"><Button type="button">Done: back to the setup guide</Button></Link>
+          </div>
           </div>
 
           <Panel title="Related school setup" description="Continue with teacher assignments and academic calendar configuration." className="app-structure-shortcuts">

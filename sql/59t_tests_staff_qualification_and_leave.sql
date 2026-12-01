@@ -16,4 +16,4 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_class WHERE relname='appraisal_review' AND relrowsecurity AND relforcerowsecurity) THEN RAISE EXCEPTION 'T3-M13-06 appraisal review RLS missing'; END IF;
  IF NOT EXISTS (SELECT 1 FROM ref.action_catalog WHERE action_code='STAFF_APPRAISAL_CYCLE_MANAGE') THEN RAISE EXCEPTION 'T3-M13-07 appraisal action catalogue missing'; END IF;
 
-END $;
+END $$;

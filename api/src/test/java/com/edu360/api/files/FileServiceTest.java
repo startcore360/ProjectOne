@@ -309,4 +309,26 @@ class FileServiceTest {
         verify(permissions, never()).authorize(any(), any(), any(), any());
     }
 
+    @Test
+    void purgeStoredContent_marksDeletedThenDeletesTheBytes_andIsSafeToRepeat() {
+        UUID fileId = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        FileObject file = FileObject.builder().id(new FileObjectId(tenantId, fileId)).status("ACTIVE")
+                .storageKey("tenants/" + tenantId + "/" + fileId).build();
+        when(repository.findById(new FileObjectId(tenantId, fileId))).thenReturn(Optional.of(file));
+
+        service.purgeStoredContent(tenantId, fileId, actor);
+
+        assertThat(file.getStatus()).isEqualTo("DELETED");
+        assertThat(file.getUpdatedBy()).isEqualTo(actor);
+        org.mockito.InOrder order = inOrder(repository, storage);
+        order.verify(repository).save(file);
+        order.verify(storage).delete(file.getStorageKey());
+
+        // A retry after a half-finished run still removes the bytes, without re-saving the row.
+        service.purgeStoredContent(tenantId, fileId, actor);
+        verify(repository, times(1)).save(any());
+        verify(storage, times(2)).delete(file.getStorageKey());
+    }
+
 }

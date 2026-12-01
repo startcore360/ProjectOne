@@ -40,7 +40,15 @@ import com.edu360.api.approval.ApprovalStep;
 import com.edu360.api.approval.ApprovalStepId;
 import com.edu360.api.approval.ApprovalStepRepository;
 import com.edu360.api.approval.dto.DecideApprovalRequestDto;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInConsentRequest;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInConsentResponse;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInInboxItemResponse;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInReviewHistoryResponse;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInReviewedItemResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInStatusResponse;
+import com.edu360.api.rbac.PermissionDecision;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInSubmitRequest;
 import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
@@ -94,6 +102,10 @@ class StaffCheckInServiceTest {
     private InstitutionAttendanceLocation location;
     private Institution institution;
     private StaffCheckInService service;
+    private StaffCheckinConsentRepository consents;
+    private StaffCheckinStaffDirectory directory;
+    private PermissionEvaluatorService permissions;
+    private ApprovalRouting routing;
 
     @BeforeEach
     void setUp() {
@@ -111,10 +123,20 @@ class StaffCheckInServiceTest {
         approvalInbox = mock(ApprovalInboxService.class);
         audit = mock(AuditLogService.class);
         deniedAttempts = mock(StaffCheckinDeniedAttemptAuditor.class);
-        service = new StaffCheckInService(mock(PermissionEvaluatorService.class), livenessVerifier, staffProfiles,
+        consents = mock(StaffCheckinConsentRepository.class);
+        directory = mock(StaffCheckinStaffDirectory.class);
+        permissions = mock(PermissionEvaluatorService.class);
+        routing = mock(ApprovalRouting.class);
+        service = new StaffCheckInService(permissions, livenessVerifier, staffProfiles,
                 staffAssignments, institutions, locations, checkins, files, approvalRequests, approvalSteps,
-                approvalInbox, mock(ApprovalRouting.class), new StaffCheckinApproverResolver(jdbc, departments), audit,
-                deniedAttempts);
+                approvalInbox, routing, new StaffCheckinApproverResolver(jdbc, departments), audit,
+                deniedAttempts, consents, directory);
+        // Consent for the current text is on record unless a test says otherwise.
+        when(consents.findByTenantIdAndStaffUserIdAndInstitutionIdAndConsentTextVersion(
+                tenantId, userId, institutionId, StaffCheckInService.CONSENT_TEXT_VERSION))
+                .thenReturn(Optional.of(StaffCheckinConsent.builder().tenantId(tenantId).staffUserId(userId)
+                        .institutionId(institutionId).consentTextVersion(StaffCheckInService.CONSENT_TEXT_VERSION)
+                        .consentedAt(Instant.parse("2026-11-30T04:00:00Z")).build()));
 
         when(checkins.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(checkins.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -529,7 +551,8 @@ class StaffCheckInServiceTest {
     @Test
     void captureColumnsAreNeverWrittenByAnUpdate() throws Exception {
         for (String field : List.of("institutionId", "staffUserId", "photoFileId", "capturedAt", "attendanceDate", "latitude", "longitude",
-                "gpsAccuracyMeters", "distanceFromInstitutionM", "deviceType", "livenessConfidence", "createdBy")) {
+                "gpsAccuracyMeters", "distanceFromInstitutionM", "deviceType", "livenessConfidence", "createdBy",
+                "photoPurgedAt")) {
             Field f = StaffAttendanceCheckin.class.getDeclaredField(field);
             assertThat(f.getAnnotation(Column.class).updatable()).as(field).isFalse();
         }
@@ -537,6 +560,249 @@ class StaffCheckInServiceTest {
             Field f = StaffAttendanceCheckin.class.getDeclaredField(field);
             assertThat(f.getAnnotation(Column.class).updatable()).as(field).isTrue();
         }
+    }
+
+    // ------------------------------------------------------------------ consent
+
+    @Test
+    void submitWithoutConsentForTheCurrentText_isRefusedBeforeTheGeofenceOrAnyWrite() {
+        when(consents.findByTenantIdAndStaffUserIdAndInstitutionIdAndConsentTextVersion(
+                tenantId, userId, institutionId, StaffCheckInService.CONSENT_TEXT_VERSION)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.submit(tenantId, principal, request(new BigDecimal("12.981600"), BigDecimal.TEN, 0.9)))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .extracting(e -> ((BusinessRuleViolationException) e).getErrorCode()).isEqualTo("CHECKIN_CONSENT_REQUIRED");
+        verify(checkins, never()).saveAndFlush(any());
+        verify(deniedAttempts, never()).recordHardBlock(any(), any(), any(), any());
+    }
+
+    @Test
+    void consentStatus_reportsCurrentVersionAndTheInstitutionsRetention() {
+        CheckInConsentResponse status = service.consentStatus(tenantId, principal);
+
+        assertThat(status.consented()).isTrue();
+        assertThat(status.consentTextVersion()).isEqualTo(StaffCheckInService.CONSENT_TEXT_VERSION);
+        assertThat(status.institutionId()).isEqualTo(institutionId);
+        assertThat(status.retentionDays()).isEqualTo(180);
+        assertThat(status.localDate()).isEqualTo(LocalDate.now(ZoneId.of("Asia/Kolkata")));
+    }
+
+    @Test
+    void recordConsent_storesOneRowForTheCurrentVersion_andAuditsIt() {
+        when(consents.findByTenantIdAndStaffUserIdAndInstitutionIdAndConsentTextVersion(
+                tenantId, userId, institutionId, StaffCheckInService.CONSENT_TEXT_VERSION)).thenReturn(Optional.empty());
+
+        service.recordConsent(tenantId, principal, new CheckInConsentRequest(" " + StaffCheckInService.CONSENT_TEXT_VERSION + " "));
+
+        ArgumentCaptor<StaffCheckinConsent> saved = ArgumentCaptor.forClass(StaffCheckinConsent.class);
+        verify(consents).save(saved.capture());
+        assertThat(saved.getValue().getStaffUserId()).isEqualTo(userId);
+        assertThat(saved.getValue().getInstitutionId()).isEqualTo(institutionId);
+        assertThat(saved.getValue().getConsentTextVersion()).isEqualTo(StaffCheckInService.CONSENT_TEXT_VERSION);
+        assertThat(saved.getValue().getConsentedAt()).isNotNull();
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().eventType()).isEqualTo(AuditEventType.STAFF_ATTENDANCE_CHECKIN_CONSENT_CREATED);
+        assertThat(entry.getValue().actionCode()).isEqualTo(StaffCheckInService.SUBMIT_ACTION);
+    }
+
+    @Test
+    void recordConsent_isIdempotent_andRefusesAStaleText() {
+        service.recordConsent(tenantId, principal, new CheckInConsentRequest(StaffCheckInService.CONSENT_TEXT_VERSION));
+        verify(consents, never()).save(any());
+        verify(audit, never()).record(any(AuditEntry.class));
+
+        assertThatThrownBy(() -> service.recordConsent(tenantId, principal, new CheckInConsentRequest("staff-checkin-consent-v1")))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .extracting(e -> ((BusinessRuleViolationException) e).getErrorCode()).isEqualTo("CONSENT_VERSION_MISMATCH");
+        verify(consents, never()).save(any());
+    }
+
+    // ------------------------------------------------------------------ server "today"
+
+    @Test
+    void ownHistory_marksTodayByTheInstitutionLocalDate_notTheServerOrBrowserDate() {
+        location.setTimezone("Pacific/Kiritimati"); // UTC+14
+        when(locations.findByTenantId(tenantId)).thenReturn(List.of(location));
+        LocalDate localToday = LocalDate.now(ZoneId.of("Pacific/Kiritimati"));
+        StaffAttendanceCheckin today = reviewable("PRESENT", null);
+        today.setAttendanceDate(localToday);
+        StaffAttendanceCheckin yesterday = reviewable("PRESENT", null);
+        yesterday.setAttendanceDate(localToday.minusDays(1));
+        when(checkins.findTop100ByTenantIdAndStaffUserIdOrderByCapturedAtDesc(tenantId, userId))
+                .thenReturn(List.of(today, yesterday));
+
+        List<CheckInStatusResponse> history = service.ownHistory(tenantId, userId);
+
+        assertThat(history).extracting(CheckInStatusResponse::today).containsExactly(true, false);
+        assertThat(history.get(0).attendanceDate()).isEqualTo(localToday);
+    }
+
+    // ------------------------------------------------------------------ inbox details
+
+    private void routedAndAllowed() {
+        when(routing.route(eq(tenantId), eq(userId), any(), any(), any()))
+                .thenReturn(Optional.of(new ApprovalRouting.Route(ApprovalRouting.Via.ROLE, null, null, null)));
+        when(approvalInbox.approvalScope(any(), any())).thenReturn(RbacScope.institution(institutionId));
+        when(permissions.can(any(), eq(StaffCheckInService.REVIEW_ACTION), any(), any())).thenReturn(PermissionDecision.allow());
+    }
+
+    @Test
+    void pending_returnsPhotoDeviceGpsAndBatchLoadedStaffDetails() {
+        UUID approvalId = UUID.randomUUID();
+        StaffAttendanceCheckin row = reviewable("PROVISIONAL", approvalId);
+        row.setDeviceType("ANDROID");
+        UUID staffUser = row.getStaffUserId();
+        when(checkins.findByTenantIdAndStatusInAndApprovalRequestIdIsNotNull(tenantId, StaffCheckInService.REVIEWABLE_STATUSES))
+                .thenReturn(List.of(row));
+        ApprovalRequest req = ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, approvalId)).status("PENDING")
+                .processCode(StaffCheckInService.PROCESS_CODE).currentStepNo((short) 1).requestedByUserId(staffUser).build();
+        when(approvalRequests.findAllById(any())).thenReturn(List.of(req));
+        when(approvalSteps.findByIdTenantIdAndDecision(tenantId, "PENDING")).thenReturn(List.of(ApprovalStep.builder()
+                .id(new ApprovalStepId(tenantId, UUID.randomUUID())).approvalRequestId(approvalId).stepNo((short) 1)
+                .decision("PENDING").build()));
+        routedAndAllowed();
+        when(directory.summaries(eq(tenantId), any())).thenReturn(Map.of(
+                new StaffCheckinStaffDirectory.Subject(staffUser, institutionId),
+                new StaffCheckinStaffDirectory.StaffSummary("Asha Rao", "EMP-104", "Assistant Professor", "Physics")));
+
+        List<CheckInInboxItemResponse> items = service.pendingForApprover(tenantId,
+                new TenantPrincipal(tenantId, userId, UserType.STAFF, "Principal", false));
+
+        assertThat(items).hasSize(1);
+        CheckInInboxItemResponse item = items.get(0);
+        assertThat(item.photoFileId()).isEqualTo(row.getPhotoFileId());
+        assertThat(item.deviceType()).isEqualTo("ANDROID");
+        assertThat(item.staffDisplayName()).isEqualTo("Asha Rao");
+        assertThat(item.staffCode()).isEqualTo("EMP-104");
+        assertThat(item.designation()).isEqualTo("Assistant Professor");
+        assertThat(item.departmentName()).isEqualTo("Physics");
+        assertThat(item.latitude()).isEqualTo(LAT);
+        // One directory call for the whole page.
+        verify(directory, org.mockito.Mockito.times(1)).summaries(eq(tenantId), any());
+    }
+
+    // ------------------------------------------------------------------ reviewed history
+
+    private StaffAttendanceCheckin decided(String status, UUID reviewedBy, Instant reviewedAt, UUID approvalId) {
+        StaffAttendanceCheckin row = reviewable(status, approvalId);
+        row.setReviewedBy(reviewedBy);
+        row.setReviewedAt(reviewedAt);
+        row.setReviewNote("REJECTED".equals(status) ? "Photo of a screen" : null);
+        row.setAttendanceDate(LocalDate.ofInstant(row.getCapturedAt(), ZoneId.of("Asia/Kolkata")));
+        return row;
+    }
+
+    @Test
+    void reviewedHistory_showsWhatICanSee_hidesOtherScopes_andFlagsDecisionsAfterDayEnd() {
+        UUID mine = UUID.randomUUID();
+        UUID holderVisible = UUID.randomUUID();
+        UUID otherScope = UUID.randomUUID();
+        Instant now = Instant.now();
+        StaffAttendanceCheckin decidedByMe = decided("REJECTED", userId, now.minusSeconds(60), mine);
+        StaffAttendanceCheckin decidedByOther = decided("PRESENT", UUID.randomUUID(), now.minusSeconds(120), holderVisible);
+        StaffAttendanceCheckin notMyScope = decided("PRESENT", UUID.randomUUID(), now.minusSeconds(180), otherScope);
+        // Resolved after its day: captured 3 days ago, decided now -> decidedAfterDayEnd.
+        decidedByOther.setAttendanceDate(LocalDate.now(ZoneId.of("Asia/Kolkata")).minusDays(3));
+        when(checkins.findByTenantIdAndStatusInAndApprovalRequestIdIsNotNullAndReviewedAtBeforeOrderByReviewedAtDescStaffAttendanceCheckinIdDesc(
+                eq(tenantId), eq(StaffCheckInService.DECIDED_STATUSES), any(), any()))
+                .thenReturn(List.of(decidedByMe, decidedByOther, notMyScope));
+        java.util.function.Function<StaffAttendanceCheckin, ApprovalRequest> req = r -> ApprovalRequest.builder()
+                .id(new ApprovalRequestId(tenantId, r.getApprovalRequestId())).institutionId(institutionId)
+                .processCode(StaffCheckInService.PROCESS_CODE).requestedByUserId(r.getStaffUserId()).build();
+        when(approvalRequests.findAllById(any())).thenReturn(List.of(req.apply(decidedByMe), req.apply(decidedByOther),
+                req.apply(notMyScope)));
+        when(approvalInbox.approvalScope(any(), any())).thenReturn(RbacScope.institution(institutionId));
+        when(permissions.can(any(), eq(StaffCheckInService.REVIEW_ACTION), any(), eq(RbacTarget.of(decidedByOther.getStaffUserId()))))
+                .thenReturn(PermissionDecision.allow());
+        when(permissions.can(any(), eq(StaffCheckInService.REVIEW_ACTION), any(), eq(RbacTarget.of(notMyScope.getStaffUserId()))))
+                .thenReturn(PermissionDecision.deny("SCOPE", "Not your department"));
+        when(directory.summaries(eq(tenantId), any())).thenReturn(Map.of());
+
+        CheckInReviewHistoryResponse page = service.reviewedHistory(tenantId, principal, null, null);
+
+        assertThat(page.items()).extracting(CheckInReviewedItemResponse::staffAttendanceCheckinId)
+                .containsExactly(decidedByMe.getStaffAttendanceCheckinId(), decidedByOther.getStaffAttendanceCheckinId());
+        assertThat(page.items().get(0).reviewedByMe()).isTrue();
+        assertThat(page.items().get(0).reviewNote()).isEqualTo("Photo of a screen");
+        assertThat(page.items().get(0).decidedAfterDayEnd()).isFalse();
+        assertThat(page.items().get(1).decidedAfterDayEnd()).isTrue();
+        assertThat(page.nextBefore()).isNull();
+        // The reviewer's own decision is shown without a permission lookup; only holders are checked.
+        verify(permissions, never()).can(any(), eq(StaffCheckInService.REVIEW_ACTION), any(),
+                eq(RbacTarget.of(decidedByMe.getStaffUserId())));
+    }
+
+    @Test
+    void reviewedHistory_neverListsMyOwnCheckIns_orOtherInstitutions_andPagesWithACursor() {
+        Instant now = Instant.now();
+        StaffAttendanceCheckin own = decided("PRESENT", UUID.randomUUID(), now.minusSeconds(10), UUID.randomUUID());
+        own.setStaffUserId(userId);
+        StaffAttendanceCheckin a = decided("PRESENT", userId, now.minusSeconds(20), UUID.randomUUID());
+        StaffAttendanceCheckin b = decided("PRESENT", userId, now.minusSeconds(30), UUID.randomUUID());
+        TenantContext.clear();
+        TenantContext.set(tenantId, IsolationMode.SHARED, null, "LIST", Set.of(institutionId), "PRINCIPAL_COLLEGE", ScopeType.INSTITUTION);
+        StaffAttendanceCheckin elsewhere = decided("PRESENT", userId, now.minusSeconds(15), UUID.randomUUID());
+        elsewhere.setInstitutionId(UUID.randomUUID());
+        when(checkins.findByTenantIdAndStatusInAndApprovalRequestIdIsNotNullAndReviewedAtBeforeOrderByReviewedAtDescStaffAttendanceCheckinIdDesc(
+                eq(tenantId), any(), any(), any())).thenReturn(List.of(own, elsewhere, a, b));
+        when(approvalRequests.findAllById(any())).thenReturn(java.util.stream.Stream.of(own, elsewhere, a, b)
+                .map(r -> ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, r.getApprovalRequestId()))
+                        .processCode(StaffCheckInService.PROCESS_CODE).requestedByUserId(r.getStaffUserId()).build())
+                .toList());
+        when(directory.summaries(eq(tenantId), any())).thenReturn(Map.of());
+
+        CheckInReviewHistoryResponse page = service.reviewedHistory(tenantId, principal, null, 1);
+
+        assertThat(page.items()).extracting(CheckInReviewedItemResponse::staffAttendanceCheckinId)
+                .containsExactly(a.getStaffAttendanceCheckinId());
+        assertThat(page.nextBefore()).isEqualTo(a.getReviewedAt());
+    }
+
+    // ------------------------------------------------------------------ blocked reviews start
+
+    @Test
+    void startBlockedReviews_startsProvisionalAndCheckInOnly_withTheConfiguredApprover_andAuditsEach() {
+        location.setApproverForPrincipalRole("MANAGEMENT");
+        UUID blockedProvisional = UUID.randomUUID();
+        UUID blockedCheckInOnly = UUID.randomUUID();
+        UUID alreadyPending = UUID.randomUUID();
+        StaffAttendanceCheckin p = reviewable("PROVISIONAL", blockedProvisional);
+        StaffAttendanceCheckin c = reviewable("CHECK_IN_ONLY", blockedCheckInOnly);
+        StaffAttendanceCheckin x = reviewable("PROVISIONAL", alreadyPending);
+        when(checkins.findByTenantIdAndInstitutionIdAndStatusInAndApprovalRequestIdIsNotNull(
+                tenantId, institutionId, StaffCheckInService.REVIEWABLE_STATUSES)).thenReturn(List.of(p, c, x));
+        ApprovalRequest r1 = ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, blockedProvisional))
+                .processCode(StaffCheckInService.PROCESS_CODE).status("BLOCKED").currentStepNo((short) 1).build();
+        ApprovalRequest r2 = ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, blockedCheckInOnly))
+                .processCode(StaffCheckInService.PROCESS_CODE).status("BLOCKED").currentStepNo((short) 1).build();
+        ApprovalRequest r3 = ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, alreadyPending))
+                .processCode(StaffCheckInService.PROCESS_CODE).status("PENDING").currentStepNo((short) 1).build();
+        when(approvalRequests.findAllById(any())).thenReturn(List.of(r1, r2, r3));
+        UUID actor = UUID.randomUUID();
+
+        assertThat(service.startBlockedReviews(tenantId, location, actor)).isEqualTo(2);
+
+        assertThat(r1.getStatus()).isEqualTo("PENDING");
+        assertThat(r2.getStatus()).isEqualTo("PENDING");
+        ArgumentCaptor<ApprovalStep> steps = ArgumentCaptor.forClass(ApprovalStep.class);
+        verify(approvalSteps, org.mockito.Mockito.times(2)).save(steps.capture());
+        assertThat(steps.getAllValues()).allSatisfy(s -> {
+            assertThat(s.getApproverRoleCode()).isEqualTo("MANAGEMENT");
+            assertThat(s.getStepNo()).isEqualTo((short) 1);
+            assertThat(s.getDecision()).isEqualTo("PENDING");
+        });
+        ArgumentCaptor<AuditEntry> entries = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit, org.mockito.Mockito.times(2)).record(entries.capture());
+        assertThat(entries.getAllValues()).extracting(AuditEntry::eventType)
+                .containsOnly(AuditEventType.STAFF_ATTENDANCE_CHECKIN_REVIEW_STARTED);
+    }
+
+    @Test
+    void startBlockedReviews_withNoApproverConfigured_staysBlocked() {
+        assertThat(service.startBlockedReviews(tenantId, location, UUID.randomUUID())).isZero();
+        verify(approvalRequests, never()).save(any());
+        verify(approvalSteps, never()).save(any());
     }
 
     @Test

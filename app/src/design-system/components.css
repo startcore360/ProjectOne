@@ -3277,8 +3277,6 @@ html[data-theme="dark"] select,
 [data-theme="dark"] select,
 .dark select {
   color-scheme: dark;
-  background-color: #0f172a;
-  color: #f8fafc;
 }
 
 /* Universal smooth active feedback for clickable buttons and controls */
@@ -3971,3 +3969,175 @@ html:has(.app-shell) .app-modal__body > form > div[style*="margin"],
 .app-panel__body > .eds-empty-state,
 .app-structure-panel-body > .eds-empty-state,
 .app-panel > .app-panel__body .eds-empty-state { margin-left: 0; margin-right: 0; }
+
+/* ------------------------------------------------------------------------------------------
+   One look for every single-choice dropdown in the app.
+   The native <select> stays (keyboard, screen readers, phones, tests all keep working); this block
+   only unifies how it looks and keeps long option text from stretching the page.
+   - All browsers: same border, radius, colours, and a closed box that cuts long text with "...".
+   - Chromium 135+ (Edge, Chrome): the open list is also styled and capped in width, and long
+     options are cut with "..." instead of making the list as wide as the longest option.
+   Sizes (height, padding) are left to each screen's own rule, e.g. the compact pagination select.
+   ------------------------------------------------------------------------------------------ */
+:where(select:not([multiple]):not([size])) {
+  min-height: var(--control-height);
+  font-size: var(--fs-input);
+}
+select:not([multiple]):not([size]) {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-input);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+select:not([multiple]):not([size]):hover:not(:disabled) {
+  border-color: var(--color-focus);
+}
+select:not([multiple]):not([size]):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+select:not([multiple]):not([size]):disabled {
+  background-color: var(--color-bg-subtle);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple]):not([size]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+    box-sizing: border-box;
+  }
+  /* Thin chevron (same weight as the icons elsewhere) instead of the browser triangle. */
+  select:not([multiple]):not([size])::picker-icon {
+    content: "";
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-inline-end: 0.25rem;
+    border-right: 2px solid var(--color-text-muted);
+    border-bottom: 2px solid var(--color-text-muted);
+    rotate: 45deg;
+    translate: 0 -2px;
+    transition: rotate 0.15s ease, translate 0.15s ease;
+  }
+  select:not([multiple]):not([size]):open::picker-icon {
+    rotate: 225deg;
+    translate: 0 2px;
+  }
+  /* The open list: as wide as the box at least, never wider than 28rem or the screen. */
+  select:not([multiple]):not([size])::picker(select) {
+    box-sizing: border-box;
+    min-width: anchor-size(width);
+    max-width: min(28rem, calc(100vw - 2 * var(--space-4)));
+    max-height: min(20rem, 60vh);
+    margin-block: var(--space-1);
+    padding: var(--space-1);
+    border: 1px solid var(--color-border-control);
+    border-radius: var(--radius-md);
+    background: var(--color-bg-surface);
+    box-shadow: var(--elevation-2);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  select:not([multiple]):not([size]) option {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm, 6px);
+    color: var(--color-text);
+    font: 400 var(--fs-input, 0.9375rem) var(--font-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  select:not([multiple]):not([size]) option::checkmark {
+    display: none;
+  }
+  select:not([multiple]):not([size]) option:hover,
+  select:not([multiple]):not([size]) option:focus-visible {
+    background: var(--color-bg-subtle);
+  }
+  select:not([multiple]):not([size]) option:checked {
+    background: var(--color-bg-subtle-strong);
+    font-weight: 600;
+  }
+  select:not([multiple]):not([size]) option:disabled {
+    color: var(--color-text-disabled);
+    cursor: not-allowed;
+  }
+}
+
+/* Button rows: one shared rule so a button never sits glued under a field or next to another button. */
+.app-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+form > .app-inline-actions,
+.app-form-grid + .app-inline-actions { margin-top: var(--space-4); }
+
+/* Row-level destructive buttons (Archive, Remove) are outlined, not a solid block of red, so a table of
+   rows stays calm; the solid danger button is kept for confirmation dialogs. */
+.app-table .eds-button--danger {
+  background: transparent;
+  color: var(--color-status-danger-fg);
+  border-color: var(--color-status-danger-border);
+}
+.app-table .eds-button--danger:hover:not(:disabled):not([aria-busy="true"]) {
+  background: var(--color-status-danger-bg);
+}
+
+/* Form grids: fields line up on their top edge, so a hint or a long label under/over one field never
+   pushes its neighbour's input out of line. Labels stay on one line; hints sit under the input. */
+.app-form-grid { align-items: start; }
+.app-form-grid .eds-field__label,
+.app-form-grid label { overflow-wrap: anywhere; }
+
+/* Plain messages placed straight inside a panel (no body wrapper) get the same side and bottom padding as
+   the panel's other content, instead of sitting flush against the panel edge. */
+.app-panel > :is(.app-sample-note, .app-inline-error, .app-note) {
+  margin: 0 var(--space-5) var(--space-5);
+}
+
+/* Anything placed straight inside a panel gets the panel's inner padding, so nothing ever touches the
+   panel edge (button rows, notes, plain form wrappers). Tables and empty states manage their own edges. */
+.app-panel > :is(.app-inline-actions, .app-form:not(form), .app-context-note, .app-two-col, .eds-notice) {
+  margin-left: var(--space-5);
+  margin-right: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+/* In a filter row, a one-line context note ("Institution: ...") spans the full width instead of
+   occupying a grid cell and pushing the fields below it out of line. */
+.app-form-grid > .app-context-note { grid-column: 1 / -1; }
+/* A button row that follows a form grid sits one step below it, not glued to the grid's bottom edge. */
+.app-panel > .app-form-grid + .app-inline-actions { margin-top: calc(-1 * var(--space-2)); }
+
+/* The HTML `hidden` attribute must always win. Layout classes such as .app-stack (display: grid) otherwise
+   override the browser's own display:none, so every tab panel stayed visible at once. */
+[hidden]:not([hidden="until-found"]) { display: none !important; }
+
+/* Every kind of field placed in a form grid starts at the same height: no field type adds its own top margin,
+   so label rows line up whichever component or hand-written markup a page used. */
+.app-form-grid > :is(.eds-field, .app-form-field, .app-select-label, label.eds-field, .app-context-note, div) {
+  margin-top: 0;
+}
+/* A field written as <label class="eds-field"><span>Name</span><control/></label> is laid out and labelled
+   like the shared field component. */
+label.eds-field {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+label.eds-field > span:first-child { color: var(--color-text); font-size: var(--fs-label); font-weight: 600; }

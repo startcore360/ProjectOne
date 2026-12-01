@@ -252,19 +252,19 @@ the details, tenant hostnames and known quirks.
 .\dev-down.ps1                 # stops everything; the Postgres volume survives
 ```
 
-Ports: Vite 5173, API 8080, Postgres 5433, Keycloak 8081, LocalStack 4566.
+Ports: Vite 5273, API 8080, Postgres 5433, Keycloak 8081, LocalStack 4566.
 
-Open the app at `http://abc.edu360.localhost:5173`, `http://xyz.edu360.localhost:5173` or
-`http://platform.edu360.localhost:5173`. Browsers resolve `*.localhost` themselves, so a new tenant
+Open the app at `http://abc.edu360.localhost:5273`, `http://xyz.edu360.localhost:5273` or
+`http://platform.edu360.localhost:5273`. Browsers resolve `*.localhost` themselves, so a new tenant
 needs no hosts-file entry. `*.edu360.local` still works with a hosts entry. Login from
-`localhost:5173` fails with "Unknown sign-in address" because the tenant comes from the `Host`
+`localhost:5273` fails with "Unknown sign-in address" because the tenant comes from the `Host`
 header. Production uses wildcard DNS + a wildcard certificate instead (`docker/PRODUCTION_TENANT_ROUTING.txt`).
 
 ### Frontend (`app/`)
 
 ```bash
 npm ci                # install (matches CI)
-npm run dev           # Vite dev server on port 5173
+npm run dev           # Vite dev server on port 5273
 npm run build         # tsc -b type-check, then vite build (the CI build gate)
 npm run lint          # ESLint
 npm run format:check  # Prettier check (not a CI gate)

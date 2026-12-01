@@ -712,7 +712,7 @@ export function TenantsView() {
       const res = await platformTenantService.resetFirstAdminPassword(passwordResetTenant.id);
       const target = passwordResetTenant;
       setPasswordResetTenant(null);
-      setMessage(`New temporary password generated for ${target.name}.`);
+      setMessage(`New temporary password generated for ${target.name}. The administrator account is also unlocked.`);
       setCreatedCredentials({
         tenantName: target.name,
         adminEmail: res.data.adminEmail,

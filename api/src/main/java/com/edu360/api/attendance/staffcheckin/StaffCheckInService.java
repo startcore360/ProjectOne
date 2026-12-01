@@ -29,7 +29,11 @@ import com.edu360.api.approval.ApprovalStep;
 import com.edu360.api.approval.ApprovalStepId;
 import com.edu360.api.approval.ApprovalStepRepository;
 import com.edu360.api.approval.dto.DecideApprovalRequestDto;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInConsentRequest;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInConsentResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInInboxItemResponse;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInReviewHistoryResponse;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInReviewedItemResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInStatusResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInSubmitRequest;
 import com.edu360.api.audit.AuditEntry;
@@ -84,7 +88,14 @@ import com.edu360.api.tenant.TenantContext;
  * CHECK_IN_ONLY record can still be resolved later through the engine, audited like any decision.
  *
  * CAPTURE COLUMNS ARE NEVER REWRITTEN: they are mapped updatable=false and guarded by
- * app.fn_checkin_capture_guard.
+ * app.fn_checkin_capture_guard. The one exception is the retention purge of the selfie link
+ * (sql/78, StaffCheckinRetentionService).
+ *
+ * CONSENT (sql/78): a submit is refused (CHECKIN_CONSENT_REQUIRED) unless the staff member has
+ * consent on record for CONSENT_TEXT_VERSION at their check-in institution (app.staff_checkin_consent).
+ *
+ * BLOCKED REVIEWS: startBlockedReviews starts them once an approver for the Principal is set
+ * (settings save and the hourly job), for PROVISIONAL and CHECK_IN_ONLY rows alike.
  */
 @Service
 public class StaffCheckInService {
@@ -100,6 +111,22 @@ public class StaffCheckInService {
     public static final String STATUS_REJECTED = "REJECTED";
     /** Statuses a reviewer may still decide: PROVISIONAL same day, CHECK_IN_ONLY after escalation. */
     public static final Set<String> REVIEWABLE_STATUSES = Set.of(STATUS_PROVISIONAL, STATUS_CHECK_IN_ONLY);
+    /** Final statuses: what the reviewed-history lists, and the only ones whose selfie may be purged. */
+    public static final Set<String> DECIDED_STATUSES = Set.of(STATUS_PRESENT, STATUS_REJECTED);
+
+    /**
+     * The consent text the staff member must have accepted before a check-in is accepted. Bump it
+     * (and the UI text in checkInPresentation.ts) whenever the wording changes; everyone is asked
+     * again. v2 states the institution's real retention period, which sql/78 now enforces.
+     */
+    public static final String CONSENT_TEXT_VERSION = "staff-checkin-consent-v2";
+    static final String CONSENT_ENTITY_TYPE = "STAFF_CHECKIN_CONSENT";
+
+    static final int HISTORY_DEFAULT_LIMIT = 25;
+    static final int HISTORY_MAX_LIMIT = 100;
+    /** Rows scanned per batch / batches per call when filtering the reviewed history by visibility. */
+    static final int HISTORY_SCAN_BATCH = 200;
+    static final int HISTORY_MAX_SCANS = 5;
 
     /** Liveness confidence at/above this is PRESENT; below it the capture goes PROVISIONAL. */
     static final double LIVENESS_CONFIDENCE_THRESHOLD = 0.55;
@@ -128,6 +155,8 @@ public class StaffCheckInService {
     private final StaffCheckinApproverResolver approverResolver;
     private final AuditLogService audit;
     private final StaffCheckinDeniedAttemptAuditor deniedAttempts;
+    private final StaffCheckinConsentRepository consents;
+    private final StaffCheckinStaffDirectory directory;
 
     public StaffCheckInService(PermissionEvaluatorService permissions, LivenessVerifier livenessVerifier,
             StaffProfileRepository staffProfiles, StaffAssignmentRepository staffAssignments,
@@ -136,8 +165,11 @@ public class StaffCheckInService {
             ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps,
             ApprovalInboxService approvalInbox, ApprovalRouting approvalRouting,
             StaffCheckinApproverResolver approverResolver, AuditLogService audit,
-            StaffCheckinDeniedAttemptAuditor deniedAttempts) {
+            StaffCheckinDeniedAttemptAuditor deniedAttempts, StaffCheckinConsentRepository consents,
+            StaffCheckinStaffDirectory directory) {
         this.deniedAttempts = deniedAttempts;
+        this.consents = consents;
+        this.directory = directory;
         this.permissions = permissions;
         this.livenessVerifier = livenessVerifier;
         this.staffProfiles = staffProfiles;
@@ -167,14 +199,8 @@ public class StaffCheckInService {
             throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED", "Choose an active role before checking in.");
         }
 
-        StaffProfile staff = staffProfiles.findByIdTenantIdAndUserAccountId(tenantId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Staff profile not found"));
-        StaffAssignment assignment = activeAssignment(tenantId, staff.getId().getStaffProfileId());
+        StaffAssignment assignment = ownAssignment(tenantId, userId);
         UUID institutionId = assignment.getInstitutionId();
-        if (institutionId == null) {
-            throw new BusinessRuleViolationException("STAFF_INSTITUTION_REQUIRED",
-                    "A staff institution assignment is required to check in.");
-        }
         InstitutionAttendanceLocation location = locations.findByTenantIdAndInstitutionId(tenantId, institutionId)
                 .orElseThrow(() -> new BusinessRuleViolationException("CHECKIN_LOCATION_NOT_CONFIGURED",
                         "This institution has no self-check-in geofence configured yet."));
@@ -186,6 +212,15 @@ public class StaffCheckInService {
         LocalDate attendanceDate = LocalDate.ofInstant(now, StaffCheckinExpiryScheduler.attendanceZone(location.getTimezone()));
         if (checkins.existsByTenantIdAndStaffUserIdAndAttendanceDate(tenantId, userId, attendanceDate)) {
             throw new DuplicateResourceException(ALREADY_CHECKED_IN_MESSAGE);
+        }
+
+        // Consent before any photo / location is collected: recorded on the server for the
+        // current consent text, at this institution. Checked before the geofence so a refusal
+        // never processes the position.
+        if (consents.findByTenantIdAndStaffUserIdAndInstitutionIdAndConsentTextVersion(
+                tenantId, userId, institutionId, CONSENT_TEXT_VERSION).isEmpty()) {
+            throw new BusinessRuleViolationException("CHECKIN_CONSENT_REQUIRED",
+                    "Read and accept the check-in notice before checking in.");
         }
 
         // Hard, never-bypassable blocks: checked before anything is written. Each refusal is
@@ -266,7 +301,60 @@ public class StaffCheckInService {
         }
         audit.record(new AuditEntry(AuditEventType.STAFF_ATTENDANCE_CHECKIN_SUBMITTED, SUBMIT_ACTION, SUBJECT_TYPE,
                 checkinId, institutionId, null, newValues, 1, "P", "SUCCESS"));
-        return toStatusResponse(saved);
+        return toStatusResponse(saved, StaffCheckinExpiryScheduler.attendanceZone(location.getTimezone()), now);
+    }
+
+    // ------------------------------------------------------------------------------- consent
+
+    /** The caller's consent for the current text at their check-in institution (SUBMIT holders only). */
+    @Transactional(readOnly = true)
+    public CheckInConsentResponse consentStatus(UUID tenantId, TenantPrincipal principal) {
+        UUID userId = principal.userAccountId();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, userId);
+        permissions.authorize(actor, SUBMIT_ACTION, permissions.ownScope(actor), RbacTarget.NONE);
+        UUID institutionId = ownAssignment(tenantId, userId).getInstitutionId();
+        return consentResponse(tenantId, userId, institutionId);
+    }
+
+    /**
+     * Records consent for the current text. Idempotent: a second call for the same version returns
+     * the existing record and writes nothing. A stale version (the person saw old wording) is refused.
+     */
+    @Transactional
+    public CheckInConsentResponse recordConsent(UUID tenantId, TenantPrincipal principal, CheckInConsentRequest request) {
+        String version = request == null || request.consentTextVersion() == null ? null : request.consentTextVersion().trim();
+        if (!CONSENT_TEXT_VERSION.equals(version)) {
+            throw new BusinessRuleViolationException("CONSENT_VERSION_MISMATCH",
+                    "The check-in notice has changed. Reload the page, read it again and then accept it.");
+        }
+        UUID userId = principal.userAccountId();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, userId);
+        permissions.authorize(actor, SUBMIT_ACTION, permissions.ownScope(actor), RbacTarget.NONE);
+        UUID institutionId = ownAssignment(tenantId, userId).getInstitutionId();
+        if (consents.findByTenantIdAndStaffUserIdAndInstitutionIdAndConsentTextVersion(
+                tenantId, userId, institutionId, CONSENT_TEXT_VERSION).isEmpty()) {
+            UUID consentId = UUID.randomUUID();
+            consents.save(StaffCheckinConsent.builder()
+                    .tenantId(tenantId).staffCheckinConsentId(consentId)
+                    .staffUserId(userId).institutionId(institutionId)
+                    .consentTextVersion(CONSENT_TEXT_VERSION).consentedAt(Instant.now())
+                    .createdBy(userId).updatedBy(userId).build());
+            audit.record(new AuditEntry(AuditEventType.STAFF_ATTENDANCE_CHECKIN_CONSENT_CREATED, SUBMIT_ACTION,
+                    CONSENT_ENTITY_TYPE, consentId, institutionId, null,
+                    Map.of("consent_text_version", CONSENT_TEXT_VERSION), 1, "P", "SUCCESS"));
+        }
+        return consentResponse(tenantId, userId, institutionId);
+    }
+
+    private CheckInConsentResponse consentResponse(UUID tenantId, UUID userId, UUID institutionId) {
+        Optional<StaffCheckinConsent> consent = consents.findByTenantIdAndStaffUserIdAndInstitutionIdAndConsentTextVersion(
+                tenantId, userId, institutionId, CONSENT_TEXT_VERSION);
+        InstitutionAttendanceLocation location = locations.findByTenantIdAndInstitutionId(tenantId, institutionId).orElse(null);
+        return new CheckInConsentResponse(CONSENT_TEXT_VERSION, consent.isPresent(),
+                consent.map(StaffCheckinConsent::getConsentedAt).orElse(null), institutionId,
+                location == null ? null : location.getRetentionDays(),
+                location == null ? null : location.getTimezone(),
+                location == null ? null : LocalDate.now(StaffCheckinExpiryScheduler.attendanceZone(location.getTimezone())));
     }
 
     // ------------------------------------------------------------------------------- own reads
@@ -279,10 +367,20 @@ public class StaffCheckInService {
         return toStatusResponse(row);
     }
 
+    /**
+     * Own history, newest first. Each row carries its institution-local attendance date and whether
+     * that date is today in the institution's timezone, so "already checked in today" is the
+     * server's decision, not the browser clock's.
+     */
     @Transactional(readOnly = true)
     public List<CheckInStatusResponse> ownHistory(UUID tenantId, UUID userId) {
-        return checkins.findTop100ByTenantIdAndStaffUserIdOrderByCapturedAtDesc(tenantId, userId).stream()
-                .map(this::toStatusResponse).toList();
+        List<StaffAttendanceCheckin> rows = checkins.findTop100ByTenantIdAndStaffUserIdOrderByCapturedAtDesc(tenantId, userId);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, java.time.ZoneId> zones = zonesByInstitution(tenantId);
+        Instant now = Instant.now();
+        return rows.stream().map(r -> toStatusResponse(r, zoneOf(zones, r.getInstitutionId()), now)).toList();
     }
 
     // ------------------------------------------------------------------------------- review
@@ -350,7 +448,7 @@ public class StaffCheckInService {
                 pendingSteps.put(step.getApprovalRequestId() + "#" + step.getStepNo(), step);
             }
         }
-        return rows.stream().filter(row -> {
+        List<StaffAttendanceCheckin> visible = rows.stream().filter(row -> {
             ApprovalRequest req = requests.get(row.getApprovalRequestId());
             if (req == null || !"PENDING".equals(req.getStatus()) || !PROCESS_CODE.equalsIgnoreCase(req.getProcessCode())
                     || userId.equals(req.getRequestedByUserId())) {
@@ -373,10 +471,185 @@ public class StaffCheckInService {
             // department for an HOD (so an HOD sees only their own department's check-ins).
             return permissions.can(rbac, REVIEW_ACTION, approvalInbox.approvalScope(rbac, req),
                     RbacTarget.of(req.getRequestedByUserId())).allowed();
-        }).map(row -> new CheckInInboxItemResponse(row.getStaffAttendanceCheckinId(), row.getApprovalRequestId(),
-                row.getStaffUserId(), row.getInstitutionId(), row.getCapturedAt(), row.getDistanceFromInstitutionM(),
-                row.getGpsAccuracyMeters(), row.getLivenessConfidence(), row.getStatus()))
-                .toList();
+        }).toList();
+        if (visible.isEmpty()) {
+            return List.of();
+        }
+        // Staff details only for the rows the caller may decide - one batched query.
+        Map<StaffCheckinStaffDirectory.Subject, StaffCheckinStaffDirectory.StaffSummary> staff = directory.summaries(
+                tenantId, visible.stream().map(r -> new StaffCheckinStaffDirectory.Subject(r.getStaffUserId(), r.getInstitutionId()))
+                        .collect(Collectors.toSet()));
+        return visible.stream().map(row -> {
+            StaffCheckinStaffDirectory.StaffSummary s = staff.getOrDefault(
+                    new StaffCheckinStaffDirectory.Subject(row.getStaffUserId(), row.getInstitutionId()),
+                    StaffCheckinStaffDirectory.StaffSummary.EMPTY);
+            return new CheckInInboxItemResponse(row.getStaffAttendanceCheckinId(), row.getApprovalRequestId(),
+                    row.getStaffUserId(), row.getInstitutionId(), row.getCapturedAt(), row.getDistanceFromInstitutionM(),
+                    row.getGpsAccuracyMeters(), row.getLivenessConfidence(), row.getStatus(), row.getPhotoFileId(),
+                    row.getDeviceType(), s.displayName(), s.staffCode(), s.designation(), s.departmentName(),
+                    row.getAttendanceDate(), row.getLatitude(), row.getLongitude());
+        }).toList();
+    }
+
+    /**
+     * Past decisions (PRESENT / REJECTED reached through the approval engine, including CHECK_IN_ONLY
+     * records resolved after their day) the caller decided, or may see under the engine's own view
+     * rule for an approval request (ApprovalInboxService.getApprovalRequest, BS-13): in the caller's
+     * institution scope, never their own check-in, and either they decided it or they hold
+     * STAFF_ATTENDANCE_CHECKIN_REVIEW at exactly the scope the engine checks (ApprovalScopeResolver:
+     * the institution, or the check-in's own department for an HOD). Nothing wider than that.
+     * Newest decision first; {@code before} is the cursor from the previous page.
+     */
+    @Transactional(readOnly = true)
+    public CheckInReviewHistoryResponse reviewedHistory(UUID tenantId, TenantPrincipal principal, Instant before, Integer limit) {
+        UUID userId = principal.userAccountId();
+        int size = limit == null ? HISTORY_DEFAULT_LIMIT : Math.max(1, Math.min(HISTORY_MAX_LIMIT, limit));
+        Instant scanCursor = before == null ? Instant.now().plusSeconds(1) : before;
+        RbacPrincipal caller = new RbacPrincipal(tenantId, userId);
+        Map<String, Boolean> holderDecisions = new HashMap<>();
+        Map<UUID, ApprovalRequest> requests = new HashMap<>();
+        List<StaffAttendanceCheckin> visible = new java.util.ArrayList<>();
+        Instant nextBefore = null;
+        boolean exhausted = false;
+        scan:
+        for (int scan = 0; scan < HISTORY_MAX_SCANS; scan++) {
+            List<StaffAttendanceCheckin> batch = checkins
+                    .findByTenantIdAndStatusInAndApprovalRequestIdIsNotNullAndReviewedAtBeforeOrderByReviewedAtDescStaffAttendanceCheckinIdDesc(
+                            tenantId, DECIDED_STATUSES, scanCursor, org.springframework.data.domain.PageRequest.of(0, HISTORY_SCAN_BATCH));
+            if (batch.isEmpty()) {
+                exhausted = true;
+                break;
+            }
+            approvalRequests.findAllById(batch.stream().map(r -> new ApprovalRequestId(tenantId, r.getApprovalRequestId())).toList())
+                    .forEach(r -> requests.put(r.getId().getApprovalRequestId(), r));
+            for (StaffAttendanceCheckin row : batch) {
+                scanCursor = row.getReviewedAt();
+                if (userId.equals(row.getStaffUserId()) || !ApprovalInboxService.inCallerScope(row.getInstitutionId())) {
+                    continue;
+                }
+                ApprovalRequest req = requests.get(row.getApprovalRequestId());
+                if (req == null || !PROCESS_CODE.equalsIgnoreCase(req.getProcessCode())) {
+                    continue;
+                }
+                boolean show = userId.equals(row.getReviewedBy()) || holderDecisions.computeIfAbsent(
+                        row.getInstitutionId() + "#" + req.getRequestedByUserId(),
+                        key -> permissions.can(caller, REVIEW_ACTION, approvalInbox.approvalScope(caller, req),
+                                RbacTarget.of(req.getRequestedByUserId())).allowed());
+                if (show) {
+                    visible.add(row);
+                    if (visible.size() == size) {
+                        nextBefore = row.getReviewedAt();
+                        break scan;
+                    }
+                }
+            }
+            if (batch.size() < HISTORY_SCAN_BATCH) {
+                exhausted = true;
+                break;
+            }
+        }
+        if (nextBefore == null && !exhausted) {
+            // Scan budget used up before the page filled: let the client continue from here.
+            nextBefore = scanCursor;
+        }
+        if (visible.isEmpty()) {
+            return new CheckInReviewHistoryResponse(List.of(), nextBefore);
+        }
+        java.util.Set<StaffCheckinStaffDirectory.Subject> subjects = new java.util.HashSet<>();
+        for (StaffAttendanceCheckin row : visible) {
+            subjects.add(new StaffCheckinStaffDirectory.Subject(row.getStaffUserId(), row.getInstitutionId()));
+            if (row.getReviewedBy() != null) {
+                subjects.add(new StaffCheckinStaffDirectory.Subject(row.getReviewedBy(), row.getInstitutionId()));
+            }
+        }
+        Map<StaffCheckinStaffDirectory.Subject, StaffCheckinStaffDirectory.StaffSummary> staff = directory.summaries(tenantId, subjects);
+        Map<UUID, java.time.ZoneId> zones = zonesByInstitution(tenantId);
+        List<CheckInReviewedItemResponse> items = visible.stream().map(row -> {
+            StaffCheckinStaffDirectory.StaffSummary s = staff.getOrDefault(
+                    new StaffCheckinStaffDirectory.Subject(row.getStaffUserId(), row.getInstitutionId()),
+                    StaffCheckinStaffDirectory.StaffSummary.EMPTY);
+            StaffCheckinStaffDirectory.StaffSummary reviewer = row.getReviewedBy() == null
+                    ? StaffCheckinStaffDirectory.StaffSummary.EMPTY
+                    : staff.getOrDefault(new StaffCheckinStaffDirectory.Subject(row.getReviewedBy(), row.getInstitutionId()),
+                            StaffCheckinStaffDirectory.StaffSummary.EMPTY);
+            boolean afterDayEnd = row.getAttendanceDate() != null && row.getReviewedAt() != null
+                    && LocalDate.ofInstant(row.getReviewedAt(), zoneOf(zones, row.getInstitutionId())).isAfter(row.getAttendanceDate());
+            return new CheckInReviewedItemResponse(row.getStaffAttendanceCheckinId(), row.getApprovalRequestId(),
+                    row.getStaffUserId(), row.getInstitutionId(), row.getCapturedAt(), row.getAttendanceDate(),
+                    row.getDistanceFromInstitutionM(), row.getGpsAccuracyMeters(), row.getLivenessConfidence(),
+                    row.getStatus(), row.getPhotoFileId(), row.getPhotoPurgedAt() != null, row.getDeviceType(),
+                    s.displayName(), s.staffCode(), s.designation(), s.departmentName(),
+                    row.getReviewedAt(), row.getReviewedBy(), reviewer.displayName(), userId.equals(row.getReviewedBy()),
+                    row.getReviewNote(), afterDayEnd);
+        }).toList();
+        return new CheckInReviewHistoryResponse(items, nextBefore);
+    }
+
+    // ------------------------------------------------------------------------------- blocked reviews
+
+    /**
+     * Starts every BLOCKED review at this institution once an approver for the Principal is
+     * configured (D-002: a BLOCKED request is never skipped or auto-approved - it waits for a
+     * route). PROVISIONAL and CHECK_IN_ONLY rows both qualify: a Principal's check-in that was not
+     * reviewed by its day end is CHECK_IN_ONLY and must still be resolvable. Called when the
+     * settings are saved and by the hourly job. Each start is audited.
+     */
+    @Transactional
+    public int startBlockedReviews(UUID tenantId, InstitutionAttendanceLocation location, UUID actorId) {
+        String configured = location == null || location.getApproverForPrincipalRole() == null
+                ? null : location.getApproverForPrincipalRole().trim();
+        if (configured == null || configured.isEmpty()) {
+            return 0;
+        }
+        int started = 0;
+        Instant now = Instant.now();
+        for (Map.Entry<StaffAttendanceCheckin, ApprovalRequest> e : blockedReviews(tenantId, location.getInstitutionId()).entrySet()) {
+            ApprovalRequest request = e.getValue();
+            UUID approvalRequestId = request.getId().getApprovalRequestId();
+            short stepNo = request.getCurrentStepNo() <= 0 ? 1 : request.getCurrentStepNo();
+            if (approvalSteps.findByIdTenantIdAndApprovalRequestIdAndStepNo(tenantId, approvalRequestId, stepNo).isEmpty()) {
+                saveStep(tenantId, approvalRequestId, stepNo, configured, null, actorId);
+            }
+            request.setStatus("PENDING");
+            request.setCurrentStepNo(stepNo);
+            request.setUpdatedAt(now);
+            request.setUpdatedBy(actorId);
+            approvalRequests.save(request);
+            Map<String, Object> newValues = new LinkedHashMap<>();
+            newValues.put("approval_status", "PENDING");
+            newValues.put("approval_request_id", approvalRequestId.toString());
+            newValues.put("approver_role", configured);
+            audit.record(new AuditEntry(AuditEventType.STAFF_ATTENDANCE_CHECKIN_REVIEW_STARTED, REVIEW_ACTION, SUBJECT_TYPE,
+                    e.getKey().getStaffAttendanceCheckinId(), e.getKey().getInstitutionId(),
+                    Map.of("approval_status", "BLOCKED"), newValues, 1, "P", "SUCCESS"));
+            started++;
+        }
+        return started;
+    }
+
+    /** How many check-ins at this institution wait on a BLOCKED review (shown on the settings screen). */
+    @Transactional(readOnly = true)
+    public int countBlockedReviews(UUID tenantId, UUID institutionId) {
+        return blockedReviews(tenantId, institutionId).size();
+    }
+
+    private Map<StaffAttendanceCheckin, ApprovalRequest> blockedReviews(UUID tenantId, UUID institutionId) {
+        List<StaffAttendanceCheckin> rows = checkins.findByTenantIdAndInstitutionIdAndStatusInAndApprovalRequestIdIsNotNull(
+                tenantId, institutionId, REVIEWABLE_STATUSES);
+        Map<StaffAttendanceCheckin, ApprovalRequest> blocked = new LinkedHashMap<>();
+        if (rows == null || rows.isEmpty()) {
+            return blocked;
+        }
+        Map<UUID, ApprovalRequest> requests = approvalRequests
+                .findAllById(rows.stream().map(r -> new ApprovalRequestId(tenantId, r.getApprovalRequestId())).toList())
+                .stream().collect(Collectors.toMap(r -> r.getId().getApprovalRequestId(), Function.identity(), (a, b) -> a));
+        for (StaffAttendanceCheckin row : rows) {
+            ApprovalRequest req = requests.get(row.getApprovalRequestId());
+            if (req != null && "BLOCKED".equals(req.getStatus()) && PROCESS_CODE.equalsIgnoreCase(req.getProcessCode())) {
+                blocked.put(row, req);
+            }
+        }
+        return blocked;
     }
 
     // ------------------------------------------------------------------------------- day end
@@ -585,11 +858,45 @@ public class StaffCheckInService {
                         "A single active staff institution assignment is required."));
     }
 
+    /** The caller's own ACTIVE assignment with an institution (the institution they check in at). */
+    private StaffAssignment ownAssignment(UUID tenantId, UUID userId) {
+        StaffProfile staff = staffProfiles.findByIdTenantIdAndUserAccountId(tenantId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Staff profile not found"));
+        StaffAssignment assignment = activeAssignment(tenantId, staff.getId().getStaffProfileId());
+        if (assignment.getInstitutionId() == null) {
+            throw new BusinessRuleViolationException("STAFF_INSTITUTION_REQUIRED",
+                    "A staff institution assignment is required to check in.");
+        }
+        return assignment;
+    }
+
+    /** Each institution's check-in timezone, one query for the tenant (RLS limits it to the caller's scope). */
+    private Map<UUID, java.time.ZoneId> zonesByInstitution(UUID tenantId) {
+        Map<UUID, java.time.ZoneId> zones = new HashMap<>();
+        for (InstitutionAttendanceLocation l : locations.findByTenantId(tenantId)) {
+            zones.put(l.getInstitutionId(), StaffCheckinExpiryScheduler.attendanceZone(l.getTimezone()));
+        }
+        return zones;
+    }
+
+    private static java.time.ZoneId zoneOf(Map<UUID, java.time.ZoneId> zones, UUID institutionId) {
+        java.time.ZoneId zone = zones.get(institutionId);
+        return zone != null ? zone : StaffCheckinExpiryScheduler.attendanceZone(null);
+    }
+
     private CheckInStatusResponse toStatusResponse(StaffAttendanceCheckin row) {
+        String timezone = locations.findByTenantIdAndInstitutionId(row.getTenantId(), row.getInstitutionId())
+                .map(InstitutionAttendanceLocation::getTimezone).orElse(null);
+        return toStatusResponse(row, StaffCheckinExpiryScheduler.attendanceZone(timezone), Instant.now());
+    }
+
+    static CheckInStatusResponse toStatusResponse(StaffAttendanceCheckin row, java.time.ZoneId zone, Instant now) {
+        boolean today = row.getAttendanceDate() != null && row.getAttendanceDate().equals(LocalDate.ofInstant(now, zone));
         return new CheckInStatusResponse(row.getStaffAttendanceCheckinId(), row.getInstitutionId(),
                 row.getCapturedAt(), row.getDistanceFromInstitutionM(), row.getGpsAccuracyMeters(),
                 row.getLivenessConfidence(), row.getStatus(), row.getApprovalRequestId(),
-                row.getReviewedAt(), row.getReviewNote());
+                row.getReviewedAt(), row.getReviewNote(), row.getAttendanceDate(), today,
+                row.getPhotoPurgedAt() != null);
     }
 
     /** Standard haversine great-circle distance, in meters. */

@@ -611,7 +611,8 @@ export default function StaffRecordsPage() {
             />
             <TextField
               id="new-staff-personal-email"
-              label="Personal email (secondary login after verification)"
+              label="Personal email (optional)"
+              hint="Can be used as a second login once it is verified."
               type="email"
               value={draft.personalEmail ?? ""}
               onChange={(e) => setDraft({ ...draft, personalEmail: e.target.value })}

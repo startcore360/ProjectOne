@@ -206,6 +206,10 @@ public class PlatformSecurityPolicyController {
             throw new BusinessRuleViolationException("INVALID_MAX_FAILED_LOGINS",
                     "Max failed logins must be at least " + SecurityPolicyService.MIN_FAILED_LOGINS + " (platform security floor).");
         }
+        if (maxFailedLogins > SecurityPolicyService.MAX_FAILED_LOGINS) {
+            throw new BusinessRuleViolationException("INVALID_MAX_FAILED_LOGINS",
+                    "Max failed logins must be at most " + SecurityPolicyService.MAX_FAILED_LOGINS + ".");
+        }
         if (lockoutMinutes < SecurityPolicyService.MIN_LOCKOUT_MINUTES) {
             throw new BusinessRuleViolationException("INVALID_LOCKOUT_MINUTES",
                     "Lockout duration must be at least " + SecurityPolicyService.MIN_LOCKOUT_MINUTES + " minutes (platform security floor).");
