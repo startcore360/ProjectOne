@@ -85,6 +85,10 @@ public class CommunityService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> studentTagCandidates(RbacPrincipal p,UUID institution,
             String audienceKind,UUID audienceTargetId) {
+        RbacScope scope=RbacScope.institution(institution);
+        boolean canPost=permissions.can(p,"COMMUNITY_POST_DIRECT",scope,RbacTarget.NONE).allowed()
+                ||permissions.can(p,"COMMUNITY_POST_SUBMIT",scope,RbacTarget.NONE).allowed();
+        if(!canPost) throw new UnauthorizedException("Student tags were not shown because your role cannot create a Community post. Next: use a permitted role or ask your institution Admin to review the assignment.");
         return resolveStudentTagCandidates(p,institution,audienceKind,audienceTargetId,"COMMUNITY");
     }
 
@@ -610,7 +614,7 @@ public class CommunityService {
         if(eventRows.isEmpty()) throw new ResourceNotFoundException("The event is unavailable. Next: refresh the event details. Contact your institution Admin if the event should be visible.");
         requireStudentTagConsent(p,institution,String.valueOf(eventRows.get(0).get("audience_kind")),
                 (UUID)eventRows.get(0).get("audience_target_id"),student,"EVENT_GALLERY");
-        jdbc.update("insert into app.community_event_gallery_student_tag(tenant_id,gallery_student_tag_id,institution_id,gallery_item_id,student_profile_id,created_by) values(?,?,?,?,?,?)",
+        jdbc.update("insert into app.community_event_gallery_student_tag(tenant_id,gallery_student_tag_id,institution_id,gallery_item_id,student_profile_id,created_by) values(?,?,?,?,?,?) on conflict(tenant_id,gallery_item_id,student_profile_id) do nothing",
                 p.tenantId(),UUID.randomUUID(),institution,galleryItem,student,p.userAccountId());
     }
 
