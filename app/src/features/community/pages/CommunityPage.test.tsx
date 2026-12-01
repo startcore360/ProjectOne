@@ -84,6 +84,19 @@ describe("CommunityPage",()=>{
     expect(screen.getByRole("tab",{name:/College events/})).toBeInTheDocument();
   });
 
+  it("explains that uploaded files remain hidden while the virus check is pending",async()=>{
+    vi.mocked(communityApi.upload).mockResolvedValue({fileId:"file-pending",scanStatus:"PENDING"});
+    renderCommunity(["COMMUNITY_POST_DIRECT"],"COLLEGE");
+    await screen.findByText("Welcome back");
+    fireEvent.change(screen.getByLabelText("Post"),{target:{value:"Campus update"}});
+    const file=new File(["photo"],"campus.jpg",{type:"image/jpeg"});
+    fireEvent.change(screen.getByLabelText("Photos or files"),{target:{files:[file]}});
+    fireEvent.click(screen.getByLabelText("Every child in these photos has consent, or none is identifiable"));
+    fireEvent.click(screen.getByRole("button",{name:"Publish post"}));
+    expect(await screen.findByText(/Files are waiting for the virus check/)).toBeInTheDocument();
+    expect(communityApi.createPost).not.toHaveBeenCalled();
+  });
+
   it("requires the child-photo declaration before a selected file can be attached",async()=>{
     vi.mocked(communityApi.upload).mockResolvedValue({fileId:"file-1"});
     vi.mocked(communityApi.createPost).mockResolvedValue({message:"Your post was submitted."});
