@@ -30,5 +30,8 @@ public interface FileStorage {
      * exists is a no-op. Implementations must validate the key the same way reads do. Every implementation
      * (including the future S3FileStorage, E10-S6) must honour this contract.
      */
+    /** Returns false until an implementation can verify its configured storage backend is reachable. */
+    default boolean isAvailable() { return false; }
+
     void delete(String storageKey);
 }
