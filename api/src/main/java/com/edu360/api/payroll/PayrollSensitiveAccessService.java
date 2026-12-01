@@ -205,14 +205,13 @@ public class PayrollSensitiveAccessService {
         for(BankLine line:lines) {
             access.authorizeSalaryView(new RbacPrincipal(tenantId,principal.userAccountId()),
                     institutionId,line.staffProfileId());
-            // Record the sensitive export access before the adapter decrypts any account number.
-            audit.record(tenantId,institutionId,line.staffProfileId(),principal.userAccountId(),"BANK_EXPORT");
             java.util.Optional<PayrollBankDetailsReadPort.BankDetails> available=bankDetails.findForStaff(
                     tenantId,institutionId,line.staffProfileId(),bankDetailsAsOf);
             // Staff without an approved effective payout account are listed separately in the
             // export screen and deliberately omitted from the bank file (never blank columns).
             if(available.isEmpty()) continue;
             PayrollBankDetailsReadPort.BankDetails bank=available.get();
+            audit.record(tenantId,institutionId,line.staffProfileId(),principal.userAccountId(),"BANK_EXPORT");
             csv.append(csv(line.staffCode())).append(',')
                 .append(csv(line.staffName())).append(',')
                 .append(csv(bank.accountHolder())).append(',')
