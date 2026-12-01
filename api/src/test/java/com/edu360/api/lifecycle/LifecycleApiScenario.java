@@ -1231,7 +1231,7 @@ final class LifecycleApiScenario {
                 + promotionRunId + "/execution", tenantAdminToken, null, Map.of());
         if (applied.statusCode() != 200) return httpOutcome(applied, "C15", "Promotion execution failed.");
         HttpResponse<String> roster = request("GET", "/api/tenants/" + tenantId + "/attendance/sections/"
-                + targetSection + "/roster?institutionId=" + institutionId + "&date=" + LocalDate.now(),
+                + targetSection + "/roster?institutionId=" + institutionId + "&date=" + LocalDate.now().plusDays(366),
                 tenantAdminToken, null, Map.of());
         if (roster.statusCode() != 200) return httpOutcome(roster, "C6", "New-year attendance roster could not be read after promotion.");
         JsonNode rosterRows = JSON.readTree(roster.body());
@@ -1249,7 +1249,7 @@ final class LifecycleApiScenario {
         Map<String,Object> attendance = new LinkedHashMap<>();
         attendance.put("institutionId", institutionId);
         attendance.put("sectionId", targetSection);
-        attendance.put("attendanceDate", LocalDate.now().toString());
+        attendance.put("attendanceDate", LocalDate.now().plusDays(366).toString());
         attendance.put("sessionKind", "DAILY");
         attendance.put("notHeld", false);
         attendance.put("entries", entries);
@@ -1412,7 +1412,7 @@ final class LifecycleApiScenario {
         JsonNode copyList = JSON.readTree(copies.body());
         if (!copyList.isArray() || copyList.isEmpty()) return Outcome.blocked(copies.statusCode(),
                 "The library catalog did not expose the newly created copy.", "Check C18 catalog copy creation.", "C18 owner");
-        libraryCopyId = text(copyList.get(0), "copyId");
+        libraryCopyId = text(copyList.get(0), "id");
         HttpResponse<String> issue = request("POST", "/api/tenants/" + tenantId + "/library/circulations",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "bookId", libraryBookId, "copyId", libraryCopyId, "borrowerUserId", studentUserId,
@@ -1436,7 +1436,7 @@ final class LifecycleApiScenario {
         if (fines.statusCode() != 200) return httpOutcome(fines, "C18", "Library fine register lookup failed.");
         JsonNode fineRows = JSON.readTree(fines.body());
         if (fineRows.isArray()) for (JsonNode fine : fineRows)
-            if (libraryCirculationId.equals(text(fine, "circulationId"))) libraryFineId = text(fine, "fineId");
+            if (libraryCirculationId.equals(text(fine, "circulation_id"))) libraryFineId = text(fine, "id");
         if (blank(libraryFineId)) return Outcome.fail(fines.statusCode(), "Return response assessed a fine but no fine register row exists for the circulation.",
                 "Check T10DomainService.returnBook fine insert and libraryFines query.", "C18 owner");
         if (!"POSTED".equalsIgnoreCase(feePostingStatus))
