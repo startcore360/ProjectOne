@@ -412,7 +412,7 @@ public class EngagementDailyJob {
             INSERT INTO app.engagement_daily_activity
               (tenant_id,engagement_daily_activity_id,institution_id,subject_kind,subject_id,
                activity_kind,activity_date,qualifies,quantity,success_count,current_streak,best_streak)
-            SELECT ?,gen_random_uuid(),?,'STAFF',a.created_by_user_id,'TEACHER_HOMEWORK_CHECK',?,
+            SELECT ?,gen_random_uuid(),?,'STAFF',sub.graded_by_user_id,'TEACHER_HOMEWORK_CHECK',?,
                    true,count(*),count(*),0,0
               FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
