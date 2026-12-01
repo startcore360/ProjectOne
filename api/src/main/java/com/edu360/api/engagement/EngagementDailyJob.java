@@ -48,6 +48,7 @@ public class EngagementDailyJob {
 
     @Scheduled(cron="0 20 2 * * *",zone="UTC")
     public void materializeYesterdayForEnabledInstitutions() {
+        long startedAt=System.nanoTime();
         int institutions=0,disabled=0,failed=0,skippedSystem=0;
         for(Tenant tenant:tenants.findAllByOrderByTenantNameAsc()) {
             if(tenant.getState()!=TenantState.ACTIVE && tenant.getState()!=TenantState.TRIAL) continue;
@@ -100,8 +101,8 @@ public class EngagementDailyJob {
                 TenantContext.clear();
             }
         }
-        log.info("event=scheduled_job_run job=engagement_daily_badges institutions={} disabled={} failed={} skipped_system={}",
-                institutions,disabled,failed,skippedSystem);
+        log.info("event=scheduled_job_run job=engagement_daily_badges institutions={} disabled={} failed={} skipped_system={} duration_ms={}",
+                institutions,disabled,failed,skippedSystem,(System.nanoTime()-startedAt)/1_000_000);
     }
 
     boolean materializeIfEnabled(InstitutionZone institution,LocalDate day,ZoneId zone,UUID systemActor) {
