@@ -223,7 +223,7 @@ public class StaffPayoutBankAccountService {
         RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
         List<AdminBankAccountView> rows=jdbc.query("""
                 SELECT sp.staff_profile_id,sp.staff_code,sp.full_name,b.account_holder_name,b.bank_name,
-                       b.ifsc_code,right(b.account_number,4) AS account_last4,b.effective_from
+                       b.ifsc_code,COALESCE(b.account_number_last4,right(b.account_number,4)) AS account_last4,b.effective_from
                   FROM app.payroll_line l
                   JOIN app.payroll_run r ON r.tenant_id=l.tenant_id AND r.institution_id=l.institution_id
                    AND r.payroll_run_id=l.payroll_run_id
