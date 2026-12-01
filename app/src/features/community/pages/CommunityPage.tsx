@@ -286,7 +286,7 @@ export default function CommunityPage() {
         await communityApi.tagGalleryStudent(tenant,institution,created.galleryItemId,studentId);
       setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));
       setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setGalleryStudentTags([]);
-      setSuccess("The gallery photo and selected student tags were saved after the CLEAN file scan. Guardian photo consent was checked for each tag; contact your institution Admin if a permitted tag is missing.");
+      setSuccess("The gallery photo and selected student tags were saved after the CLEAN file scan. Why: every selected student passed the event-audience and guardian-consent checks. Next: review the gallery to confirm the tags appear. Contact your institution Admin if a permitted tag is missing.");
     } catch {
       setError(createdGalleryItemId
         ? "The gallery photo was saved, but one or more student tags were not saved because audience or guardian-consent validation failed. Next: review the gallery, remove unconsented tags and retry. Contact your institution Admin if a permitted tag is missing."
@@ -376,9 +376,9 @@ export default function CommunityPage() {
            <fieldset className="community-student-tag-picker" aria-describedby="community-student-tag-help">
              <legend>Tag students in this post (optional)</legend>
              <p id="community-student-tag-help">Only students in the selected audience are listed. Only first names and class are shown; tags require current guardian photo consent.</p>
-             {studentTagsLoading?<p role="status">Loading students and photo-consent status…</p>:studentTagCandidates.length===0?<p>No active students are available in this audience for tagging.</p>:studentTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+             {studentTagsLoading?<p role="status">Loading students and photo-consent status…</p>:studentTagCandidates.length===0?<p>No active students are available in this audience for tagging. Why: no active enrolment matched the audience. Next: review the audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:studentTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
                <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={selectedStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setSelectedStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
-               <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Photo consent recorded":"No current photo consent — tagging unavailable"}</small></span>
+               <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Photo consent recorded":"No current photo consent — ask a linked guardian to grant consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
              </label>)}
            </fieldset>
           <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {canDirect&&(!canSubmit||direct)?"Publish post":"Submit for approval"} </Button>
@@ -497,9 +497,9 @@ export default function CommunityPage() {
             <fieldset className="community-student-tag-picker" aria-describedby="community-gallery-tag-help">
               <legend>Tag students in this gallery photo (optional)</legend>
               <p id="community-gallery-tag-help">Only students in this event's audience are listed. Only first names and class are shown; tags require current guardian gallery-photo consent.</p>
-              {galleryTagsLoading?<p role="status">Loading students and photo-consent status…</p>:galleryTagCandidates.length===0?<p>No active students are available in this event audience for tagging.</p>:galleryTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+              {galleryTagsLoading?<p role="status">Loading students and photo-consent status…</p>:galleryTagCandidates.length===0?<p>No active students are available in this event audience for tagging. Why: no active enrolment matched the event audience. Next: review the event audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:galleryTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
                 <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={galleryStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setGalleryStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
-                <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Gallery photo consent recorded":"No current gallery consent — tagging unavailable"}</small></span>
+                <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Gallery photo consent recorded":"No current gallery consent — ask a linked guardian to grant gallery consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
               </label>)}
             </fieldset>
             <Button size="sm" disabled={busy||!galleryFile||!galleryConsent||galleryTagsLoading} onClick={()=>void addGallery()}>Add gallery photo</Button>
