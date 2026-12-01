@@ -48,12 +48,19 @@ BEGIN
   IF TG_OP='UPDATE'
      AND TG_TABLE_NAME='staff_payout_bank_revision'
      AND current_setting('app.bank_encryption_backfill',true)='on'
-     AND OLD.account_number IS NOT NULL
      AND NEW.account_number IS NULL
-     AND OLD.account_number_ciphertext IS NULL
      AND NEW.account_number_ciphertext IS NOT NULL
      AND NEW.account_number_key_id IS NOT NULL
-     AND NEW.account_number_last4=right(OLD.account_number,4)
+     AND (
+       (OLD.account_number IS NOT NULL
+         AND OLD.account_number_ciphertext IS NULL
+         AND NEW.account_number_last4=right(OLD.account_number,4))
+       OR
+       (OLD.account_number IS NULL
+         AND OLD.account_number_ciphertext IS NOT NULL
+         AND NEW.account_number_last4=OLD.account_number_last4
+         AND NEW.account_number_key_id IS DISTINCT FROM OLD.account_number_key_id)
+     )
      AND (to_jsonb(NEW) - ARRAY['account_number','account_number_ciphertext','account_number_key_id','account_number_last4'])
          = (to_jsonb(OLD) - ARRAY['account_number','account_number_ciphertext','account_number_key_id','account_number_last4']) THEN
     RETURN NEW;
@@ -93,8 +100,12 @@ COMMIT;
          account_number_last4=p_last4
    WHERE tenant_id=v_tenant_id
      AND staff_payout_bank_revision_id=p_revision_id
-     AND account_number IS NOT NULL
-     AND account_number_ciphertext IS NULL;
+     AND (
+       (account_number IS NOT NULL AND account_number_ciphertext IS NULL)
+       OR
+       (account_number IS NULL AND account_number_ciphertext IS NOT NULL
+         AND account_number_key_id IS DISTINCT FROM p_key_id)
+     );
   RETURN FOUND;
 END;
 $bank_backfill$;
