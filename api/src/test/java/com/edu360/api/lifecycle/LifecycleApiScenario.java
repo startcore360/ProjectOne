@@ -3,6 +3,7 @@ package com.edu360.api.lifecycle;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -13,14 +14,19 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -1165,6 +1171,16 @@ final class LifecycleApiScenario {
         if (dpoUsername.equalsIgnoreCase(platformOwnerUsername))
             return Outcome.fail(requested.statusCode(), "The configured DPO username is the same as the export requester.",
                     "Configure a distinct DPO account; requester self-approval is forbidden.", "Platform DPO owner");
+
+        HttpResponse<String> requesterDecision = request("POST", "/api/platform/export-requests/" + exportRequestId + "/decision",
+                platformToken, JSON.writeValueAsString(Map.of("decision", "APPROVED",
+                        "remark", "C11 requester self-approval security assertion")), Map.of("If-Match", "\"1\""));
+        boolean requesterRefused = requesterDecision.statusCode() == 401 || requesterDecision.statusCode() == 403;
+        if (!requesterRefused)
+            return Outcome.fail(requesterDecision.statusCode(), "The export requester was not refused when attempting to approve their own request.",
+                    "Enforce TENANT_EXPORT_APPROVE separation and reject requester self-approval in PlatformDataProtectionService.decideExportRequest.",
+                    "C1 Data Protection owner and platform security owner");
+
         String dpoToken = token(PLATFORM_REALM, dpoUsername, dpoPassword);
         HttpResponse<String> dpoRead = request("GET", "/api/platform/export-requests/" + exportRequestId,
                 dpoToken, null, Map.of());
@@ -1178,9 +1194,42 @@ final class LifecycleApiScenario {
         if (!"APPROVED".equalsIgnoreCase(text(approved, "status")))
             return Outcome.fail(decision.statusCode(), "DPO decision response did not become APPROVED.",
                     "Check platform export decision state transition.", "C1 DPO workflow owner");
-        return Outcome.blocked(decision.statusCode(), "Separate DPO approval succeeded, but the controller exposes no export download endpoint and the A5 worker is responsible for generating the archive. Tenant-only archive contents cannot be verified by this API test yet.",
-                "Run the A5 export worker and provide a supported download/read endpoint; then inspect the archive manifest and assert every row belongs to tenantId=" + tenantId + ".",
-                "A5 export worker owner and C1 Data Protection owner");
+
+        long deadline = System.nanoTime() + Duration.ofSeconds(150).toNanos();
+        JsonNode exportStatus = approved;
+        while (System.nanoTime() < deadline) {
+            HttpResponse<String> status = request("GET", "/api/platform/export-requests/" + exportRequestId,
+                    dpoToken, null, Map.of());
+            if (status.statusCode() != 200) return httpOutcome(status, "A5", "DPO export status poll failed.");
+            exportStatus = JSON.readTree(status.body());
+            String state = text(exportStatus, "status");
+            if ("READY".equalsIgnoreCase(state)) break;
+            if ("FAILED".equalsIgnoreCase(state) || "EXPIRED".equalsIgnoreCase(state))
+                return Outcome.fail(status.statusCode(), "Approved tenant export entered terminal status " + state + ".",
+                        "Inspect the A5 export worker and platform audit event; do not bypass tenant scoping.",
+                        "A5 export worker owner and C1 Data Protection owner");
+            Thread.sleep(3000);
+        }
+        if (!"READY".equalsIgnoreCase(text(exportStatus, "status")))
+            return Outcome.blocked(200, "The DPO approved the request, but the scheduled A5 export worker did not make it READY within 150 seconds. Current status="
+                    + text(exportStatus, "status"),
+                    "Confirm ExportJob is enabled and its scheduled poll has run; rerun step 18 after the export is READY.",
+                    "A5 export worker owner and C1 Data Protection owner");
+
+        HttpResponse<byte[]> archive = requestBytes("GET", "/api/platform/export-requests/" + exportRequestId + "/download",
+                dpoToken, Map.of());
+        if (archive.statusCode() != 200) return Outcome.fail(archive.statusCode(),
+                "READY export could not be downloaded through PlatformExportController.",
+                "Check the 24-hour export download window and file-storage reference.", "C1 Data Protection owner");
+        String verification = verifyTenantExportArchive(archive.body(), tenantId);
+        if (verification.startsWith("FAIL:"))
+            return Outcome.fail(archive.statusCode(), verification.substring(5),
+                    "Correct the A5 archive builder so every app-table row and document belongs only to the requested tenant.",
+                    "A5 export archive owner and C1 Data Protection owner");
+        return Outcome.pass(archive.statusCode(), "exportRequestId=" + exportRequestId
+                + "; requesterSelfApprovalRefused=true; dpoUser=" + dpoUsername
+                + "; dpoDecision=APPROVED; exportStatus=READY; archiveBytes=" + archive.body().length
+                + "; " + verification);
     }
 
     private Outcome runPayrollWithSecondApprover() throws Exception {
@@ -1688,6 +1737,101 @@ final class LifecycleApiScenario {
         String accessToken = text(JSON.readTree(response.body()), "access_token");
         if (blank(accessToken)) throw new IOException("Keycloak response omitted access_token");
         return accessToken;
+    }
+
+    private HttpResponse<byte[]> requestBytes(String method, String path, String bearer,
+            Map<String, String> headers) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create(API + path))
+                .header("Accept", "application/zip");
+        if (!blank(bearer)) builder.header("Authorization", "Bearer " + bearer);
+        headers.forEach(builder::header);
+        builder.method(method, HttpRequest.BodyPublishers.noBody());
+        return HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private String verifyTenantExportArchive(byte[] archiveBytes, String expectedTenantId) throws Exception {
+        Set<String> entryNames = new HashSet<>();
+        List<String> manifestDocumentPaths = new ArrayList<>();
+        int tenantScopedTables = 0;
+        int tenantRows = 0;
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archiveBytes), StandardCharsets.UTF_8)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName();
+                entryNames.add(name);
+                byte[] bytes = zip.readAllBytes();
+                if (name.endsWith(".csv") && !name.equals("documents_manifest.csv")) {
+                    List<List<String>> records = parseCsvRecords(new String(bytes, StandardCharsets.UTF_8));
+                    if (records.isEmpty()) return "FAIL:Export table CSV " + name + " is empty.";
+                    int tenantColumn = records.get(0).indexOf("tenant_id");
+                    if (tenantColumn < 0) return "FAIL:Export table CSV " + name + " has no tenant_id column to verify isolation.";
+                    tenantScopedTables++;
+                    for (int row = 1; row < records.size(); row++) {
+                        List<String> values = records.get(row);
+                        if (tenantColumn >= values.size() || !expectedTenantId.equals(values.get(tenantColumn)))
+                            return "FAIL:Export table CSV " + name + " contains a row whose tenant_id is not " + expectedTenantId + ".";
+                        tenantRows++;
+                    }
+                } else if (name.equals("documents_manifest.csv")) {
+                    List<List<String>> records = parseCsvRecords(new String(bytes, StandardCharsets.UTF_8));
+                    if (!records.isEmpty()) {
+                        int pathColumn = records.get(0).indexOf("archive_path");
+                        if (pathColumn < 0) return "FAIL:documents_manifest.csv omitted archive_path.";
+                        for (int row = 1; row < records.size(); row++) {
+                            if (pathColumn >= records.get(row).size()) return "FAIL:Document manifest row omitted archive_path.";
+                            String documentPath = records.get(row).get(pathColumn);
+                            if (!documentPath.startsWith("documents/"))
+                                return "FAIL:Document manifest contains an archive path outside documents/.";
+                            manifestDocumentPaths.add(documentPath);
+                        }
+                    }
+                }
+            }
+        }
+        if (tenantScopedTables == 0 || tenantRows == 0)
+            return "FAIL:Export ZIP contained no tenant-scoped table rows to verify.";
+        Set<String> actualDocumentPaths = new HashSet<>();
+        for (String name : entryNames) if (name.startsWith("documents/")) actualDocumentPaths.add(name);
+        if (!actualDocumentPaths.equals(new HashSet<>(manifestDocumentPaths)))
+            return "FAIL:Export document files do not exactly match the tenant-filtered documents manifest.";
+        if (!entryNames.contains("data_dictionary.md") || !entryNames.contains("documents_manifest.csv"))
+            return "FAIL:Export ZIP is missing its data dictionary or document manifest.";
+        return "tenantScopedTables=" + tenantScopedTables + "; tenantRowsVerified=" + tenantRows
+                + "; documentFilesVerified=" + actualDocumentPaths.size() + "; tenantIdOnly=true";
+    }
+
+    private static List<List<String>> parseCsvRecords(String csv) {
+        List<List<String>> records = new ArrayList<>();
+        List<String> row = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < csv.length(); i++) {
+            char ch = csv.charAt(i);
+            if (ch == '"') {
+                if (quoted && i + 1 < csv.length() && csv.charAt(i + 1) == '"') {
+                    cell.append('"');
+                    i++;
+                } else {
+                    quoted = !quoted;
+                }
+            } else if (ch == ',' && !quoted) {
+                row.add(cell.toString());
+                cell.setLength(0);
+            } else if ((ch == '\n' || ch == '\r') && !quoted) {
+                if (ch == '\r' && i + 1 < csv.length() && csv.charAt(i + 1) == '\n') i++;
+                row.add(cell.toString());
+                cell.setLength(0);
+                if (!(row.size() == 1 && row.get(0).isEmpty())) records.add(row);
+                row = new ArrayList<>();
+            } else {
+                cell.append(ch);
+            }
+        }
+        if (cell.length() > 0 || !row.isEmpty()) {
+            row.add(cell.toString());
+            records.add(row);
+        }
+        return records;
     }
 
     private HttpResponse<String> request(String method, String path, String bearer, String body,
