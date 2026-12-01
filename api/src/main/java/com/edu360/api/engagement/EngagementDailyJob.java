@@ -385,7 +385,7 @@ public class EngagementDailyJob {
                    true,count(*),count(*),0,0
               FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND sub.status='GRADED'
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND sub.status='GRADED'
                AND (sub.graded_at AT TIME ZONE ?)::date=?
              GROUP BY a.created_by_user_id
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
@@ -416,7 +416,7 @@ public class EngagementDailyJob {
                      count(sub.submission_id) FILTER(WHERE sub.status='GRADED')::integer AS graded
                 FROM app.assignment a
                 JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.assignment_id=a.assignment_id
-               WHERE a.tenant_id=? AND a.institution_id=? AND a.status IN ('PUBLISHED','CLOSED')
+               WHERE a.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.status IN ('PUBLISHED','CLOSED')
                  AND (sub.submitted_at AT TIME ZONE ?)::date>=date_trunc('week',?::date)::date
                  AND (sub.submitted_at AT TIME ZONE ?)::date<=?
                GROUP BY a.created_by_user_id
