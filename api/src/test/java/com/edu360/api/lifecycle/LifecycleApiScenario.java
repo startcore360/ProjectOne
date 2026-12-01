@@ -43,7 +43,8 @@ final class LifecycleApiScenario {
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
     private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId;
-    private Integer tenantRowVersion;
+    private Integer tenantRowVersion, tenantStudentLimit;
+    private String platformOwnerUsername;
     private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
 
     private LifecycleApiScenario(String type) { this.type = type; }
@@ -66,6 +67,10 @@ final class LifecycleApiScenario {
         step(12, "Take the first attendance register", List.of(7, 10), this::recordFirstAttendance);
         step(13, "Assign first student invoice and record payment checkout", List.of(7, 11), this::createFirstStudentInvoiceAndPayment);
         step(14, "Create, approve and publish the first notice", List.of(5, 11), this::publishFirstNotice);
+        step(15, "Suspend tenant and prove tenant users receive a plain refusal", List.of(14), this::suspendTenantAndAssertRefusal);
+        step(16, "Renew tenant subscription", List.of(14), this::renewTenant);
+        step(17, "Reach the plan student limit and refuse the next student", List.of(7, 15), this::assertStudentPlanLimit);
+        step(18, "Request export, require separate DPO approval and verify tenant-only export", List.of(15), this::requestAndApproveTenantExport);
         blocked(11, "Set up fees and require a different second approver", "C8",
                 "Needs fee heads/structure and a separately provisioned second approver. The first Admin must never approve their own setup.");
         blocked(12, "Record first attendance", "C6",
@@ -74,14 +79,6 @@ final class LifecycleApiScenario {
                 "Needs fee structure and student enrollment, followed by the tenant fee invoice/payment workflow.");
         blocked(14, "Publish first notice", "C18",
                 "Needs institution and a supported audience created through the notice-bulletin API.");
-        blocked(15, "Suspend tenant and prove tenant users receive a plain refusal", "C1",
-                "Must run after tenant workflows; requires current ETag and tenant token to verify suspension refusal.");
-        blocked(16, "Renew tenant", "C1",
-                "Needs verified renewal invoice/payment and approval contract; no renewal state is simulated.");
-        blocked(17, "Reach plan student limit and refuse the next student", "C1/C4",
-                "Needs a low-limit plan and real student creates up to the limit, followed by one additional HTTP create.");
-        blocked(18, "Request tenant export, require separate DPO approval and verify tenant-only data", "C1",
-                "Needs a separate Data Protection Officer token, export decision workflow and inspection of the generated export.");
         blocked(19, "Run payroll with a second approver and generate staff payslip", "C3",
                 "Needs staff salary assignments, payroll draft/submit/approve/lock and an independent approver identity.");
         blocked(20, "Preview and apply year-end promotion; refuse undo after attendance", "C15",
@@ -147,6 +144,7 @@ final class LifecycleApiScenario {
                 "Platform Owner credentials are not configured; no request was sent.",
                 "Set EDU360_C11_PLATFORM_OWNER_USERNAME and EDU360_C11_PLATFORM_OWNER_PASSWORD for the local Product Owner account.",
                 "Platform environment owner");
+        platformOwnerUsername = username;
         platformToken = token(PLATFORM_REALM, username, password);
         HttpResponse<String> plans = request("GET", "/api/platform/plans", platformToken, null, Map.of());
         if (plans.statusCode() != 200) return httpOutcome(plans, "C1", "Could not read platform plan catalogue.");
@@ -155,14 +153,14 @@ final class LifecycleApiScenario {
             return Outcome.fail(plans.statusCode(), "Plan catalogue response did not contain planId.",
                     "Check local platform plan data; do not create a tenant without a plan.", "C1 owner");
 
-        JsonNode selectedPlan = planList.get(0);
         String planWord = type.equals("SCHOOL") ? "school" : "college";
-        for (JsonNode candidate : planList) {
-            if (candidate.hasNonNull("planName") && candidate.get("planName").asText().toLowerCase().contains(planWord)) {
-                selectedPlan = candidate;
-                break;
-            }
-        }
+        List<JsonNode> matchingPlans = new ArrayList<>();
+        for (JsonNode candidate : planList)
+            if (candidate.hasNonNull("planName") && candidate.get("planName").asText().toLowerCase().contains(planWord))
+                matchingPlans.add(candidate);
+        JsonNode selectedPlan = matchingPlans.isEmpty() ? planList.get(0) : matchingPlans.stream()
+                .min(java.util.Comparator.comparingInt(p -> p.path("maxStudents").asInt(Integer.MAX_VALUE))).orElse(planList.get(0));
+        tenantStudentLimit = selectedPlan.path("maxStudents").isNumber() ? selectedPlan.path("maxStudents").asInt() : null;
 
         String compact = runId.toLowerCase().replaceAll("[^a-z0-9]", "");
         subdomain = ("c11-" + (type.equals("SCHOOL") ? "school-" : "college-") + compact).substring(0, 45);
@@ -288,6 +286,8 @@ final class LifecycleApiScenario {
                         "If-Match", tenantRowVersion == null ? "\"1\"" : "\"" + tenantRowVersion + "\""));
         if (activated.statusCode() < 200 || activated.statusCode() >= 300)
             return httpOutcome(activated, "C1", "Tenant activation after leave-approver setup failed.");
+        JsonNode activatedBody = JSON.readTree(activated.body());
+        if (activatedBody.hasNonNull("rowVersion")) tenantRowVersion = activatedBody.get("rowVersion").asInt();
         Outcome structure = createStructure();
         if (!"PASS".equals(structure.status)) return structure;
         return Outcome.pass(activated.statusCode(), "tenantState=" + text(JSON.readTree(activated.body()), "state")
@@ -916,6 +916,122 @@ final class LifecycleApiScenario {
                 + noticeId + "/publish?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
         if (published.statusCode() != 200) return httpOutcome(published, "C18", "First notice publish failed.");
         return Outcome.pass(published.statusCode(), "noticeId=" + noticeId + "; approvedByDifferentUser=true; published=true");
+    }
+
+    private Outcome suspendTenantAndAssertRefusal() throws Exception {
+        HttpResponse<String> suspended = request("POST", "/api/platform/tenants/" + tenantId + "/suspension",
+                platformToken, JSON.writeValueAsString(Map.of("reason", "C11 suspension security assertion")),
+                Map.of("Idempotency-Key", "c11-suspend-" + runId,
+                        "If-Match", tenantRowVersion == null ? "\"1\"" : "\"" + tenantRowVersion + "\""));
+        if (suspended.statusCode() != 200) return httpOutcome(suspended, "C1", "Tenant suspension failed.");
+        JsonNode body = JSON.readTree(suspended.body());
+        if (body.hasNonNull("rowVersion")) tenantRowVersion = body.get("rowVersion").asInt();
+        HttpResponse<String> refused = request("GET", "/api/tenants/" + tenantId + "/dashboard/summary",
+                tenantAdminToken, null, Map.of());
+        boolean plain = refused.statusCode() >= 400 && refused.statusCode() < 500
+                && refused.body().toLowerCase().contains("suspend")
+                && (refused.body().toLowerCase().contains("contact") || refused.body().toLowerCase().contains("admin"));
+        if (!plain) return Outcome.fail(refused.statusCode(), "Suspended tenant user was not refused with a plain suspension message.",
+                "Verify tenant-state enforcement and user-facing error copy. Do not bypass the suspended-state guard.",
+                "C1 platform lifecycle owner and security owner");
+        return Outcome.pass(refused.statusCode(), "tenantState=" + text(body, "state")
+                + "; tenantDashboardRefused=true; plainSuspensionMessage=true; message=" + safe(refused.body()));
+    }
+
+    private Outcome renewTenant() throws Exception {
+        HttpResponse<String> settings = request("GET", "/api/platform/tenants/" + tenantId + "/settings",
+                platformToken, null, Map.of());
+        if (settings.statusCode() != 200) return httpOutcome(settings, "C1", "Tenant renewal settings could not be read.");
+        HttpResponse<String> invoices = request("GET", "/api/platform/invoices?tenantId=" + tenantId,
+                platformToken, null, Map.of());
+        if (invoices.statusCode() != 200) return httpOutcome(invoices, "C1", "Tenant invoice history could not be read.");
+        return Outcome.blocked(settings.statusCode(), "The platform exposes tenant settings and invoice history, but no HTTP action to trigger renewal was found. PlatformTenantRenewalJob.scheduledDailyRenewal calls PlatformTenantRenewalService.processDueRenewals on a schedule; C11 cannot call that service directly.",
+                "Provide a supported renewal API or arrange the documented scheduled renewal execution in the local stack, then assert nextRenewalAt advances after a paid renewal-period invoice.",
+                "C1 platform billing/renewal owner");
+    }
+
+    private Outcome assertStudentPlanLimit() throws Exception {
+        if (tenantStudentLimit == null || tenantStudentLimit < 1 || tenantStudentLimit > 5)
+            return Outcome.blocked("The selected plan's maxStudents limit is not available or exceeds the safe C11 fixture ceiling of five.",
+                    "Provide a low-cap plan fixture (maxStudents <= 5) for this tenant or a supported tenant-only plan override; C11 will not alter a global plan.",
+                    "C1 plan owner and C4 student-onboarding owner");
+        HttpResponse<String> directory = request("GET", "/api/tenants/" + tenantId + "/institutions/"
+                + institutionId + "/students", tenantAdminToken, null, Map.of());
+        if (directory.statusCode() != 200) return httpOutcome(directory, "C4", "Student directory count failed.");
+        JsonNode students = JSON.readTree(directory.body());
+        if (!students.isArray()) return Outcome.fail(directory.statusCode(), "Student directory response was not an array.",
+                "Check StudentDetailsController.directory response.", "C4 owner");
+        int count = students.size();
+        while (count < tenantStudentLimit) {
+            Map<String,Object> next = new LinkedHashMap<>();
+            next.put("institutionId", institutionId);
+            next.put("fullName", "C11 Limit Student " + count);
+            next.put("admissionDate", LocalDate.now().toString());
+            next.put("sectionId", sectionId);
+            next.put("academicSessionId", academicSessionId);
+            next.put("createLogin", false);
+            next.put("rollNumber", "C11-LIMIT-" + count);
+            next.put("admissionNumber", "C11-LIMIT-" + runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 6) + count);
+            HttpResponse<String> add = request("POST", "/api/tenants/" + tenantId + "/students",
+                    tenantAdminToken, JSON.writeValueAsString(next), Map.of());
+            if (add.statusCode() != 201) return Outcome.blocked(add.statusCode(),
+                    "The plan's reported maxStudents was " + tenantStudentLimit + " but the directory contained " + count
+                            + " records; filling the remaining seats was refused before reaching the limit.",
+                    "Check plan quota semantics and import-created student count, then rerun step 17.", "C1/C4 owners");
+            count++;
+        }
+        Map<String,Object> extra = new LinkedHashMap<>();
+        extra.put("institutionId", institutionId);
+        extra.put("fullName", "C11 Over Limit Student");
+        extra.put("admissionDate", LocalDate.now().toString());
+        extra.put("sectionId", sectionId);
+        extra.put("academicSessionId", academicSessionId);
+        extra.put("createLogin", false);
+        extra.put("rollNumber", "C11-OVER");
+        extra.put("admissionNumber", "C11-OVER-" + runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 8));
+        HttpResponse<String> denied = request("POST", "/api/tenants/" + tenantId + "/students",
+                tenantAdminToken, JSON.writeValueAsString(extra), Map.of());
+        boolean limitMessage = denied.statusCode() >= 400 && denied.statusCode() < 500
+                && (denied.body().toLowerCase().contains("limit") || denied.body().toLowerCase().contains("quota"));
+        if (!limitMessage) return Outcome.fail(denied.statusCode(), "The next student was not refused with a plan-limit message at maxStudents=" + tenantStudentLimit + ".",
+                "Check TenantQuotaService.checkStudentCapacity and the selected plan limit.", "C1 platform quota owner and C4 student owner");
+        return Outcome.pass(denied.statusCode(), "studentCountAtLimit=" + count + "; maxStudents=" + tenantStudentLimit
+                + "; nextStudentRefused=true; message=" + safe(denied.body()));
+    }
+
+    private Outcome requestAndApproveTenantExport() throws Exception {
+        HttpResponse<String> requested = request("POST", "/api/platform/tenants/" + tenantId + "/export",
+                platformToken, null, Map.of("Idempotency-Key", "c11-export-" + runId));
+        if (requested.statusCode() != 200) return httpOutcome(requested, "C1", "Tenant export request failed.");
+        JsonNode requestBody = JSON.readTree(requested.body());
+        exportRequestId = text(requestBody, "exportRequestId");
+        if (blank(exportRequestId)) return Outcome.fail(requested.statusCode(), "Export response omitted exportRequestId.",
+                "Check ExportRequestResponse.", "C1 owner");
+        String dpoUsername = System.getenv("EDU360_C11_DPO_USERNAME");
+        String dpoPassword = System.getenv("EDU360_C11_DPO_PASSWORD");
+        if (blank(dpoUsername) || blank(dpoPassword))
+            return Outcome.blocked(requested.statusCode(), "Export request was created, but a separate DPO platform identity is not configured for the approval step.",
+                    "Set EDU360_C11_DPO_USERNAME and EDU360_C11_DPO_PASSWORD to a different local Data Protection Officer account; do not use the requester identity.",
+                    "Platform Data Protection Officer and C1 owner");
+        if (dpoUsername.equalsIgnoreCase(platformOwnerUsername))
+            return Outcome.fail(requested.statusCode(), "The configured DPO username is the same as the export requester.",
+                    "Configure a distinct DPO account; requester self-approval is forbidden.", "Platform DPO owner");
+        String dpoToken = token(PLATFORM_REALM, dpoUsername, dpoPassword);
+        HttpResponse<String> dpoRead = request("GET", "/api/platform/export-requests/" + exportRequestId,
+                dpoToken, null, Map.of());
+        if (dpoRead.statusCode() != 200) return httpOutcome(dpoRead, "C1", "DPO could not read the export request.");
+        int version = JSON.readTree(dpoRead.body()).path("rowVersion").asInt(1);
+        HttpResponse<String> decision = request("POST", "/api/platform/export-requests/" + exportRequestId + "/decision",
+                dpoToken, JSON.writeValueAsString(Map.of("decision", "APPROVED",
+                        "remark", "C11 tenant-only export approval")), Map.of("If-Match", "\"" + version + "\""));
+        if (decision.statusCode() != 200) return httpOutcome(decision, "C1", "Separate DPO export approval failed.");
+        JsonNode approved = JSON.readTree(decision.body());
+        if (!"APPROVED".equalsIgnoreCase(text(approved, "status")))
+            return Outcome.fail(decision.statusCode(), "DPO decision response did not become APPROVED.",
+                    "Check platform export decision state transition.", "C1 DPO workflow owner");
+        return Outcome.blocked(decision.statusCode(), "Separate DPO approval succeeded, but the controller exposes no export download endpoint and the A5 worker is responsible for generating the archive. Tenant-only archive contents cannot be verified by this API test yet.",
+                "Run the A5 export worker and provide a supported download/read endpoint; then inspect the archive manifest and assert every row belongs to tenantId=" + tenantId + ".",
+                "A5 export worker owner and C1 Data Protection owner");
     }
 
     private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
