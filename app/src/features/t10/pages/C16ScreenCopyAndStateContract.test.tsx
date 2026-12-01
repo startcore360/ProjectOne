@@ -39,5 +39,12 @@ describe("C16 screen copy and state contract", () => {
       expect(source).toContain("Principal");
       expect(source).toContain("Dean or HOD");
     }
+    const discipline = readFileSync(resolve(process.cwd(), screens[7][1]), "utf8");
+    expect(grievances).toContain("categoryLabel(c.category)");
+    expect(discipline).toContain("severityLabel(row.severity)");
+    expect(grievances).not.toContain("{c.category}");
+    expect(discipline).not.toContain("{row.severity}");
+    expect(grievances).not.toMatch(/\{(?:row|selected)\.(?:grievanceCaseId|institutionId|accusedUserId)\}/);
+    expect(discipline).not.toMatch(/\{(?:row|selected)\.(?:incidentId|studentId|institutionId)\}/);
   });
 });
