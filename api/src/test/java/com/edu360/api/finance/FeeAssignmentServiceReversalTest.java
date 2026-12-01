@@ -70,6 +70,9 @@ class FeeAssignmentServiceReversalTest {
         assertThat(service.postReversalCredit(tenant, "LIBRARY_FINE", source, reference, actor)).isTrue();
         assertThat(service.postReversalCredit(tenant, "LIBRARY_FINE", source, reference, actor)).isTrue();
 
-        verify(jdbc, times(2)).update(anyString(), any(MapSqlParameterSource.class));
+        ArgumentCaptor<MapSqlParameterSource> updates = ArgumentCaptor.forClass(MapSqlParameterSource.class);
+        verify(jdbc, times(2)).update(anyString(), updates.capture());
+        assertThat(updates.getAllValues().get(0).getValue("ledgerId")).isEqualTo(reversalLedgerId);
+        assertThat(updates.getAllValues().get(0).getValue("narrative")).isEqualTo("Library fine waiver reversal");
     }
 }
