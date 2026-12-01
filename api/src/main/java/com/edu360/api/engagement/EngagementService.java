@@ -18,6 +18,7 @@ import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.guardian.GuardianLinkService;
 import com.edu360.api.identity.StudentProfile;
 import com.edu360.api.identity.StudentProfileRepository;
+import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
@@ -150,9 +151,9 @@ public class EngagementService {
         }
         UUID institutionId=(UUID)enrollment.get("institution_id");
         UUID sectionId=(UUID)enrollment.get("section_id");
-        if ("SCHOOL".equals(enrollment.get("institution_type"))
+        if (actor.userType()==UserType.STUDENT && "SCHOOL".equals(enrollment.get("institution_type"))
                 && !Boolean.TRUE.equals(enrollment.get("student_login_enabled"))) {
-            throw new UnauthorizedException("Student portal access is turned off for this Class. Contact your School Admin.");
+            return null;
         }
         if (!isEnabled(tenantId,institutionId)) return null;
         permissions.authorize(new RbacPrincipal(tenantId,actor.userAccountId()),"ATTENDANCE_VIEW_OWN",
