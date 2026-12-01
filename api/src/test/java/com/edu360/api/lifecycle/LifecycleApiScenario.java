@@ -1203,8 +1203,7 @@ final class LifecycleApiScenario {
             if (sameClassSection.statusCode() != 201) return httpOutcome(sameClassSection, "C2", "Next-year same-class section creation failed.");
             HttpResponse<String> nextClass = request("POST", "/api/tenants/" + tenantId + "/institutions/"
                     + institutionId + "/classes", tenantAdminToken,
-                    JSON.writeValueAsString(Map.of("className", "C11 Next Class", "displayOrder", 2,
-                            "studentLoginEnabled", true)), Map.of());
+                    JSON.writeValueAsString(Map.of("className", "C11 Next Class", "displayOrder", 2)), Map.of());
             if (nextClass.statusCode() != 201) return httpOutcome(nextClass, "C2", "Next school class creation failed.");
             String nextClassId = text(JSON.readTree(nextClass.body()), "classId");
             HttpResponse<String> nextSection = request("POST", "/api/tenants/" + tenantId + "/institutions/"
@@ -1218,7 +1217,7 @@ final class LifecycleApiScenario {
                     JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "semesterId", semesterId,
                             "sectionName", "C11-A", "capacity", 30)), Map.of());
             if (sameSemesterSection.statusCode() != 201) return httpOutcome(sameSemesterSection, "C2", "Next-year same-semester section creation failed.");
-            HttpResponse<String> nextSemester = request("POST", "/api/tenants/" + tenantId + "/program-years/"
+            HttpResponse<String> nextSemester = request("POST", "/api/tenants/" + tenantId + "/institutions/" + institutionId + "/program-years/"
                     + programYearId + "/semesters", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("semesterNumber", 2, "label", "Semester 2",
                             "startDate", LocalDate.now().plusDays(366).toString(),
@@ -1287,7 +1286,12 @@ final class LifecycleApiScenario {
         attendance.put("entries", entries);
         HttpResponse<String> marked = request("POST", "/api/tenants/" + tenantId + "/attendance/sessions",
                 tenantAdminToken, JSON.writeValueAsString(attendance), Map.of());
-        if (marked.statusCode() != 201) return httpOutcome(marked, "C6", "New-year attendance creation failed.");
+        if (marked.statusCode() != 201) {
+            if (marked.statusCode() == 400 && marked.body().toLowerCase().contains("future"))
+                return Outcome.blocked(marked.statusCode(), "Promotion was applied, but C6 refused target-session attendance because the target academic session starts in the future.",
+                        "Provide a test-clock/attendance simulation for the target session, then rerun the post-attendance promotion undo guard.", "C6/C15 owners");
+            return httpOutcome(marked, "C6", "New-year attendance creation failed.");
+        }
         HttpResponse<String> undo = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/undo", tenantAdminToken, null, Map.of());
         if (undo.statusCode() >= 400 && undo.statusCode() < 500
@@ -1430,7 +1434,7 @@ final class LifecycleApiScenario {
         JsonNode templateRows = JSON.readTree(templates.body());
         if (templateRows.isArray()) for (JsonNode template : templateRows)
             if ("TRANSFER_CERTIFICATE".equalsIgnoreCase(text(template, "type"))) {
-                templateId = text(template, "templateId"); break;
+                templateId = text(template, "certificateTemplateId"); break;
             }
         if (blank(templateId)) {
             HttpResponse<String> createdTemplate = request("POST", base + "/templates?institutionId=" + institutionId,
@@ -1438,7 +1442,7 @@ final class LifecycleApiScenario {
                             "name", "C11 Transfer Certificate", "templateHtml",
                             "<html><body><h1>Transfer Certificate</h1><p>{{studentName}}</p></body></html>")), Map.of());
             if (createdTemplate.statusCode() != 201) return httpOutcome(createdTemplate, "C9", "Transfer-certificate template creation failed.");
-            templateId = text(JSON.readTree(createdTemplate.body()), "templateId");
+            templateId = text(JSON.readTree(createdTemplate.body()), "certificateTemplateId");
         }
         if (blank(templateId)) return Outcome.fail(200, "Transfer-certificate template response omitted templateId.",
                 "Check CertificateService.Template response.", "C9 owner");
