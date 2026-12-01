@@ -221,7 +221,8 @@ final class LifecycleApiScenario {
         boolean refused = probe.statusCode() >= 400 && probe.statusCode() < 500;
         boolean plainMessage = probe.body().contains("Tenant activation refused")
                 && probe.body().toLowerCase().contains("principal")
-                && probe.body().toLowerCase().contains("approver");
+                && probe.body().toLowerCase().contains("approver")
+                && probe.body().toLowerCase().contains("configure an active leave approver");
         String finding = refused && plainMessage && principalMissing && ownerAndActionPresent ? "PASS" : "FAIL";
         String fields = "invoiceId=" + invoiceId + "; preAdminActivationHttp=" + probe.statusCode()
                 + "; productFinding=" + finding + "; plainMessage=" + plainMessage
@@ -418,7 +419,7 @@ final class LifecycleApiScenario {
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "roomNumber", "C11-ROOM", "building", "C11", "capacity", 30, "roomType", "LECTURE_HALL")), Map.of());
         if (room.statusCode() != 201) return httpOutcome(room, "C6", "Timetable room creation failed.");
-        roomId = text(JSON.readTree(room.body()), "roomId");
+        roomId = text(JSON.readTree(room.body()), "room_id");
         Map<String,Object> slot = new LinkedHashMap<>();
         slot.put("institutionId", institutionId);
         slot.put("sectionId", sectionId);
@@ -433,8 +434,7 @@ final class LifecycleApiScenario {
         HttpResponse<String> createdSlot = request("POST", "/api/tenants/" + tenantId + "/timetable/slots",
                 tenantAdminToken, JSON.writeValueAsString(slot), Map.of());
         if (createdSlot.statusCode() != 201) return httpOutcome(createdSlot, "C6", "Timetable draft slot creation failed.");
-        timetableSlotId = text(JSON.readTree(createdSlot.body()), "timetableSlotId");
-        if (blank(timetableSlotId)) timetableSlotId = text(JSON.readTree(createdSlot.body()), "slotId");
+        timetableSlotId = text(JSON.readTree(createdSlot.body()), "timetable_slot_id");
         HttpResponse<String> published = request("POST", "/api/tenants/" + tenantId + "/timetable/slots/"
                 + timetableSlotId + "/publish?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
         if (published.statusCode() != 200) return httpOutcome(published, "C6", "Timetable slot publish failed.");
@@ -895,9 +895,41 @@ final class LifecycleApiScenario {
             return Outcome.blocked(checkout.statusCode(), "Student invoice was created, but payment checkout could not be started.",
                     "Configure a local payment-provider test credential or use the documented sandbox callback to complete payment.",
                     "C8 payment integration owner");
-        return Outcome.pass(checkout.statusCode(), "studentFeeAccountId=" + studentFeeAccountId
-                + "; studentInstallmentId=" + checkoutInstallment + "; paymentId="
-                + text(JSON.readTree(checkout.body()), "paymentId") + "; checkoutCreated=true");
+        JsonNode checkoutBody = JSON.readTree(checkout.body());
+        String paymentId = text(checkoutBody, "paymentId");
+        String providerOrderId = text(checkoutBody, "providerOrderId");
+        String webhookSecret = System.getenv("EDU360_C11_RAZORPAY_WEBHOOK_SECRET");
+        if (blank(webhookSecret))
+            return Outcome.blocked(checkout.statusCode(), "Checkout was created but no local Razorpay webhook secret was supplied to sign a deterministic payment.captured event.",
+                    "Set EDU360_C11_RAZORPAY_WEBHOOK_SECRET to the same local institution webhook secret configured in the payment gateway credentials resolver.",
+                    "C8 payment integration owner");
+        if (blank(paymentId) || blank(providerOrderId))
+            return Outcome.fail(checkout.statusCode(), "Checkout response omitted paymentId or providerOrderId.",
+                    "Check CheckoutResponse.", "C8 payment integration owner");
+        long amountMinor = checkoutBody.path("amount").decimalValue().movePointRight(2).longValueExact();
+        Map<String,Object> entity = new LinkedHashMap<>();
+        entity.put("id", "pay_c11_" + runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase());
+        entity.put("order_id", providerOrderId);
+        entity.put("amount", amountMinor);
+        entity.put("currency", "INR");
+        entity.put("notes", Map.of("institution_id", institutionId, "payment_id", paymentId));
+        String eventId = "evt_c11_" + runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        String rawEvent = JSON.writeValueAsString(Map.of("event", "payment.captured",
+                "payload", Map.of("payment", Map.of("entity", entity))));
+        String signature = hmacSha256Hex(webhookSecret, rawEvent);
+        HttpResponse<String> webhook = request("POST", "/api/webhooks/payments/" + tenantId + "/razorpay",
+                null, rawEvent, Map.of("X-Razorpay-Signature", signature, "X-Razorpay-Event-Id", eventId));
+        if (webhook.statusCode() == 401)
+            return Outcome.blocked(webhook.statusCode(), "The signed payment.captured webhook was rejected by the local credential resolver; the supplied test secret did not match the institution webhook secret.",
+                    "Use the exact secret configured for this tenant/institution and rerun step 13.", "C8 payment integration owner");
+        if (webhook.statusCode() != 200) return httpOutcome(webhook, "C8", "Payment reconciliation webhook failed.");
+        HttpResponse<String> receipt = request("GET", "/api/tenants/" + tenantId + "/payments/" + paymentId + "/receipt",
+                studentToken, null, Map.of());
+        if (receipt.statusCode() != 200) return httpOutcome(receipt, "C8", "Paid invoice receipt could not be read.");
+        return Outcome.pass(receipt.statusCode(), "studentFeeAccountId=" + studentFeeAccountId
+                + "; invoiceId=" + checkoutInstallment + "; paymentId=" + paymentId
+                + "; webhookOutcome=" + text(JSON.readTree(webhook.body()), "outcome")
+                + "; receipt=PASS; paidAmountMinor=" + amountMinor);
     }
 
     private Outcome ensurePrincipalToken() throws Exception {
@@ -1499,6 +1531,12 @@ final class LifecycleApiScenario {
                     "Check C8FeeAccountExtraChargeAdapter idempotency using LIBRARY_FINE and fineId.", "C8/C18 owners");
         return Outcome.pass(ledger2.statusCode(), "circulationId=" + libraryCirculationId + "; fineId=" + libraryFineId
                 + "; fineAssessed=" + fineAssessed + "; feePostingStatus=POSTED; ledgerNarrativeCount=1 on both reads");
+    }
+
+    private String hmacSha256Hex(String secret, String rawBody) throws Exception {
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return java.util.HexFormat.of().formatHex(mac.doFinal(rawBody.getBytes(StandardCharsets.UTF_8)));
     }
 
     private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
