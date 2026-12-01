@@ -111,7 +111,7 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
   return <Panel title={title} description="SMALL STEPS, STEADY PROGRESS · JUST YOUR OWN ACTIVITY">
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}
-    {!loading && !error && empty && <div className="app-dashboard__data-status" role="status">
+    {!loading && !error && data && empty && <div className="app-dashboard__data-status" role="status">
       <strong>Start your first streak today</strong>
       <p>Every positive step counts. Your progress will appear here as your school records are updated.</p>
       <div className="app-engagement__lower">
