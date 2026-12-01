@@ -44,7 +44,7 @@ public class DispatchWorker {
                         "ALL",Set.of(),null,null);
                 drainTenant();
             } catch(Exception ex) {
-                log.error("Dispatch worker failed for tenant {}",tenant.getTenantId(),ex);
+                log.error("event=dispatch_worker status=failed; check dispatch provider, queue state and tenant routing. Contact Communications Operations.");
             } finally {
                 TenantContext.clear();
             }
@@ -128,7 +128,6 @@ public class DispatchWorker {
         });
     }
     private String safeReason(Exception ex) {
-        String value=ex.getMessage()==null?ex.getClass().getSimpleName():ex.getMessage();
-        return value.length()>500?value.substring(0,500):value;
+        return "Message delivery could not be completed. Check provider health and contact Communications Operations.";
     }
 }
