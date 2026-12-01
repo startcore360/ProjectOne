@@ -128,7 +128,7 @@ describe("C19 engagement panels", () => {
   });
 
   it("keeps progress animation opt-in to users who have not requested reduced motion", () => {
-    expect(engagementStyles).toMatch(/@media\\s*\\(prefers-reduced-motion:\\s*no-preference\\)[\\s\\S]*?\\.app-engagement__ring-value[\\s\\S]*?transition:/);
+    expect(engagementStyles).toMatch(/@media\s*\(prefers-reduced-motion:\s*no-preference\)[\s\S]*?\.app-engagement__ring-value[\s\S]*?transition:/);
   });
 
   it("explains the feature-off setting and submits the institution switch", async () => {
