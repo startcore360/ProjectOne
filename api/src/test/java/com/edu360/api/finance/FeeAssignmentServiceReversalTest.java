@@ -3,6 +3,7 @@ package com.edu360.api.finance;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -28,6 +29,7 @@ class FeeAssignmentServiceReversalTest {
         JdbcTemplate underlying = mock(JdbcTemplate.class);
         when(jdbc.getJdbcTemplate()).thenReturn(underlying);
         doNothing().when(underlying).execute(anyString());
+        when(underlying.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
 
         UUID tenant = UUID.randomUUID();
         UUID sourceLedger = UUID.randomUUID();
@@ -45,11 +47,11 @@ class FeeAssignmentServiceReversalTest {
         when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(ResultSetExtractor.class)))
                 .thenAnswer(invocation -> {
                     String sql = invocation.getArgument(0);
-                    if (sql.contains("SELECT ledger_entry_id")) {
+                    if (sql.contains("SELECT le.ledger_entry_id")) {
                         return Map.of("ledgerId", sourceLedger, "institutionId", institution,
                                 "accountId", account, "sessionId", session,
                                 "amount", new BigDecimal("25.00"), "currency", "INR",
-                                "feeHeadId", feeHead, "installmentId", installment, "direction", "DEBIT");
+                                "feeHeadId", feeHead, "installmentId", installment, "direction", "DEBIT", "installmentStatus", "UNPAID");
                     }
                     if (sql.contains("SELECT narrative")) {
                         return priorChecks.incrementAndGet() == 1 ? null : Map.of("narrative", reversalNarrative);
@@ -64,6 +66,6 @@ class FeeAssignmentServiceReversalTest {
         assertThat(service.postReversalCredit(tenant, "LIBRARY_FINE", source, reference, actor)).isTrue();
         assertThat(service.postReversalCredit(tenant, "LIBRARY_FINE", source, reference, actor)).isTrue();
 
-        verify(jdbc, times(1)).update(anyString(), any(MapSqlParameterSource.class));
+        verify(jdbc, times(2)).update(anyString(), any(MapSqlParameterSource.class));
     }
 }
