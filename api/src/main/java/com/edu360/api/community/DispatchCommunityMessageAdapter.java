@@ -30,7 +30,7 @@ public final class DispatchCommunityMessageAdapter implements CommunityMessagePo
             String notificationKind, UUID actorUserId) {
         if (tenantId == null || institutionId == null || communityEventId == null
                 || actorUserId == null || notificationKind == null
-                || !List.of("EVENT_REMINDER", "WAITLIST_PROMOTED", "EVENT_APPROVED", "EVENT_REJECTED")
+                || !List.of("EVENT_REMINDER", "WAITLIST_PROMOTED")
                         .contains(notificationKind)) {
             throw new IllegalArgumentException("A supported event notification and tenant SYSTEM or user actor are required.");
         }
@@ -71,8 +71,12 @@ public final class DispatchCommunityMessageAdapter implements CommunityMessagePo
             UUID dispatchId = UUID.nameUUIDFromBytes(("EDU360_C18_EVENT_DISPATCH_V1:" + notificationId)
                     .getBytes(StandardCharsets.UTF_8));
             Timestamp startsAt = (Timestamp) event.get("startsAt");
-            String body = "Reminder: " + event.get("title") + " is scheduled for " + startsAt
-                    + " at " + event.get("place") + ". Open Community to review the event details.";
+            String body = "EVENT_REMINDER".equals(notificationKind)
+                    ? "Reminder: " + event.get("title") + " is scheduled for " + startsAt
+                        + " at " + event.get("place") + ". Open Community to review the event details."
+                    : "Your waiting-list place is now confirmed for " + event.get("title")
+                        + ", scheduled for " + startsAt + " at " + event.get("place")
+                        + ". Open Community to review the event details.";
             jdbc.update("""
                 INSERT INTO app.communication_campaign
                   (id,tenant_id,institution_id,name,target_roles_json,channels_json,status,created_by)
