@@ -443,6 +443,147 @@ final class LifecycleApiScenario {
                 + "; programId=" + programId + "; programYearId=" + programYearId + "; semesterId=" + semesterId);
     }
 
+    private Outcome createTeacherAndStaffImport() throws Exception {
+        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        teacherEmail = "c11-teacher-" + suffix + "@example.test";
+        Map<String,Object> requestBody = new LinkedHashMap<>();
+        requestBody.put("staffCode", "C11T" + suffix.substring(0, 8));
+        requestBody.put("fullName", "C11 Lifecycle Teacher");
+        requestBody.put("officialEmail", teacherEmail);
+        requestBody.put("initialRoleCode", "TEACHER");
+        requestBody.put("employmentStatus", "ACTIVE");
+        requestBody.put("staffCategory", "TEACHING");
+        requestBody.put("joinedOn", LocalDate.now().toString());
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/staff",
+                tenantAdminToken, JSON.writeValueAsString(requestBody), Map.of());
+        if (created.statusCode() != 201) return httpOutcome(created, "C3", "Teacher profile creation failed.");
+        JsonNode body = JSON.readTree(created.body());
+        String staffId = text(body.path("staff"), "id");
+        String temporary = text(body.path("login"), "temporaryPassword");
+        if (blank(staffId) || blank(temporary)) return Outcome.fail(created.statusCode(),
+                "Teacher onboarding response omitted staff ID or one-time login password.",
+                "Check StaffOnboardingResponse.", "C3 owner");
+        HttpResponse<String> assigned = request("POST", "/api/tenants/" + tenantId + "/staff/" + staffId + "/assignments",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "designation", "Teacher", "effectiveFrom", LocalDate.now().toString())), Map.of());
+        if (assigned.statusCode() != 201) return httpOutcome(assigned, "C3", "Teacher institution assignment failed.");
+        teacherToken = changePasswordAndGetToken(realm, teacherEmail, temporary);
+        if (blank(teacherToken)) return Outcome.fail(201, "Teacher could not complete first sign-in and password change.",
+                "Verify the real Keycloak account and temporary-password flow.", "C1/C3 owners");
+        HttpResponse<String> template = request("GET", "/api/tenants/" + tenantId
+                + "/staff-import-template?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
+        if (template.statusCode() != 200) return httpOutcome(template, "C1", "Staff CSV template retrieval failed.");
+        String csv = text(JSON.readTree(template.body()), "csvTemplate");
+        if (blank(csv)) return Outcome.fail(template.statusCode(), "Staff template response omitted csvTemplate.",
+                "Check ImportTemplateResponse.", "C1 owner");
+        String[] rows = csv.split("\\r?\\n");
+        if (rows.length > 1) {
+            String[] cells = rows[1].split(",", -1);
+            if (cells.length >= 3) {
+                cells[0] = "C11 Import Staff";
+                cells[1] = "c11-import-" + suffix + "@example.test";
+                cells[2] = "+919876543212";
+                rows[1] = String.join(",", cells);
+                csv = String.join("\n", rows);
+            }
+        }
+        HttpResponse<String> checked = request("POST", "/api/tenants/" + tenantId + "/staff-imports/check?institutionId="
+                + institutionId, tenantAdminToken, JSON.writeValueAsString(Map.of("csvContent", csv)), Map.of());
+        if (checked.statusCode() != 202) return httpOutcome(checked, "C1", "Staff import validation failed.");
+        JsonNode job = JSON.readTree(checked.body());
+        String jobId = text(job, "importJobId");
+        if (blank(jobId) || job.path("validRows").asInt(0) < 1)
+            return Outcome.blocked(checked.statusCode(), "The staff template row was rejected by validation against this tenant's structure.",
+                    "Review the import row errors and supply a row matching the created class/program and subject allocation, then rerun step 6.",
+                    "C11 owner and C1/C3 owners");
+        HttpResponse<String> started = request("POST", "/api/tenants/" + tenantId + "/staff-imports/" + jobId + "/start",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("importMode", "GOOD_ROWS_ONLY")), Map.of());
+        if (started.statusCode() != 200) return httpOutcome(started, "C1", "Staff import execution failed.");
+        if (!"COMPLETED".equalsIgnoreCase(text(JSON.readTree(started.body()), "status")))
+            return Outcome.blocked(started.statusCode(), "Staff import job has not completed yet.",
+                    "Wait for completion before requesting its one-time sign-in sheet.", "C1 owner");
+        HttpResponse<String> sheet = request("GET", "/api/tenants/" + tenantId + "/imports/" + jobId + "/sign-in-sheet",
+                tenantAdminToken, null, Map.of());
+        if (sheet.statusCode() != 200) return httpOutcome(sheet, "C1", "Staff sign-in sheet download failed.");
+        return Outcome.pass(sheet.statusCode(), "teacherStaffId=" + staffId + "; teacherLogin=PASS; importJobId="
+                + jobId + "; status=COMPLETED; signInSheetBytes=" + sheet.body().length());
+    }
+
+    private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
+        String temporaryToken = token(tokenRealm, email, temporaryPassword);
+        String replacement = "C11-" + UUID.randomUUID().toString().replace("-", "") + "aA9!";
+        HttpResponse<String> changed = request("POST", "/api/auth/change-password", temporaryToken,
+                JSON.writeValueAsString(Map.of("currentPassword", temporaryPassword, "newPassword", replacement)), Map.of());
+        if (changed.statusCode() < 200 || changed.statusCode() >= 300) return null;
+        return token(tokenRealm, email, replacement);
+    }
+
+    private Outcome createTeacherAndStaffImport() throws Exception {
+        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        teacherEmail = "c11-teacher-" + suffix + "@example.test";
+        Map<String,Object> requestBody = new LinkedHashMap<>();
+        requestBody.put("staffCode", "C11T" + suffix.substring(0, 8));
+        requestBody.put("fullName", "C11 Lifecycle Teacher");
+        requestBody.put("officialEmail", teacherEmail);
+        requestBody.put("initialRoleCode", "TEACHER");
+        requestBody.put("employmentStatus", "ACTIVE");
+        requestBody.put("staffCategory", "TEACHING");
+        requestBody.put("joinedOn", LocalDate.now().toString());
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/staff",
+                tenantAdminToken, JSON.writeValueAsString(requestBody), Map.of());
+        if (created.statusCode() != 201) return httpOutcome(created, "C3", "Teacher profile creation failed.");
+        JsonNode body = JSON.readTree(created.body());
+        String staffId = text(body.path("staff"), "id");
+        String temporary = text(body.path("login"), "temporaryPassword");
+        if (blank(staffId) || blank(temporary)) return Outcome.fail(created.statusCode(),
+                "Teacher onboarding response omitted staff ID or one-time login password.",
+                "Check StaffOnboardingResponse.", "C3 owner");
+        HttpResponse<String> assigned = request("POST", "/api/tenants/" + tenantId + "/staff/" + staffId + "/assignments",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "designation", "Teacher", "effectiveFrom", LocalDate.now().toString())), Map.of());
+        if (assigned.statusCode() != 201) return httpOutcome(assigned, "C3", "Teacher institution assignment failed.");
+        teacherToken = changePasswordAndGetToken(realm, teacherEmail, temporary);
+        if (blank(teacherToken)) return Outcome.fail(201, "Teacher could not complete first sign-in and password change.",
+                "Verify the real Keycloak account and temporary-password flow.", "C1/C3 owners");
+        HttpResponse<String> template = request("GET", "/api/tenants/" + tenantId
+                + "/staff-import-template?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
+        if (template.statusCode() != 200) return httpOutcome(template, "C1", "Staff CSV template retrieval failed.");
+        String csv = text(JSON.readTree(template.body()), "csvTemplate");
+        if (blank(csv)) return Outcome.fail(template.statusCode(), "Staff template response omitted csvTemplate.",
+                "Check ImportTemplateResponse.", "C1 owner");
+        String[] rows = csv.split("\\r?\\n");
+        if (rows.length > 1) {
+            String[] cells = rows[1].split(",", -1);
+            if (cells.length >= 3) {
+                cells[0] = "C11 Import Staff";
+                cells[1] = "c11-import-" + suffix + "@example.test";
+                cells[2] = "+919876543212";
+                rows[1] = String.join(",", cells);
+                csv = String.join("\n", rows);
+            }
+        }
+        HttpResponse<String> checked = request("POST", "/api/tenants/" + tenantId + "/staff-imports/check?institutionId="
+                + institutionId, tenantAdminToken, JSON.writeValueAsString(Map.of("csvContent", csv)), Map.of());
+        if (checked.statusCode() != 202) return httpOutcome(checked, "C1", "Staff import validation failed.");
+        JsonNode job = JSON.readTree(checked.body());
+        String jobId = text(job, "importJobId");
+        if (blank(jobId) || job.path("validRows").asInt(0) < 1)
+            return Outcome.blocked(checked.statusCode(), "The staff template row was rejected by validation against this tenant's structure.",
+                    "Review the import row errors and supply a row matching the created class/program and subject allocation, then rerun step 6.",
+                    "C11 owner and C1/C3 owners");
+        HttpResponse<String> started = request("POST", "/api/tenants/" + tenantId + "/staff-imports/" + jobId + "/start",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("importMode", "GOOD_ROWS_ONLY")), Map.of());
+        if (started.statusCode() != 200) return httpOutcome(started, "C1", "Staff import execution failed.");
+        if (!"COMPLETED".equalsIgnoreCase(text(JSON.readTree(started.body()), "status")))
+            return Outcome.blocked(started.statusCode(), "Staff import job has not completed yet.",
+                    "Wait for completion before requesting its one-time sign-in sheet.", "C1 owner");
+        HttpResponse<String> sheet = request("GET", "/api/tenants/" + tenantId + "/imports/" + jobId + "/sign-in-sheet",
+                tenantAdminToken, null, Map.of());
+        if (sheet.statusCode() != 200) return httpOutcome(sheet, "C1", "Staff sign-in sheet download failed.");
+        return Outcome.pass(sheet.statusCode(), "teacherStaffId=" + staffId + "; teacherLogin=PASS; importJobId="
+                + jobId + "; status=COMPLETED; signInSheetBytes=" + sheet.body().length());
+    }
+
     private String token(String tokenRealm, String username, String password) throws Exception {
         String form = "client_id=edu360-frontend&grant_type=password&username=" + enc(username) + "&password=" + enc(password);
         HttpRequest request = HttpRequest.newBuilder()
