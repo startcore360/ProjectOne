@@ -100,7 +100,10 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         }
         String contentType="text/csv";
         com.edu360.api.files.FileScanner.ScanResult scan=scanner.scan(bytes);
-        if(scan!=com.edu360.api.files.FileScanner.ScanResult.CLEAN) throw new BusinessRuleViolationException("ATTENDANCE_CSV_SCAN_PENDING","The attendance file has not passed security scanning. Try again after the file is cleared.");
+        if(scan==com.edu360.api.files.FileScanner.ScanResult.PENDING) throw new BusinessRuleViolationException("FILE_SCAN_PENDING",
+                "Files are waiting for the virus check. The attendance import has not started. Wait for the check and try again; contact your institution Admin if the message continues.");
+        if(scan==com.edu360.api.files.FileScanner.ScanResult.INFECTED) throw new BusinessRuleViolationException("FILE_INFECTED",
+                "The attendance file was blocked because the virus check found a threat. Do not upload it again; contact your institution Admin.");
         String sha=sha256(bytes), key=storage.store(tenantId,fileId,new ByteArrayInputStream(bytes));
         files.save(FileObject.builder().id(new FileObjectId(tenantId,fileId)).institutionId(institutionId)
                 .purpose("ATTENDANCE_UPLOAD").storageKey(key).originalFilename("attendance_upload.csv")
