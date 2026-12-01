@@ -1264,7 +1264,7 @@ final class LifecycleApiScenario {
                     "Correct the A5 archive builder so every app-table row and document belongs only to the requested tenant.",
                     "A5 export archive owner and C1 Data Protection owner");
         return Outcome.pass(archive.statusCode(), "exportRequestId=" + exportRequestId
-                + "; requesterSelfApprovalRefused=true; dpoUser=" + dpoUsername
+                + "; requesterSelfApprovalRefused=true; dpoUserDistinct=true"
                 + "; dpoDecision=APPROVED; exportStatus=READY; archiveBytes=" + archive.body().length
                 + "; " + verification);
     }
