@@ -37,7 +37,7 @@ class FeeAssignmentServiceExtraChargeTest {
         Map<String,Object> sourceRow=Map.of(
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
-                "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT","installmentStatus","UNPAID");
+                "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT","installmentStatus","UNPAID","paidAmount",new BigDecimal("0.00"));
         String reversalNarrative="C12_SOURCE_REVERSAL:TRANSPORT_STOP:"+allocation+":REFERENCE:"+allocation;
         Map<String,Object> sourceRowCancelled=new java.util.HashMap<>(sourceRow);\n        sourceRowCancelled.put("installmentStatus","CANCELLED");\n        Map<String,Object> priorRow=Map.of("narrative",reversalNarrative);
         when(raw.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
@@ -65,7 +65,7 @@ class FeeAssignmentServiceExtraChargeTest {
                 "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT",
-                "installmentStatus","PAID");
+                "installmentStatus","PAID","paidAmount",new BigDecimal("125.00"));
         org.mockito.Mockito.doReturn(sourceRow).doReturn(null).when(jdbc)
                 .query(anyString(),any(MapSqlParameterSource.class),any(ResultSetExtractor.class));
         FeeAssignmentService service=new FeeAssignmentService(jdbc,
