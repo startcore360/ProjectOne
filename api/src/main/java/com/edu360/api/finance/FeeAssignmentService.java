@@ -311,6 +311,82 @@ public class FeeAssignmentService {
         return installmentId;
     }
 
+    /**
+     * Reverses a C16 source charge through the canonical C8 ledger. The source row is
+     * locked and an advisory lock plus the reference narrative make retries idempotent.
+     */
+    @Transactional
+    public boolean postReversalCredit(UUID tenantId, String sourceType, UUID sourceId,
+            UUID referenceId, UUID actorUserId) {
+        if (tenantId == null || sourceId == null || referenceId == null || actorUserId == null
+                || sourceType == null || !List.of("LIBRARY_FINE", "TRANSPORT_STOP").contains(sourceType)) {
+            throw new BusinessRuleViolationException("FEE_REVERSAL_INVALID",
+                    "A supported source charge, reference and actor are required before a credit can be posted.");
+        }
+        String sourceKey = sourceType + ":" + sourceId;
+        String sourceNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
+        String reversalNarrative = "C12_SOURCE_REVERSAL:" + sourceKey + ":REFERENCE:" + referenceId;
+        jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
+                + ":" + reversalNarrative + "', 0))");
+
+        Map<String,Object> source = jdbc.query("""
+            SELECT ledger_entry_id,institution_id,student_fee_account_id,academic_session_id,
+                   amount,currency_code,fee_head_id,student_installment_id,direction
+              FROM app.ledger_entry
+             WHERE tenant_id=:tenantId AND narrative=:narrative AND entry_type='CHARGE'
+             ORDER BY created_at LIMIT 1 FOR UPDATE
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("narrative", sourceNarrative), rs -> {
+                if (!rs.next()) return null;
+                return Map.of("ledgerId", rs.getObject("ledger_entry_id", UUID.class),
+                        "institutionId", rs.getObject("institution_id", UUID.class),
+                        "accountId", rs.getObject("student_fee_account_id", UUID.class),
+                        "sessionId", rs.getObject("academic_session_id", UUID.class),
+                        "amount", rs.getBigDecimal("amount"), "currency", rs.getString("currency_code"),
+                        "feeHeadId", rs.getObject("fee_head_id", UUID.class),
+                        "installmentId", rs.getObject("student_installment_id", UUID.class),
+                        "direction", rs.getString("direction"));
+            });
+        if (source == null) return false;
+
+        Map<String,Object> prior = jdbc.query("""
+            SELECT narrative FROM app.ledger_entry
+             WHERE tenant_id=:tenantId AND entry_type='REVERSAL' AND reverses_entry_id=:sourceLedgerId
+             FOR UPDATE
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("sourceLedgerId", source.get("ledgerId")),
+                rs -> rs.next() ? Map.of("narrative", rs.getString(1)) : null);
+        if (prior != null) {
+            if (reversalNarrative.equals(prior.get("narrative"))) return true;
+            throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_REVERSED",
+                    "The original C8 charge already has a different reversal. Contact the institution Accounts office before retrying.");
+        }
+
+        LocalDate postingDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        int financialYear = postingDate.getMonthValue() >= 4 ? postingDate.getYear() : postingDate.getYear() - 1;
+        String reverseDirection = "DEBIT".equals(source.get("direction")) ? "CREDIT" : "DEBIT";
+        jdbc.update("""
+            INSERT INTO app.ledger_entry
+              (tenant_id,ledger_entry_id,institution_id,student_fee_account_id,academic_session_id,
+               financial_year,posting_date,entry_type,direction,amount,currency_code,fee_head_id,
+               student_installment_id,reverses_entry_id,narrative,created_by,updated_by)
+            VALUES (:tenantId,:ledgerId,:institutionId,:accountId,:sessionId,:financialYear,
+                    :postingDate,'REVERSAL',:direction,:amount,:currency,:feeHeadId,
+                    :installmentId,:sourceLedgerId,:narrative,:actorId,:actorId)
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                .addValue("ledgerId", UUID.randomUUID()).addValue("institutionId", source.get("institutionId"))
+                .addValue("accountId", source.get("accountId")).addValue("sessionId", source.get("sessionId"))
+                .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
+                .addValue("direction", reverseDirection).addValue("amount", source.get("amount"))
+                .addValue("currency", source.get("currency")).addValue("feeHeadId", source.get("feeHeadId"))
+                .addValue("installmentId", source.get("installmentId"))
+                .addValue("sourceLedgerId", source.get("ledgerId")).addValue("narrative", reversalNarrative)
+                .addValue("actorId", actorUserId));
+        audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
+                "C8 reversal credit posted for " + sourceKey + " with reference " + referenceId + ".");
+        return true;
+    }
+
     private boolean isUuid(String value) {
         try { UUID.fromString(value); return true; }
         catch (RuntimeException ex) { return false; }
