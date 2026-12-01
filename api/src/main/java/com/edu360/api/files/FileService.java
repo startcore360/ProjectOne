@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
@@ -26,6 +28,7 @@ import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.rbac.UserRoleAssignment;
+import com.edu360.api.security.RateLimitService;
 import com.edu360.api.payroll.PayrollOwnerAccessGuard;
 import com.edu360.api.payroll.PayrollSensitiveAccessAudit;
 
@@ -45,6 +48,8 @@ public class FileService {
     private final FileAccessPolicy accessPolicy;
     private final AuditLogService auditLog;
     private final boolean allowPendingDownload;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RateLimitService rateLimits;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private PayrollOwnerAccessGuard payrollOwnerAccess;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -74,6 +79,7 @@ public class FileService {
     public FileUploadResponse upload(TenantPrincipal principal, MultipartFile upload, String purposeValue,
             UUID requestedInstitutionId, String recordType, UUID recordId) {
         if (upload == null || upload.isEmpty()) throw new IllegalArgumentException("A non-empty file is required.");
+        if (rateLimits != null) rateLimits.checkFileUpload(principal.tenantId(), principal.userAccountId(), remoteAddress());
         if (upload.getSize() > MAX_BYTES) throw new BusinessRuleViolationException("PAYLOAD_TOO_LARGE", "Files may not exceed 10 MiB.");
         FilePurpose purpose = FilePurpose.parse(purposeValue);
         long purposeLimit = purpose == FilePurpose.ADMISSION_DOCUMENT ? ADMISSION_MAX_BYTES
@@ -269,6 +275,13 @@ public class FileService {
                     Map.of("purpose", FilePurpose.DISCIPLINARY_EVIDENCE.name()), 1, "P", "SUCCESS"));
         }
         return new StoredFile(storage.openRead(file.getStorageKey()), file.getOriginalFilename(), file.getContentType());
+    }
+
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
     }
 
     private static String sanitizeFilename(String supplied) {
