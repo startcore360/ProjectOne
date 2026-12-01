@@ -266,7 +266,7 @@ final class LifecycleApiScenario {
                 + "; contactRole=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "requiredRole"))
                 + "; nextAction=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "resolutionLabel"))
                 + "; resolutionPath=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "resolutionPath"))
-                + "; platformGuard=TenantManagementService.java:1172-1188,1259-1265"
+                + "; platformGuard=TenantManagementService.java:1172-1188,1263-1264"
                 + "; separateInstitutionApprovalGuard=ApprovalInboxService.java:498-502"
                 + "; findingMessage=" + safeEvidence(probe.body());
         return Outcome.pass(payment.statusCode(), fields);
