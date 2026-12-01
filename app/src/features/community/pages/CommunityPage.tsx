@@ -126,6 +126,10 @@ export default function CommunityPage() {
     setBusy(true);setError("");setSuccess("");
     try {
       const fileRows=await Promise.all(selectedFiles.map((file)=>communityApi.upload(tenant,institution,file)));
+      if(fileRows.some((row)=>(row.scanStatus??row.scan_status)==="PENDING")) {
+        setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The files are hidden and cannot be attached until the scan is CLEAN. Next: wait and retry the post. Contact your institution Admin if the check remains pending.");
+        return;
+      }
       const fileIds=fileRows.map((row)=>row.fileId??row.file_id).filter((id):id is string=>Boolean(id));
       if(fileIds.length!==selectedFiles.length) throw new Error("The uploaded file reference was not returned.");
       const [kind,target]=audienceChoice.split("|");
@@ -242,7 +246,7 @@ export default function CommunityPage() {
     if(!tenant||!institution||!currentEvent||!galleryFile)return;
     if(!galleryConsent){setError("The gallery photo was not added because the declaration is missing. Next: confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");return;}
     setBusy(true);setError("");
-    try{const file=await communityApi.upload(tenant,institution,galleryFile);const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
+    try{const file=await communityApi.upload(tenant,institution,galleryFile);if((file.scanStatus??file.scan_status)==="PENDING"){setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The gallery image remains hidden until the scan is CLEAN. Next: wait and retry. Contact your institution Admin if the check remains pending.");return;}const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
     catch{setError("The gallery photo was not added because the event may not be complete or the file scan may not be CLEAN. Next: wait for a CLEAN scan and retry. Contact your institution Admin if the file remains blocked.");}
     finally{setBusy(false);}
   };
