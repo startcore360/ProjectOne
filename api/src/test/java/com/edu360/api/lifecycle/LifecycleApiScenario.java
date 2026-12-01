@@ -339,7 +339,8 @@ final class LifecycleApiScenario {
                                 "C11 owner and C2/dashboard owner");
                     detail += "; dashboardLabels=" + labels;
                 } else {
-                    detail += "; dashboardLabels=not-returned";
+                    return Outcome.blocked(dashboard.statusCode(), "The tenant dashboard summary returned no setup-guide labels, so the institution-specific Class/Section or Program/Semester wording could not be asserted.",
+                            "Expose the setup checklist labels in the tenant dashboard response, then rerun step 3.", "C2 dashboard/setup-guide owner");
                 }
             } else {
                 return httpOutcome(dashboard, "C2", "Tenant dashboard summary could not be read for institution terminology assertion.");
