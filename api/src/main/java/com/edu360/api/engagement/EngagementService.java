@@ -23,6 +23,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.tenant.TenantContext;
 
 @Service
@@ -349,7 +350,7 @@ public class EngagementService {
             """,tenantId,sectionId);
         UUID institutionId=(UUID)section.get("institution_id");
         RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
-        boolean admin=permissions.can(principal,"STRUCTURE_MANAGE",RbacScope.institution(institutionId),RbacTarget.NONE).allowed();
+        boolean admin=permissions.can(principal,"STRUCTURE_MANAGE",scopeFor(institutionId),RbacTarget.NONE).allowed();
         boolean assignedClassTeacher=jdbc.query("""
             SELECT EXISTS (
               SELECT 1 FROM app.class_teacher_assignment cta
@@ -361,7 +362,7 @@ public class EngagementService {
             )
             """,rs->rs.next()&&rs.getBoolean(1),tenantId,institutionId,sectionId,actor.userAccountId());
         boolean classTeacher=assignedClassTeacher
-                && permissions.can(principal,"ATTENDANCE_MARK",RbacScope.institution(institutionId),RbacTarget.NONE).allowed();
+                && permissions.can(principal,"ATTENDANCE_MARK",scopeFor(institutionId),RbacTarget.NONE).allowed();
         if(!admin && !classTeacher) throw new UnauthorizedException("Only the institution Admin or assigned Class Teacher can set this shared class goal.");
         jdbc.update("""
             INSERT INTO app.engagement_class_goal
@@ -395,7 +396,12 @@ public class EngagementService {
 
     private void authorize(TenantPrincipal actor,UUID tenantId,String action,UUID institutionId) {
         permissions.authorize(new RbacPrincipal(tenantId,actor.userAccountId()),action,
-                RbacScope.institution(institutionId),RbacTarget.NONE);
+                scopeFor(institutionId),RbacTarget.NONE);
+    }
+
+    private static RbacScope scopeFor(UUID institutionId) {
+        return TenantContext.currentActiveScopeType()==ScopeType.TENANT
+                ? RbacScope.tenant() : RbacScope.institution(institutionId);
     }
 
     private static void requireTenant(UUID tenantId,TenantPrincipal actor) {
