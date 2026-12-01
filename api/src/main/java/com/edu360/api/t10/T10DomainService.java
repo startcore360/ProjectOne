@@ -1173,7 +1173,10 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
             jdbc.update("UPDATE app.library_fine SET waived_amount=waived_amount+? WHERE id=? AND tenant_id=? AND institution_id=?",
                 balance,fineId,tenant,institution);
         }
-        String finalDecisionReason=(decisionReason+" "+creditOutcome).trim();
+        int maxReasonLength=Math.max(0,1000-creditOutcome.length()-1);
+        String baseReason=decisionReason.length()>maxReasonLength
+                ?decisionReason.substring(0,maxReasonLength).trim():decisionReason;
+        String finalDecisionReason=(baseReason+" "+creditOutcome).trim();
         jdbc.update("""
             UPDATE app.library_fine_waiver SET status=?,decided_by_user_id=?,decided_at=now(),decision_reason=?
              WHERE id=? AND tenant_id=? AND institution_id=? AND status='PENDING'
