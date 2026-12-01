@@ -13,7 +13,7 @@
 
 ## Database restore
 
-- [ ] Restore the custom-format dump into a database whose name ends in `_restore_test` using `scripts/backup/restore_test_throwaway.sh`.
+- [ ] Restore the custom-format dump into a new database whose name starts with `edu360_restore_drill_` using `scripts/backup/restore_postgres_drill.sh`; set `RESTORE_DRILL_APPROVED=YES` only after change approval.
 - [ ] If a point-in-time target is being tested, restore the physical base backup and replay WAL to the target timestamp using the DBA-owned PostgreSQL recovery configuration. A logical `pg_dump` alone does not prove PITR.
 - [ ] Verify application schema/table counts, migration version, tenant registry, critical constraints and indexes.
 - [ ] Verify the restore does not expose another tenant's data under tenant-scoped access.
@@ -22,7 +22,7 @@
 ## File storage restore
 
 - [ ] Verify archive checksum before extraction.
-- [ ] Extract into an empty throwaway directory, preserving numeric ownership, ACLs and extended attributes where supported.
+- [ ] Extract into an empty throwaway directory, preserving the metadata supported by the selected filesystem. The current file backup script stores a tar archive and checksum; the restore extraction must be performed manually into the approved throwaway directory until the storage owner approves a dedicated restore automation.
 - [ ] Compare object count, total bytes and a sample of content hashes against backup metadata.
 - [ ] Confirm private files remain private and PENDING/INFECTED files are not made downloadable.
 - [ ] Confirm the application can read a synthetic CLEAN test object only.
