@@ -199,7 +199,7 @@ public class EngagementService {
                    AND py.program_year_id=sem.program_year_id AND py.program_id=g.program_id
                  WHERE g.tenant_id=? AND g.institution_id=? AND g.semester_id=?
                    AND g.goal_month=?
-                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,semesterId,monthStart);
+                """,rs -> rs.next()?rs.getBigDecimal(1):null,tenantId,institutionId,semesterId,monthStart);
         }
         return new StudentView(streak(tenantId,institutionId,"STUDENT",profile.getStudentProfileId(),"ATTENDANCE"),
                 streak(tenantId,institutionId,"STUDENT",profile.getStudentProfileId(),"HOMEWORK_ON_TIME"),
