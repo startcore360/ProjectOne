@@ -198,8 +198,8 @@ public class EngagementService {
                   JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id
                    AND py.program_year_id=sem.program_year_id AND py.program_id=g.program_id
                  WHERE g.tenant_id=? AND g.institution_id=? AND g.semester_id=?
-                   AND g.goal_month=date_trunc('month',current_date)::date
-                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,semesterId);
+                   AND g.goal_month=?
+                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,semesterId,monthStart);
         }
         return new StudentView(streak(tenantId,institutionId,"STUDENT",profile.getStudentProfileId(),"ATTENDANCE"),
                 streak(tenantId,institutionId,"STUDENT",profile.getStudentProfileId(),"HOMEWORK_ON_TIME"),
@@ -396,6 +396,7 @@ public class EngagementService {
              WHERE sec.tenant_id=? AND sec.section_id=? AND sec.status='ACTIVE'
             """,tenantId,sectionId);
         UUID institutionId=(UUID)section.get("institution_id");
+        LocalDate today=LocalDate.now(institutionZone(tenantId,institutionId));
         if(!"SCHOOL".equals(section.get("institution_type")))
             throw new IllegalArgumentException("College goals are set by Program and Semester.");
         RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
@@ -406,10 +407,10 @@ public class EngagementService {
               JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
               JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
              WHERE cta.tenant_id=? AND cta.institution_id=? AND cta.section_id=? AND sp.user_account_id=?
-               AND cta.effective_from<=current_date AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
+               AND cta.effective_from<=? AND (cta.effective_to IS NULL OR cta.effective_to>=?)
                AND sa.status='ACTIVE'
             )
-            """,rs->rs.next()&&rs.getBoolean(1),tenantId,institutionId,sectionId,actor.userAccountId());
+            """,rs->rs.next()&&rs.getBoolean(1),tenantId,institutionId,sectionId,actor.userAccountId(),today,today);
         boolean classTeacher=assignedClassTeacher
                 && permissions.can(principal,"ATTENDANCE_MARK",scopeFor(institutionId),RbacTarget.NONE).allowed();
         if(!admin && !classTeacher) throw new UnauthorizedException("Only the institution Admin or assigned Class Teacher can set this shared class goal.");
