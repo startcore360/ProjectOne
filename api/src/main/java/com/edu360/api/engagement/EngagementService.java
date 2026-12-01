@@ -135,7 +135,7 @@ public class EngagementService {
         Map<String,Object> enrollment;
         try {
             enrollment = jdbc.queryForMap("""
-                SELECT e.institution_id,e.section_id,sec.semester_id,ins.institution_type,
+                SELECT e.enrollment_id,e.institution_id,e.section_id,sec.semester_id,ins.institution_type,
                        COALESCE(sc.student_login_enabled,false) AS student_login_enabled
                   FROM app.student_enrollment e
                   JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
@@ -150,6 +150,7 @@ public class EngagementService {
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("Your current active enrollment was not found.");
         }
+        UUID enrollmentId=(UUID)enrollment.get("enrollment_id");
         UUID institutionId=(UUID)enrollment.get("institution_id");
         UUID sectionId=(UUID)enrollment.get("section_id");
         UUID semesterId=(UUID)enrollment.get("semester_id");
@@ -170,7 +171,42 @@ public class EngagementService {
              WHERE tenant_id=? AND institution_id=? AND subject_kind='STUDENT'
                AND subject_id=? AND activity_kind='ATTENDANCE' AND activity_date BETWEEN ? AND ?
             """,Integer.class,tenantId,institutionId,profile.getStudentProfileId(),weekStart,today);
-        int weekTarget=5;
+        int weekTarget=jdbc.queryForObject("""
+            SELECT count(*)::integer
+              FROM generate_series(?::date,(?::date+interval '6 days')::date,interval '1 day') AS days(day)
+             WHERE EXISTS (
+               SELECT 1 FROM app.timetable_slot ts
+               JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id
+                AND sa.institution_id=ts.institution_id AND sa.subject_allocation_id=ts.subject_allocation_id
+                AND sa.status='ACTIVE'
+               WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.status='PUBLISHED'
+                 AND ts.day_of_week=extract(isodow FROM days.day)
+                 AND ts.valid_from<=days.day::date AND (ts.valid_to IS NULL OR ts.valid_to>=days.day::date)
+                 AND (ts.section_id=? OR (ts.subject_group_id IS NOT NULL AND EXISTS (
+                   SELECT 1 FROM app.subject_group_member gm
+                    WHERE gm.tenant_id=ts.tenant_id AND gm.institution_id=ts.institution_id
+                      AND gm.enrollment_id=? AND gm.subject_group_id=ts.subject_group_id)))
+             )
+               AND NOT EXISTS (SELECT 1 FROM app.academic_calendar_event h
+                 WHERE h.tenant_id=? AND (h.institution_id=? OR (h.institution_id IS NULL AND h.source_level='UNIVERSITY'))
+                   AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
+                   AND h.start_date<=days.day::date AND h.end_date>=days.day::date)
+               AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
+                 WHERE w.tenant_id=? AND w.institution_id=? AND w.day_of_week=extract(isodow FROM days.day)
+                   AND days.day::date BETWEEN w.effective_from AND COALESCE(w.effective_to,days.day::date)
+                   AND (w.occurrence='ALL'
+                     OR (w.occurrence='ODD' AND mod(extract(week FROM days.day)::integer,2)=1)
+                     OR (w.occurrence='EVEN' AND mod(extract(week FROM days.day)::integer,2)=0)))
+               AND NOT EXISTS (SELECT 1 FROM app.attendance_entry ae
+                 JOIN app.attendance_session ats ON ats.tenant_id=ae.tenant_id AND ats.institution_id=ae.institution_id
+                  AND ats.attendance_session_id=ae.attendance_session_id
+                 WHERE ae.tenant_id=? AND ae.enrollment_id=? AND ats.attendance_date=days.day::date
+                   AND ae.status='ON_APPROVED_LEAVE')
+               AND NOT EXISTS (SELECT 1 FROM app.attendance_medical_exemption m
+                 WHERE m.tenant_id=? AND m.institution_id=? AND m.student_profile_id=?
+                   AND m.status='APPROVED' AND m.start_date<=days.day::date AND m.end_date>=days.day::date)
+            """,Integer.class,weekStart,weekStart,tenantId,institutionId,sectionId,enrollmentId,
+                tenantId,institutionId,tenantId,institutionId,tenantId,enrollmentId,tenantId,institutionId,profile.getStudentProfileId());
         BigDecimal classPercent=jdbc.queryForObject("""
             SELECT COALESCE(round(100.0*count(d.engagement_daily_activity_id) FILTER (WHERE d.qualifies)/NULLIF(count(d.engagement_daily_activity_id),0),2),0)
               FROM app.engagement_daily_activity d
