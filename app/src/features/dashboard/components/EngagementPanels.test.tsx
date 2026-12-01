@@ -38,12 +38,15 @@ describe("C19 engagement panels", () => {
       attendance: { currentDays: 0, bestDays: 0 },
       homework: { currentDays: 0, bestDays: 0 },
       library: { currentDays: 0, bestDays: 0 },
-      weeklyGoal: { progress: 0, target: 5 },
-      classProgress: { attendancePercent: 0, targetPercent: 90 },
+      weeklyGoal: { progress: 0, target: 0 },
+      classProgress: { attendancePercent: 0, targetPercent: null },
       badges: [],
     } } as never);
     render(<EngagementStudentPanel endpoint="/engagement/student" />);
     expect(await screen.findByText("Start your first streak today")).toBeInTheDocument();
+    expect(screen.getByText("No scheduled attendance days this week.")).toBeInTheDocument();
+    expect(screen.getByText("Attendance · class goal not set")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar", { name: /weekly goal/i })).not.toBeInTheDocument();
   });
 
   it("renders student streaks, best streaks, shared class progress and append-only badges", async () => {
@@ -85,6 +88,7 @@ describe("C19 engagement panels", () => {
       allHomeworkCheckedThisWeek: true,
       classesTakenThisWeek: 12,
       homeworkCheckedThisWeek: 18,
+      homeworkSubmittedThisWeek: 18,
       classSectionRef: "opaque-section-ref",
       classGoalPercent: 90,
       badges: [],
@@ -97,6 +101,12 @@ describe("C19 engagement panels", () => {
       expect.stringContaining("/sections/opaque-section-ref/goal"),
       expect.objectContaining({ targetPercent: 90, month: expect.stringMatching(/^\d{4}-\d{2}-01$/) }),
     ));
+  });
+
+  it("does not invent a class target when none has been configured", () => {
+    render(<EngagementClassGoalEditor tenantId="tenant-1" sectionRef="section-1" targetPercent={null} />);
+    expect(screen.getByRole("spinbutton", { name: /class attendance target/i })).toHaveValue(null);
+    expect(screen.getByRole("button", { name: "Save class goal" })).toBeDisabled();
   });
 
   it("saves a college goal against its program and semester scope", async () => {
@@ -127,7 +137,7 @@ describe("C19 engagement panels", () => {
   });
 
   it("keeps progress animation opt-in to users who have not requested reduced motion", () => {
-    expect(engagementStyles).toMatch(/@media\\s*\\(prefers-reduced-motion:\\s*no-preference\\)[\\s\\S]*?\\.app-engagement__ring-value[\\s\\S]*?transition:/);
+    expect(engagementStyles).toMatch(/@media\s*\(prefers-reduced-motion:\s*no-preference\)[\s\S]*?\.app-engagement__ring-value[\s\S]*?transition:/);
   });
 
   it("explains the feature-off setting and submits the institution switch", async () => {

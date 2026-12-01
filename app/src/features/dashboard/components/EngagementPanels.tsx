@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, PageHeader, Panel } from "../../../design-system/components";
 import api from "../../../services/axios";
+import { Icon } from "../../../components/ui/Icon";
 import { useAppSelector } from "../../../store/hooks";
 
 type Badge = { code: string; earnedOn: string; reason: string };
@@ -11,7 +12,7 @@ type StudentView = {
   homework: Streak;
   library: Streak;
   weeklyGoal: { progress: number; target: number };
-  classProgress: { attendancePercent: number; targetPercent: number };
+  classProgress: { attendancePercent: number; targetPercent: number | null };
   badges: Badge[];
 };
 type TeacherView = {
@@ -19,6 +20,7 @@ type TeacherView = {
   allHomeworkCheckedThisWeek: boolean;
   classesTakenThisWeek: number;
   homeworkCheckedThisWeek: number;
+  homeworkSubmittedThisWeek: number;
   classSectionRef?: string | null;
   classGoalPercent?: number | null;
   badges: Badge[];
@@ -28,7 +30,7 @@ type ClassSummary = {
   classOrProgram: string;
   sectionOrSemester: string;
   progressPercent: number;
-  targetPercent: number;
+  targetPercent: number | null;
   sectionRef?: string | null;
   programRef?: string | null;
   semesterRef?: string | null;
@@ -63,11 +65,13 @@ function ProgressBar({ value, label }: { value: number; label: string }) {
   </div>;
 }
 function GoalRing({ progress, target }: { progress: number; target: number }) {
-  const safeTarget = Math.max(1, target || 5);
+  const safeTarget = Math.max(1, target);
   const ratio = Math.max(0, Math.min(1, progress / safeTarget));
   const offset = 264 - 264 * ratio;
   return <div className="app-engagement__ring-wrap">
-    <svg className="app-engagement__ring" viewBox="0 0 100 100" role="img" aria-label={`Weekly goal: ${progress} of ${safeTarget} days`}>
+    <svg className="app-engagement__ring" viewBox="0 0 100 100" role="progressbar"
+      aria-label="Weekly goal" aria-valuemin={0} aria-valuemax={safeTarget}
+      aria-valuenow={Math.min(progress,safeTarget)} aria-valuetext={`${progress} of ${safeTarget} days`}>
       <circle cx="50" cy="50" r="42" className="app-engagement__ring-track" />
       <circle cx="50" cy="50" r="42" className="app-engagement__ring-value" strokeDasharray="264" strokeDashoffset={offset} />
     </svg>
@@ -107,12 +111,14 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
   return <Panel title={title} description="SMALL STEPS, STEADY PROGRESS · JUST YOUR OWN ACTIVITY">
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}
-    {!loading && !error && empty && <div className="app-dashboard__data-status" role="status">
+    {!loading && !error && data && empty && <div className="app-dashboard__data-status" role="status">
       <strong>Start your first streak today</strong>
       <p>Every positive step counts. Your progress will appear here as your school records are updated.</p>
       <div className="app-engagement__lower">
-        <div><h3>Your weekly goal</h3><GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} /></div>
-        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={`Attendance · target ${data.classProgress.targetPercent}%`} /></div>
+        <div><h3>Your weekly goal</h3>{data.weeklyGoal.target>0
+          ? <GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} />
+          : <p className="app-engagement__muted">No scheduled attendance days this week.</p>}</div>
+        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={data.classProgress.targetPercent == null ? "Attendance · class goal not set" : `Attendance · target ${data.classProgress.targetPercent}%`} /></div>
       </div>
     </div>}
     {!loading && !error && data && !empty && <>
@@ -130,8 +136,10 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
         })}
       </div>
       <div className="app-engagement__lower">
-        <div><h3>Your weekly goal</h3><p className="app-engagement__muted">A little progress each week adds up.</p><GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} /></div>
-        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={`Attendance · target ${data.classProgress.targetPercent}%`} /></div>
+        <div><h3>Your weekly goal</h3><p className="app-engagement__muted">A little progress each week adds up.</p>
+          {data.weeklyGoal.target>0 ? <GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} />
+            : <p className="app-engagement__muted">No scheduled attendance days this week.</p>}</div>
+        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={data.classProgress.targetPercent == null ? "Attendance · class goal not set" : `Attendance · target ${data.classProgress.targetPercent}%`} /></div>
       </div>
       <div className="app-engagement__badge-section"><h3>Badges earned</h3><BadgeList badges={data.badges} /></div>
     </>}
@@ -140,9 +148,9 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
 
 export function EngagementClassGoalEditor({ tenantId, sectionRef, programRef, semesterRef, targetPercent }: {
   tenantId: string; sectionRef?: string | null; programRef?: string | null;
-  semesterRef?: string | null; targetPercent: number;
+  semesterRef?: string | null; targetPercent: number | null;
 }) {
-  const [value, setValue] = useState(String(targetPercent ?? 90));
+  const [value, setValue] = useState(targetPercent == null ? "" : String(targetPercent));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,9 +169,9 @@ export function EngagementClassGoalEditor({ tenantId, sectionRef, programRef, se
   };
   return <div className="app-engagement__goal-editor">
     <label>Monthly attendance goal (%)
-      <input type="number" min="0" max="100" step="1" value={value} onChange={(event) => setValue(event.target.value)} />
+      <input type="number" min="0" max="100" step="1" placeholder="e.g. 90" value={value} onChange={(event) => setValue(event.target.value)} />
     </label>
-    <Button size="sm" variant="secondary" disabled={saving || Number(value) < 0 || Number(value) > 100 || value === ""} onClick={() => void save()}>
+    <Button size="sm" variant="secondary" disabled={saving || !value.trim() || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 100} onClick={() => void save()}>
       {saving ? "Saving…" : "Save class goal"}
     </Button>
     {saved && <span role="status">Class goal saved.</span>}
@@ -193,20 +201,20 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}
     {!loading && !error && data && data.marking.currentDays===0 && data.classesTakenThisWeek===0
-      && data.homeworkCheckedThisWeek===0 && data.badges.length===0 && <div className="app-dashboard__data-status" role="status">
+      && data.homeworkCheckedThisWeek===0 && data.homeworkSubmittedThisWeek===0 && data.badges.length===0 && <div className="app-dashboard__data-status" role="status">
         <strong>Your first teaching streak starts with the next attendance session.</strong>
         <p>Small, consistent steps make a difference. Your weekly wrap-up will appear here as records are updated.</p>
-        {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? 90} />}
+        {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? null} />}
       </div>}
     {!loading && !error && data && (data.marking.currentDays>0 || data.classesTakenThisWeek>0
-      || data.homeworkCheckedThisWeek>0 || data.badges.length>0) && <>
+      || data.homeworkCheckedThisWeek>0 || data.homeworkSubmittedThisWeek>0 || data.badges.length>0) && <>
       <div className="app-engagement__grid">
         <article className="app-engagement__stat"><span>On-time marking streak</span><strong>{data.marking.currentDays} day{data.marking.currentDays === 1 ? "" : "s"}</strong><small>Best: {data.marking.bestDays} days</small></article>
         <article className="app-engagement__stat"><span>Classes taken this week</span><strong>{data.classesTakenThisWeek}</strong><small>From recorded attendance sessions</small></article>
-        <article className="app-engagement__stat"><span>Homework checked this week</span><strong>{data.homeworkCheckedThisWeek}</strong><small>{data.allHomeworkCheckedThisWeek ? "All submitted work is checked" : "Your review progress is building"}</small></article>
+        <article className="app-engagement__stat"><span>Homework checked this week</span><strong>{data.homeworkCheckedThisWeek}</strong><small>{data.homeworkSubmittedThisWeek} submissions in your homework this week</small></article>
       </div>
       <p className="app-engagement__teacher-note">{data.allHomeworkCheckedThisWeek ? "Lovely work — all submitted homework is checked this week." : "A steady rhythm makes a difference. Keep going at a pace that works."}</p>
-      {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? 90} />}
+      {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? null} />}
       <div className="app-engagement__badge-section"><h3>Badges earned</h3><BadgeList badges={data.badges} /></div>
     </>}
   </Panel>;
@@ -285,6 +293,8 @@ export function EngagementOverviewPage() {
   const [disabled,setDisabled]=useState(false);
   const [version,setVersion]=useState(0);
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
+  const allowedActions = useAppSelector((state) => state.tenantPermissions?.current?.allowedActions ?? []);
+  const canManageStructure = allowedActions.includes("STRUCTURE_MANAGE");
   const load=useCallback(async()=>{
     if(!tenantId){setError("Your tenant session is unavailable. Sign in again.");setLoading(false);return;}
     setLoading(true);setError(null);setDenied(false);
@@ -310,9 +320,9 @@ export function EngagementOverviewPage() {
       <Panel title="Class and section goals" description="MONTH-TO-DATE ATTENDANCE · ALPHABETICAL ORDER">
         {data.classes.length===0?<p className="app-engagement__muted">Class progress will appear when daily records are available.</p>:
           <div className="app-engagement__class-list">{data.classes.map((item)=><article key={item.sectionRef ?? `${item.programRef}-${item.semesterRef}`}>
-            <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}<small>{item.institutionLabel}</small></strong><span>{item.progressPercent.toFixed(1)}% / {item.targetPercent.toFixed(1)}%</span></div>
+            <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}<small>{item.institutionLabel}</small></strong><span>{item.progressPercent.toFixed(1)}% {item.targetPercent == null ? "· goal not set" : `/ ${item.targetPercent.toFixed(1)}%`}</span></div>
             <ProgressBar value={item.progressPercent} label="Monthly attendance progress"/>
-            {tenantId&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} programRef={item.programRef} semesterRef={item.semesterRef} targetPercent={item.targetPercent}/>}
+            {tenantId&&canManageStructure&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} programRef={item.programRef} semesterRef={item.semesterRef} targetPercent={item.targetPercent}/>}
           </article>)}</div>}
       </Panel>
     </>}

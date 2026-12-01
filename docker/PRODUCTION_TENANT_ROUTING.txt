@@ -215,3 +215,22 @@ The application-side routing configuration above is written. Production routing 
 | Staging acceptance | Evidence for two simultaneous tenants, unknown/suspended host rejection, token/host mismatch rejection, HTTPS, and direct-port closure | Release owner |
 
 Do not substitute the example `.edu360.com` values above for a formally approved production domain. Do not deploy public tenant login until every owner has supplied the decisions and staging acceptance evidence.
+
+## C12 readiness, rate limits and scanner routing
+
+- Configure the external load balancer's liveness probe to call `GET /health/up`. It returns only `{"status":"UP"}` and does not expose dependency details.
+- `GET /v1/platform/health/readiness` returns database, Keycloak and file-storage readiness only to a platform principal. Do not expose this path publicly or use it as an unauthenticated load-balancer probe.
+- Preserve the original tenant `Host` header at the trusted reverse proxy. The API uses the request's resolved remote address for address-based rate limits. Configure the framework's forwarded-header handling only for known proxy hops; never trust arbitrary client-supplied `X-Forwarded-For`.
+- Keep the API service port private. The proxy must be the only internet-facing route to tenant and platform APIs.
+- The ClamAV adapter uses the clamd TCP INSTREAM protocol when `files.scanner.clamav.enabled=true`. Supply the scanner hostname/port through deployment configuration, allow only API-to-scanner network traffic, and monitor scanner availability. With the scanner disabled or unavailable, uploads remain PENDING and hidden; do not change this to fail-open.
+- Keep pending downloads disabled. Community post/gallery guards accept only CLEAN files. Student-family, staff and attendance CSV imports also stop before storage/processing when scanning is PENDING or INFECTED.
+
+### Additional hosting decisions OPEN
+
+- Trusted proxy count and forwarded-header policy, including whether a CDN sits in front of the ingress.
+- ClamAV deployment model, network isolation, resource limits, update cadence, scanner availability target and on-call owner.
+- Whether file storage is local, object storage or a managed service; the storage readiness probe must match the selected backend.
+- Whether the platform will expose separate internal readiness to orchestration, and which platform-only monitoring network may reach it.
+
+These settings are written as an application contract only. No DNS, certificate, proxy, Keycloak, scanner or hosting infrastructure has been configured or verified.
+

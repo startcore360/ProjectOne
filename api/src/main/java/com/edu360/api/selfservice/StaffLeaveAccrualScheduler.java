@@ -38,17 +38,21 @@ public class StaffLeaveAccrualScheduler {
         List<Tenant> activeTenants = tenants.findAllByOrderByTenantNameAsc().stream()
                 .filter(tenant -> tenant.getState() == TenantState.ACTIVE || tenant.getState() == TenantState.TRIAL)
                 .toList();
+        long startedAt = System.nanoTime();
+        int tenantsProcessed = 0, policiesProcessed = 0, failed = 0;
         for (Tenant tenant : activeTenants) {
             ZoneId tenantZone;
             try {
                 tenantZone = ZoneId.of(tenant.getTimeZone());
             } catch (DateTimeException ex) {
+                failed++;
                 log.error("A tenant has an invalid time zone. Correct the institution time-zone setting and contact EDU 360 support.");
                 continue;
             }
             LocalDate today = LocalDate.now(tenantZone);
             LocalTime localTime = LocalTime.now(tenantZone);
             if (today.getDayOfMonth() != 1 || localTime.getHour() != 1 || localTime.getMinute() != 15) continue;
+            tenantsProcessed++;
             LocalDate monthStart = today.withDayOfMonth(1).minusMonths(1);
             LocalDate monthEnd = monthStart.plusMonths(1).minusDays(1);
             TenantContext.set(tenant.getTenantId(), tenant.getIsolationMode(), tenant.getDbConnectionRef(),
@@ -58,6 +62,7 @@ public class StaffLeaveAccrualScheduler {
                         SELECT DISTINCT institution_id,leave_type_id,created_by
                           FROM app.staff_leave_policy WHERE is_active
                         """);
+                policiesProcessed += policies.size();
                 for (Map<String, Object> policy : policies) {
                     UUID institutionId = (UUID) policy.get("institution_id");
                     UUID leaveTypeId = (UUID) policy.get("leave_type_id");
@@ -83,14 +88,18 @@ public class StaffLeaveAccrualScheduler {
                                     "YEARLY_ENTITLEMENT", yearStart, yearStart.plusYears(1).minusDays(1), actorId);
                         }
                     } catch (RuntimeException ex) {
+                        failed++;
                         log.error("A scheduled leave credit did not complete. An Admin should review the run and contact EDU 360 support.");
                     }
                 }
             } catch (RuntimeException ex) {
+                failed++;
                 log.error("Scheduled leave credits could not be loaded for an institution. Contact EDU 360 support.");
             } finally {
                 TenantContext.clear();
             }
         }
+        log.info("event=scheduled_job_run job=staff_leave_accrual tenants={} policies={} failed={} duration_ms={}",
+                tenantsProcessed, policiesProcessed, failed, (System.nanoTime()-startedAt)/1_000_000);
     }
 }

@@ -51,6 +51,7 @@ public class GrievanceEscalationJob {
 
     @Scheduled(cron = "0 */15 * * * *", zone = "UTC")
     public void escalateTenantGrievances() {
+        long startedAt = System.nanoTime();
         int tenantsProcessed = 0, institutionsProcessed = 0, escalated = 0, failed = 0;
         for (Tenant tenant : tenants.findAllByOrderByTenantNameAsc()) {
             if (tenant.getState() != TenantState.ACTIVE && tenant.getState() != TenantState.TRIAL) continue;
@@ -99,8 +100,8 @@ public class GrievanceEscalationJob {
                 TenantContext.clear();
             }
         }
-        log.info("C16 grievance escalation complete: tenants={}, institutions={}, escalated={}, failed={}",
-                tenantsProcessed, institutionsProcessed, escalated, failed);
+        log.info("event=scheduled_job_run job=grievance_escalation tenants={} institutions={} escalated={} failed={} duration_ms={}",
+                tenantsProcessed, institutionsProcessed, escalated, failed, (System.nanoTime()-startedAt)/1_000_000);
     }
 
     int escalateInstitution(UUID tenantId, UUID institutionId, UUID systemActor) {

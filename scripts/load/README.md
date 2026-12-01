@@ -21,13 +21,13 @@ Required environment:
 - School fixture: `CLASS_NAME`, `SECTION_NAME`, `ACADEMIC_YEAR`
 - College fixture: `PROGRAM_NAME`, `PROGRAM_YEAR`, `SEMESTER`, `SECTION_NAME`, `ACADEMIC_YEAR`
 
-The script creates 5,000 synthetic student-family CSV rows, requests validation, and starts the import in `CLEAN_ONLY` mode. The selected institution must already have the matching class/program, section, and academic-year fixtures. All 5,000 rows must validate and the import must complete.
+The script creates 5,000 synthetic student-family CSV rows, requests validation, and starts the import in `CLEAN_ONLY` mode. The selected institution must already have the matching class/program, section, and academic-year fixtures. The file scanner must return CLEAN; a PENDING or INFECTED result correctly stops the import before storage/processing. The script checks the final job status, 5,000 valid rows and zero row errors.
 
 Pass thresholds:
-- One 5,000-row import validates and executes within 5 minutes.
-- All rows are accounted for; no silent row loss.
-- No cross-tenant writes or tenant marker leakage.
-- No unbounded memory growth; import API acknowledgement/response p95 remains under the runbook limit.
+- End-to-end validation and import execution p95 under 300 seconds (5 minutes).
+- Exactly 5,000 valid rows and zero row errors; no silent row loss.
+- HTTP failure rate below 1%, no 5xx responses, and no cross-tenant writes or tenant marker leakage.
+- No unbounded memory growth.
 
 ## 2. Timetable solver: 40 sections × 40 teachers
 
@@ -40,9 +40,9 @@ Required environment:
 Prepare 40 eligible sections and 40 active teachers in the selected synthetic institution/session, with representative subject allocations, availability, room constraints and requirements. The script requests one full timetable generation run.
 
 Pass thresholds:
-- Solver returns a valid draft or an explicit constraint report within 10 minutes.
-- No invalid teacher/section assignments, duplicate slot conflicts, or solver crash.
-- No writes outside the selected tenant/institution.
+- Solver returns a run identifier, placed-period count, unplaced-period count and explicit constraint report within 600 seconds (10 minutes).
+- HTTP failure rate below 1%; no 5xx/timeouts.
+- No invalid teacher/section assignments, duplicate slot conflicts, solver crash, or writes outside the selected tenant/institution.
 
 ## 3. Dashboard reads: 500 concurrent
 

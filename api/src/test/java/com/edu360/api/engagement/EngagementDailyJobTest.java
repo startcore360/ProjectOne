@@ -73,6 +73,9 @@ class EngagementDailyJobTest {
         assertTrue(teacher.contains("timetable_slot"));
         assertTrue(teacher.contains("subject_allocation"));
         assertTrue(teacher.contains("substitute_assignment"));
+        assertTrue(teacher.contains("end_time"));
+        assertTrue(teacher.contains("weekly_off_rule"));
+        assertTrue(teacher.contains("academic_calendar_event"));
         assertTrue(statements.stream().filter(s->s.contains("INSERT INTO app.engagement_daily_activity"))
                 .allMatch(s->s.contains("ON CONFLICT") && s.contains("DO NOTHING")));
         assertTrue(attendance.contains("greatest(previous_best,CASE WHEN qualifies THEN previous_streak+1 ELSE 0 END)"));

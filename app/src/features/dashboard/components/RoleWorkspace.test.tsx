@@ -10,6 +10,12 @@ import { dashboardService } from "../api/dashboardService";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { RoleWorkspace } from "./RoleWorkspace";
 
+vi.mock("./EngagementPanels", () => ({
+  EngagementFeatureSwitch: () => <div data-testid="engagement-feature-switch" />,
+  EngagementLeadershipPanel: () => <div data-testid="engagement-leadership" />,
+  EngagementTeacherPanel: () => <div data-testid="engagement-teacher" />,
+}));
+
 vi.mock("./RolePortalFeed", () => ({
   RolePortalFeed: ({ title, actionHref, actionLabel }: { title:string; actionHref?:string; actionLabel?:string }) => (
     <div><h3>{title}</h3>{actionHref && <a href={actionHref}>{actionLabel ?? "Open"}</a>}</div>
@@ -296,6 +302,13 @@ describe("RoleWorkspace", () => {
     expect(screen.getByText(/These are tenant-wide totals for all colleges, not per-college figures/)).toBeInTheDocument();
     expect(screen.queryByText("College North")).not.toBeInTheDocument();
     expect(screen.queryByText("College South")).not.toBeInTheDocument();
+  });
+
+  it("places leadership engagement in the shared C19 extension slot", () => {
+    renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
+    const slot=document.querySelector('[data-feature-slot="C19"]');
+    expect(slot).toBeInTheDocument();
+    expect(slot).toContainElement(screen.getByTestId("engagement-leadership"));
   });
 
   it("shows Professor Today personal feeds without generic tenant metrics", () => {

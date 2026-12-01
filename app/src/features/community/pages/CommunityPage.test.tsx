@@ -6,31 +6,55 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
 import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { institutionService } from "../../institution-admin/api/institutionService";
-import { communityApi } from "../api/communityApi";
+import { communityApi, type CommunityEvent } from "../api/communityApi";
 import CommunityPage from "./CommunityPage";
 
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "institution-1"}));
 vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn()}}));
 vi.mock("../api/communityApi",()=>({communityApi:{
-  audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),moderation:vi.fn(),photoConsents:vi.fn(),recordPhotoConsent:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
-  like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),reportComment:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),
+  audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),studentTagCandidates:vi.fn(),eventStudentTagCandidates:vi.fn(),tagGalleryStudent:vi.fn(),moderation:vi.fn(),photoConsents:vi.fn(),recordPhotoConsent:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
+  like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),reportComment:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),gallery:vi.fn(),addGalleryItem:vi.fn(),
   resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),markAttendance:vi.fn(),
 }}));
 
-function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER",initialEntry="/community"){
+function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER",initialEntry="/community",eventRows:CommunityEvent[]=[]){
   const store=configureStore({reducer:{auth:authReducer,tenantPermissions:tenantPermissionsReducer}});
   store.dispatch(setUser({id:"user-1",displayName:"Staff member",tenantId:"tenant-1",userType:"STAFF",platformRole:null,roleCode,roleName:roleCode,photoUrl:null,mustChangePassword:false}));
   store.dispatch(setTenantPermissions({tenantId:"tenant-1",userAccountId:"user-1",activeRoleCode:roleCode,activeRoleName:roleCode,scopeType:"INSTITUTION",institutionId:"institution-1",departmentId:null,allowedActions:actions}));
   vi.mocked(institutionService.listInstitutions).mockResolvedValue({items:[{institutionId:"institution-1",institutionType,institutionName:"Institution"}]} as never);
   vi.mocked(communityApi.audiences).mockResolvedValue([{institutionId:"institution-1",kind:"INSTITUTION",targetId:null}]);
   vi.mocked(communityApi.feed).mockResolvedValue([{community_post_id:"post-1",author_user_id:"user-2",post_text:"Welcome back",status:"PUBLISHED",audience_kind:"INSTITUTION",audience_target_id:null,published_at:new Date().toISOString(),created_at:new Date().toISOString(),is_pinned:false,likes:2,comments:0}]);
-  vi.mocked(communityApi.events).mockResolvedValue([]);
+  vi.mocked(communityApi.events).mockResolvedValue(eventRows);
   vi.mocked(communityApi.moderation).mockResolvedValue([]);
   render(<Provider store={store}><MemoryRouter initialEntries={[initialEntry]}><CommunityPage/></MemoryRouter></Provider>);
 }
 
 describe("CommunityPage",()=>{
-  beforeEach(()=>vi.clearAllMocks());
+  beforeEach(()=>{
+    vi.clearAllMocks();
+    vi.mocked(communityApi.studentTagCandidates).mockResolvedValue([]);
+    vi.mocked(communityApi.eventStudentTagCandidates).mockResolvedValue([]);
+    vi.mocked(communityApi.gallery).mockResolvedValue([]);
+  });
+
+  it("shows first name and class only, and disables tags without guardian consent",async()=>{
+    vi.mocked(communityApi.studentTagCandidates).mockResolvedValue([
+      {student_profile_id:"student-1",first_name:"Asha",class_name:"Class 8",photo_consent:true},
+      {student_profile_id:"student-2",first_name:"Dev",class_name:"Class 9",photo_consent:false},
+    ]);
+    vi.mocked(communityApi.createPost).mockResolvedValue({status:"PUBLISHED"} as never);
+    renderCommunity(["COMMUNITY_POST_DIRECT"],"SCHOOL");
+    await screen.findByText("Asha");
+    expect(screen.getByRole("checkbox",{name:"Tag Asha, Class 8"})).toBeEnabled();
+    expect(screen.getByRole("checkbox",{name:"Tag Dev, Class 9"})).toBeDisabled();
+    expect(screen.queryByText("Asha Sharma")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox",{name:"Tag Asha, Class 8"}));
+    fireEvent.change(screen.getByLabelText("Post"),{target:{value:"Class update"}});
+    fireEvent.click(screen.getByRole("button",{name:"Publish post"}));
+    await waitFor(()=>expect(communityApi.createPost).toHaveBeenCalledWith("tenant-1",expect.objectContaining({
+      studentTags:["student-1"],
+    })));
+  });
 
   it("shows the School vocabulary and a read-only feed when publishing is not granted",async()=>{
     renderCommunity(["COMMUNITY_LIKE_COMMENT"],"SCHOOL");
@@ -52,6 +76,35 @@ describe("CommunityPage",()=>{
     fireEvent.click(screen.getByRole("button",{name:"Withdraw Community consent"}));
     await waitFor(()=>expect(communityApi.recordPhotoConsent).toHaveBeenCalledWith(
       "tenant-1","institution-1","student-internal-id","COMMUNITY","WITHDRAWN","Guardian request",
+    ));
+  });
+
+  it("uses the event audience and consent status in the gallery tag picker",async()=>{
+    const event:CommunityEvent={
+      community_event_id:"event-1",proposed_by_user_id:"user-1",title:"Science fair",description:"Campus event",
+      starts_at:new Date().toISOString(),ends_at:new Date().toISOString(),place:"Main hall",
+      audience_kind:"INSTITUTION",audience_target_id:null,capacity:null,status:"COMPLETED",
+      fee_amount:null,calendar_event_id:null,confirmed_rsvp_count:0,waitlist_count:0,
+    };
+    vi.mocked(communityApi.eventStudentTagCandidates).mockResolvedValue([
+      {student_profile_id:"student-1",first_name:"Asha",class_name:"Program · Semester 1",photo_consent:true},
+      {student_profile_id:"student-2",first_name:"Dev",class_name:"Program · Semester 1",photo_consent:false},
+    ]);
+    vi.mocked(communityApi.upload).mockResolvedValue({fileId:"gallery-file",scanStatus:"CLEAN"});
+    vi.mocked(communityApi.addGalleryItem).mockResolvedValue({galleryItemId:"gallery-1"});
+    vi.mocked(communityApi.tagGalleryStudent).mockResolvedValue({} as never);
+    renderCommunity(["EVENT_PROPOSE"],"COLLEGE","STAFF","/community?view=events",[event]);
+    await screen.findByText("Science fair");
+    fireEvent.click(screen.getByRole("button",{name:"Event details"}));
+    expect(await screen.findByText("Tag students in this gallery photo (optional)")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox",{name:"Tag Asha, Program · Semester 1"})).toBeEnabled();
+    expect(screen.getByRole("checkbox",{name:"Tag Dev, Program · Semester 1"})).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox",{name:"Tag Asha, Program · Semester 1"}));
+    fireEvent.change(screen.getByLabelText("Gallery photo"),{target:{files:[new File(["photo"],"event.jpg",{type:"image/jpeg"})]}});
+    fireEvent.click(screen.getByLabelText("Every child in these photos has consent, or none is identifiable"));
+    fireEvent.click(screen.getByRole("button",{name:"Add gallery photo"}));
+    await waitFor(()=>expect(communityApi.tagGalleryStudent).toHaveBeenCalledWith(
+      "tenant-1","institution-1","gallery-1","student-1",
     ));
   });
 

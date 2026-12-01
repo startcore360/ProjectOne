@@ -30,6 +30,7 @@ import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.files.FileObject;
 import com.edu360.api.files.FileObjectId;
 import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.FileScanner;
 import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.identity.StudentCreateRequest;
@@ -84,6 +85,9 @@ public class UserBulkUploadService {
 
     @Autowired(required = false)
     private SignInSheetService signInSheetService;
+
+    @Autowired(required = false)
+    private FileScanner fileScanner;
 
     /** Import kind for the owner-friendly "students and their guardians" file (names, not ids). */
     public static final String KIND_STUDENT_FAMILIES = "STUDENT_FAMILIES";
@@ -184,6 +188,16 @@ public class UserBulkUploadService {
         UUID fileId = UUID.randomUUID();
 
         byte[] csvBytes = request.csvContent().getBytes(StandardCharsets.UTF_8);
+        FileScanner.ScanResult scanResult = fileScanner == null
+                ? FileScanner.ScanResult.PENDING : fileScanner.scan(csvBytes);
+        if (scanResult == FileScanner.ScanResult.PENDING) {
+            throw new BusinessRuleViolationException("FILE_SCAN_PENDING",
+                    "Files are waiting for the virus check. The import has not started. Wait for the check and try again; contact your institution Admin if the message continues.");
+        }
+        if (scanResult == FileScanner.ScanResult.INFECTED) {
+            throw new BusinessRuleViolationException("FILE_INFECTED",
+                    "The file was blocked because the virus check found a threat. Do not upload it again; contact your institution Admin.");
+        }
         String storageKey = localFileStorage.store(tenantId, fileId, new ByteArrayInputStream(csvBytes));
 
         // Save file_object metadata

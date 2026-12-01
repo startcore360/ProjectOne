@@ -111,7 +111,7 @@ If pending files accumulate:
 
 ## 8. Restore procedure and drill
 
-**Never restore over production during a drill.** Use a throwaway database and isolated storage prefix/account.
+Use `docs/RESTORE_DRILL_CHECKLIST.md` for the evidence and sign-off checklist. The supplied scripts are written, not run. **Never restore over production during a drill.** Use a throwaway database and isolated storage prefix/account.
 
 1. Obtain incident commander and database-owner approval.
 2. Select a backup and, if PITR is configured, a recovery timestamp. Record the intended recovery point.
@@ -152,6 +152,24 @@ This procedure is written, not run. The backup owner must schedule and evidence 
 
 The production key-management service and key-encryption-key lifecycle are **OPEN: security decision**. Bank-account field-encryption keys must have key IDs, rotation overlap, backup/recovery, and access audit.
 
+## 9A. Staff payout bank account encryption backfill and key rotation
+
+SQL 98 adds ciphertext, key ID and last-four fields. The API writes new bank changes as AES-256-GCM ciphertext; full numbers are decrypted only in the existing audited staff-self and payroll-export read paths. The one-off `StaffBankAccountEncryptionBackfill` runner encrypts legacy plaintext rows and can re-encrypt old key IDs after rotation.
+
+Before the first backfill:
+1. Obtain Security, Payroll, Database and change-owner approval.
+2. Take and verify a protected database backup; confirm restore keys are available.
+3. Put the affected tenant(s) into an approved maintenance window. Stop payroll exports and prevent tenant writes while the backfill is running.
+4. Provision `EDU360_BANK_ACCOUNT_ACTIVE_KEY_ID` and `EDU360_BANK_ACCOUNT_KEYS` through the approved secrets manager. Each decoded AES key must be 32 bytes. Keep all old key IDs in the ring during rotation.
+5. Run the same release artifact with active profiles `prod,bank-encryption-migration` and `EDU360_BANK_ENCRYPTION_BACKFILL_APPROVED=true`. Do not enable this profile in the normal web deployment.
+6. The runner is idempotent: it converts plaintext rows or re-encrypts rows whose key ID differs from the active key. It logs only tenant/row counts, never account numbers.
+7. Confirm the runner completed with zero plaintext rows. Review the bank self-service audited read path, masked Admin view, payroll export audit and key-rotation tests before reopening traffic.
+8. Keep prior key IDs available until all required backups and restore points encrypted under them have expired or been rewrapped. Retire an old key only after Security and the backup owner approve.
+
+If the runner stops, do not resume payroll exports. It can be rerun after correcting the key or database issue because each completed row is marked encrypted. SQL 98 rollback deliberately refuses while any encrypted row exists; do not bypass that refusal. Restore from a verified backup or use a reviewed decrypt-and-rollback utility.
+
+The production key-management service, key custody, rotation schedule, backup-key recovery and key retirement approval are **OPEN: Security decision**. The environment key ring is a supported integration input, not a substitute for the human KMS decision. This backfill is written, not run.
+
 ## 10. Onboard a tenant
 
 1. A Platform Owner or authorized platform role creates the tenant through the existing tenant lifecycle workflow.
@@ -186,6 +204,19 @@ The production key-management service and key-encryption-key lifecycle are **OPE
 
 Jobs requiring metrics and alerting include end-of-day attendance, leave accrual, grievance escalation, badge generation, event reminders, and message dispatch.
 
+## 12A. Missing tenant SYSTEM actor alert
+
+Every new tenant receives its deterministic, active, non-login SYSTEM user during provisioning step P01. The scheduled backfill checks existing ACTIVE/TRIAL tenants every 15 minutes. Attendance, grievance escalation, file-scan retry and other tenant jobs must call the shared provisioner before writing as SYSTEM.
+
+**Alert: a scheduled job skips a tenant because its SYSTEM user is missing or inactive.**
+
+- What happened: the job could not obtain the tenant's reserved SYSTEM actor, so it skipped that tenant rather than writing with a human account or creating an ad-hoc identity.
+- Why: tenant provisioning may not have completed, the backfill may have failed, or the reserved identity record may have been changed.
+- Next: check the tenant provisioning history and SYSTEM actor backfill summary; confirm the tenant is ACTIVE/TRIAL; rerun the idempotent backfill after the underlying issue is corrected.
+- Contact: Platform Operations and the owning job team. Do not manually reactivate or repurpose a human account as SYSTEM.
+
+The backfill logs aggregate checked/failed counts and do not log personal data. Its code is written, not verified.
+
 ## 13. Monitoring and alerts
 
 Use structured logs with correlation IDs and stable event names. Do not log passwords, access/refresh tokens, bank account numbers, student/staff names, contact details, grievance narratives, student notes, file contents, or request bodies containing personal data.
@@ -210,7 +241,9 @@ Alert runbook:
 - **Backup missing or stale:** treat as a production incident; call the named backup owner and incident commander.
 - **Privacy/security concern:** preserve evidence, restrict access, notify the DPO/security owner, and follow the incident response policy. Do not investigate by exporting more personal data.
 
-Thresholds and notification destinations are **OPEN: monitoring platform and on-call decision**.
+The API emits privacy-safe route-template request events, scheduled-job summaries for attendance/accrual/grievance/badges, and per-tenant-hash dispatch queue depth. See `docs/C12_MONITORING_METRICS.md` for event fields and metric derivation. These are structured logs, not a configured metrics exporter.
+
+Thresholds, log/metrics backend, retention, paging destinations and on-call rotations are **OPEN: monitoring platform and on-call decision**.
 
 ## 14. Load-test scenarios (written, not run)
 

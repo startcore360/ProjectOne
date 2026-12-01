@@ -1,6 +1,6 @@
 -- C19 SQL contract tests. Authored for the reviewer; not run by this agent.
 DO $c19_test$
-DECLARE v_count integer;
+DECLARE v_count integer; t text;
 BEGIN
     IF to_regclass('app.engagement_daily_activity') IS NULL
        OR to_regclass('app.engagement_badge_award') IS NULL
@@ -46,6 +46,11 @@ BEGIN
         RAISE EXCEPTION 'C19_BADGE_IDEMPOTENCY_CONSTRAINT_MISSING';
     END IF;
 
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema='app' AND table_name='engagement_class_goal'
+                  AND column_name='target_attendance_percent' AND column_default IS NOT NULL) THEN
+        RAISE EXCEPTION 'C19_CLASS_GOAL_MUST_BE_EXPLICITLY_CONFIGURED';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_engagement_goal_section')
        OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_engagement_goal_program_semester')
        OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.engagement_class_goal'::regclass

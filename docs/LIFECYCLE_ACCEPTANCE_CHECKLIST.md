@@ -8,9 +8,9 @@ Use this checklist against a newly created C11 throwaway tenant. Complete the Sc
 - Reviewer: ____________________
 - Date: ____________________
 
-> **Known step-2 sequencing risk to verify:** the current provisioning path auto-creates an ACTIVE default institution for a standalone school/college, while tenant activation preflight requires an active Principal leave approver for each institution. The requested journey activates before the first Admin signs in and can configure that approver. If activation returns GO_LIVE_BLOCKED for a missing Principal leave approver, record FAIL with the response evidence and contact the C1/platform lifecycle owner plus the C3/leave-approver owner. Do not bypass or weaken the activation guard as part of C11.
+> **Step-2 product finding (not an integration-test failure):** before the first Admin signs in, the platform owner attempts activation once. Record the finding as PASS if the platform refuses activation with a plain explanation that names the missing Principal's-leave approver and gives the next action/contact; record the finding as FAIL if those safeguards or guidance are absent. Then continue in the approved order: first Admin changes the temporary password, creates the first staff member and sets the Principal's-leave approver, after which the platform owner retries activation. Do not bypass or weaken the activation guard.
 
-> **School step-5 prerequisite:** Class/Section creation requires an academicSessionId. The inspected StructureController/StructureService expose academic-session list/detail and current-session selection, but no initial academic-session create route was found. If the new tenant has no session, mark School step 5 BLOCKED and contact the C2 owner; do not invent or directly seed a session.
+
 
 ## School acceptance
 

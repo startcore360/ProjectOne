@@ -15,6 +15,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.stereotype.Component;
 
@@ -103,7 +104,7 @@ public class RateLimitService {
                     "SELECT allowed, remaining, retry_after_seconds FROM platform.fn_rate_limit_allow(?,?,?,?,?)",
                     tenantId, scope, subjectHash, windowSeconds, limit));
             return Boolean.TRUE.equals(result.get("allowed"));
-        } catch (DataAccessException ex) {
+        } catch (DataAccessException | TransactionException ex) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE",
                     "The request could not be processed because the security request limit is unavailable. "
                     + "Try again shortly. If the problem continues, contact Platform Operations.");
@@ -115,7 +116,7 @@ public class RateLimitService {
             Long removed = executeOnSharedPlatformDatabase(null,
                     () -> jdbc.queryForObject("SELECT platform.fn_rate_limit_cleanup()", Long.class));
             return removed == null ? 0 : removed;
-        } catch (DataAccessException ex) {
+        } catch (DataAccessException | TransactionException ex) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_CLEANUP_UNAVAILABLE",
                     "Expired security counters could not be cleaned. Contact Platform Operations.");
         }

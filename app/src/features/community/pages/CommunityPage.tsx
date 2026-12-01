@@ -7,7 +7,7 @@ import {
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { institutionService } from "../../institution-admin/api/institutionService";
-import { communityApi, type Audience, type CommunityEvent, type CommunityPost } from "../api/communityApi";
+import { communityApi, type Audience, type CommunityEvent, type CommunityPost, type StudentTagCandidate } from "../api/communityApi";
 
 type Section = "feed" | "events" | "moderation";
 const formatDate = (value?: string | null) => value ? new Date(value).toLocaleString() : "Time unavailable";
@@ -38,6 +38,9 @@ export default function CommunityPage() {
   const [success, setSuccess] = useState("");
   const [postText, setPostText] = useState("");
   const [audienceChoice, setAudienceChoice] = useState("");
+  const [studentTagCandidates, setStudentTagCandidates] = useState<StudentTagCandidate[]>([]);
+  const [selectedStudentTags, setSelectedStudentTags] = useState<string[]>([]);
+  const [studentTagsLoading, setStudentTagsLoading] = useState(false);
   const [direct, setDirect] = useState(false);
   const [photoConsent, setPhotoConsent] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -61,6 +64,9 @@ export default function CommunityPage() {
   const [galleryFile, setGalleryFile] = useState<File | null>(null);
   const [galleryCaption, setGalleryCaption] = useState("");
   const [galleryConsent, setGalleryConsent] = useState(false);
+  const [galleryTagCandidates, setGalleryTagCandidates] = useState<StudentTagCandidate[]>([]);
+  const [galleryStudentTags, setGalleryStudentTags] = useState<string[]>([]);
+  const [galleryTagsLoading, setGalleryTagsLoading] = useState(false);
   const [wordFilter, setWordFilter] = useState("");
   const [pinReason, setPinReason] = useState("");
   const [moderationReason, setModerationReason] = useState("");
@@ -111,6 +117,25 @@ export default function CommunityPage() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
+    if (!tenant || !institution || !audienceChoice) {
+      setStudentTagCandidates([]);
+      setSelectedStudentTags([]);
+      setStudentTagsLoading(false);
+      return;
+    }
+    let active=true;
+    const [kind,target]=audienceChoice.split("|");
+    setStudentTagCandidates([]);
+    setStudentTagsLoading(true);
+    setSelectedStudentTags([]);
+    communityApi.studentTagCandidates(tenant,institution,kind,target||null)
+      .then((rows)=>{if(active)setStudentTagCandidates(rows);})
+      .catch(()=>{if(active){setStudentTagCandidates([]);setError("Student tags were not loaded because the audience list or consent status is unavailable. Next: refresh the audience and retry. Contact your institution Admin if the list remains unavailable.");}})
+      .finally(()=>{if(active)setStudentTagsLoading(false);});
+    return ()=>{active=false;};
+  },[tenant,institution,audienceChoice]);
+
+  useEffect(() => {
     if (!tenant || !institution) return;
     let active=true;
     institutionService.listInstitutions(tenant).then((r) => {
@@ -133,8 +158,8 @@ export default function CommunityPage() {
       const fileIds=fileRows.map((row)=>row.fileId??row.file_id).filter((id):id is string=>Boolean(id));
       if(fileIds.length!==selectedFiles.length) throw new Error("The uploaded file reference was not returned.");
       const [kind,target]=audienceChoice.split("|");
-      const result=await communityApi.createPost(tenant,{institutionId:institution,text:postText.trim(),audienceKind:kind,audienceTargetId:target||null,fileIds,studentTags:[],direct:canDirect&&(!canSubmit||direct),photoConsentDeclaration:photoConsent});
-      setPostText("");setSelectedFiles([]);setPhotoConsent(false);
+      const result=await communityApi.createPost(tenant,{institutionId:institution,text:postText.trim(),audienceKind:kind,audienceTargetId:target||null,fileIds,studentTags:selectedStudentTags,direct:canDirect&&(!canSubmit||direct),photoConsentDeclaration:photoConsent});
+      setPostText("");setSelectedFiles([]);setPhotoConsent(false);setSelectedStudentTags([]);
       setSuccess(result.status==="PUBLISHED"?"Your post was published because your role allows direct publishing. Next: review it in the feed. Contact your institution Admin if it is not visible.":"Your post was submitted for approval because your role uses the review route. Next: follow its status in the existing approval inbox. Contact your institution Admin if it does not update.");
       await load();
     } catch(e) {
@@ -246,9 +271,27 @@ export default function CommunityPage() {
     if(!tenant||!institution||!currentEvent||!galleryFile)return;
     if(!galleryConsent){setError("The gallery photo was not added because the declaration is missing. Next: confirm every child has consent, or none is identifiable. Contact your institution Admin if you need help.");return;}
     setBusy(true);setError("");
-    try{const file=await communityApi.upload(tenant,institution,galleryFile);if((file.scanStatus??file.scan_status)==="PENDING"){setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The gallery image remains hidden until the scan is CLEAN. Next: wait and retry. Contact your institution Admin if the check remains pending.");return;}const fileId=file.fileId??file.file_id;if(!fileId)throw new Error("No file reference returned");await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setSuccess("The gallery photo was added after the event, and the uploader's consent declaration was recorded. It is available to the permitted audience after the CLEAN file scan; contact your institution Admin if it is not visible.");}
-    catch{setError("The gallery photo was not added because the event may not be complete or the file scan may not be CLEAN. Next: wait for a CLEAN scan and retry. Contact your institution Admin if the file remains blocked.");}
-    finally{setBusy(false);}
+    let createdGalleryItemId:string|null=null;
+    try {
+      const file=await communityApi.upload(tenant,institution,galleryFile);
+      if((file.scanStatus??file.scan_status)==="PENDING"){
+        setError("Files are waiting for the virus check because the scanner is unavailable or still processing. The gallery image remains hidden until the scan is CLEAN. Next: wait and retry. Contact your institution Admin if the check remains pending.");
+        return;
+      }
+      const fileId=file.fileId??file.file_id;
+      if(!fileId)throw new Error("No file reference returned");
+      const created=await communityApi.addGalleryItem(tenant,institution,currentEvent.community_event_id,fileId,galleryCaption,galleryConsent);
+      createdGalleryItemId=created.galleryItemId;
+      for(const studentId of galleryStudentTags)
+        await communityApi.tagGalleryStudent(tenant,institution,created.galleryItemId,studentId);
+      setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));
+      setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setGalleryStudentTags([]);
+      setSuccess("The gallery photo and selected student tags were saved after the CLEAN file scan. Why: every selected student passed the event-audience and guardian-consent checks. Next: review the gallery to confirm the tags appear. Contact your institution Admin if a permitted tag is missing.");
+    } catch {
+      setError(createdGalleryItemId
+        ? "The gallery photo was saved, but one or more student tags were not saved because audience or guardian-consent validation failed. Next: review the gallery, remove unconsented tags and retry. Contact your institution Admin if a permitted tag is missing."
+        : "The gallery photo was not added because the event may not be complete or the file scan may not be CLEAN. Next: wait for a CLEAN scan and retry. Contact your institution Admin if the file remains blocked.");
+    } finally {setBusy(false);}
   };
 
   const updatePhotoConsent = async (studentId:string,scope:"COMMUNITY"|"EVENT_GALLERY",status:"GRANTED"|"WITHDRAWN") => {
@@ -280,6 +323,18 @@ export default function CommunityPage() {
       .catch(()=>{if(active)setError("The attendee list could not be loaded because the request failed or your event-management access is unavailable. Next: refresh the event details. Contact your institution Admin if the list remains unavailable.");});
     return ()=>{active=false;};
   },[tenant,institution,currentEvent?.community_event_id,currentEventManager]);
+  useEffect(()=>{
+    let active=true;
+    if(!tenant||!institution||!currentEvent||!currentEventManager||currentEvent.status!=="COMPLETED"){
+      setGalleryTagCandidates([]);setGalleryStudentTags([]);return ()=>{active=false;};
+    }
+    setGalleryTagsLoading(true);setGalleryStudentTags([]);
+    communityApi.eventStudentTagCandidates(tenant,institution,currentEvent.community_event_id)
+      .then((rows)=>{if(active)setGalleryTagCandidates(rows);})
+      .catch(()=>{if(active){setGalleryTagCandidates([]);setError("Gallery student tags were not loaded because the event audience or photo-consent status is unavailable. Next: refresh the event and retry. Contact your institution Admin if the list remains unavailable.");}})
+      .finally(()=>{if(active)setGalleryTagsLoading(false);});
+    return ()=>{active=false;};
+  },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status,currentEventManager]);
   const tabs=[{id:"feed",label:"Feed",count:posts.length},{id:"events",label:school?"School events":"College events",count:events.length},...(canModerate?[{id:"moderation",label:"Moderation",count:queue.length}]:[])];
 
   return (
@@ -318,6 +373,14 @@ export default function CommunityPage() {
           {canDirect&&canSubmit&&<CheckboxField id="community-post-direct" label="Publish directly" checked={direct} onChange={(e)=>setDirect(e.target.checked)} hint="Leave unchecked to submit for approval." />}
           <TextField id="community-post-files" label="Photos or files" type="file" multiple onChange={(e)=>setSelectedFiles(Array.from(e.target.files??[]))} />
           {selectedFiles.some(file=>file.type.toLowerCase().startsWith("image/")||/\.(jpe?g|png|gif|webp|bmp|heic|tiff?)$/i.test(file.name))&&<CheckboxField id="community-photo-consent" checked={photoConsent} onChange={(e)=>setPhotoConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="This confirmation is recorded in the audit log. Tagged students are checked separately against recorded guardian consent." />}
+           <fieldset className="community-student-tag-picker" aria-describedby="community-student-tag-help">
+             <legend>Tag students in this post (optional)</legend>
+             <p id="community-student-tag-help">Only students in the selected audience are listed. Only first names and class are shown; tags require current guardian photo consent.</p>
+             {studentTagsLoading?<p role="status">Loading students and photo-consent status…</p>:studentTagCandidates.length===0?<p>No active students are available in this audience for tagging. Why: no active enrolment matched the audience. Next: review the audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:studentTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+               <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={selectedStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setSelectedStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
+               <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Photo consent recorded":"No current photo consent — ask a linked guardian to grant consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
+             </label>)}
+           </fieldset>
           <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {canDirect&&(!canSubmit||direct)?"Publish post":"Submit for approval"} </Button>
         </Panel>}
         {!canDirect&&!canSubmit&&<Notice tone="info" inline>You can read the posts available to your audience. Publishing is not enabled for your current role; contact your institution Admin if you need it.</Notice>}
@@ -431,7 +494,15 @@ export default function CommunityPage() {
             <TextField id="community-gallery-file" label="Gallery photo" type="file" accept="image/*" onChange={(e)=>setGalleryFile(e.target.files?.[0]??null)}/>
             <TextField id="community-gallery-caption" label="Caption (optional)" value={galleryCaption} onChange={(e)=>setGalleryCaption(e.target.value)} maxLength={1000}/>
             {galleryFile&&<CheckboxField id="community-gallery-consent" checked={galleryConsent} onChange={(e)=>setGalleryConsent(e.target.checked)} label="Every child in these photos has consent, or none is identifiable" hint="The declaration is recorded in the audit log. Tagged students still require recorded guardian consent."/>}
-            <Button size="sm" disabled={busy||!galleryFile||!galleryConsent} onClick={()=>void addGallery()}>Add gallery photo</Button>
+            <fieldset className="community-student-tag-picker" aria-describedby="community-gallery-tag-help">
+              <legend>Tag students in this gallery photo (optional)</legend>
+              <p id="community-gallery-tag-help">Only students in this event's audience are listed. Only first names and class are shown; tags require current guardian gallery-photo consent.</p>
+              {galleryTagsLoading?<p role="status">Loading students and photo-consent status…</p>:galleryTagCandidates.length===0?<p>No active students are available in this event audience for tagging. Why: no active enrolment matched the event audience. Next: review the event audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:galleryTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+                <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={galleryStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setGalleryStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
+                <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Gallery photo consent recorded":"No current gallery consent — ask a linked guardian to grant gallery consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
+              </label>)}
+            </fieldset>
+            <Button size="sm" disabled={busy||!galleryFile||!galleryConsent||galleryTagsLoading} onClick={()=>void addGallery()}>Add gallery photo</Button>
           </div>}
           <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent("")}>Close details</Button>
         </Panel>}

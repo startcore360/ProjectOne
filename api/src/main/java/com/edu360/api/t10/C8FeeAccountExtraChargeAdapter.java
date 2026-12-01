@@ -20,6 +20,11 @@ public final class C8FeeAccountExtraChargeAdapter implements T10DomainService.Fe
     }
 
     @Override
+    public boolean postReversalCredit(UUID tenantId,String sourceType,UUID sourceId,UUID referenceId,UUID actorUserId) {
+        return fees.postReversalCredit(tenantId,sourceType,sourceId,referenceId,actorUserId);
+    }
+
+    @Override
     public void postExtraCharge(UUID tenantId, UUID institutionId, UUID studentProfileId,
             BigDecimal amount, String feeStructureReference, String sourceType,
             UUID sourceId, UUID actorUserId) {

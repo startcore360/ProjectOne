@@ -194,16 +194,22 @@ public class FeeAssignmentService {
         if (amount == null || amount.signum() <= 0 || sourceId == null
                 || sourceType == null || !List.of("LIBRARY_FINE", "TRANSPORT_STOP").contains(sourceType)) {
             throw new BusinessRuleViolationException("FEE_EXTRA_CHARGE_INVALID",
-                    "A positive assessed charge and supported source record are required.");
+                    "The C8 charge was not posted because the amount or source record is missing or unsupported. Next: verify the assessed charge and linked source, then retry. Contact the institution Accounts office.");
         }
         String sourceKey = sourceType + ":" + sourceId;
+        String legacyNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
+        String chargeNarrative = "LIBRARY_FINE".equals(sourceType) ? "Library fine charge" : "Transport stop charge";
+        UUID installmentId = UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
                 + ":" + sourceKey + "', 0))");
-        String narrative = "C16_EXTRA_CHARGE:" + sourceKey;
-        UUID existing = jdbc.query("SELECT student_installment_id FROM app.ledger_entry "
-                + "WHERE tenant_id=:tenantId AND narrative=:narrative AND entry_type IN ('CHARGE','LATE_FEE') "
-                + "ORDER BY created_at LIMIT 1",
-                new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("narrative", narrative),
+        UUID existing = jdbc.query("""
+                SELECT student_installment_id FROM app.ledger_entry
+                 WHERE tenant_id=:tenantId AND entry_type IN ('CHARGE','LATE_FEE')
+                   AND (student_installment_id=:installmentId OR narrative=:legacyNarrative)
+                 ORDER BY created_at LIMIT 1
+                """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                        .addValue("installmentId", installmentId).addValue("legacyNarrative", legacyNarrative),
                 rs -> rs.next() ? rs.getObject(1, UUID.class) : null);
         if (existing != null) {
             if ("TRANSPORT_STOP".equals(sourceType)) {
@@ -256,7 +262,6 @@ public class FeeAssignmentService {
             throw new BusinessRuleViolationException("FEE_EXTRA_CHARGE_STRUCTURE_NOT_FOUND",
                     "No active C8 fee assignment and matching fee head could be found for this student. Configure the relevant fee structure and contact the institution Accounts office.");
         }
-        UUID installmentId = UUID.randomUUID();
         int installmentNo = jdbc.queryForObject("""
             SELECT COALESCE(MAX(installment_no),0)+1 FROM app.student_installment
              WHERE tenant_id=:tenantId AND fee_assignment_id=:assignmentId
@@ -291,7 +296,7 @@ public class FeeAssignmentService {
                 .addValue("sessionId", assignment.get("sessionId"))
                 .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
                 .addValue("amount", amount).addValue("feeHeadId", assignment.get("feeHeadId"))
-                .addValue("installmentId", installmentId).addValue("narrative", narrative)
+                .addValue("installmentId", installmentId).addValue("narrative", chargeNarrative)
                 .addValue("actorId", actorUserId));
         if ("TRANSPORT_STOP".equals(sourceType)) {
             jdbc.update("""
@@ -307,8 +312,137 @@ public class FeeAssignmentService {
                     .addValue("installmentId", installmentId).addValue("actorId", actorUserId));
         }
         audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
-                "C8 extra charge posted for source " + sourceKey + ".");
+                "A " + ("LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport stop") + " charge was posted to the student fee account. Why: the assessed source charge was linked to an active C8 fee assignment. Next: review the invoice. Contact the institution Accounts office if the amount is unexpected.");
         return installmentId;
+    }
+
+    /**
+     * Reverses a C16 source charge through the canonical C8 ledger. The source row is locked and a deterministic reference-derived ledger identity plus advisory lock make retries idempotent.
+     */
+    @Transactional
+    public boolean postReversalCredit(UUID tenantId, String sourceType, UUID sourceId,
+            UUID referenceId, UUID actorUserId) {
+        if (tenantId == null || sourceId == null || referenceId == null || actorUserId == null
+                || sourceType == null || !List.of("LIBRARY_FINE", "TRANSPORT_STOP").contains(sourceType)) {
+            throw new BusinessRuleViolationException("FEE_REVERSAL_INVALID",
+                    "A C8 reversal credit was not posted because the source charge, reference or actor is missing or unsupported. Next: verify the linked charge and approval/cancellation reference, then retry. Contact the institution Accounts office.");
+        }
+        String sourceKey = sourceType + ":" + sourceId;
+        String sourceNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
+        UUID sourceInstallmentId = UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        UUID reversalLedgerId = UUID.nameUUIDFromBytes(("EDU360_C8_REVERSAL_V1:" + tenantId + ":"
+                + sourceType + ":" + sourceId + ":" + referenceId)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        String legacyReversalNarrative = "C12_SOURCE_REVERSAL:" + sourceKey + ":REFERENCE:" + referenceId;
+        String reversalNarrative = "LIBRARY_FINE".equals(sourceType)
+                ? "Library fine waiver reversal" : "Transport charge cancellation reversal";
+        String sourceLabel = "LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport charge";
+        jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
+                + ":" + reversalLedgerId + "', 0))");
+
+        Map<String,Object> source = jdbc.query("""
+            SELECT le.ledger_entry_id,le.institution_id,le.student_fee_account_id,le.academic_session_id,
+                   le.amount,le.currency_code,le.fee_head_id,le.student_installment_id,le.direction,
+                   si.status AS installment_status,COALESCE(invoice.paid_amount,0) AS paid_amount
+              FROM app.ledger_entry le
+              JOIN app.student_installment si ON si.tenant_id=le.tenant_id
+                AND si.student_installment_id=le.student_installment_id
+              LEFT JOIN app.v_fee_invoice invoice ON invoice.tenant_id=si.tenant_id
+                AND invoice.student_installment_id=si.student_installment_id
+             WHERE le.tenant_id=:tenantId AND le.entry_type='CHARGE'
+               AND (le.student_installment_id=:installmentId OR le.narrative=:narrative)
+             ORDER BY le.created_at LIMIT 1 FOR UPDATE OF le,si
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("installmentId", sourceInstallmentId).addValue("narrative", sourceNarrative), rs -> {
+                if (!rs.next()) return null;
+                return Map.of("ledgerId", rs.getObject("ledger_entry_id", UUID.class),
+                        "institutionId", rs.getObject("institution_id", UUID.class),
+                        "accountId", rs.getObject("student_fee_account_id", UUID.class),
+                        "sessionId", rs.getObject("academic_session_id", UUID.class),
+                        "amount", rs.getBigDecimal("amount"), "currency", rs.getString("currency_code"),
+                        "feeHeadId", rs.getObject("fee_head_id", UUID.class),
+                        "installmentId", rs.getObject("student_installment_id", UUID.class),
+                        "direction", rs.getString("direction"),
+                        "installmentStatus", rs.getString("installment_status"),
+                        "paidAmount", rs.getBigDecimal("paid_amount"));
+            });
+        if (source == null) return false;
+
+        Map<String,Object> prior = jdbc.query("""
+            SELECT ledger_entry_id,narrative FROM app.ledger_entry
+             WHERE tenant_id=:tenantId AND entry_type='REVERSAL' AND reverses_entry_id=:sourceLedgerId
+             FOR UPDATE
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("sourceLedgerId", source.get("ledgerId")),
+                rs -> rs.next() ? Map.of("ledgerId", rs.getObject("ledger_entry_id",UUID.class),
+                        "narrative", rs.getString("narrative")) : null);
+        if (prior != null) {
+            if (reversalLedgerId.equals(prior.get("ledgerId")) || legacyReversalNarrative.equals(prior.get("narrative"))) {
+                if ("UNPAID".equals(source.get("installmentStatus"))) {
+                    cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
+                    audit.record(AuditEventType.UPDATE,null,actorUserId.toString(),tenantId.toString(),
+                            "An existing C8 reversal for the linked " + sourceLabel + " was reconciled by cancelling the unpaid installment. Next: review the fee account. Contact the institution Accounts office if the balance is unexpected.");
+                } else if (!"CANCELLED".equals(source.get("installmentStatus"))
+                        || ((java.math.BigDecimal)source.get("paidAmount")).signum() > 0) {
+                    throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_SETTLED",
+                            "An earlier C8 reversal exists but the source installment is paid. Next: ask Finance to review the existing reversal and approve the refund or account-credit treatment. Contact the institution Accounts office.");
+                }
+                return true;
+            }
+            throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_REVERSED",
+                    "The original C8 charge already has a different reversal. Next: review the existing ledger reversal and do not retry this request. Contact the institution Accounts office.");
+        }
+
+        if (!"UNPAID".equals(source.get("installmentStatus"))
+                || ((java.math.BigDecimal)source.get("paidAmount")).signum() > 0) {
+            throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_SETTLED",
+                    "The C8 reversal credit was not posted because the linked installment is paid, partially paid or cancelled. Next: ask Finance to approve a refund or account-credit process before cancelling this source charge. Contact the institution Accounts office.");
+        }
+
+        LocalDate postingDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        Boolean periodLocked = jdbc.getJdbcTemplate().queryForObject(
+                "SELECT app.is_period_locked(?,?,?)", Boolean.class, tenantId, source.get("institutionId"), postingDate);
+        if (Boolean.TRUE.equals(periodLocked)) {
+            throw new BusinessRuleViolationException("FEE_REVERSAL_PERIOD_LOCKED",
+                    "The C8 reversal credit was not posted because the accounting period is locked. Next: request the approved period unlock and retry. Contact the institution Accounts office.");
+        }
+        short financialYear = (short) (postingDate.getMonthValue() >= 4 ? postingDate.getYear() : postingDate.getYear() - 1);
+        String reverseDirection = "DEBIT".equals(source.get("direction")) ? "CREDIT" : "DEBIT";
+        jdbc.update("""
+            INSERT INTO app.ledger_entry
+              (tenant_id,ledger_entry_id,institution_id,student_fee_account_id,academic_session_id,
+               financial_year,posting_date,entry_type,direction,amount,currency_code,fee_head_id,
+               student_installment_id,reverses_entry_id,narrative,created_by,updated_by)
+            VALUES (:tenantId,:ledgerId,:institutionId,:accountId,:sessionId,:financialYear,
+                    :postingDate,'REVERSAL',:direction,:amount,:currency,:feeHeadId,
+                    :installmentId,:sourceLedgerId,:narrative,:actorId,:actorId)
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                .addValue("ledgerId", reversalLedgerId).addValue("institutionId", source.get("institutionId"))
+                .addValue("accountId", source.get("accountId")).addValue("sessionId", source.get("sessionId"))
+                .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
+                .addValue("direction", reverseDirection).addValue("amount", source.get("amount"))
+                .addValue("currency", source.get("currency")).addValue("feeHeadId", source.get("feeHeadId"))
+                .addValue("installmentId", source.get("installmentId"))
+                .addValue("sourceLedgerId", source.get("ledgerId")).addValue("narrative", reversalNarrative)
+                .addValue("actorId", actorUserId));
+        cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
+        audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
+                "A C8 reversal credit was posted for the linked " + sourceLabel + " and the unpaid installment was cancelled. Why: the source charge was approved for waiver or cancellation. Next: review the fee account. Contact the institution Accounts office if the balance is unexpected.");
+        return true;
+    }
+
+    private void cancelUnpaidSourceInstallment(UUID tenantId,Object installmentId,UUID actorUserId) {
+        int cancelled=jdbc.update("""
+            UPDATE app.student_installment
+               SET status='CANCELLED',updated_by=:actorId
+             WHERE tenant_id=:tenantId AND student_installment_id=:installmentId AND status='UNPAID'
+            """,new MapSqlParameterSource().addValue("tenantId",tenantId)
+                    .addValue("installmentId",installmentId).addValue("actorId",actorUserId));
+        if(cancelled!=1) {
+            throw new BusinessRuleViolationException("FEE_INSTALLMENT_CANCEL_FAILED",
+                    "The C8 reversal credit was not completed because the linked installment could not be cancelled. Next: review the installment and retry after resolving its status. Contact the institution Accounts office.");
+        }
     }
 
     private boolean isUuid(String value) {

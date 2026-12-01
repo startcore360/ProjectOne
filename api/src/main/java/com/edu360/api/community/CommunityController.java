@@ -79,6 +79,12 @@ public class CommunityController {
         return audiences.resolve(principal(tenantId,auth),institutionId);
     }
 
+    @GetMapping("/student-tag-candidates")
+    public List<Map<String,Object>> studentTagCandidates(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
+            @RequestParam String audienceKind,@RequestParam(required=false) UUID audienceTargetId,Authentication auth){
+        return service.studentTagCandidates(principal(tenantId,auth),institutionId,audienceKind,audienceTargetId);
+    }
+
     @GetMapping("/feed")
     public List<Map<String,Object>> feed(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth){
         return service.feed(principal(tenantId,auth),institutionId);
@@ -178,6 +184,12 @@ public class CommunityController {
     @PostMapping("/events/{eventId}/reminders")
     public ResponseEntity<Void> sendEventReminder(@PathVariable UUID tenantId,@PathVariable UUID eventId,@RequestParam UUID institutionId,Authentication auth){
         service.sendEventReminder(principal(tenantId,auth),institutionId,eventId);return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/events/{eventId}/student-tag-candidates")
+    public List<Map<String,Object>> eventStudentTagCandidates(@PathVariable UUID tenantId,@PathVariable UUID eventId,
+            @RequestParam UUID institutionId,Authentication auth){
+        return service.eventStudentTagCandidates(principal(tenantId,auth),institutionId,eventId);
     }
 
     @GetMapping("/events/{eventId}/attendees")

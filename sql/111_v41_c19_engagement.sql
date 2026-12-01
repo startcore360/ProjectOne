@@ -78,7 +78,7 @@ CREATE TABLE app.engagement_class_goal (
     program_id uuid,
     semester_id uuid,
     goal_month date NOT NULL,
-    target_attendance_percent numeric(5,2) NOT NULL DEFAULT 90.00,
+    target_attendance_percent numeric(5,2) NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     created_by uuid NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now(),

@@ -357,6 +357,29 @@ class CommunityServiceTest {
     }
 
     @Test
+    void galleryUploadExplainsPendingVirusCheckAndDoesNotCreateGalleryItem(){
+        UUID tenant=UUID.randomUUID(),organiser=UUID.randomUUID();
+        UUID user=organiser,institution=UUID.randomUUID(),event=UUID.randomUUID(),file=UUID.randomUUID();
+        doReturn(List.of(organiser)).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+        when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_PROPOSE"),
+                eq(RbacScope.institution(institution)),eq(RbacTarget.NONE)))
+                .thenReturn(com.edu360.api.rbac.PermissionDecision.allow());
+        when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_APPROVE"),
+                eq(RbacScope.institution(institution)),eq(RbacTarget.of(organiser))))
+                .thenReturn(com.edu360.api.rbac.PermissionDecision.deny("NOT_ALLOWED", "Not permitted."));
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
+                "content_type","image/jpeg","scan_status","PENDING","status","ACTIVE"));
+
+        var error=org.junit.jupiter.api.Assertions.assertThrows(
+                com.edu360.api.exception.BusinessRuleViolationException.class,
+                () -> service().addGalleryItem(new RbacPrincipal(tenant,user),institution,event,file,"",true));
+
+        assertThat(error.getMessage()).contains("Files are waiting for the virus check")
+                .contains("contact your institution Admin");
+        verify(jdbc,never()).update(contains("insert into app.community_event_gallery_item"),any(Object[].class));
+    }
+
+    @Test
     void eventProposalUsesExistingEventApprovalSubjectType(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID();
         com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,

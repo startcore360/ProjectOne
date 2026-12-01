@@ -17,7 +17,7 @@ cleanup() { rm -f -- "$partial"; }
 trap cleanup EXIT
 
 # Archive relative paths and metadata. Do not print file names or contents.
-tar -C "$STORAGE_ROOT" -czf "$partial" .
+tar --numeric-owner --acls --xattrs -C "$STORAGE_ROOT" -czf "$partial" .
 test -s "$partial"
 mv -- "$partial" "$archive"
 sha256sum "$archive" > "$archive.sha256"

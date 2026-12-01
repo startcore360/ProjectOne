@@ -48,7 +48,8 @@ public class EngagementDailyJob {
 
     @Scheduled(cron="0 20 2 * * *",zone="UTC")
     public void materializeYesterdayForEnabledInstitutions() {
-        int institutions=0,disabled=0,failed=0;
+        long startedAt=System.nanoTime();
+        int institutions=0,disabled=0,failed=0,skippedSystem=0;
         for(Tenant tenant:tenants.findAllByOrderByTenantNameAsc()) {
             if(tenant.getState()!=TenantState.ACTIVE && tenant.getState()!=TenantState.TRIAL) continue;
             SecurityContext previous=SecurityContextHolder.getContext();
@@ -60,7 +61,11 @@ public class EngagementDailyJob {
                      WHERE tenant_id=? AND user_type='SYSTEM' AND status='ACTIVE'
                      ORDER BY created_at LIMIT 1
                     """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant.getTenantId());
-                if(systemActor==null) continue;
+                if(systemActor==null) {
+                    skippedSystem++;
+                    log.warn("C19 badge materialization skipped tenant: missing SYSTEM actor; skipped=1.");
+                    continue;
+                }
                 var auth=SecurityContextHolder.createEmptyContext();
                 auth.setAuthentication(new UsernamePasswordAuthenticationToken(
                         new TenantPrincipal(tenant.getTenantId(),systemActor,UserType.SYSTEM,
@@ -96,8 +101,8 @@ public class EngagementDailyJob {
                 TenantContext.clear();
             }
         }
-        log.info("C19 daily materialization complete: institutions={}, disabled={}, failed={}",
-                institutions,disabled,failed);
+        log.info("event=scheduled_job_run job=engagement_daily_badges institutions={} disabled={} failed={} skipped_system={} duration_ms={}",
+                institutions,disabled,failed,skippedSystem,(System.nanoTime()-startedAt)/1_000_000);
     }
 
     boolean materializeIfEnabled(InstitutionZone institution,LocalDate day,ZoneId zone,UUID systemActor) {
@@ -341,7 +346,7 @@ public class EngagementDailyJob {
     private void materializeTeacherMarking(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
         jdbc.update("""
             WITH expected_slots AS (
-              SELECT ts.tenant_id,ts.institution_id,ts.timetable_slot_id,sp.user_account_id
+              SELECT ts.tenant_id,ts.institution_id,ts.timetable_slot_id,ts.end_time,sp.user_account_id
                 FROM app.timetable_slot ts
                 JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id
                  AND sa.institution_id=ts.institution_id AND sa.subject_allocation_id=ts.subject_allocation_id
@@ -377,7 +382,7 @@ public class EngagementDailyJob {
                      count(*) FILTER(WHERE s.held_status IS DISTINCT FROM 'NOT_HELD')::integer AS class_count,
                      count(s.attendance_session_id) FILTER(WHERE s.held_status='HELD'
                        AND s.marked_by_user_id=e.user_account_id
-                       AND s.submitted_at<((?::date+1)::timestamp AT TIME ZONE ?))::integer AS on_time_count
+                       AND s.submitted_at<=((s.attendance_date+e.end_time) AT TIME ZONE ?))::integer AS on_time_count
                 FROM expected_slots e
                 LEFT JOIN app.attendance_session s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id
                  AND s.timetable_slot_id=e.timetable_slot_id AND s.attendance_date=?
@@ -403,7 +408,7 @@ public class EngagementDailyJob {
                    greatest(previous_best,CASE WHEN class_count>0 AND class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,tenant,institution,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,timezone,day,
+            """,tenant,institution,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,timezone,day,
                 tenant,institution,day,tenant,institution,day);
     }
 
@@ -412,13 +417,13 @@ public class EngagementDailyJob {
             INSERT INTO app.engagement_daily_activity
               (tenant_id,engagement_daily_activity_id,institution_id,subject_kind,subject_id,
                activity_kind,activity_date,qualifies,quantity,success_count,current_streak,best_streak)
-            SELECT ?,gen_random_uuid(),?,'STAFF',a.created_by_user_id,'TEACHER_HOMEWORK_CHECK',?,
+            SELECT ?,gen_random_uuid(),?,'STAFF',sub.graded_by_user_id,'TEACHER_HOMEWORK_CHECK',?,
                    true,count(*),count(*),0,0
               FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
              WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND sub.status='GRADED'
                AND (sub.graded_at AT TIME ZONE ?)::date=?
-             GROUP BY a.created_by_user_id
+             GROUP BY sub.graded_by_user_id
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
             """,tenant,institution,day,tenant,institution,timezone,day);
     }
