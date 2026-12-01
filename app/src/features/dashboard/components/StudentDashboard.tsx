@@ -3,6 +3,7 @@ import { PageHeader, Panel } from "../../../design-system/components";
 import { renderGreeting } from "../../../utils/greeting";
 import { RolePortalFeed } from "./RolePortalFeed";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
+import { EngagementStudentPanel } from "./EngagementPanels";
 
 export interface StudentDashboardProps {
   name: string;
@@ -49,7 +50,9 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
       </div>
       </Panel>
 
-      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+        <EngagementStudentPanel endpoint={`/api/tenants/${tenantId}/engagement/student`} />
+      </div>
       <p className="app-data-note">
         <Icon name="info" size={16} /> Fees appear only when your active role has FEE_VIEW_OWN. Unavailable data is not replaced with sample figures, and staff leave balances are never shown on a student account.
       </p>
