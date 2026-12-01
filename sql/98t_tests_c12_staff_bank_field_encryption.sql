@@ -7,6 +7,7 @@ DECLARE
   v_last4_type text;
   v_constraint boolean;
   v_backfill_function boolean;
+  v_update_grant boolean;
 BEGIN
   SELECT data_type INTO v_cipher_type
     FROM information_schema.columns
@@ -33,10 +34,12 @@ BEGIN
     SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
      WHERE n.nspname='app' AND p.proname='fn_staff_payout_bank_encrypt_backfill'
   ) INTO v_backfill_function;
+  SELECT has_table_privilege('edu_app','app.staff_payout_bank_revision','UPDATE')
+    INTO v_update_grant;
 
   IF v_cipher_type <> 'bytea' OR v_key_type <> 'character varying'
      OR v_legacy_nullable <> 'YES' OR v_last4_type <> 'character'
-     OR NOT v_constraint OR NOT v_backfill_function THEN
+     OR NOT v_constraint OR NOT v_backfill_function OR v_update_grant THEN
     RAISE EXCEPTION 'DB-C12-98-01: encrypted bank storage/backfill contract is incomplete';
   END IF;
   IF EXISTS (
