@@ -358,8 +358,8 @@ class CommunityServiceTest {
 
     @Test
     void galleryUploadExplainsPendingVirusCheckAndDoesNotCreateGalleryItem(){
-        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),organiser=UUID.randomUUID();
-        UUID institution=UUID.randomUUID(),event=UUID.randomUUID(),file=UUID.randomUUID();
+        UUID tenant=UUID.randomUUID(),organiser=UUID.randomUUID();
+        UUID user=organiser,institution=UUID.randomUUID(),event=UUID.randomUUID(),file=UUID.randomUUID();
         doReturn(List.of(organiser)).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
         when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_PROPOSE"),
                 eq(RbacScope.institution(institution)),eq(RbacTarget.NONE)))
