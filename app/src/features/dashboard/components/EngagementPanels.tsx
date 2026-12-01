@@ -104,7 +104,14 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
   return <Panel title={title} description="SMALL STEPS, STEADY PROGRESS · JUST YOUR OWN ACTIVITY">
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}
-    {!loading && !error && empty && <div className="app-dashboard__data-status" role="status"><strong>Start your first streak today</strong><p>Every positive step counts. Your progress will appear here as your school records are updated.</p></div>}
+    {!loading && !error && empty && <div className="app-dashboard__data-status" role="status">
+      <strong>Start your first streak today</strong>
+      <p>Every positive step counts. Your progress will appear here as your school records are updated.</p>
+      <div className="app-engagement__lower">
+        <div><h3>Your weekly goal</h3><GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} /></div>
+        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={`Attendance · target ${data.classProgress.targetPercent}%`} /></div>
+      </div>
+    </div>}
     {!loading && !error && data && !empty && <>
       <div className="app-engagement__grid">
         {[
@@ -180,7 +187,14 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
   return <Panel title="Your teaching streak" description="CONSISTENT ATTENDANCE MARKING AND HOMEWORK REVIEW">
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}
-    {!loading && !error && data && <>
+    {!loading && !error && data && data.marking.currentDays===0 && data.classesTakenThisWeek===0
+      && data.homeworkCheckedThisWeek===0 && data.badges.length===0 && <div className="app-dashboard__data-status" role="status">
+        <strong>Your first teaching streak starts with the next attendance session.</strong>
+        <p>Small, consistent steps make a difference. Your weekly wrap-up will appear here as records are updated.</p>
+        {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? 90} />}
+      </div>}
+    {!loading && !error && data && (data.marking.currentDays>0 || data.classesTakenThisWeek>0
+      || data.homeworkCheckedThisWeek>0 || data.badges.length>0) && <>
       <div className="app-engagement__grid">
         <article className="app-engagement__stat"><span>On-time marking streak</span><strong>{data.marking.currentDays} day{data.marking.currentDays === 1 ? "" : "s"}</strong><small>Best: {data.marking.bestDays} days</small></article>
         <article className="app-engagement__stat"><span>Classes taken this week</span><strong>{data.classesTakenThisWeek}</strong><small>From recorded attendance sessions</small></article>
@@ -215,7 +229,12 @@ export function EngagementLeadershipPanel({ tenantId }: { tenantId: string }) {
     action={<Link to="/engagement" className="app-action-tile">View details</Link>}>
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading school-wide progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}
-    {!loading && !error && data && <div className="app-engagement__grid app-engagement__grid--leadership">
+    {!loading && !error && data && data.classes.length===0 && data.badgesEarnedThisWeek===0
+      && data.activeAttendanceStreakPercent===0 && data.homeworkOnTimeRateThisWeek===0
+      && data.teachersOnMarkingStreak===0 && <p className="app-engagement__muted">School-wide progress will appear as daily records become available.</p>}
+    {!loading && !error && data && (data.classes.length>0 || data.badgesEarnedThisWeek>0
+      || data.activeAttendanceStreakPercent>0 || data.homeworkOnTimeRateThisWeek>0
+      || data.teachersOnMarkingStreak>0) && <div className="app-engagement__grid app-engagement__grid--leadership">
       <article className="app-engagement__stat"><span>Students with an active attendance streak</span><strong>{data.activeAttendanceStreakPercent.toFixed(1)}%</strong></article>
       <article className="app-engagement__stat"><span>Homework on-time rate this week</span><strong>{data.homeworkOnTimeRateThisWeek.toFixed(1)}%</strong></article>
       <article className="app-engagement__stat"><span>Badges earned this week</span><strong>{data.badgesEarnedThisWeek}</strong></article>
