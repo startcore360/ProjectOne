@@ -205,7 +205,22 @@ public class FeeAssignmentService {
                 + "ORDER BY created_at LIMIT 1",
                 new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("narrative", narrative),
                 rs -> rs.next() ? rs.getObject(1, UUID.class) : null);
-        if (existing != null) return existing;
+        if (existing != null) {
+            if ("TRANSPORT_STOP".equals(sourceType)) {
+                jdbc.update("""
+                    INSERT INTO app.transport_fee_link
+                      (id,tenant_id,institution_id,transport_allocation_id,student_profile_id,
+                       student_installment_id,linked_by_user_id)
+                    VALUES (:id,:tenantId,:institutionId,:allocationId,:studentProfileId,
+                            :installmentId,:actorId)
+                    ON CONFLICT (tenant_id,transport_allocation_id) DO NOTHING
+                    """, new MapSqlParameterSource().addValue("id", UUID.randomUUID())
+                        .addValue("tenantId", tenantId).addValue("institutionId", institutionId)
+                        .addValue("allocationId", sourceId).addValue("studentProfileId", studentProfileId)
+                        .addValue("installmentId", existing).addValue("actorId", actorUserId));
+            }
+            return existing;
+        }
 
         Map<String,Object> assignment = jdbc.query("""
             SELECT sfa.student_fee_account_id AS account_id, fa.fee_assignment_id,
