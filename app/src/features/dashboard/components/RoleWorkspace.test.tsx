@@ -304,6 +304,13 @@ describe("RoleWorkspace", () => {
     expect(screen.queryByText("College South")).not.toBeInTheDocument();
   });
 
+  it("places leadership engagement in the shared C19 extension slot", () => {
+    renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
+    const slot=document.querySelector('[data-feature-slot="C19"]');
+    expect(slot).toBeInTheDocument();
+    expect(slot).toContainElement(screen.getByTestId("engagement-leadership"));
+  });
+
   it("shows Professor Today personal feeds without generic tenant metrics", () => {
     renderWorkspace("PROFESSOR");
 
