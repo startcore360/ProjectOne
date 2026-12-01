@@ -196,6 +196,7 @@ public class EngagementService {
             SELECT a.institution_id FROM app.staff_assignment a
               JOIN app.staff_profile p ON p.tenant_id=a.tenant_id AND p.staff_profile_id=a.staff_profile_id
              WHERE a.tenant_id=? AND p.user_account_id=? AND a.status='ACTIVE'
+               AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)
                AND p.employment_status='ACTIVE'
              ORDER BY a.effective_from DESC LIMIT 1
             """,rs -> rs.next()?rs.getObject(1,UUID.class):null,tenantId,actor.userAccountId());
@@ -212,27 +213,31 @@ public class EngagementService {
         int homeworkChecked=jdbc.queryForObject("""
             SELECT count(*)::integer FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.teacher_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.created_by_user_id=?
                AND sub.status='GRADED' AND sub.graded_at>=?::date
                AND sub.graded_at<(?::date+interval '7 days')
             """,Integer.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
         long submitted=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.teacher_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.created_by_user_id=?
                AND sub.submitted_at>=?::date AND sub.submitted_at<(?::date+interval '7 days')
             """,Long.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
         long graded=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.teacher_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.created_by_user_id=?
                AND sub.status='GRADED' AND sub.submitted_at>=?::date
                AND sub.submitted_at<(?::date+interval '7 days')
             """,Long.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
         UUID classSectionRef=jdbc.query("""
-            SELECT section_id FROM app.section
-             WHERE tenant_id=? AND institution_id=? AND class_teacher_user_id=? AND status='ACTIVE'
-             ORDER BY section_name LIMIT 1
+            SELECT cta.section_id FROM app.class_teacher_assignment cta
+              JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+             WHERE cta.tenant_id=? AND cta.institution_id=? AND sp.user_account_id=?
+               AND cta.effective_from<=current_date AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
+               AND sa.status='ACTIVE'
+             ORDER BY cta.effective_from DESC LIMIT 1
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,institutionId,actor.userAccountId());
         BigDecimal classGoal=classSectionRef==null?null:jdbc.query("""
             SELECT target_attendance_percent FROM app.engagement_class_goal
@@ -338,13 +343,23 @@ public class EngagementService {
             throw new IllegalArgumentException("Choose a monthly attendance target from 0 to 100 percent.");
         }
         Map<String,Object> section=jdbc.queryForMap("""
-            SELECT institution_id,class_teacher_user_id FROM app.section
+            SELECT institution_id FROM app.section
              WHERE tenant_id=? AND section_id=? AND status='ACTIVE'
             """,tenantId,sectionId);
         UUID institutionId=(UUID)section.get("institution_id");
         RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
         boolean admin=permissions.can(principal,"STRUCTURE_MANAGE",RbacScope.institution(institutionId),RbacTarget.NONE).allowed();
-        boolean classTeacher=actor.userAccountId().equals(section.get("class_teacher_user_id"))
+        boolean assignedClassTeacher=jdbc.query("""
+            SELECT EXISTS (
+              SELECT 1 FROM app.class_teacher_assignment cta
+              JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
+              JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+             WHERE cta.tenant_id=? AND cta.institution_id=? AND cta.section_id=? AND sp.user_account_id=?
+               AND cta.effective_from<=current_date AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
+               AND sa.status='ACTIVE'
+            )
+            """,rs->rs.next()&&rs.getBoolean(1),tenantId,institutionId,sectionId,actor.userAccountId());
+        boolean classTeacher=assignedClassTeacher
                 && permissions.can(principal,"ATTENDANCE_MARK",RbacScope.institution(institutionId),RbacTarget.NONE).allowed();
         if(!admin && !classTeacher) throw new UnauthorizedException("Only the institution Admin or assigned Class Teacher can set this shared class goal.");
         jdbc.update("""
