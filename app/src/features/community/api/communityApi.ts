@@ -6,6 +6,9 @@ export type CommunityPost = {
   audience_kind: string; audience_target_id: string | null; published_at: string | null;
   created_at: string; is_pinned: boolean; likes: number; comments: number;
 };
+export type StudentTagCandidate = {
+  student_profile_id: string; first_name: string; class_name: string; photo_consent: boolean;
+};
 export type CommunityEvent = {
   community_event_id: string; proposed_by_user_id: string; title: string; description: string; starts_at: string; ends_at: string;
   place: string; audience_kind: string; audience_target_id: string | null; capacity: number | null; status: string;
@@ -22,6 +25,8 @@ export const communityApi = {
     (await api.get<Audience[]>(`${base(tenant)}/audiences`, { params: { institutionId: institution } })).data,
   feed: async (tenant: string, institution: string) =>
     (await api.get<CommunityPost[]>(`${base(tenant)}/feed`, { params: { institutionId: institution } })).data,
+  studentTagCandidates: async (tenant: string, institution: string, audienceKind: string, audienceTargetId: string | null) =>
+    (await api.get<StudentTagCandidate[]>(`${base(tenant)}/student-tag-candidates`, { params: { institutionId: institution, audienceKind, audienceTargetId } })).data,
   upload: async (tenant: string, institution: string, file: File) => {
     const data = new FormData(); data.append("file", file);
     return (await api.post(`${base(tenant)}/files`, data, {
@@ -72,6 +77,8 @@ export const communityApi = {
     api.delete(`${base(tenant)}/events/${event}/rsvp`, { params: { institutionId: institution } }),
   sendReminder: async (tenant: string, institution: string, event: string) =>
     api.post(`${base(tenant)}/events/${event}/reminders`,null,{params:{institutionId:institution}}),
+  eventStudentTagCandidates: async (tenant: string, institution: string, event: string) =>
+    (await api.get<StudentTagCandidate[]>(`${base(tenant)}/events/${event}/student-tag-candidates`,{params:{institutionId:institution}})).data,
   attendees: async (tenant: string, institution: string, event: string) =>
     (await api.get<Array<{user_account_id:string;display_name:string;status:string}>>(`${base(tenant)}/events/${event}/attendees`,{params:{institutionId:institution}})).data,
   markAttendance: async (tenant: string, institution: string, event: string, attendeeUserId: string, status: "PRESENT"|"ABSENT"|"EXCUSED") =>
@@ -82,4 +89,6 @@ export const communityApi = {
     (await api.get<Array<{gallery_item_id:string;file_id:string;caption:string;original_filename:string;content_type:string}>>(`${base(tenant)}/events/${event}/gallery`,{params:{institutionId:institution}})).data,
   addGalleryItem: async (tenant: string, institution: string, event: string, fileId: string, caption: string, photoConsentDeclaration: boolean) =>
     (await api.post<{galleryItemId:string}>(`${base(tenant)}/events/${event}/gallery`,{fileId,caption,photoConsentDeclaration},{params:{institutionId:institution}})).data,
+  tagGalleryStudent: async (tenant: string, institution: string, galleryItem: string, studentProfileId: string) =>
+    api.post(`${base(tenant)}/gallery/${galleryItem}/students`,{studentProfileId},{params:{institutionId:institution}}),
 };
