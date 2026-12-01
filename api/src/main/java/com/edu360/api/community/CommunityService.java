@@ -473,8 +473,8 @@ public class CommunityService {
                 "The gallery file was blocked because the virus check found a threat. Do not upload it again; contact your institution Admin.");
         if(!"CLEAN".equals(scanStatus)||!"ACTIVE".equals(fileMetadata.get("status"))) throw new BusinessRuleViolationException("FILE_NOT_AVAILABLE",
                 "The gallery file is not available yet. Wait for the security check and try again; contact your institution Admin if the message continues.");
-        String contentType=String.valueOf(fileMetadata.get("content_type"));
-        if(contentType==null||!contentType.toLowerCase(Locale.ROOT).startsWith("image/"))
+        String contentType=fileMetadata.get("content_type") instanceof String value ? value : "";
+        if(!contentType.toLowerCase(Locale.ROOT).startsWith("image/"))
             throw new BusinessRuleViolationException("COMMUNITY_GALLERY_IMAGE_REQUIRED","The gallery accepts only CLEAN image files. Choose an image that passed scanning; contact your institution Admin if the file type is incorrect.");
         UUID id=UUID.randomUUID(); Instant now=Instant.now();
         jdbc.update("insert into app.community_event_gallery_item(tenant_id,gallery_item_id,institution_id,community_event_id,file_id,caption,created_by) values(?,?,?,?,?,?,?)",
