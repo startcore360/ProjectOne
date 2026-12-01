@@ -42,7 +42,8 @@ class FeeAssignmentServiceReversalTest {
         UUID reference = UUID.randomUUID();
         UUID actor = UUID.randomUUID();
         String reversalNarrative = "C12_SOURCE_REVERSAL:LIBRARY_FINE:" + source + ":REFERENCE:" + reference;
-        AtomicInteger priorChecks = new AtomicInteger();\n        AtomicInteger sourceChecks = new AtomicInteger();
+        AtomicInteger priorChecks = new AtomicInteger();
+        AtomicInteger sourceChecks = new AtomicInteger();
 
         when(jdbc.query(anyString(), any(MapSqlParameterSource.class), any(ResultSetExtractor.class)))
                 .thenAnswer(invocation -> {
