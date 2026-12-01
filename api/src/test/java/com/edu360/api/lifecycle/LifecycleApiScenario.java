@@ -1685,6 +1685,21 @@ final class LifecycleApiScenario {
         if (clearance.path("clear").asBoolean(true))
             return Outcome.fail(dues.statusCode(), "A newly approved and assigned unpaid fee structure did not make the student's no-dues status outstanding.",
                     "Check C8 fee assignment and C9 NoDuesVerificationService integration.", "C8/C9 owners");
+        boolean feeDuesPresent = false;
+        JsonNode duesItems = clearance.path("items");
+        if (duesItems.isArray()) for (JsonNode item : duesItems) {
+            if ("FEES".equalsIgnoreCase(text(item, "source"))
+                    && "OUTSTANDING_FEE_INVOICE".equalsIgnoreCase(text(item, "code"))
+                    && item.path("itemCount").asLong(0) > 0
+                    && item.path("outstandingAmount").decimalValue().signum() > 0) {
+                feeDuesPresent = true;
+                break;
+            }
+        }
+        if (!feeDuesPresent)
+            return Outcome.fail(dues.statusCode(), "No-Dues was blocked for a reason other than the new outstanding fee installment.",
+                    "Verify the C8 fee invoice read model returns OUTSTANDING_FEE_INVOICE for this student's unpaid installment.",
+                    "C8 fee owner and C9 no-dues owner");
 
         HttpResponse<String> templates = request("GET", base + "/templates?institutionId=" + institutionId,
                 tenantAdminToken, null, Map.of());
