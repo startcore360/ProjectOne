@@ -40,7 +40,7 @@ final class LifecycleApiScenario {
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
     private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
     private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId, teacherEmail;
-    private String studentToken, parentToken, studentId, studentUserId;
+    private String studentToken, parentToken, studentId, studentUserId, otherStudentId;
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
@@ -1425,23 +1425,58 @@ final class LifecycleApiScenario {
         HttpResponse<String> children = request("GET", "/api/tenants/" + tenantId + "/guardian/children",
                 parentToken, null, Map.of());
         if (children.statusCode() != 200) return httpOutcome(children, "C4", "Parent linked-children portal read failed.");
-        boolean ownChildVisible = false;
         JsonNode childList = JSON.readTree(children.body());
+        boolean ownChildVisible = false, otherChildVisible = false;
         if (childList.isArray()) for (JsonNode child : childList)
             if (studentId.equals(text(child, "studentId"))) ownChildVisible = true;
-        HttpResponse<String> parentChildFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
+        HttpResponse<String> directory = request("GET", "/api/tenants/" + tenantId + "/institutions/"
+                + institutionId + "/students", tenantAdminToken, null, Map.of());
+        if (directory.statusCode() != 200) return httpOutcome(directory, "C4", "Student directory read for parent-isolation fixture failed.");
+        JsonNode directoryRows = JSON.readTree(directory.body());
+        if (directoryRows.isArray()) for (JsonNode row : directoryRows) {
+            String candidate = text(row, "id");
+            if (!blank(candidate) && !candidate.equals(studentId)) { otherStudentId = candidate; break; }
+        }
+        if (blank(otherStudentId)) {
+            Map<String,Object> unrelated = new LinkedHashMap<>();
+            unrelated.put("institutionId", institutionId);
+            unrelated.put("fullName", "C11 Unlinked Student");
+            unrelated.put("admissionDate", LocalDate.now().toString());
+            unrelated.put("sectionId", sectionId);
+            unrelated.put("academicSessionId", academicSessionId);
+            unrelated.put("createLogin", false);
+            unrelated.put("rollNumber", "C11-UNLINKED");
+            unrelated.put("admissionNumber", "C11-UNLINKED-" + suffix.substring(0, 8));
+            HttpResponse<String> createdOther = request("POST", "/api/tenants/" + tenantId + "/students",
+                    tenantAdminToken, JSON.writeValueAsString(unrelated), Map.of());
+            if (createdOther.statusCode() == 201) otherStudentId = text(JSON.readTree(createdOther.body()), "id");
+        }
+        if (blank(otherStudentId))
+            return Outcome.blocked(children.statusCode(), "No second unlinked student could be created or found to prove that the parent sees only their own child.",
+                    "Provide a second student in the same tenant within the plan limit, then rerun the parent isolation step.", "C4 owner");
+        if (childList.isArray()) for (JsonNode child : childList)
+            if (otherStudentId.equals(text(child, "studentId"))) otherChildVisible = true;
+        HttpResponse<String> ownFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
                 + studentId + "/attendance", parentToken, null, Map.of());
+        HttpResponse<String> otherFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
+                + otherStudentId + "/attendance", parentToken, null, Map.of());
         forgedStudentId = UUID.randomUUID().toString();
         HttpResponse<String> forged = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
                 + forgedStudentId + "/attendance", parentToken, null, Map.of());
+        boolean otherDenied = otherFeed.statusCode() == 403 || otherFeed.statusCode() == 404;
         boolean forgedDenied = forged.statusCode() == 403 || forged.statusCode() == 404;
-        if (!forgedDenied) return Outcome.fail(forged.statusCode(), "Parent portal returned data for a forged/unlinked student ID.",
-                "Enforce active guardian-child link scoping in GuardianLinkService.requireActiveGuardianChild.", "C4 privacy/security owner");
-        if (!"ACTIVE".equalsIgnoreCase(linkStatus) || !ownChildVisible || parentChildFeed.statusCode() != 200)
-            return Outcome.blocked(parentChildFeed.statusCode(), "Student self-reads succeeded and the forged student ID was refused, but the new guardian link is not ACTIVE or the parent could not yet read the linked child.",
+        if (!otherDenied || !forgedDenied || otherChildVisible)
+            return Outcome.fail(forged.statusCode(), "Parent could read an unlinked student or a forged student ID, or the children list included an unlinked child.",
+                    "Enforce active guardian-child link scoping in GuardianLinkService.requireActiveGuardianChild.", "C4 privacy/security owner");
+        if (!"ACTIVE".equalsIgnoreCase(linkStatus) || !ownChildVisible || ownFeed.statusCode() != 200)
+            return new Outcome("BLOCKED", ownFeed.statusCode(),
+                    "parentUserId=" + parentUserId + "; guardianLinkId=" + guardianLinkId + "; linkStatus=" + linkStatus
+                            + "; ownChildVisible=" + ownChildVisible + "; unlinkedChildDenied=" + otherDenied
+                            + "; forgedStudentIdDenied=" + forgedDenied,
+                    "The parent account was created and authenticated, and unlinked/forged student IDs were refused, but the guardian link is not ACTIVE or the parent cannot yet read the linked child.",
                     "Complete the supported guardian-link activation/verification workflow; the current GuardianLinkController exposes link creation and change approval but no explicit activation route.",
                     "C4 guardian-link owner");
-        return Outcome.pass(parentChildFeed.statusCode(), "studentOwnAttendance=PASS; studentOwnTimetable=PASS; parentOwnChildVisible=true; forgedStudentIdRefused=true");
+        return Outcome.pass(ownFeed.statusCode(), "studentOwnAttendance=PASS; studentOwnTimetable=PASS; parentOwnChildVisible=true; unlinkedChildDenied=true; forgedStudentIdRefused=true; guardianLinkId=" + guardianLinkId);
     }
 
     private Outcome submitAndApproveCommunityPost() throws Exception {
