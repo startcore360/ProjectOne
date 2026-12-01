@@ -317,7 +317,7 @@ export function EngagementOverviewPage() {
           <div className="app-engagement__class-list">{data.classes.map((item)=><article key={item.sectionRef ?? `${item.programRef}-${item.semesterRef}`}>
             <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}<small>{item.institutionLabel}</small></strong><span>{item.progressPercent.toFixed(1)}% / {item.targetPercent.toFixed(1)}%</span></div>
             <ProgressBar value={item.progressPercent} label="Monthly attendance progress"/>
-            {tenantId&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} programRef={item.programRef} semesterRef={item.semesterRef} targetPercent={item.targetPercent}/>}
+            {tenantId&&canManageStructure&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} programRef={item.programRef} semesterRef={item.semesterRef} targetPercent={item.targetPercent}/>}
           </article>)}</div>}
       </Panel>
     </>}
