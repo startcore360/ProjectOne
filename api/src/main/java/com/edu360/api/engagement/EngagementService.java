@@ -189,7 +189,7 @@ public class EngagementService {
                 SELECT target_attendance_percent FROM app.engagement_class_goal
                  WHERE tenant_id=? AND institution_id=? AND section_id=?
                    AND goal_month=?
-                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,sectionId,monthStart);
+                """,rs -> rs.next()?rs.getBigDecimal(1):null,tenantId,institutionId,sectionId,monthStart);
         } else {
             target=jdbc.query("""
                 SELECT g.target_attendance_percent FROM app.engagement_class_goal g
@@ -266,7 +266,7 @@ public class EngagementService {
             SELECT target_attendance_percent FROM app.engagement_class_goal
              WHERE tenant_id=? AND institution_id=? AND section_id=?
                AND goal_month=?
-            """,rs->rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,classSectionRef,monthStart);
+            """,rs->rs.next()?rs.getBigDecimal(1):null,tenantId,institutionId,classSectionRef,monthStart);
         return new TeacherView(streak(tenantId,institutionId,"STAFF",actor.userAccountId(),"TEACHER_MARKING"),
                 submitted>0 && graded>=submitted,classesTaken,homeworkChecked,Math.toIntExact(submitted),classSectionRef,classGoal,
                 badges(tenantId,institutionId,"STAFF",actor.userAccountId()));
@@ -349,7 +349,7 @@ public class EngagementService {
                    CASE WHEN ins.institution_type='COLLEGE' THEN pr.program_id END AS program_ref,
                    CASE WHEN ins.institution_type='COLLEGE' THEN sem.semester_id END AS semester_ref,
                    COALESCE(round(100.0*count(*) FILTER(WHERE d.qualifies)/NULLIF(count(d.engagement_daily_activity_id),0),2),0) AS progress_percent,
-                   COALESCE(goal.target_attendance_percent,90.00) AS target_percent
+                   goal.target_attendance_percent AS target_percent
               FROM app.section sec
               JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
               JOIN LATERAL (SELECT l.timezone FROM app.institution_attendance_location l
