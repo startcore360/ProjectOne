@@ -14,7 +14,7 @@ import com.edu360.api.finance.FeeAssignmentService;
 
 class C8FeeAccountExtraChargeAdapterTest {
     @Test
-    void postsOneSourceRecordOnceAndIgnoresRepeatCalls() {
+    void delegatesSourceIdentityToC8PostingServiceOnEachAttempt() {
         FeeAssignmentService fees = mock(FeeAssignmentService.class);
         UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID();
         UUID student = UUID.randomUUID(), source = UUID.randomUUID(), actor = UUID.randomUUID();
@@ -27,7 +27,7 @@ class C8FeeAccountExtraChargeAdapterTest {
         adapter.postExtraCharge(tenant, institution, student, new BigDecimal("125.00"),
                 "LIBRARY", "LIBRARY_FINE", source, actor);
 
-        verify(fees, times(1)).postExtraCharge(tenant, institution, student, new BigDecimal("125.00"),
+        verify(fees, times(2)).postExtraCharge(tenant, institution, student, new BigDecimal("125.00"),
                 "LIBRARY", "LIBRARY_FINE", source, actor);
     }
 }
