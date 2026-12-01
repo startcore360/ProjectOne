@@ -39,10 +39,10 @@ class FeeAssignmentServiceExtraChargeTest {
                 "sessionId",UUID.randomUUID(),"amount",new BigDecimal("125.00"),"currency","INR",
                 "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT","installmentStatus","UNPAID");
         String reversalNarrative="C12_SOURCE_REVERSAL:TRANSPORT_STOP:"+allocation+":REFERENCE:"+allocation;
-        Map<String,Object> priorRow=Map.of("narrative",reversalNarrative);
+        Map<String,Object> sourceRowCancelled=new java.util.HashMap<>(sourceRow);\n        sourceRowCancelled.put("installmentStatus","CANCELLED");\n        Map<String,Object> priorRow=Map.of("narrative",reversalNarrative);
         when(raw.queryForObject(anyString(),eq(Boolean.class),any(Object[].class))).thenReturn(false);
         when(jdbc.update(anyString(),any(MapSqlParameterSource.class))).thenReturn(1);
-        org.mockito.Mockito.doReturn(sourceRow).doReturn(null).doReturn(sourceRow).doReturn(priorRow)
+        org.mockito.Mockito.doReturn(sourceRow).doReturn(null).doReturn(sourceRowCancelled).doReturn(priorRow)
                 .when(jdbc).query(anyString(),any(MapSqlParameterSource.class),any(ResultSetExtractor.class));
         FeeAssignmentService service=new FeeAssignmentService(jdbc,
                 mock(PermissionEvaluatorService.class),mock(AuditLogService.class));
