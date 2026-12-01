@@ -62,12 +62,16 @@ class EngagementDailyJobTest {
         assertTrue(attendance.contains("weekly_off_rule"));
         assertTrue(attendance.contains("ON_APPROVED_LEAVE"));
         assertTrue(attendance.contains("attendance_medical_exemption"));
+        assertTrue(attendance.contains("subject_group_member"));
         assertTrue(homework.contains("assignment_kind='HOMEWORK'"));
         assertTrue(homework.contains("ON_APPROVED_LEAVE"));
         assertTrue(homework.contains("attendance_medical_exemption"));
+        assertTrue(homework.contains("subject_group_member"));
         assertTrue(library.contains("ON_APPROVED_LEAVE"));
         assertTrue(library.contains("attendance_medical_exemption"));
         assertTrue(teacher.contains("staff_daily_attendance"));
+        assertTrue(teacher.contains("timetable_slot"));
+        assertTrue(teacher.contains("subject_allocation"));
         assertTrue(statements.stream().filter(s->s.contains("INSERT INTO app.engagement_daily_activity"))
                 .allMatch(s->s.contains("ON CONFLICT") && s.contains("DO NOTHING")));
         assertTrue(attendance.contains("greatest(previous_best,CASE WHEN qualifies THEN previous_streak+1 ELSE 0 END)"));
