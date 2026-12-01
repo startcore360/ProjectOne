@@ -354,7 +354,7 @@ public class FeeAssignmentService {
                AND (le.student_installment_id=:installmentId OR le.narrative=:narrative)
              ORDER BY le.created_at LIMIT 1 FOR UPDATE OF le,si
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
-                    .addValue("narrative", sourceNarrative), rs -> {
+                    .addValue("installmentId", sourceInstallmentId).addValue("narrative", sourceNarrative), rs -> {
                 if (!rs.next()) return null;
                 return Map.of("ledgerId", rs.getObject("ledger_entry_id", UUID.class),
                         "institutionId", rs.getObject("institution_id", UUID.class),
