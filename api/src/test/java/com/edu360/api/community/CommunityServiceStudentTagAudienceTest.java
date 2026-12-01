@@ -49,7 +49,9 @@ class CommunityServiceStudentTagAudienceTest {
                 eq(Integer.class),any(Object[].class))).thenReturn(1);
         when(jdbc.queryForObject(contains("select count(*) from app.section"),
                 eq(Integer.class),any(Object[].class))).thenReturn(1);
-        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);\n        when(permissions.can(eq(principal),eq("COMMUNITY_POST_DIRECT"),eq(RbacScope.institution(institution)),eq(RbacTarget.NONE))).thenReturn(PermissionDecision.allow());\n        when(audiences.resolve(principal,institution)).thenReturn(
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        when(permissions.can(eq(principal),eq("COMMUNITY_POST_DIRECT"),eq(RbacScope.institution(institution)),eq(RbacTarget.NONE))).thenReturn(PermissionDecision.allow());
+        when(audiences.resolve(principal,institution)).thenReturn(
                 List.of(new CommunityAudienceResolver.Audience(institution,"SECTION",section)));
         when(audiences.canSee(principal,institution,"SECTION",section)).thenReturn(true);
         when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(
