@@ -128,14 +128,19 @@ public class EngagementDailyJob {
                      bool_or(ae.status='ON_APPROVED_LEAVE') AS has_approved_leave
                 FROM app.attendance_session s
                 JOIN app.student_enrollment e ON e.tenant_id=s.tenant_id
-                 AND e.institution_id=s.institution_id AND e.section_id=s.section_id
+                 AND e.institution_id=s.institution_id
+                 AND ((s.section_id IS NOT NULL AND e.section_id=s.section_id)
+                   OR (s.subject_group_id IS NOT NULL AND EXISTS (
+                     SELECT 1 FROM app.subject_group_member gm
+                      WHERE gm.tenant_id=e.tenant_id AND gm.institution_id=e.institution_id
+                        AND gm.enrollment_id=e.enrollment_id AND gm.subject_group_id=s.subject_group_id)))
                  AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                  AND e.started_on<=s.attendance_date
                 LEFT JOIN app.attendance_entry ae ON ae.tenant_id=s.tenant_id
                  AND ae.institution_id=s.institution_id AND ae.attendance_session_id=s.attendance_session_id
                  AND ae.enrollment_id=e.enrollment_id AND ae.academic_year=s.academic_year
                WHERE s.tenant_id=? AND s.institution_id=? AND s.attendance_date=?
-                 AND s.held_status='HELD' AND s.section_id IS NOT NULL
+                 AND s.held_status='HELD'
                  AND NOT EXISTS (
                    SELECT 1 FROM app.academic_calendar_event h
                     WHERE h.tenant_id=s.tenant_id
@@ -191,7 +196,12 @@ public class EngagementDailyJob {
                                       AND sub.submitted_at<=a.due_at)::integer AS on_time_count
                 FROM app.assignment a
                 JOIN app.student_enrollment e ON e.tenant_id=a.tenant_id AND e.institution_id=a.institution_id
-                 AND e.section_id=a.section_id AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+                 AND ((a.section_id IS NOT NULL AND e.section_id=a.section_id)
+                   OR (a.subject_group_id IS NOT NULL AND EXISTS (
+                     SELECT 1 FROM app.subject_group_member gm
+                      WHERE gm.tenant_id=e.tenant_id AND gm.institution_id=e.institution_id
+                        AND gm.enrollment_id=e.enrollment_id AND gm.subject_group_id=a.subject_group_id)))
+                 AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                  AND e.started_on<=? 
                 LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id
                  AND sub.assignment_id=a.assignment_id AND sub.student_profile_id=e.student_profile_id
@@ -330,36 +340,53 @@ public class EngagementDailyJob {
 
     private void materializeTeacherMarking(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
         jdbc.update("""
-            WITH marked AS (
-              SELECT s.marked_by_user_id,count(*)::integer AS class_count,
-                     count(*) FILTER(WHERE s.submitted_at<((s.attendance_date+1)::timestamp AT TIME ZONE ?))::integer AS on_time_count
-                FROM app.attendance_session s
-               WHERE s.tenant_id=? AND s.institution_id=? AND s.attendance_date=?
-                 AND s.held_status='HELD'
+            WITH expected_slots AS (
+              SELECT ts.tenant_id,ts.institution_id,ts.timetable_slot_id,sp.user_account_id
+                FROM app.timetable_slot ts
+                JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id
+                 AND sa.institution_id=ts.institution_id AND sa.subject_allocation_id=ts.subject_allocation_id
+                JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id
+                 AND st.staff_assignment_id=sa.staff_assignment_id
+                JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
+               WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.status='PUBLISHED'
+                 AND ts.day_of_week=extract(isodow FROM ?::date)
+                 AND ts.valid_from<=? AND (ts.valid_to IS NULL OR ts.valid_to>=?)
+                 AND sa.status='ACTIVE' AND st.status='ACTIVE'
+                 AND st.effective_from<=? AND (st.effective_to IS NULL OR st.effective_to>=?)
+                 AND sp.employment_status='ACTIVE' AND sp.user_account_id IS NOT NULL
                  AND NOT EXISTS (SELECT 1 FROM app.academic_calendar_event h
-                    WHERE h.tenant_id=s.tenant_id
-                      AND (h.institution_id=s.institution_id OR (h.institution_id IS NULL AND h.source_level='UNIVERSITY'))
+                    WHERE h.tenant_id=ts.tenant_id
+                      AND (h.institution_id=ts.institution_id OR (h.institution_id IS NULL AND h.source_level='UNIVERSITY'))
                       AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
-                      AND h.start_date<=s.attendance_date AND h.end_date>=s.attendance_date)
+                      AND h.start_date<=? AND h.end_date>=?)
                  AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
-                    WHERE w.tenant_id=s.tenant_id AND w.institution_id=s.institution_id
-                      AND w.day_of_week=extract(isodow FROM s.attendance_date)
-                      AND s.attendance_date BETWEEN w.effective_from AND COALESCE(w.effective_to,s.attendance_date)
+                    WHERE w.tenant_id=ts.tenant_id AND w.institution_id=ts.institution_id
+                      AND w.day_of_week=extract(isodow FROM ?::date)
+                      AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date)
                       AND (w.occurrence='ALL'
-                        OR (w.occurrence='ODD' AND mod(extract(week FROM s.attendance_date)::integer,2)=1)
-                        OR (w.occurrence='EVEN' AND mod(extract(week FROM s.attendance_date)::integer,2)=0)))
+                        OR (w.occurrence='ODD' AND mod(extract(week FROM ?::date)::integer,2)=1)
+                        OR (w.occurrence='EVEN' AND mod(extract(week FROM ?::date)::integer,2)=0)))
                  AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance d
-                    WHERE d.tenant_id=s.tenant_id AND d.institution_id=s.institution_id
-                      AND d.staff_user_id=s.marked_by_user_id AND d.attendance_date=s.attendance_date
-                      AND d.status='ON_LEAVE')
-               GROUP BY s.marked_by_user_id
+                    WHERE d.tenant_id=ts.tenant_id AND d.institution_id=ts.institution_id
+                      AND d.staff_user_id=sp.user_account_id AND d.attendance_date=? AND d.status='ON_LEAVE')
+            ), marked AS (
+              SELECT e.user_account_id,
+                     count(*) FILTER(WHERE s.held_status IS DISTINCT FROM 'NOT_HELD')::integer AS class_count,
+                     count(s.attendance_session_id) FILTER(WHERE s.held_status='HELD'
+                       AND s.marked_by_user_id=e.user_account_id
+                       AND s.submitted_at<((?::date+1)::timestamp AT TIME ZONE ?))::integer AS on_time_count
+                FROM expected_slots e
+                LEFT JOIN app.attendance_session s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id
+                 AND s.timetable_slot_id=e.timetable_slot_id AND s.attendance_date=?
+               GROUP BY e.user_account_id
+              HAVING count(*) FILTER(WHERE s.held_status IS DISTINCT FROM 'NOT_HELD')>0
             ), calculated AS (
               SELECT m.*,COALESCE(prev.current_streak,0) AS previous_streak,
                      COALESCE(prev.best_streak,0) AS previous_best
                 FROM marked m LEFT JOIN LATERAL (
                   SELECT current_streak,best_streak FROM app.engagement_daily_activity p
                    WHERE p.tenant_id=? AND p.institution_id=? AND p.subject_kind='STAFF'
-                     AND p.subject_id=m.marked_by_user_id AND p.activity_kind='TEACHER_MARKING'
+                     AND p.subject_id=m.user_account_id AND p.activity_kind='TEACHER_MARKING'
                      AND p.activity_date<?
                    ORDER BY p.activity_date DESC LIMIT 1
                 ) prev ON true
@@ -367,13 +394,14 @@ public class EngagementDailyJob {
             INSERT INTO app.engagement_daily_activity
               (tenant_id,engagement_daily_activity_id,institution_id,subject_kind,subject_id,
                activity_kind,activity_date,qualifies,quantity,success_count,current_streak,best_streak)
-            SELECT ?,gen_random_uuid(),?,'STAFF',marked_by_user_id,'TEACHER_MARKING',?,
-                   class_count=on_time_count,class_count,on_time_count,
-                   CASE WHEN class_count=on_time_count THEN previous_streak+1 ELSE 0 END,
-                   greatest(previous_best,CASE WHEN class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
+            SELECT ?,gen_random_uuid(),?,'STAFF',user_account_id,'TEACHER_MARKING',?,
+                   class_count>0 AND class_count=on_time_count,class_count,on_time_count,
+                   CASE WHEN class_count>0 AND class_count=on_time_count THEN previous_streak+1 ELSE 0 END,
+                   greatest(previous_best,CASE WHEN class_count>0 AND class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,timezone,tenant,institution,day,tenant,institution,day,tenant,institution,day);
+            """,tenant,institution,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,timezone,day,
+                tenant,institution,day,tenant,institution,day);
     }
 
     private void materializeTeacherHomeworkCheck(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
