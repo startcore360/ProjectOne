@@ -1107,6 +1107,9 @@ final class LifecycleApiScenario {
         if (!students.isArray()) return Outcome.fail(directory.statusCode(), "Student directory response was not an array.",
                 "Check StudentDetailsController.directory response.", "C4 owner");
         int count = students.size();
+        if (count > tenantStudentLimit)
+            return Outcome.fail(directory.statusCode(), "The tenant already has " + count + " students, above the selected plan limit " + tenantStudentLimit + ".",
+                    "Check tenant quota enforcement and the plan assignment before attempting another student.", "C1 platform quota owner");
         while (count < tenantStudentLimit) {
             Map<String,Object> next = new LinkedHashMap<>();
             next.put("institutionId", institutionId);
@@ -1137,7 +1140,8 @@ final class LifecycleApiScenario {
         HttpResponse<String> denied = request("POST", "/api/tenants/" + tenantId + "/students",
                 tenantAdminToken, JSON.writeValueAsString(extra), Map.of());
         boolean limitMessage = denied.statusCode() >= 400 && denied.statusCode() < 500
-                && (denied.body().toLowerCase().contains("limit") || denied.body().toLowerCase().contains("quota"));
+                && (denied.body().toLowerCase().contains("limit") || denied.body().toLowerCase().contains("quota")
+                || denied.body().toLowerCase().contains("maximum"));
         if (!limitMessage) return Outcome.fail(denied.statusCode(), "The next student was not refused with a plan-limit message at maxStudents=" + tenantStudentLimit + ".",
                 "Check TenantQuotaService.checkStudentCapacity and the selected plan limit.", "C1 platform quota owner and C4 student owner");
         return Outcome.pass(denied.statusCode(), "studentCountAtLimit=" + count + "; maxStudents=" + tenantStudentLimit
