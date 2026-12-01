@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.beans.factory.annotation.Autowired;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.edu360.api.config.TenantPrincipal;
@@ -39,9 +40,9 @@ public class StaffCsvImportController {
     }
     @PostMapping("/staff-imports/check")
     public ResponseEntity<ImportJobResponse> check(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
-            @RequestBody CsvBody body,Authentication authentication,HttpServletRequest httpRequest) {
+            @RequestBody CsvBody body,Authentication authentication) {
         RbacPrincipal actor = principal(tenantId,authentication);
-        if(rateLimits!=null) rateLimits.checkBulkImport(tenantId,actor.userAccountId(),httpRequest.getRemoteAddr());
+        if(rateLimits!=null) rateLimits.checkBulkImport(tenantId,actor.userAccountId(),remoteAddress());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.check(actor,institutionId,body.csvContent()));
     }
     @PostMapping("/staff-imports/{jobId}/start")
@@ -53,6 +54,13 @@ public class StaffCsvImportController {
     public List<ImportRowErrorResponse> errors(@PathVariable UUID tenantId,@PathVariable UUID jobId,Authentication authentication) {
         return service.errors(principal(tenantId,authentication),jobId);
     }
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
+    }
+
     private RbacPrincipal principal(UUID tenantId,Authentication authentication) {
         if(authentication==null||!(authentication.getPrincipal() instanceof TenantPrincipal p)||!tenantId.equals(p.tenantId()))
             throw new UnauthorizedException("Sign in with the correct institution account to manage staff imports. Contact your Admin if access should be available.");
