@@ -27,10 +27,12 @@ BEGIN
         RAISE EXCEPTION 'C19_RLS_NOT_FORCED';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='engagement_daily_activity' AND policyname='p_tenant')
-       OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename='engagement_daily_activity' AND policyname='p_institution') THEN
-        RAISE EXCEPTION 'C19_TENANT_OR_INSTITUTION_POLICY_MISSING';
-    END IF;
+    FOREACH t IN ARRAY ARRAY['engagement_daily_activity','engagement_badge_award','engagement_class_goal'] LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_tenant')
+           OR NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='app' AND tablename=t AND policyname='p_institution') THEN
+            RAISE EXCEPTION 'C19_TENANT_OR_INSTITUTION_POLICY_MISSING: %',t;
+        END IF;
+    END LOOP;
 
     IF NOT EXISTS (SELECT 1 FROM ref.setting_definition
                     WHERE setting_key='engagement.enabled' AND value_type='BOOLEAN'
