@@ -304,11 +304,13 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <PageHeader title={renderGreeting(name)} description={`${role.name} · ${content.focus}`} />
       )}
 
-      {tenantId && (ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code)) && (
-        <EngagementLeadershipPanel tenantId={tenantId} />
-      )}
-      {tenantId && activeInstitutionId && ADMIN_ROLES.has(role.code) && canManageStructure && (
-        <EngagementFeatureSwitch tenantId={tenantId} institutionId={activeInstitutionId} />
+      {tenantId && (TEACHING_ROLES.has(role.code) || ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code)) && (
+        <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+          {TEACHING_ROLES.has(role.code) && <EngagementTeacherPanel tenantId={tenantId} endpoint={`/api/tenants/${tenantId}/engagement/teacher`} />}
+          {(ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code)) && <EngagementLeadershipPanel tenantId={tenantId} />}
+          {activeInstitutionId && ADMIN_ROLES.has(role.code) && canManageStructure
+            && <EngagementFeatureSwitch tenantId={tenantId} institutionId={activeInstitutionId} />}
+        </div>
       )}
 
       {summary?.setup && summary.totalStudents === 0 && summary.totalStaff === 0 && (
@@ -384,9 +386,6 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
       {TEACHING_ROLES.has(role.code) && (
         <>
-          <div className="app-dashboard__extension-slot" data-feature-slot="C19">
-            {tenantId && <EngagementTeacherPanel tenantId={tenantId} endpoint={`/api/tenants/${tenantId}/engagement/teacher`} />}
-          </div>
           {tenantId && <div className="app-content-grid">
             <RolePortalFeed title="My leave balance" endpoint={`/api/tenants/${tenantId}/me/leave-balances`} emptyTitle="No leave balance available" emptyMessage="Your C5 leave balance is not available for this leave year. Contact HR or your institution Admin if you expected a balance." description="C5 · YOUR OWN STAFF LEAVE BALANCE" />
             <RolePortalFeed title="Today’s timetable" endpoint={`/api/tenants/${tenantId}/portal/teacher/timetable`} emptyTitle="No published periods today" emptyMessage="No published slots are assigned to you today. Contact your Academic Admin if you expected a class." description="YOUR ALLOCATIONS · INCLUDING TODAY'S SUBSTITUTIONS" actionHref="/academic/timetable" actionLabel="Open timetable" />
