@@ -312,7 +312,7 @@ export default function IdCardManagementPage() {
                 {canRevoke && card.status === "ACTIVE" && <Button size="sm" variant="danger" onClick={() => void revoke(card)}>Revoke</Button>}
               </div></td>
             </tr>)}
-            {cards.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-[var(--color-text-muted)]">No identity cards loaded.</td></tr>}</tbody>
+            {cards.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-[var(--color-text-muted)]">No identity cards are available for this institution yet. Issue cards for eligible students or staff, or contact your Admin if existing cards are missing.</td></tr>}</tbody>
           </table>
         </div>
       </Panel>}
@@ -323,7 +323,7 @@ export default function IdCardManagementPage() {
             <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-[var(--color-text-muted)]">{request.reason} · {idCardStatusLabel(request.status)}</p></div>
             {request.status === "REQUESTED" && <div className="flex gap-2"><Button size="sm" onClick={() => void decideReplacement(request, true)} busy={busy}>Approve</Button><Button size="sm" variant="danger" onClick={() => void decideReplacement(request, false)} busy={busy}>Reject</Button></div>}
           </div>)}
-          {replacements.length === 0 && <p className="text-sm text-[var(--color-text-muted)]">No replacement requests loaded.</p>}
+          {replacements.length === 0 && <p className="text-sm text-[var(--color-text-muted)]">No replacement requests are waiting for review. Submit a request with the paid receipt details, or contact your Admin if a request is missing.</p>}
         </div>
       </Panel>}
 
