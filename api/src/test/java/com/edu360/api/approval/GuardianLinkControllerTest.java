@@ -255,6 +255,67 @@ class GuardianLinkControllerTest {
     }
 
     @Test
+    @DisplayName("C17: tenant-scoped guardian can read linked children across multiple institutions")
+    void c17_guardianTenantScopeCanReadChildrenAcrossInstitutions() {
+        UUID guardianUser=UUID.randomUUID();
+        UUID secondInstitution=UUID.randomUUID();
+        UUID firstChildId=UUID.randomUUID(), secondChildId=UUID.randomUUID();
+        StudentProfile firstChild=new StudentProfile(firstChildId,t.tenantId,inst,null,"STU-A","ACTIVE");
+        StudentProfile secondChild=new StudentProfile(secondChildId,t.tenantId,secondInstitution,null,"STU-B","ACTIVE");
+        GuardianLinkService links=mock(GuardianLinkService.class);
+        when(links.requireActiveGuardianChild(t.tenantId,
+                new TenantPrincipal(t.tenantId,guardianUser,UserType.GUARDIAN,"Parent",false),firstChildId))
+                .thenReturn(firstChild);
+        when(links.requireActiveGuardianChild(t.tenantId,
+                new TenantPrincipal(t.tenantId,guardianUser,UserType.GUARDIAN,"Parent",false),secondChildId))
+                .thenReturn(secondChild);
+        PermissionEvaluatorService tenantPermissions=mock(PermissionEvaluatorService.class);
+        when(tenantPermissions.ownScope(any())).thenReturn(RbacScope.tenant());
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
+                "enrollment_id",UUID.randomUUID(),"section_id",UUID.randomUUID()));
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("title","Own attendance")));
+        GuardianLinkController multiInstitutionController=new GuardianLinkController(
+                links,jdbc,tenantPermissions,portalStudents);
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,guardianUser,UserType.GUARDIAN,"Parent",false);
+
+        assertThat(multiInstitutionController.guardianFeed(t.tenantId,firstChildId,"attendance",t.auth(signedIn)).getBody())
+                .containsExactly(Map.of("title","Own attendance"));
+        assertThat(multiInstitutionController.guardianFeed(t.tenantId,secondChildId,"attendance",t.auth(signedIn)).getBody())
+                .containsExactly(Map.of("title","Own attendance"));
+
+        org.mockito.Mockito.verify(tenantPermissions,org.mockito.Mockito.times(2))
+                .authorize(any(),eq("ATTENDANCE_VIEW_OWN"),eq(RbacScope.tenant()),any());
+        org.mockito.Mockito.verify(links).requireActiveGuardianChild(t.tenantId,signedIn,firstChildId);
+        org.mockito.Mockito.verify(links).requireActiveGuardianChild(t.tenantId,signedIn,secondChildId);
+        org.mockito.Mockito.verify(jdbc,org.mockito.Mockito.times(2)).queryForMap(anyString(),any(Object[].class));
+    }
+
+    @Test
+    @DisplayName("C17: guardian personal feed denies a linked child at a foreign institution")
+    void c17_guardianFeedDeniesForeignInstitution() {
+        UUID guardianUser=UUID.randomUUID(), foreignChildId=UUID.randomUUID();
+        UUID foreignInstitution=UUID.randomUUID();
+        StudentProfile foreignChild=new StudentProfile(
+                foreignChildId,t.tenantId,foreignInstitution,null,"STU-FOREIGN","ACTIVE");
+        GuardianLinkService links=mock(GuardianLinkService.class);
+        TenantPrincipal signedIn=new TenantPrincipal(t.tenantId,guardianUser,UserType.GUARDIAN,"Parent",false);
+        when(links.requireActiveGuardianChild(t.tenantId,signedIn,foreignChildId)).thenReturn(foreignChild);
+        PermissionEvaluatorService institutionPermissions=mock(PermissionEvaluatorService.class);
+        when(institutionPermissions.ownScope(any())).thenReturn(RbacScope.institution(inst));
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        GuardianLinkController scopedController=new GuardianLinkController(
+                links,jdbc,institutionPermissions,portalStudents);
+
+        assertThatThrownBy(() -> scopedController.guardianFeed(
+                t.tenantId,foreignChildId,"attendance",t.auth(signedIn)))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("another institution");
+        verify(jdbc,org.mockito.Mockito.never()).queryForMap(anyString(),any(Object[].class));
+        verify(jdbc,org.mockito.Mockito.never()).queryForList(anyString(),any(Object[].class));
+    }
+
+    @Test
     @DisplayName("SCOPE: a tenant mismatch is rejected")
     void scope_tenantMismatch() {
         Authentication auth = t.auth(t.as(admin));
