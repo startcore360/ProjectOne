@@ -535,6 +535,10 @@ public class TenantManagementService {
                             .updatedBy(principal.platformUserId())
                             .build());
                 }
+                // Every tenant has one deterministic, active, non-login job actor from creation.
+                if (userAccountRepository != null) {
+                    TenantSystemActorProvisioner.ensureActive(userAccountRepository, tenantId);
+                }
             }
         });
 
