@@ -12,6 +12,10 @@ import static org.mockito.Mockito.when;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.institution.AcademicCalendarEventRepository;
 import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.PermissionDecision;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.tenant.IsolationMode;
 import com.edu360.api.tenant.TenantContext;
@@ -45,14 +49,14 @@ class CommunityServiceStudentTagAudienceTest {
                 eq(Integer.class),any(Object[].class))).thenReturn(1);
         when(jdbc.queryForObject(contains("select count(*) from app.section"),
                 eq(Integer.class),any(Object[].class))).thenReturn(1);
-        when(audiences.resolve(principal,institution)).thenReturn(
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);\n        when(permissions.can(eq(principal),eq("COMMUNITY_POST_DIRECT"),eq(RbacScope.institution(institution)),eq(RbacTarget.NONE))).thenReturn(PermissionDecision.allow());\n        when(audiences.resolve(principal,institution)).thenReturn(
                 List.of(new CommunityAudienceResolver.Audience(institution,"SECTION",section)));
         when(audiences.canSee(principal,institution,"SECTION",section)).thenReturn(true);
         when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(
                 Map.of("student_profile_id",UUID.randomUUID(),"first_name","Asha",
                         "class_name","Class 8 · A","photo_consent",true)));
 
-        CommunityService service = new CommunityService(jdbc,audiences,null,
+        CommunityService service = new CommunityService(jdbc,audiences,permissions,
                 mock(AuditLogService.class),mock(AcademicCalendarEventRepository.class));
         List<Map<String,Object>> candidates = service.studentTagCandidates(principal,institution,"SECTION",section);
 
