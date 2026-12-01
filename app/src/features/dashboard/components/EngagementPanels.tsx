@@ -65,7 +65,7 @@ function ProgressBar({ value, label }: { value: number; label: string }) {
   </div>;
 }
 function GoalRing({ progress, target }: { progress: number; target: number }) {
-  const safeTarget = Math.max(1, target || 5);
+  const safeTarget = Math.max(1, target);
   const ratio = Math.max(0, Math.min(1, progress / safeTarget));
   const offset = 264 - 264 * ratio;
   return <div className="app-engagement__ring-wrap">
@@ -115,7 +115,9 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
       <strong>Start your first streak today</strong>
       <p>Every positive step counts. Your progress will appear here as your school records are updated.</p>
       <div className="app-engagement__lower">
-        <div><h3>Your weekly goal</h3><GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} /></div>
+        <div><h3>Your weekly goal</h3>{data.weeklyGoal.target>0
+          ? <GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} />
+          : <p className="app-engagement__muted">No scheduled attendance days this week.</p>}</div>
         <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={data.classProgress.targetPercent == null ? "Attendance · class goal not set" : `Attendance · target ${data.classProgress.targetPercent}%`} /></div>
       </div>
     </div>}
@@ -134,7 +136,9 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
         })}
       </div>
       <div className="app-engagement__lower">
-        <div><h3>Your weekly goal</h3><p className="app-engagement__muted">A little progress each week adds up.</p><GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} /></div>
+        <div><h3>Your weekly goal</h3><p className="app-engagement__muted">A little progress each week adds up.</p>
+          {data.weeklyGoal.target>0 ? <GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} />
+            : <p className="app-engagement__muted">No scheduled attendance days this week.</p>}</div>
         <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={data.classProgress.targetPercent == null ? "Attendance · class goal not set" : `Attendance · target ${data.classProgress.targetPercent}%`} /></div>
       </div>
       <div className="app-engagement__badge-section"><h3>Badges earned</h3><BadgeList badges={data.badges} /></div>
