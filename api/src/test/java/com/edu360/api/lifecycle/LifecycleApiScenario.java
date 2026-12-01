@@ -207,9 +207,11 @@ final class LifecycleApiScenario {
                 platformToken, null, Map.of());
         if (readiness.statusCode() != 200) return httpOutcome(readiness, "C1", "Activation readiness check failed.");
         JsonNode blockers = JSON.readTree(readiness.body()).get("blockers");
+        JsonNode principalBlocker = null;
         boolean principalMissing = false, ownerAndActionPresent = false;
         if (blockers != null && blockers.isArray()) for (JsonNode blocker : blockers) {
             if ("PRINCIPAL_LEAVE_APPROVER_MISSING".equals(text(blocker, "code"))) {
+                principalBlocker = blocker;
                 principalMissing = true;
                 ownerAndActionPresent = !blank(text(blocker, "requiredRole")) && !blank(text(blocker, "resolutionPath"))
                         && !blank(text(blocker, "resolutionLabel")) && !blank(text(blocker, "description"));
@@ -229,8 +231,9 @@ final class LifecycleApiScenario {
         String fields = "invoiceId=" + invoiceId + "; preAdminActivationHttp=" + probe.statusCode()
                 + "; productFinding=" + finding + "; plainMessage=" + plainMessage
                 + "; principalApproverBlocker=" + principalMissing + "; readinessRequiredRoleAndResolution=" + ownerAndActionPresent
-                + "; contactRole=" + (blockers != null && blockers.isArray() && !blockers.isEmpty() ? text(blockers.get(0), "requiredRole") : "not-returned")
-                + "; nextAction=" + (blockers != null && blockers.isArray() && !blockers.isEmpty() ? text(blockers.get(0), "resolutionLabel") : "not-returned")
+                + "; contactRole=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "requiredRole"))
+                + "; nextAction=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "resolutionLabel"))
+                + "; resolutionPath=" + (principalBlocker == null ? "not-returned" : text(principalBlocker, "resolutionPath"))
                 + "; findingMessage=" + safe(probe.body());
         return Outcome.pass(payment.statusCode(), fields);
     }
