@@ -51,7 +51,7 @@ public class EngagementService {
     public record TeacherView(Streak marking, boolean allHomeworkCheckedThisWeek,
             int classesTakenThisWeek, int homeworkCheckedThisWeek, UUID classSectionRef,
             BigDecimal classGoalPercent, List<Badge> badges) {}
-    public record ClassSummary(String classOrProgram, String sectionOrSemester,
+    public record ClassSummary(String institutionLabel, String classOrProgram, String sectionOrSemester,
             BigDecimal progressPercent, BigDecimal targetPercent, UUID sectionRef) {}
     public record LeadershipSummary(BigDecimal activeAttendanceStreakPercent,
             BigDecimal homeworkOnTimeRateThisWeek, long badgesEarnedThisWeek,
@@ -141,7 +141,8 @@ public class EngagementService {
                   JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
                    AND sec.section_id=e.section_id
                   JOIN app.institution ins ON ins.tenant_id=e.tenant_id AND ins.institution_id=e.institution_id
-                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id
+                  JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id
                    AND sc.class_id=sec.class_id
                  WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS'
                    AND e.ended_on IS NULL AND sec.status='ACTIVE'
@@ -313,7 +314,8 @@ public class EngagementService {
             ) latest WHERE current_streak>0
             """,Long.class,tenantId,idCsv);
         List<ClassSummary> classes=jdbc.query("""
-            SELECT COALESCE(sc.class_name,pr.program_name) AS class_or_program,
+            SELECT ins.institution_name AS institution_label,
+                   COALESCE(sc.class_name,pr.program_name) AS class_or_program,
                    COALESCE(sec.section_name,sem.label) AS section_or_semester,sec.section_id,
                    COALESCE(round(100.0*count(*) FILTER(WHERE d.qualifies)/NULLIF(count(d.engagement_daily_activity_id),0),2),0) AS progress_percent,
                    COALESCE(goal.target_attendance_percent,90.00) AS target_percent
@@ -330,9 +332,9 @@ public class EngagementService {
                AND d.subject_kind='STUDENT' AND d.subject_id=e.student_profile_id AND d.activity_kind='ATTENDANCE'
                AND d.activity_date>=date_trunc('month',current_date)::date AND d.activity_date<=current_date
              WHERE sec.tenant_id=? AND sec.institution_id=ANY(string_to_array(?,',')::uuid[]) AND sec.status='ACTIVE'
-             GROUP BY COALESCE(sc.class_name,pr.program_name),COALESCE(sec.section_name,sem.label),sec.section_id,goal.target_attendance_percent
-             ORDER BY class_or_program,section_or_semester
-            """,(rs,n)->new ClassSummary(rs.getString(1),rs.getString(2),rs.getBigDecimal(4),rs.getBigDecimal(5),rs.getObject(3,UUID.class)),tenantId,idCsv);
+             GROUP BY ins.institution_name,COALESCE(sc.class_name,pr.program_name),COALESCE(sec.section_name,sem.label),sec.section_id,goal.target_attendance_percent
+             ORDER BY class_or_program,section_or_semester,institution_label
+            """,(rs,n)->new ClassSummary(rs.getString(1),rs.getString(2),rs.getString(3),rs.getBigDecimal(5),rs.getBigDecimal(6),rs.getObject(4,UUID.class)),tenantId,idCsv);
         return new LeadershipSummary(streakPercent,homeworkRate,badges,teachers,classes);
     }
 
