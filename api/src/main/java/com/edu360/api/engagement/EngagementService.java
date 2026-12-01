@@ -141,6 +141,9 @@ public class EngagementService {
                   JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
                    AND sec.section_id=e.section_id
                   JOIN app.institution ins ON ins.tenant_id=sec.tenant_id AND ins.institution_id=sec.institution_id
+              JOIN LATERAL (SELECT l.timezone FROM app.institution_attendance_location l
+                 WHERE l.tenant_id=sec.tenant_id AND l.institution_id=sec.institution_id
+                 ORDER BY l.timezone LIMIT 1) tz ON true
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id
                    AND sc.class_id=sec.class_id
                  WHERE e.tenant_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS'
@@ -160,8 +163,10 @@ public class EngagementService {
         permissions.authorize(new RbacPrincipal(tenantId,actor.userAccountId()),"ATTENDANCE_VIEW_OWN",
                 RbacScope.institution(institutionId),RbacTarget.NONE);
 
-        LocalDate today=LocalDate.now();
+        ZoneId zone=institutionZone(tenantId,institutionId);
+        LocalDate today=LocalDate.now(zone);
         LocalDate weekStart=today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate monthStart=today.withDayOfMonth(1);
         int weekProgress=jdbc.queryForObject("""
             SELECT count(*) FILTER (WHERE qualifies)::integer
               FROM app.engagement_daily_activity
@@ -177,17 +182,17 @@ public class EngagementService {
               JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id
                AND sec.section_id=e.section_id
              WHERE d.tenant_id=? AND d.institution_id=? AND d.subject_kind='STUDENT'
-               AND d.activity_kind='ATTENDANCE' AND d.activity_date>=date_trunc('month',current_date)::date
-               AND d.activity_date<=current_date AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+               AND d.activity_kind='ATTENDANCE' AND d.activity_date>=? AND d.activity_date<=?
+               AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND ((?='SCHOOL' AND e.section_id=?) OR (?='COLLEGE' AND sec.semester_id=?))
-            """,BigDecimal.class,tenantId,institutionId,institutionType,sectionId,institutionType,semesterId);
+            """,BigDecimal.class,tenantId,institutionId,monthStart,today,institutionType,sectionId,institutionType,semesterId);
         BigDecimal target;
         if("SCHOOL".equals(institutionType)) {
             target=jdbc.query("""
                 SELECT target_attendance_percent FROM app.engagement_class_goal
                  WHERE tenant_id=? AND institution_id=? AND section_id=?
-                   AND goal_month=date_trunc('month',current_date)::date
-                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,sectionId);
+                   AND goal_month=?
+                """,rs -> rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,sectionId,monthStart);
         } else {
             target=jdbc.query("""
                 SELECT g.target_attendance_percent FROM app.engagement_class_goal g
@@ -220,8 +225,10 @@ public class EngagementService {
         if(institutionId==null) throw new ResourceNotFoundException("Your active teaching assignment was not found.");
         if(!isEnabled(tenantId,institutionId)) return null;
         authorize(actor,tenantId,"ATTENDANCE_MARK",institutionId);
-        LocalDate today=LocalDate.now();
+        ZoneId zone=institutionZone(tenantId,institutionId);
+        LocalDate today=LocalDate.now(zone);
         LocalDate weekStart=today.with(TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        LocalDate monthStart=today.withDayOfMonth(1);
         int classesTaken=jdbc.queryForObject("""
             SELECT count(*)::integer FROM app.attendance_session
              WHERE tenant_id=? AND institution_id=? AND marked_by_user_id=?
@@ -231,36 +238,38 @@ public class EngagementService {
             SELECT count(*)::integer FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
              WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK'
-               AND sub.graded_by_user_id=? AND sub.status='GRADED' AND sub.graded_at>=?::date
-               AND sub.graded_at<(?::date+interval '7 days')
-            """,Integer.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
+               AND sub.graded_by_user_id=? AND sub.status='GRADED'
+               AND (sub.graded_at AT TIME ZONE ?) >= ?::timestamp
+               AND (sub.graded_at AT TIME ZONE ?) < (?::date+interval '7 days')::timestamp
+            """,Integer.class,tenantId,institutionId,actor.userAccountId(),zone.getId(),weekStart,zone.getId(),weekStart);
         long submitted=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
              WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.created_by_user_id=?
-               AND sub.submitted_at>=?::date AND sub.submitted_at<(?::date+interval '7 days')
-            """,Long.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
+               AND (sub.submitted_at AT TIME ZONE ?) >= ?::timestamp
+               AND (sub.submitted_at AT TIME ZONE ?) < (?::date+interval '7 days')::timestamp
+            """,Long.class,tenantId,institutionId,actor.userAccountId(),zone.getId(),weekStart,zone.getId(),weekStart);
         long graded=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
              WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.created_by_user_id=?
-               AND sub.status='GRADED' AND sub.submitted_at>=?::date
-               AND sub.submitted_at<(?::date+interval '7 days')
-            """,Long.class,tenantId,institutionId,actor.userAccountId(),weekStart,weekStart);
+               AND sub.status='GRADED' AND (sub.submitted_at AT TIME ZONE ?) >= ?::timestamp
+               AND (sub.submitted_at AT TIME ZONE ?) < (?::date+interval '7 days')::timestamp
+            """,Long.class,tenantId,institutionId,actor.userAccountId(),zone.getId(),weekStart,zone.getId(),weekStart);
         UUID classSectionRef=jdbc.query("""
             SELECT cta.section_id FROM app.class_teacher_assignment cta
               JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
               JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
              WHERE cta.tenant_id=? AND cta.institution_id=? AND sp.user_account_id=?
-               AND cta.effective_from<=current_date AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
+               AND cta.effective_from<=? AND (cta.effective_to IS NULL OR cta.effective_to>=?)
                AND sa.status='ACTIVE'
              ORDER BY cta.effective_from DESC LIMIT 1
-            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,institutionId,actor.userAccountId());
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,institutionId,actor.userAccountId(),today,today);
         BigDecimal classGoal=classSectionRef==null?null:jdbc.query("""
             SELECT target_attendance_percent FROM app.engagement_class_goal
              WHERE tenant_id=? AND institution_id=? AND section_id=?
-               AND goal_month=date_trunc('month',current_date)::date
-            """,rs->rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,classSectionRef);
+               AND goal_month=?
+            """,rs->rs.next()?rs.getBigDecimal(1):new BigDecimal("90.00"),tenantId,institutionId,classSectionRef,monthStart);
         return new TeacherView(streak(tenantId,institutionId,"STAFF",actor.userAccountId(),"TEACHER_MARKING"),
                 submitted>0 && graded>=submitted,classesTaken,homeworkChecked,Math.toIntExact(submitted),classSectionRef,classGoal,
                 badges(tenantId,institutionId,"STAFF",actor.userAccountId()));
@@ -307,16 +316,24 @@ public class EngagementService {
               FROM enrolled e LEFT JOIN latest l ON l.institution_id=e.institution_id AND l.subject_id=e.student_profile_id
             """,rs->rs.next()?rs.getBigDecimal(1):BigDecimal.ZERO,tenantId,idCsv,tenantId,idCsv);
         BigDecimal homeworkRate=jdbc.query("""
-            SELECT COALESCE(round(100.0*sum(success_count)/NULLIF(sum(quantity),0),2),0)
-              FROM app.engagement_daily_activity
-             WHERE tenant_id=? AND institution_id=ANY(string_to_array(?,',')::uuid[])
-               AND subject_kind='STUDENT' AND activity_kind='HOMEWORK_ON_TIME'
-               AND activity_date>=date_trunc('week',current_date)::date AND activity_date<=current_date
+            SELECT COALESCE(round(100.0*sum(d.success_count)/NULLIF(sum(d.quantity),0),2),0)
+              FROM app.engagement_daily_activity d
+              JOIN LATERAL (SELECT l.timezone FROM app.institution_attendance_location l
+                 WHERE l.tenant_id=d.tenant_id AND l.institution_id=d.institution_id
+                 ORDER BY l.timezone LIMIT 1) tz ON true
+             WHERE d.tenant_id=? AND d.institution_id=ANY(string_to_array(?,',')::uuid[])
+               AND d.subject_kind='STUDENT' AND d.activity_kind='HOMEWORK_ON_TIME'
+               AND d.activity_date>=date_trunc('week',now() AT TIME ZONE tz.timezone)::date
+               AND d.activity_date<=(now() AT TIME ZONE tz.timezone)::date
             """,rs->rs.next()?rs.getBigDecimal(1):BigDecimal.ZERO,tenantId,idCsv);
         long badges=jdbc.queryForObject("""
-            SELECT count(*) FROM app.engagement_badge_award
-             WHERE tenant_id=? AND institution_id=ANY(string_to_array(?,',')::uuid[])
-               AND earned_on>=date_trunc('week',current_date)::date AND earned_on<=current_date
+            SELECT count(*) FROM app.engagement_badge_award b
+              JOIN LATERAL (SELECT l.timezone FROM app.institution_attendance_location l
+                 WHERE l.tenant_id=b.tenant_id AND l.institution_id=b.institution_id
+                 ORDER BY l.timezone LIMIT 1) tz ON true
+             WHERE b.tenant_id=? AND b.institution_id=ANY(string_to_array(?,',')::uuid[])
+               AND b.earned_on>=date_trunc('week',now() AT TIME ZONE tz.timezone)::date
+               AND b.earned_on<=(now() AT TIME ZONE tz.timezone)::date
             """,Long.class,tenantId,idCsv);
         long teachers=jdbc.queryForObject("""
             SELECT count(*) FROM (
@@ -343,14 +360,15 @@ public class EngagementService {
               LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
               LEFT JOIN app.engagement_class_goal goal ON goal.tenant_id=sec.tenant_id AND goal.institution_id=sec.institution_id
-               AND goal.goal_month=date_trunc('month',current_date)::date
+               AND goal.goal_month=date_trunc('month',now() AT TIME ZONE tz.timezone)::date
                AND ((ins.institution_type='SCHOOL' AND goal.section_id=sec.section_id)
                  OR (ins.institution_type='COLLEGE' AND goal.program_id=pr.program_id AND goal.semester_id=sem.semester_id))
               LEFT JOIN app.student_enrollment e ON e.tenant_id=sec.tenant_id AND e.institution_id=sec.institution_id
                AND e.section_id=sec.section_id AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
               LEFT JOIN app.engagement_daily_activity d ON d.tenant_id=e.tenant_id AND d.institution_id=e.institution_id
                AND d.subject_kind='STUDENT' AND d.subject_id=e.student_profile_id AND d.activity_kind='ATTENDANCE'
-               AND d.activity_date>=date_trunc('month',current_date)::date AND d.activity_date<=current_date
+               AND d.activity_date>=date_trunc('month',now() AT TIME ZONE tz.timezone)::date
+               AND d.activity_date<=(now() AT TIME ZONE tz.timezone)::date
              WHERE sec.tenant_id=? AND sec.institution_id=ANY(string_to_array(?,',')::uuid[]) AND sec.status='ACTIVE'
              GROUP BY ins.institution_name,ins.institution_type,
                CASE WHEN ins.institution_type='SCHOOL' THEN sc.class_name ELSE pr.program_name END,
@@ -476,6 +494,16 @@ public class EngagementService {
     private static RbacScope scopeFor(UUID institutionId) {
         return TenantContext.currentActiveScopeType()==ScopeType.TENANT
                 ? RbacScope.tenant() : RbacScope.institution(institutionId);
+    }
+
+    private ZoneId institutionZone(UUID tenantId,UUID institutionId) {
+        String timezone=jdbc.query("""
+            SELECT timezone FROM app.institution_attendance_location
+             WHERE tenant_id=? AND institution_id=? ORDER BY timezone LIMIT 1
+            """,rs->rs.next()?rs.getString(1):null,tenantId,institutionId);
+        if(timezone==null || timezone.isBlank())
+            throw new IllegalStateException("Institution timezone is not configured.");
+        return ZoneId.of(timezone);
     }
 
     private static void requireTenant(UUID tenantId,TenantPrincipal actor) {
