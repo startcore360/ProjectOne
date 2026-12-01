@@ -38,7 +38,11 @@ final class LifecycleApiScenario {
     private final List<StepResult> results = new ArrayList<>();
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
     private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
-    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId;
+    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId;
+    private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
+    private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
+    private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
+    private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId;
     private Integer tenantRowVersion;
     private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
 
@@ -56,9 +60,8 @@ final class LifecycleApiScenario {
         step(6, "Create teacher and complete staff import plus sign-in sheet", List.of(5), this::createTeacherAndStaffImport);
         step(7, "Import and create first student; verify student login and sign-in sheet", List.of(5, 6), this::createStudentAndImportFamilies);
         step(8, "Configure the staff leave policy", List.of(4, 6), this::configureLeavePolicy);
-        step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(3), this::salarySecurityCheck);
-        blocked(10, "Create timetable draft and publish it", "C6",
-                "Needs institution, session, class/program, section/semester, subject allocation and room IDs created through HTTP.");
+        step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(6), this::createSalaryStructureAndCheckIsolation);
+        step(10, "Create timetable draft and publish it", List.of(6), this::createAndPublishTimetable);
         blocked(11, "Set up fees and require a different second approver", "C8",
                 "Needs fee heads/structure and a separately provisioned second approver. The first Admin must never approve their own setup.");
         blocked(12, "Record first attendance", "C6",
@@ -345,24 +348,117 @@ final class LifecycleApiScenario {
         return Outcome.pass(response.statusCode(), detail);
     }
 
-    private Outcome salarySecurityCheck() throws Exception {
-        if (blank(institutionId))
-            return Outcome.blocked("Institution ID is unavailable; the salary access boundary could not be tested.",
-                    "Complete step 5, then rerun the platform-token denial assertion.", "C2 and C3 owners");
-        String path = "/v1/tenants/" + tenantId + "/institutions/" + institutionId + "/payroll/salary-templates";
-        HttpResponse<String> response = request("GET", path, platformToken, null, Map.of());
-        if (response.statusCode() == 404) return httpOutcome(response, "C3", "Salary endpoint was not found.");
-        if (response.statusCode() == 200)
-            return Outcome.fail(response.statusCode(), "Platform owner token unexpectedly read tenant salary templates.",
-                    "Treat this as a tenant-isolation/security defect; C11 must not patch production authorization.",
+    private Outcome createSalaryStructureAndCheckIsolation() throws Exception {
+        String base = "/api/tenants/" + tenantId + "/institutions/" + institutionId + "/payroll";
+        HttpResponse<String> components = request("GET", base + "/salary-components", tenantAdminToken, null, Map.of());
+        if (components.statusCode() != 200) return httpOutcome(components, "C3", "Salary component catalogue read failed.");
+        JsonNode componentList = JSON.readTree(components.body());
+        if (componentList.isArray() && !componentList.isEmpty()) {
+            salaryComponentId = text(componentList.get(0), "componentId");
+        } else {
+            HttpResponse<String> createdComponent = request("POST", base + "/salary-components", tenantAdminToken,
+                    JSON.writeValueAsString(Map.of("componentCode", "C11-EARN", "componentName", "C11 Allowance",
+                            "componentKind", "EARNING", "calculationBasis", "FIXED", "amount", 1000,
+                            "statutory", false)), Map.of());
+            if (createdComponent.statusCode() != 201) return httpOutcome(createdComponent, "C3", "Salary component creation failed.");
+            salaryComponentId = text(JSON.readTree(createdComponent.body()), "componentId");
+        }
+        if (blank(salaryComponentId)) return Outcome.fail(200, "Salary component ID is missing.",
+                "Check SalaryComponentView response.", "C3 owner");
+        HttpResponse<String> template = request("POST", base + "/salary-templates", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("staffCategory", "TEACHING", "templateName", "C11 Teacher Salary",
+                        "basicAmount", 30000, "components", List.of(Map.of("componentId", salaryComponentId,
+                                "amount", 1000)))), Map.of());
+        if (template.statusCode() != 201) return httpOutcome(template, "C3", "Salary template creation failed.");
+        salaryTemplateId = text(JSON.readTree(template.body()), "templateId");
+        if (blank(salaryTemplateId)) return Outcome.fail(template.statusCode(), "Salary template response omitted templateId.",
+                "Check SalaryTemplateView.", "C3 owner");
+        if (blank(teacherStaffId)) return Outcome.blocked(template.statusCode(), "Salary template exists, but no tenant-local staff profile is available for assignment.",
+                "Complete step 6 staff creation and assignment before rerunning salary setup.", "C3 owner");
+        Map<String,Object> assignment = new LinkedHashMap<>();
+        assignment.put("institutionId", institutionId);
+        assignment.put("staffProfileId", teacherStaffId);
+        assignment.put("effectiveFrom", LocalDate.now().toString());
+        assignment.put("basicAmount", 30000);
+        assignment.put("salaryTemplateId", salaryTemplateId);
+        assignment.put("components", List.of(Map.of("componentId", salaryComponentId, "amount", 1000)));
+        assignment.put("reason", "C11 lifecycle salary setup");
+        HttpResponse<String> salaryAssignment = request("POST", "/api/tenants/" + tenantId + "/institutions/"
+                + institutionId + "/payroll/salary-assignments", tenantAdminToken,
+                JSON.writeValueAsString(assignment), Map.of());
+        if (salaryAssignment.statusCode() != 201) return httpOutcome(salaryAssignment, "C3", "Teacher salary assignment submission failed.");
+        salaryApprovalRequestId = text(JSON.readTree(salaryAssignment.body()), "approvalRequestId");
+        HttpResponse<String> platformRead = request("GET", base + "/salary-templates", platformToken, null, Map.of());
+        if (platformRead.statusCode() == 200)
+            return Outcome.fail(platformRead.statusCode(), "Platform principal read tenant salary templates.",
+                    "Treat this as a tenant salary-isolation defect. Do not patch production authorization in C11.",
                     "C3 payroll owner and platform security owner");
-        if (response.statusCode() != 401 && response.statusCode() != 403)
-            return httpOutcome(response, "C3", "Platform-token salary access returned an unexpected status.");
-        return new Outcome("BLOCKED", response.statusCode(), "platformSalaryReadDenied=true; http=" + response.statusCode(),
-                "The platform salary-read denial assertion passed, but salary structure creation remains blocked until a staff profile and salary-assignment fixture are created through tenant HTTP APIs.",
-                "Complete staff onboarding and salary-template/assignment requests, then rerun this step.",
-                "C11 owner and C3 payroll owner");
+        if (platformRead.statusCode() != 401 && platformRead.statusCode() != 403)
+            return httpOutcome(platformRead, "C3", "Platform salary-read denial returned an unexpected status.");
+        return Outcome.pass(platformRead.statusCode(), "salaryTemplateId=" + salaryTemplateId
+                + "; salaryAssignmentApprovalRequestId=" + salaryApprovalRequestId
+                + "; platformSalaryReadDenied=true; http=" + platformRead.statusCode());
     }
+
+    private Outcome createAndPublishTimetable() throws Exception {
+        String structureBase = "/api/tenants/" + tenantId + "/institutions/" + institutionId;
+        HttpResponse<String> subject = request("POST", structureBase + "/subjects", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("subjectCode", "C11SUB", "subjectName", "C11 Lifecycle Subject",
+                        "credits", 1, "isElective", false, "category", "COMPULSORY")), Map.of());
+        if (subject.statusCode() != 201) return httpOutcome(subject, "C2", "Subject creation for timetable failed.");
+        subjectId = text(JSON.readTree(subject.body()), "subjectId");
+        if (blank(subjectId)) return Outcome.fail(subject.statusCode(), "Subject response omitted subjectId.",
+                "Check SubjectResponse.", "C2 owner");
+        Map<String,Object> offering = new LinkedHashMap<>();
+        offering.put("subjectId", subjectId);
+        offering.put("academicSessionId", academicSessionId);
+        if (type.equals("SCHOOL")) offering.put("classId", classId);
+        else offering.put("semesterId", semesterId);
+        HttpResponse<String> createdOffering = request("POST", structureBase + "/course-offerings",
+                tenantAdminToken, JSON.writeValueAsString(offering), Map.of());
+        if (createdOffering.statusCode() != 201) return httpOutcome(createdOffering, "C2", "Course offering creation failed.");
+        courseOfferingId = text(JSON.readTree(createdOffering.body()), "courseOfferingId");
+        if (blank(courseOfferingId) || blank(teacherAssignmentId))
+            return Outcome.blocked(createdOffering.statusCode(), "Course offering exists, but the teacher's institution assignment ID is unavailable.",
+                    "Complete step 6 staff assignment response before creating a subject allocation.", "C3/C6 owners");
+        Map<String,Object> allocation = new LinkedHashMap<>();
+        allocation.put("institutionId", institutionId);
+        allocation.put("courseOfferingId", courseOfferingId);
+        allocation.put("sectionId", sectionId);
+        allocation.put("staffAssignmentId", teacherAssignmentId);
+        HttpResponse<String> allocated = request("POST", "/api/tenants/" + tenantId + "/subject-allocations",
+                tenantAdminToken, JSON.writeValueAsString(allocation), Map.of());
+        if (allocated.statusCode() != 201) return httpOutcome(allocated, "C6", "Subject allocation failed.");
+        subjectAllocationId = text(JSON.readTree(allocated.body()), "subjectAllocationId");
+        HttpResponse<String> room = request("POST", "/api/tenants/" + tenantId + "/timetable/rooms",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "roomNumber", "C11-ROOM", "building", "C11", "capacity", 30, "roomType", "LECTURE_HALL")), Map.of());
+        if (room.statusCode() != 201) return httpOutcome(room, "C6", "Timetable room creation failed.");
+        roomId = text(JSON.readTree(room.body()), "roomId");
+        Map<String,Object> slot = new LinkedHashMap<>();
+        slot.put("institutionId", institutionId);
+        slot.put("sectionId", sectionId);
+        slot.put("subjectAllocationId", subjectAllocationId);
+        slot.put("periodNo", 1);
+        slot.put("dayOfWeek", LocalDate.now().getDayOfWeek().getValue());
+        slot.put("startTime", "09:00");
+        slot.put("endTime", "09:45");
+        slot.put("roomId", roomId);
+        slot.put("isOnline", false);
+        slot.put("validFrom", LocalDate.now().toString());
+        HttpResponse<String> createdSlot = request("POST", "/api/tenants/" + tenantId + "/timetable/slots",
+                tenantAdminToken, JSON.writeValueAsString(slot), Map.of());
+        if (createdSlot.statusCode() != 201) return httpOutcome(createdSlot, "C6", "Timetable draft slot creation failed.");
+        timetableSlotId = text(JSON.readTree(createdSlot.body()), "timetableSlotId");
+        if (blank(timetableSlotId)) timetableSlotId = text(JSON.readTree(createdSlot.body()), "slotId");
+        HttpResponse<String> published = request("POST", "/api/tenants/" + tenantId + "/timetable/slots/"
+                + timetableSlotId + "/publish?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
+        if (published.statusCode() != 200) return httpOutcome(published, "C6", "Timetable slot publish failed.");
+        return Outcome.pass(published.statusCode(), "subjectId=" + subjectId + "; courseOfferingId=" + courseOfferingId
+                + "; subjectAllocationId=" + subjectAllocationId + "; roomId=" + roomId + "; timetableSlotId=" + timetableSlotId);
+    }
+
+
 
     private Outcome createStructure() throws Exception {
         HttpResponse<String> institutions = request("GET", "/api/tenants/" + tenantId + "/institutions",
@@ -464,15 +560,16 @@ final class LifecycleApiScenario {
                 tenantAdminToken, JSON.writeValueAsString(requestBody), Map.of());
         if (created.statusCode() != 201) return httpOutcome(created, "C3", "Teacher profile creation failed.");
         JsonNode body = JSON.readTree(created.body());
-        String staffId = text(body.path("staff"), "id");
+        teacherStaffId = text(body.path("staff"), "id");
         String temporary = text(body.path("login"), "temporaryPassword");
-        if (blank(staffId) || blank(temporary)) return Outcome.fail(created.statusCode(),
+        if (blank(teacherStaffId) || blank(temporary)) return Outcome.fail(created.statusCode(),
                 "Teacher onboarding response omitted staff ID or one-time login password.",
                 "Check StaffOnboardingResponse.", "C3 owner");
-        HttpResponse<String> assigned = request("POST", "/api/tenants/" + tenantId + "/staff/" + staffId + "/assignments",
+        HttpResponse<String> assigned = request("POST", "/api/tenants/" + tenantId + "/staff/" + teacherStaffId + "/assignments",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "designation", "Teacher", "effectiveFrom", LocalDate.now().toString())), Map.of());
         if (assigned.statusCode() != 201) return httpOutcome(assigned, "C3", "Teacher institution assignment failed.");
+        teacherAssignmentId = text(JSON.readTree(assigned.body()), "staffAssignmentId");
         teacherToken = changePasswordAndGetToken(realm, teacherEmail, temporary);
         if (blank(teacherToken)) return Outcome.fail(201, "Teacher could not complete first sign-in and password change.",
                 "Verify the real Keycloak account and temporary-password flow.", "C1/C3 owners");
@@ -511,7 +608,7 @@ final class LifecycleApiScenario {
         HttpResponse<String> sheet = request("GET", "/api/tenants/" + tenantId + "/imports/" + jobId + "/sign-in-sheet",
                 tenantAdminToken, null, Map.of());
         if (sheet.statusCode() != 200) return httpOutcome(sheet, "C1", "Staff sign-in sheet download failed.");
-        return Outcome.pass(sheet.statusCode(), "teacherStaffId=" + staffId + "; teacherLogin=PASS; importJobId="
+        return Outcome.pass(sheet.statusCode(), "teacherStaffId=" + teacherStaffId + "; teacherAssignmentId=" + teacherAssignmentId + "; teacherLogin=PASS; importJobId="
                 + jobId + "; status=COMPLETED; signInSheetBytes=" + sheet.body().length());
     }
 
