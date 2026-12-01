@@ -248,9 +248,37 @@ public class EngagementDailyJob {
         jdbc.update("""
             WITH returns AS (
               SELECT p.student_profile_id,count(*)::integer AS return_count,
-                     count(*) FILTER(WHERE c.returned_at<=((c.due_date+1)::timestamp AT TIME ZONE ?))::integer AS on_time_count
+                     count(*) FILTER(WHERE due.effective_due_date IS NOT NULL
+                       AND c.returned_at<=((due.effective_due_date+1)::timestamp AT TIME ZONE ?))::integer AS on_time_count
                 FROM app.book_circulation c
                 JOIN app.student_profile p ON p.tenant_id=c.tenant_id AND p.user_account_id=c.borrower_user_id
+                LEFT JOIN LATERAL (
+                  SELECT candidate_day::date AS effective_due_date
+                    FROM generate_series(c.due_date::timestamp,(c.due_date+30)::timestamp,interval '1 day') AS days(candidate_day)
+                   WHERE NOT EXISTS (SELECT 1 FROM app.academic_calendar_event h
+                      WHERE h.tenant_id=c.tenant_id
+                        AND (h.institution_id=c.institution_id OR (h.institution_id IS NULL AND h.source_level='UNIVERSITY'))
+                        AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
+                        AND h.start_date<=candidate_day::date AND h.end_date>=candidate_day::date)
+                     AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
+                      WHERE w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
+                        AND w.day_of_week=extract(isodow FROM candidate_day::date)
+                        AND candidate_day::date BETWEEN w.effective_from AND COALESCE(w.effective_to,candidate_day::date)
+                        AND (w.occurrence='ALL'
+                          OR (w.occurrence='ODD' AND mod(extract(week FROM candidate_day::date)::integer,2)=1)
+                          OR (w.occurrence='EVEN' AND mod(extract(week FROM candidate_day::date)::integer,2)=0)))
+                     AND NOT EXISTS (SELECT 1 FROM app.student_enrollment e
+                      JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.enrollment_id=e.enrollment_id
+                      JOIN app.attendance_session ats ON ats.tenant_id=ae.tenant_id AND ats.institution_id=ae.institution_id
+                       AND ats.attendance_session_id=ae.attendance_session_id
+                      WHERE e.tenant_id=p.tenant_id AND e.student_profile_id=p.student_profile_id
+                        AND ats.attendance_date=candidate_day::date AND ae.status='ON_APPROVED_LEAVE')
+                     AND NOT EXISTS (SELECT 1 FROM app.attendance_medical_exemption m
+                      WHERE m.tenant_id=p.tenant_id AND m.institution_id=c.institution_id
+                        AND m.student_profile_id=p.student_profile_id AND m.status='APPROVED'
+                        AND m.start_date<=candidate_day::date AND m.end_date>=candidate_day::date)
+                   ORDER BY candidate_day LIMIT 1
+                ) due ON true
                WHERE c.tenant_id=? AND c.institution_id=? AND c.status='RETURNED' AND c.returned_at IS NOT NULL
                  AND (c.returned_at AT TIME ZONE ?)::date=?
                  AND NOT EXISTS (SELECT 1 FROM app.academic_calendar_event h
