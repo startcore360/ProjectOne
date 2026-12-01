@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 umask 077
 
-: "${POSTGRES_BACKUP_FILE:?Set POSTGRES_BACKUP_FILE to a verified custom-format dump}"
+: "${POSTGRES_BACKUP_FILE:?Set POSTGRES_BACKUP_FILE to a custom-format dump}"
+: "${POSTGRES_CHECKSUM_FILE:?Set POSTGRES_CHECKSUM_FILE to the backup SHA256SUMS manifest}"
 : "${RESTORE_TEST_DATABASE:?Set a throwaway database name ending in _restore_test}"
 : "${PGHOST:?Set PGHOST for the isolated restore instance}"
 : "${PGPORT:=5432}"
@@ -14,6 +15,7 @@ case "$RESTORE_TEST_DATABASE" in
   *) printf 'Refusing restore: target database name must end in _restore_test.\n' >&2; exit 2 ;;
 esac
 
+(cd "$(dirname "$POSTGRES_BACKUP_FILE")" && sha256sum --check "$POSTGRES_CHECKSUM_FILE")
 pg_restore --list "$POSTGRES_BACKUP_FILE" >/dev/null
 createdb "$RESTORE_TEST_DATABASE"
 pg_restore --exit-on-error --no-owner --no-privileges \
@@ -34,6 +36,10 @@ if [[ -n "${FILE_STORAGE_ARCHIVE:-}" ]]; then
     *) printf 'Refusing file restore: target path must include restore-test.\n' >&2; exit 2 ;;
   esac
   mkdir -p "$RESTORE_TEST_FILE_STORAGE_ROOT"
+  if [[ -n "$(find "$RESTORE_TEST_FILE_STORAGE_ROOT" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+    printf 'Refusing file restore: throwaway target directory must be empty.\n' >&2
+    exit 2
+  fi
   if [[ -n "${FILE_STORAGE_CHECKSUM_FILE:-}" ]]; then
     (cd "$(dirname "$FILE_STORAGE_ARCHIVE")" && sha256sum --check "$FILE_STORAGE_CHECKSUM_FILE")
   fi
