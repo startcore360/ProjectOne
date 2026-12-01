@@ -51,7 +51,11 @@ export default function DisciplinaryIncidentManagementPage(){
  {canManage&&!isGuardian&&<section className="mt-4 space-y-2 border-t pt-3"><h3 className="font-semibold">Hearing, minutes and penalty ledger</h3><select className={field} value={actionType} onChange={e=>setActionType(e.target.value)}><option value="HEARING_NOTICE">Hearing notice</option><option value="MINUTES_RECORDED">Minutes recorded</option><option value="PENALTY_ISSUED">Penalty issued</option><option value="FOLLOW_UP">Follow-up</option><option value="CLOSED">Closed</option></select>{actionType==="HEARING_NOTICE"&&<select className={field} value={noticeFileId} onChange={e=>setNoticeFileId(e.target.value)}><option value="">No notice attachment</option>{evidence.map(e=><option key={e.fileId} value={e.fileId}>Evidence file</option>)}</select>}{actionType==="MINUTES_RECORDED"&&<select className={field} value={minutesFileId} onChange={e=>setMinutesFileId(e.target.value)}><option value="">No minutes attachment</option>{evidence.map(e=><option key={e.fileId} value={e.fileId}>Evidence attachment</option>)}</select>}{actionType==="PENALTY_ISSUED"&&<input className={field} placeholder="Penalty" value={penalty} onChange={e=>setPenalty(e.target.value)}/>}<textarea className={field} placeholder="Action notes" value={notes} onChange={e=>setNotes(e.target.value)}/><Button size="sm" onClick={()=>void addAction()} busy={busy}>Record action</Button></section>}
  </Panel>}</main>;
 }
-function severityLabel(value:string):string {\n const labels:Record<string,string>={LOW:"Low",MEDIUM:"Medium",HIGH:"High",CRITICAL:"Critical"};\n return labels[value]??"Not specified";\n}\nfunction incidentStatusLabel(value:string):string {
+function severityLabel(value:string):string {
+ const labels:Record<string,string>={LOW:"Low",MEDIUM:"Medium",HIGH:"High",CRITICAL:"Critical"};
+ return labels[value]??"Not specified";
+}
+function incidentStatusLabel(value:string):string {
  const labels:Record<string,string>={RECORDED:"Recorded",UNDER_REVIEW:"Under review",HEARING_SCHEDULED:"Hearing scheduled",CLOSED:"Closed",RESOLVED:"Resolved",DISMISSED:"Dismissed"};
  return labels[value]??"Status update";
 }
