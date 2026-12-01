@@ -44,32 +44,38 @@ public class RateLimitService {
 
     public void checkLogin(String accountIdentifier, String host, String remoteAddress) {
         String tenantHost = safe(host);
-        check("LOGIN_ACCOUNT", null, tenantHost + "|" + safe(accountIdentifier), 900, 5,
-                "Sign-in is temporarily paused because this account has had too many attempts. Wait 15 minutes and try again. "
-                + "If you did not make these attempts or still cannot sign in, contact your institution Admin.");
-        check("LOGIN_ADDRESS", null, tenantHost + "|" + safe(remoteAddress), 900, 30,
-                "Sign-in is temporarily paused because this network address has had too many attempts. Wait 15 minutes and try again. "
-                + "If the problem continues, contact your institution Admin.");
+        boolean accountAllowed = consume("LOGIN_ACCOUNT", null, tenantHost + "|" + safe(accountIdentifier), 900, 5);
+        boolean addressAllowed = consume("LOGIN_ADDRESS", null, tenantHost + "|" + safe(remoteAddress), 900, 30);
+        if (!accountAllowed) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                    "Sign-in is temporarily paused because this account has had too many attempts. Wait 15 minutes and try again. "
+                    + "If you did not make these attempts or still cannot sign in, contact your institution Admin.");
+        }
+        if (!addressAllowed) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                    "Sign-in is temporarily paused because this network address has had too many attempts. Wait 15 minutes and try again. "
+                    + "If the problem continues, contact your institution Admin.");
+        }
     }
 
     public void checkPasswordReset(UUID tenantId, UUID accountId, String remoteAddress) {
-        check("PASSWORD_RESET_ACCOUNT", tenantId, accountId.toString(), 3600, 5, RATE_LIMIT_MESSAGE);
-        check("PASSWORD_RESET_ADDRESS", tenantId, safe(remoteAddress), 3600, 20, RATE_LIMIT_MESSAGE);
+        checkPair("PASSWORD_RESET_ACCOUNT", accountId.toString(), 3600, 5,
+                "PASSWORD_RESET_ADDRESS", safe(remoteAddress), 3600, 20, tenantId);
     }
 
     public void checkFileUpload(UUID tenantId, UUID accountId, String remoteAddress) {
-        check("FILE_UPLOAD_ACCOUNT", tenantId, accountId.toString(), 60, 30, RATE_LIMIT_MESSAGE);
-        check("FILE_UPLOAD_ADDRESS", tenantId, safe(remoteAddress), 60, 60, RATE_LIMIT_MESSAGE);
+        checkPair("FILE_UPLOAD_ACCOUNT", accountId.toString(), 60, 30,
+                "FILE_UPLOAD_ADDRESS", safe(remoteAddress), 60, 60, tenantId);
     }
 
     public void checkBulkImport(UUID tenantId, UUID accountId, String remoteAddress) {
-        check("BULK_IMPORT_ACCOUNT", tenantId, accountId.toString(), 3600, 5, RATE_LIMIT_MESSAGE);
-        check("BULK_IMPORT_ADDRESS", tenantId, safe(remoteAddress), 3600, 15, RATE_LIMIT_MESSAGE);
+        checkPair("BULK_IMPORT_ACCOUNT", accountId.toString(), 3600, 5,
+                "BULK_IMPORT_ADDRESS", safe(remoteAddress), 3600, 15, tenantId);
     }
 
     public void checkMessageDispatch(UUID tenantId, UUID accountId, String remoteAddress) {
-        check("MESSAGE_DISPATCH_ACCOUNT", tenantId, accountId.toString(), 60, 10, RATE_LIMIT_MESSAGE);
-        check("MESSAGE_DISPATCH_ADDRESS", tenantId, safe(remoteAddress), 60, 30, RATE_LIMIT_MESSAGE);
+        checkPair("MESSAGE_DISPATCH_ACCOUNT", accountId.toString(), 60, 10,
+                "MESSAGE_DISPATCH_ADDRESS", safe(remoteAddress), 60, 30, tenantId);
     }
 
     public void checkPublicCertificate(String host, String remoteAddress) {
@@ -78,16 +84,23 @@ public class RateLimitService {
                 + "Wait a minute and try again. If you still need help, contact the issuing institution.");
     }
 
-    private void check(String scope, UUID tenantId, String subject, int windowSeconds, int limit, String message) {
+    public void checkPair(String firstScope, String firstSubject, int firstWindow, int firstLimit,
+            String secondScope, String secondSubject, int secondWindow, int secondLimit, UUID tenantId) {
+        boolean firstAllowed = consume(firstScope, tenantId, firstSubject, firstWindow, firstLimit);
+        boolean secondAllowed = consume(secondScope, tenantId, secondSubject, secondWindow, secondLimit);
+        if (!firstAllowed || !secondAllowed) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", RATE_LIMIT_MESSAGE);
+        }
+    }
+
+    private boolean consume(String scope, UUID tenantId, String subject, int windowSeconds, int limit) {
         String subjectHash = sha256((tenantId == null ? "PUBLIC" : tenantId.toString())
                 + "|" + scope + "|" + subject);
         try {
             Map<String, Object> result = executeOnSharedPlatformDatabase(tenantId, () -> jdbc.queryForMap(
                     "SELECT allowed, remaining, retry_after_seconds FROM platform.fn_rate_limit_allow(?,?,?,?,?)",
                     tenantId, scope, subjectHash, windowSeconds, limit));
-            if (!Boolean.TRUE.equals(result.get("allowed"))) {
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", message);
-            }
+            return Boolean.TRUE.equals(result.get("allowed"));
         } catch (DataAccessException ex) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE",
                     "The request could not be processed because the security request limit is unavailable. "
