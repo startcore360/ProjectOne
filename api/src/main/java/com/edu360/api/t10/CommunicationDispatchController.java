@@ -1,6 +1,9 @@
 package com.edu360.api.t10;
 
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.security.RateLimitService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,12 +17,18 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping({"/v1/tenants/{tenantId}/communications", "/api/tenants/{tenantId}/communications"})
 public class CommunicationDispatchController {
     private final T10DomainService service;
-    @PostMapping("/dispatch") public Map<String,Object> dispatch(@PathVariable UUID tenantId,@RequestBody DispatchRequest request,Authentication auth) {
-        return service.dispatch(tenantId,principal(auth,tenantId),request);
+    @Autowired(required = false)
+    private RateLimitService rateLimits;
+    @PostMapping("/dispatch") public Map<String,Object> dispatch(@PathVariable UUID tenantId,@RequestBody DispatchRequest request,Authentication auth,HttpServletRequest httpRequest) {
+        TenantPrincipal actor = principal(auth,tenantId);
+        if (rateLimits != null) rateLimits.checkMessageDispatch(tenantId, actor.userAccountId(), httpRequest.getRemoteAddr());
+        return service.dispatch(tenantId,actor,request);
     }
     @PostMapping("/dispatch/groups")
-    public Map<String,Object> dispatchGroup(@PathVariable UUID tenantId,@RequestBody GroupDispatchRequest request,Authentication auth) {
-        return service.dispatchGroup(tenantId,principal(auth,tenantId),request);
+    public Map<String,Object> dispatchGroup(@PathVariable UUID tenantId,@RequestBody GroupDispatchRequest request,Authentication auth,HttpServletRequest httpRequest) {
+        TenantPrincipal actor = principal(auth,tenantId);
+        if (rateLimits != null) rateLimits.checkMessageDispatch(tenantId, actor.userAccountId(), httpRequest.getRemoteAddr());
+        return service.dispatchGroup(tenantId,actor,request);
     }
     @GetMapping("/templates")
     public List<Map<String,Object>> templates(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
