@@ -96,7 +96,7 @@ public class EngagementDailyJob {
                 TenantContext.clear();
             }
         }
-        log.info("C19 daily materialization complete: institutions={}, disabled={}, failed={}",
+        log.info("event=scheduled_job_run job=engagement_daily_badges institutions={} disabled={} failed={}",
                 institutions,disabled,failed);
     }
 
