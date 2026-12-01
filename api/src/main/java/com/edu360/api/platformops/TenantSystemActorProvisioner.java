@@ -42,6 +42,10 @@ public class TenantSystemActorProvisioner {
 
     /** Caller must establish tenant database/RLS context. Conflicting or inactive rows fail closed. */
     public UUID ensureActive(UUID tenantId) {
+        return ensureActive(users, tenantId);
+    }
+
+    public static UUID ensureActive(UserAccountRepository users, UUID tenantId) {
         UUID actorId = systemActorId(tenantId);
         UserAccountId key = new UserAccountId(tenantId, actorId);
         UserAccount existing = users.findById(key).orElse(null);
