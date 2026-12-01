@@ -1610,28 +1610,67 @@ final class LifecycleApiScenario {
     private Outcome refuseTransferCertificateWithDues() throws Exception {
         if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; certificate request cannot be attempted.",
                 "Resolve step 16 reactivation before testing the no-dues guard.", "C1 platform lifecycle owner");
-        if (blank(studentId)) return Outcome.blocked("Student profile ID from step 7 is unavailable.",
-                "Complete student creation before requesting the transfer certificate.", "C4 owner");
+        if (blank(studentId) || blank(enrollmentId))
+            return Outcome.blocked("Student profile or enrollment ID from step 7 is unavailable.",
+                    "Complete student creation and enrollment before requesting the transfer certificate.", "C4 owner");
+        if (blank(feeHeadId) || blank(feePolicyId) || blank(academicSessionId) || blank(feeStructureId)
+                || blank(secondApproverToken))
+            return Outcome.blocked("The approved fee head/policy, academic session or second approver from step 11 is unavailable.",
+                    "Complete step 11 fee setup and second-person approval before creating a separate unpaid transfer-dues assignment.",
+                    "C8 owner and C11 owner");
+
         String base = "/api/tenants/" + tenantId + "/documents/certificates";
         HttpResponse<String> dues = request("GET", base + "/students/" + studentId + "/no-dues",
                 tenantAdminToken, null, Map.of());
         if (dues.statusCode() != 200) return httpOutcome(dues, "C9", "Student no-dues status lookup failed.");
         JsonNode clearance = JSON.readTree(dues.body());
-        if (clearance.path("clear").asBoolean(true)) {
-            if (!blank(feeStructureId) && !blank(enrollmentId)) {
-                request("POST", "/api/tenants/" + tenantId + "/fee-structures/" + feeStructureId
-                        + "/assignments", tenantAdminToken,
-                        JSON.writeValueAsString(Map.of("enrollmentIds", List.of(enrollmentId))), Map.of());
-                dues = request("GET", base + "/students/" + studentId + "/no-dues",
-                        tenantAdminToken, null, Map.of());
-                if (dues.statusCode() == 200) clearance = JSON.readTree(dues.body());
-            }
-        }
+
+        Map<String,Object> duesStructure = new LinkedHashMap<>();
+        duesStructure.put("institutionId", institutionId);
+        duesStructure.put("academicSessionId", academicSessionId);
+        duesStructure.put("programYearId", type.equals("COLLEGE") ? programYearId : null);
+        duesStructure.put("classId", type.equals("SCHOOL") ? classId : null);
+        duesStructure.put("semesterId", null);
+        duesStructure.put("feePolicyId", feePolicyId);
+        duesStructure.put("appliesFromDate", LocalDate.now().toString());
+        duesStructure.put("lines", List.of(Map.of("feeHeadId", feeHeadId, "amount", new BigDecimal("500.00"))));
+        duesStructure.put("installments", List.of(Map.of("installmentNo", 1,
+                "dueDate", LocalDate.now().plusDays(30).toString(), "amount", new BigDecimal("500.00"))));
+        HttpResponse<String> createdDuesStructure = request("POST", "/api/tenants/" + tenantId + "/fee-structures",
+                tenantAdminToken, JSON.writeValueAsString(duesStructure), Map.of());
+        if (createdDuesStructure.statusCode() != 200 && createdDuesStructure.statusCode() != 201)
+            return httpOutcome(createdDuesStructure, "C8", "Separate unpaid transfer-dues fee structure creation failed.");
+        String transferDuesStructureId = text(JSON.readTree(createdDuesStructure.body()), "feeStructureId");
+        if (blank(transferDuesStructureId))
+            return Outcome.fail(createdDuesStructure.statusCode(), "Transfer-dues fee structure response omitted feeStructureId.",
+                    "Check FeeStructureService.create response.", "C8 owner");
+
+        HttpResponse<String> submitted = request("POST", "/api/tenants/" + tenantId + "/fee-structures/"
+                + transferDuesStructureId + "/submit", tenantAdminToken, null, Map.of());
+        if (submitted.statusCode() != 200) return httpOutcome(submitted, "C8", "Transfer-dues fee structure submission failed.");
+        String approvalRequestId = text(JSON.readTree(submitted.body()), "approvalRequestId");
+        if (blank(approvalRequestId))
+            return Outcome.fail(submitted.statusCode(), "Transfer-dues fee structure submission omitted approvalRequestId.",
+                    "Check FeeStructureService.submit response.", "C8 owner");
+        HttpResponse<String> approved = request("POST", "/api/tenants/" + tenantId + "/approval-requests/"
+                + approvalRequestId + "/decisions", secondApproverToken,
+                JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED",
+                        "remark", "C11 independent approval for transfer-certificate dues")), Map.of());
+        if (approved.statusCode() != 200)
+            return httpOutcome(approved, "C8", "Independent approval of transfer-dues fee structure failed.");
+
+        HttpResponse<String> assigned = request("POST", "/api/tenants/" + tenantId + "/fee-structures/"
+                + transferDuesStructureId + "/assignments", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("enrollmentIds", List.of(enrollmentId))), Map.of());
+        if (assigned.statusCode() != 200)
+            return httpOutcome(assigned, "C8", "Unpaid transfer-dues fee assignment failed.");
+        dues = request("GET", base + "/students/" + studentId + "/no-dues", tenantAdminToken, null, Map.of());
+        if (dues.statusCode() != 200) return httpOutcome(dues, "C9", "Student no-dues status recheck failed.");
+        clearance = JSON.readTree(dues.body());
         if (clearance.path("clear").asBoolean(true))
-            return new Outcome("BLOCKED", dues.statusCode(),
-                    "studentId=" + studentId + "; noDuesClear=true; transferCertificateRequest=notAttempted",
-                    "The student still has no outstanding dues, so the transfer-certificate no-dues guard cannot be exercised.",
-                    "Complete the C8 fee assignment and ensure the first installment remains unpaid before retrying step 23.", "C8/C9 owners");
+            return Outcome.fail(dues.statusCode(), "A newly approved and assigned unpaid fee structure did not make the student's no-dues status outstanding.",
+                    "Check C8 fee assignment and C9 NoDuesVerificationService integration.", "C8/C9 owners");
+
         HttpResponse<String> templates = request("GET", base + "/templates?institutionId=" + institutionId,
                 tenantAdminToken, null, Map.of());
         if (templates.statusCode() != 200) return httpOutcome(templates, "C9", "Transfer-certificate template list failed.");
@@ -1657,7 +1696,9 @@ final class LifecycleApiScenario {
         if (requestCertificate.statusCode() >= 400 && requestCertificate.statusCode() < 500
                 && (requestCertificate.body().toLowerCase().contains("due")
                 || requestCertificate.body().toLowerCase().contains("clearance")))
-            return Outcome.pass(requestCertificate.statusCode(), "studentId=" + studentId + "; hasDues=true; transferCertificateRefused=true; message=" + safe(requestCertificate.body()));
+            return Outcome.pass(requestCertificate.statusCode(), "studentId=" + studentId
+                    + "; transferDuesStructureId=" + transferDuesStructureId
+                    + "; hasDues=true; transferCertificateRefused=true; message=" + safe(requestCertificate.body()));
         if (requestCertificate.statusCode() >= 200 && requestCertificate.statusCode() < 300)
             return Outcome.fail(requestCertificate.statusCode(), "Transfer certificate request was accepted while outstanding dues existed.",
                     "Check CertificateService.request and NoDuesVerificationService guard.", "C9 owner");
