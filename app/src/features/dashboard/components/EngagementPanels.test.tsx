@@ -85,6 +85,7 @@ describe("C19 engagement panels", () => {
       allHomeworkCheckedThisWeek: true,
       classesTakenThisWeek: 12,
       homeworkCheckedThisWeek: 18,
+      homeworkSubmittedThisWeek: 18,
       classSectionRef: "opaque-section-ref",
       classGoalPercent: 90,
       badges: [],
