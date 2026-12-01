@@ -5,7 +5,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;\nimport static org.mockito.ArgumentMatchers.contains;\nimport static org.mockito.ArgumentMatchers.eq;\nimport static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -47,7 +49,7 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
             if(sql.contains("FROM app.library_fine f")) {
                 org.assertj.core.api.Assertions.assertThat(sql).contains("borrower_role");
                 return Map.of("amount",new BigDecimal("100.00"),
-                    "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"),"borrowerRole","STUDENT");
+                    "paid",new BigDecimal("0.00"),"waived",new BigDecimal("0.00"),"borrowerRole","STUDENT");
             }
             return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
         }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
@@ -56,14 +58,37 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
 
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET waived_amount=waived_amount+?"),
                 org.mockito.ArgumentMatchers.argThat(args -> args.length==4
-                        && new BigDecimal("70.00").equals(args[0])));
+                        && new BigDecimal("100.00").equals(args[0])));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("SET status=?,decided_by_user_id=?"),
                 org.mockito.ArgumentMatchers.argThat(args -> args.length==6
-                        && args[2].toString().contains("fee reversal credit was posted")));
+                        && args[2].toString().contains("C8 reversal credit was posted")));
         verify(fees).postReversalCredit(eq(tenant),eq("LIBRARY_FINE"),eq(fine),eq(waiver),eq(approver));
-        verify(audit).record(com.edu360.api.audit.AuditEventType.APPROVAL,
+        verify(audit).record(eq(com.edu360.api.audit.AuditEventType.APPROVAL),
                 org.mockito.ArgumentMatchers.isNull(),eq(approver.toString()),eq(tenant.toString()),
-                eq("Library fine waiver approved. The linked student fee reversal credit was posted. Next: review the student fee account. Contact the institution Accounts office if the balance is unexpected."));
+                contains("C8 reversal credit was posted"));
+    }
+
+    @Test
+    void waiverWithAnAppliedPaymentIsBlockedUntilFinanceDefinesCreditTreatment() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        AuditLogService audit=mock(AuditLogService.class);
+        T10DomainService.FeeAccountExtraChargePort fees=mock(T10DomainService.FeeAccountExtraChargePort.class);
+        LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(jdbc,audit,fees);
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
+        UUID fine=UUID.randomUUID(),requester=UUID.randomUUID(),approver=UUID.randomUUID();
+        ApprovalRequest request=request(waiver,UUID.randomUUID());
+        doAnswer(invocation -> {
+            String sql=invocation.getArgument(0);
+            if(sql.contains("FROM app.library_fine_waiver")) return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
+            if(sql.contains("FROM app.library_fine f")) return Map.of("amount",new BigDecimal("100.00"),
+                    "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"),"borrowerRole","STUDENT");
+            return "Approved with supporting evidence.";
+        }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+
+        assertThatThrownBy(()->handler.apply(tenant,request,true,approver))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("payment has already been applied");
+        verify(fees,org.mockito.Mockito.never()).postReversalCredit(any(),anyString(),any(),any(),any());
+        verify(jdbc,org.mockito.Mockito.never()).update(anyString(),any(Object[].class));
     }
 
     @Test
