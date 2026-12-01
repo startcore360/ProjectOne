@@ -49,6 +49,7 @@ final class LifecycleApiScenario {
     private String studentToken, parentToken, studentId, studentUserId, otherStudentId;
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
+    private String promotionTargetSessionId, promotionTargetProgramYearId, promotionTargetSemesterId, promotionTargetClassId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
     private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId, renewalInvoiceId, secondApproverStaffId;
     private String principalToken, principalStaffId, parentEmail, parentMobile, forgedStudentId, libraryBookId, libraryCopyId, libraryCirculationId;
@@ -1355,6 +1356,7 @@ final class LifecycleApiScenario {
                         "academicYear", LocalDate.now().getYear() + 1, "status", "PLANNED")), Map.of());
         if (targetSession.statusCode() != 201) return httpOutcome(targetSession, "C2", "Next academic session creation for promotion failed.");
         String nextSessionId = text(JSON.readTree(targetSession.body()), "academicSessionId");
+        promotionTargetSessionId = nextSessionId;
         if (blank(nextSessionId)) return Outcome.fail(targetSession.statusCode(), "Next academic session response omitted academicSessionId.",
                 "Check MasterCalendarController.createAcademicSession.", "C2 owner");
 
@@ -1369,6 +1371,7 @@ final class LifecycleApiScenario {
                     JSON.writeValueAsString(Map.of("className", "C11 Next Class", "displayOrder", 2)), Map.of());
             if (nextClass.statusCode() != 201) return httpOutcome(nextClass, "C2", "Next school class creation failed.");
             String nextClassId = text(JSON.readTree(nextClass.body()), "classId");
+            promotionTargetClassId = nextClassId;
             HttpResponse<String> nextSection = request("POST", "/api/tenants/" + tenantId + "/institutions/"
                     + institutionId + "/sections", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "classId", nextClassId,
@@ -1380,6 +1383,7 @@ final class LifecycleApiScenario {
                     JSON.writeValueAsString(Map.of("yearNumber", 2, "label", "Year 2")), Map.of());
             if (nextProgramYear.statusCode() != 201) return httpOutcome(nextProgramYear, "C2", "Next college Program Year creation failed.");
             String nextProgramYearId = text(JSON.readTree(nextProgramYear.body()), "programYearId");
+            promotionTargetProgramYearId = nextProgramYearId;
             HttpResponse<String> nextSemester = request("POST", "/api/tenants/" + tenantId + "/institutions/" + institutionId
                     + "/program-years/" + nextProgramYearId + "/semesters", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("semesterNumber", 1, "label", "Semester 1",
@@ -1387,6 +1391,7 @@ final class LifecycleApiScenario {
                             "endDate", LocalDate.now().plusDays(548).toString())), Map.of());
             if (nextSemester.statusCode() != 201) return httpOutcome(nextSemester, "C2", "Next Program Year Semester 1 creation failed.");
             String nextSemesterId = text(JSON.readTree(nextSemester.body()), "semesterId");
+            promotionTargetSemesterId = nextSemesterId;
             HttpResponse<String> nextSection = request("POST", "/api/tenants/" + tenantId + "/institutions/" + institutionId
                     + "/sections", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "semesterId", nextSemesterId,
@@ -1432,6 +1437,12 @@ final class LifecycleApiScenario {
             return Outcome.blocked(preview.statusCode(), "The PROMOTE preview omitted targetSectionId for the C11 student.",
                     "Correct the C15 target-section mapping for this institution type before applying promotion.",
                     "C15 promotion owner and C2 structure owner");
+        if (type.equals("COLLEGE") && blank(promotionTargetProgramYearId))
+            return Outcome.blocked(preview.statusCode(), "The College promotion target Program Year was not created.",
+                    "Complete C2 Program Year and Semester 1 setup before applying promotion.", "C2 owner");
+        if (type.equals("SCHOOL") && blank(promotionTargetClassId))
+            return Outcome.blocked(preview.statusCode(), "The School promotion target Class was not created.",
+                    "Complete C2 next-Class and Section setup before applying promotion.", "C2 owner");
 
         HttpResponse<String> submitted = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/submission", tenantAdminToken, null, Map.of());
@@ -1496,6 +1507,15 @@ final class LifecycleApiScenario {
             return Outcome.fail(rosterAfterUndo.statusCode(), "The C11 student's target enrollment disappeared after the undo attempt.",
                     "Check C15 PromotionStudentTransactionService undo guard and target-session attendance enforcement.",
                     "C15 promotion owner");
+        academicSessionId = nextSessionId;
+        enrollmentId = promotedEnrollmentId;
+        sectionId = targetSection;
+        if (type.equals("COLLEGE")) {
+            programYearId = promotionTargetProgramYearId;
+            semesterId = promotionTargetSemesterId;
+        } else {
+            classId = promotionTargetClassId;
+        }
         return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; previewDecision=PROMOTE"
                 + "; applied=true; newYearAttendance=true; undoStatus=" + undoStatus + "; blockedItems=" + blocked
                 + "; studentStillInTargetSection=true; message=" + safeEvidence(undoMessage));
