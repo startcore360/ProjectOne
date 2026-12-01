@@ -22,6 +22,7 @@ import com.edu360.api.auth.dto.MfaEnrolRequest;
 import com.edu360.api.auth.dto.RefreshRequest;
 import com.edu360.api.config.PlatformPrincipal;
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.security.RateLimitService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -54,11 +55,13 @@ public class AuthController {
     private final AuthService authService;
     private final AuditLogService auditLogService;
     private final IdentityEventTokenValidator identityEventTokenValidator;
+    private final RateLimitService rateLimits;
 
     @PostMapping({"/login", "/sign-in"})
     @Operation(summary = "Sign in - which tenant or the platform is resolved from the request's hostname")
     public ResponseEntity<AuthTokenResponse> login(@Valid @RequestBody LoginRequest request,
                                                      HttpServletRequest httpRequest) {
+        rateLimits.checkLogin(request.getEmail(), httpRequest.getServerName(), httpRequest.getRemoteAddr());
         if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
             // MFA-01: never returns tokens - it answers MFA_ENROLMENT_REQUIRED or an error.
             return ResponseEntity.ok(authService.loginWithRecoveryCode(httpRequest, request.getEmail(),
