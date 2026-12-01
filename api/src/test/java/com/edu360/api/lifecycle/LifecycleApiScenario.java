@@ -47,8 +47,8 @@ final class LifecycleApiScenario {
         initialiseEvidence();
         step(1, "Platform owner creates a unique tenant with first user role ADMIN", List.of(), this::createTenant);
         step(2, "Pay platform invoice and activate tenant", List.of(1), this::activateTenant);
-        step(3, "First Admin signs in and changes temporary password before using tenant", List.of(2), this::changeFirstAdminPassword);
-        step(4, "Read tenant setup guide", List.of(2), this::readSetupGuide);
+        step(3, "First Admin signs in and changes temporary password before using tenant", List.of(1), this::changeFirstAdminPassword);
+        step(4, "Read tenant setup guide", List.of(1), this::readSetupGuide);
 
         blocked(5, "Create institution structure: Class and Section / Program and Semester", "C2",
                 "The real institution, academic-session, class/program and section/semester request sequence and IDs still need to be wired.");
@@ -151,6 +151,15 @@ final class LifecycleApiScenario {
             return Outcome.fail(plans.statusCode(), "Plan catalogue response did not contain planId.",
                     "Check local platform plan data; do not create a tenant without a plan.", "C1 owner");
 
+        JsonNode selectedPlan = planList.get(0);
+        String planWord = type.equals("SCHOOL") ? "school" : "college";
+        for (JsonNode candidate : planList) {
+            if (candidate.hasNonNull("planName") && candidate.get("planName").asText().toLowerCase().contains(planWord)) {
+                selectedPlan = candidate;
+                break;
+            }
+        }
+
         String compact = runId.toLowerCase().replaceAll("[^a-z0-9]", "");
         subdomain = ("c11-" + (type.equals("SCHOOL") ? "school-" : "college-") + compact).substring(0, 45);
         tenantName = "C11 " + type + " " + runId;
@@ -158,7 +167,7 @@ final class LifecycleApiScenario {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("tenantName", tenantName);
         payload.put("tenantType", type.equals("SCHOOL") ? "STANDALONE_SCHOOL" : "STANDALONE_COLLEGE");
-        payload.put("planId", planList.get(0).get("planId").asText());
+        payload.put("planId", selectedPlan.get("planId").asText());
         payload.put("subdomain", subdomain);
         payload.put("isolationMode", "SHARED");
         payload.put("retentionMonths", 12);
@@ -273,7 +282,8 @@ final class LifecycleApiScenario {
         StepResult result = new StepResult(n, name, status);
         results.add(result);
         byNumber.put(n, result);
-        String failure = status.equals("PASS") ? "—" : safe("What: " + what + " Why: " + fields
+        String failure = status.equals("PASS") ? "—" : safe("What happened: " + what
+                + " Why: " + (blank(fields) ? what : fields)
                 + " Next: " + next + " Contact: " + contact);
         String line = "| " + n + " | " + safe(name) + " | " + type + " | " + status + " | "
                 + (http == null ? "—" : http) + " | " + safe(fields) + " | " + failure + " |\n";
