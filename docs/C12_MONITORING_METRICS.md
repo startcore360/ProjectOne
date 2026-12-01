@@ -20,7 +20,7 @@ The HTTP telemetry filter logs only the Spring route template. If no route templ
 ## Metrics to derive
 
 - `http_requests_total{method,route,status_class}`
-- `http_request_duration_ms{method,route`
+- `http_request_duration_ms{method,route}`
 - `http_errors_total{route,status_class}`
 - `scheduled_job_runs_total{job,result}`
 - `scheduled_job_duration_ms{job}` (requires duration field in the job event pipeline)
