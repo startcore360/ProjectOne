@@ -19,6 +19,7 @@ type TeacherView = {
   allHomeworkCheckedThisWeek: boolean;
   classesTakenThisWeek: number;
   homeworkCheckedThisWeek: number;
+  homeworkSubmittedThisWeek: number;
   classSectionRef?: string | null;
   classGoalPercent?: number | null;
   badges: Badge[];
@@ -193,17 +194,17 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}
     {!loading && !error && data && data.marking.currentDays===0 && data.classesTakenThisWeek===0
-      && data.homeworkCheckedThisWeek===0 && data.badges.length===0 && <div className="app-dashboard__data-status" role="status">
+      && data.homeworkCheckedThisWeek===0 && data.homeworkSubmittedThisWeek===0 && data.badges.length===0 && <div className="app-dashboard__data-status" role="status">
         <strong>Your first teaching streak starts with the next attendance session.</strong>
         <p>Small, consistent steps make a difference. Your weekly wrap-up will appear here as records are updated.</p>
         {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? 90} />}
       </div>}
     {!loading && !error && data && (data.marking.currentDays>0 || data.classesTakenThisWeek>0
-      || data.homeworkCheckedThisWeek>0 || data.badges.length>0) && <>
+      || data.homeworkCheckedThisWeek>0 || data.homeworkSubmittedThisWeek>0 || data.badges.length>0) && <>
       <div className="app-engagement__grid">
         <article className="app-engagement__stat"><span>On-time marking streak</span><strong>{data.marking.currentDays} day{data.marking.currentDays === 1 ? "" : "s"}</strong><small>Best: {data.marking.bestDays} days</small></article>
         <article className="app-engagement__stat"><span>Classes taken this week</span><strong>{data.classesTakenThisWeek}</strong><small>From recorded attendance sessions</small></article>
-        <article className="app-engagement__stat"><span>Homework checked this week</span><strong>{data.homeworkCheckedThisWeek}</strong><small>{data.allHomeworkCheckedThisWeek ? "All submitted work is checked" : "Your review progress is building"}</small></article>
+        <article className="app-engagement__stat"><span>Homework checked this week</span><strong>{data.homeworkCheckedThisWeek}</strong><small>{data.homeworkSubmittedThisWeek} submissions in your homework this week</small></article>
       </div>
       <p className="app-engagement__teacher-note">{data.allHomeworkCheckedThisWeek ? "Lovely work — all submitted homework is checked this week." : "A steady rhythm makes a difference. Keep going at a pace that works."}</p>
       {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? 90} />}
