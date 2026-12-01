@@ -332,10 +332,12 @@ public class FeeAssignmentService {
         Map<String,Object> source = jdbc.query("""
             SELECT le.ledger_entry_id,le.institution_id,le.student_fee_account_id,le.academic_session_id,
                    le.amount,le.currency_code,le.fee_head_id,le.student_installment_id,le.direction,
-                   si.status AS installment_status
+                   si.status AS installment_status,COALESCE(invoice.paid_amount,0) AS paid_amount
               FROM app.ledger_entry le
               JOIN app.student_installment si ON si.tenant_id=le.tenant_id
                 AND si.student_installment_id=le.student_installment_id
+              LEFT JOIN app.v_fee_invoice invoice ON invoice.tenant_id=si.tenant_id
+                AND invoice.student_installment_id=si.student_installment_id
              WHERE le.tenant_id=:tenantId AND le.narrative=:narrative AND le.entry_type='CHARGE'
              ORDER BY le.created_at LIMIT 1 FOR UPDATE OF le,si
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
@@ -349,7 +351,8 @@ public class FeeAssignmentService {
                         "feeHeadId", rs.getObject("fee_head_id", UUID.class),
                         "installmentId", rs.getObject("student_installment_id", UUID.class),
                         "direction", rs.getString("direction"),
-                        "installmentStatus", rs.getString("installment_status"));
+                        "installmentStatus", rs.getString("installment_status"),
+                        "paidAmount", rs.getBigDecimal("paid_amount"));
             });
         if (source == null) return false;
 
@@ -366,7 +369,8 @@ public class FeeAssignmentService {
                     cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
                     audit.record(AuditEventType.UPDATE,null,actorUserId.toString(),tenantId.toString(),
                             "Existing C8 reversal reconciled by cancelling the unpaid installment for " + sourceKey + ".");
-                } else if (!"CANCELLED".equals(source.get("installmentStatus"))) {
+                } else if (!"CANCELLED".equals(source.get("installmentStatus"))
+                        || ((java.math.BigDecimal)source.get("paidAmount")).signum() > 0) {
                     throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_SETTLED",
                             "An earlier C8 reversal exists but the source installment is paid. Next: ask Finance to review the existing reversal and approve the refund or account-credit treatment. Contact the institution Accounts office.");
                 }
@@ -376,9 +380,10 @@ public class FeeAssignmentService {
                     "The original C8 charge already has a different reversal. Next: review the existing ledger reversal and do not retry this request. Contact the institution Accounts office.");
         }
 
-        if (!"UNPAID".equals(source.get("installmentStatus"))) {
+        if (!"UNPAID".equals(source.get("installmentStatus"))
+                || ((java.math.BigDecimal)source.get("paidAmount")).signum() > 0) {
             throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_SETTLED",
-                    "The C8 reversal credit was not posted because the linked installment is already paid or cancelled. Next: ask Finance to approve a refund or account-credit process before cancelling this source charge. Contact the institution Accounts office.");
+                    "The C8 reversal credit was not posted because the linked installment is paid, partially paid or cancelled. Next: ask Finance to approve a refund or account-credit process before cancelling this source charge. Contact the institution Accounts office.");
         }
 
         LocalDate postingDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
