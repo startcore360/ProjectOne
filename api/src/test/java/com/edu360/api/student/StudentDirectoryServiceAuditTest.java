@@ -2,7 +2,7 @@ package com.edu360.api.student;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyString;\nimport static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -37,7 +37,7 @@ class StudentDirectoryServiceAuditTest {
         UUID studentId = UUID.randomUUID();
         UUID institutionId = UUID.randomUUID();
         TenantPrincipal actor = new TenantPrincipal(tenant,actorId,UserType.STAFF,"Staff",false);
-        when(underlying.queryForMap(anyString(),any(),any()))
+        when(underlying.queryForMap(anyString(),any(Object[].class)))
                 .thenReturn(Map.of("institution_id",institutionId));
         PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
         when(permissions.can(any(),anyString(),any(),any())).thenReturn(PermissionDecision.allow());
