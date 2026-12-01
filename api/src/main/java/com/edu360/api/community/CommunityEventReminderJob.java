@@ -42,7 +42,7 @@ public class CommunityEventReminderJob {
         this.transaction = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
     }
 
-    @Scheduled(fixedDelayString = "\${app.community.event-reminder.fixed-delay-ms:60000}")
+    @Scheduled(fixedDelayString = "${app.community.event-reminder.fixed-delay-ms:60000}")
     public void poll() {
         for (Tenant tenant : tenants.findAllByOrderByTenantNameAsc()) {
             if (tenant.getState() != TenantState.ACTIVE && tenant.getState() != TenantState.TRIAL) continue;
