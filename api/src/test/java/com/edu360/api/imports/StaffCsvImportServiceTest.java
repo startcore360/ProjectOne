@@ -70,7 +70,7 @@ class StaffCsvImportServiceTest {
         StaffCsvImportService service=new StaffCsvImportService(mock(ImportJobRepository.class),
                 mock(ImportRowErrorRepository.class),mock(FileObjectRepository.class),mock(LocalFileStorage.class),
                 mock(PermissionEvaluatorService.class),mock(StaffCsvRowValidator.class),
-                mock(StaffBulkImportExecutor.class),jdbc);
+                mock(StaffBulkImportExecutor.class),jdbc,mock(FileScanner.class));
         var template=service.template(new RbacPrincipal(UUID.randomUUID(),UUID.randomUUID()),UUID.randomUUID());
         assertThat(template.filename()).contains("college");
         assertThat(template.csvTemplate()).contains("HOD").contains("BSc Computer Science/Semester 1/A").contains("academicYear").contains("2026");
