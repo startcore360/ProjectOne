@@ -1,7 +1,6 @@
 package com.edu360.api.files;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -19,40 +18,31 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
-import com.edu360.api.exception.ApiException;
-import org.springframework.http.HttpStatus;
-
 class ClamAvFileScannerTest {
 
     @Test
-    void missingClamAvConfigurationFailsClosedInsteadOfReturningPending() {
+    void missingClamAvConfigurationLeavesFilePendingForRetry() {
         new ApplicationContextRunner()
                 .withUserConfiguration(ScannerConfiguration.class)
                 .run(context -> {
                     assertThat(context).hasSingleBean(FileScanner.class);
                     FileScanner scanner = context.getBean(FileScanner.class);
                     assertThat(scanner).isInstanceOf(PendingFileScanner.class);
-                    assertThatThrownBy(() -> scanner.scan(new byte[] {1, 2, 3}))
-                            .isInstanceOf(ApiException.class)
-                            .satisfies(error -> {
-                                ApiException apiError = (ApiException) error;
-                                assertThat(apiError.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-                                assertThat(apiError.getErrorCode()).isEqualTo("SERVICE_UNAVAILABLE");
-                            });
+                    assertThat(scanner.scan(new byte[] {1, 2, 3}))
+                            .isEqualTo(FileScanner.ScanResult.PENDING);
                 });
     }
 
     @Test
-    void explicitlyDisabledClamAvAlsoFailsClosed() {
+    void explicitlyDisabledClamAvLeavesFilePendingForRetry() {
         new ApplicationContextRunner()
                 .withUserConfiguration(ScannerConfiguration.class)
                 .withPropertyValues("files.scanner.clamav.enabled=false")
                 .run(context -> {
                     assertThat(context).hasSingleBean(FileScanner.class);
                     assertThat(context.getBean(FileScanner.class)).isInstanceOf(PendingFileScanner.class);
-                    assertThatThrownBy(() -> context.getBean(FileScanner.class).scan(new byte[] {1}))
-                            .isInstanceOf(ApiException.class)
-                            .hasMessageContaining("Malware scanning is not configured");
+                    assertThat(context.getBean(FileScanner.class).scan(new byte[] {1}))
+                            .isEqualTo(FileScanner.ScanResult.PENDING);
                 });
     }
 
@@ -103,16 +93,11 @@ class ClamAvFileScannerTest {
     }
 
     @Test
-    void unavailableClamAvEndpointFailsClosedWithServiceUnavailable() {
+    void unavailableClamAvEndpointLeavesFilePendingForRetry() {
         ClamAvFileScanner scanner = new ClamAvFileScanner("127.0.0.1", 1, 100, 100);
 
-        assertThatThrownBy(() -> scanner.scan("file".getBytes(StandardCharsets.US_ASCII)))
-                .isInstanceOf(ApiException.class)
-                .satisfies(error -> {
-                    ApiException apiError = (ApiException) error;
-                    assertThat(apiError.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-                    assertThat(apiError.getErrorCode()).isEqualTo("SERVICE_UNAVAILABLE");
-                });
+        assertThat(scanner.scan("file".getBytes(StandardCharsets.US_ASCII)))
+                .isEqualTo(FileScanner.ScanResult.PENDING);
     }
 
     @Test
