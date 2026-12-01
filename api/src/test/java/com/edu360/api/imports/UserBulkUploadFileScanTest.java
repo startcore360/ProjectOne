@@ -72,7 +72,7 @@ class UserBulkUploadFileScanTest {
                 "studentName,className,sectionName\nSynthetic Student,8,A", UUID.randomUUID(), "STUDENT_FAMILIES_SCHOOL");
 
         BusinessRuleViolationException error = assertThrows(BusinessRuleViolationException.class,
-                () -> service.createUserImport(new TenantPrincipal(tenantId, userId, null, "Test", false),
+                () -> service.createUserImport(new RbacPrincipal(tenantId, userId),
                         tenantId, request));
 
         assertTrue(error.getMessage().contains("virus check found a threat"));
