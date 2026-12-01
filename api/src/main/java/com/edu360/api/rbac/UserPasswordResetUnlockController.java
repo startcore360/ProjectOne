@@ -17,6 +17,8 @@ import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.security.RateLimitService;
+import jakarta.servlet.http.HttpServletRequest;
 import com.edu360.api.identity.IdentityLinkStatus;
 import com.edu360.api.identity.UserIdentityLink;
 import com.edu360.api.identity.UserIdentityLinkRepository;
@@ -45,6 +47,7 @@ public class UserPasswordResetUnlockController {
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final KeycloakAdminClient keycloakAdminClient;
     private final AuditLogService auditLogService;
+    private final RateLimitService rateLimits;
     private final UserGovernanceGuard userGovernanceGuard;
 
     /** B3 / I-05 (R2-35): restarts the 7-day window of a student's printed password on reset. */
@@ -82,8 +85,10 @@ public class UserPasswordResetUnlockController {
             @PathVariable UUID tenantId,
             @PathVariable UUID userId,
             @Valid @RequestBody InstitutionScopeRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
 
+        rateLimits.checkPasswordReset(tenantId, userId, httpRequest.getRemoteAddr());
         TenantPrincipal principal = authorize(authentication, tenantId, userId, request);
 
         String keycloakUserId = activeKeycloakSubjectFor(tenantId, userId);
