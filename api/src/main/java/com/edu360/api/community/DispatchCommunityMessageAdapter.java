@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.edu360.api.audit.AuditEventType;
+import com.edu360.api.audit.AuditLogService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -15,9 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public final class DispatchCommunityMessageAdapter implements CommunityMessagePort {
     private final JdbcTemplate jdbc;
+    private final AuditLogService audit;
 
-    public DispatchCommunityMessageAdapter(@Qualifier("jdbcTemplate") JdbcTemplate jdbc) {
+    public DispatchCommunityMessageAdapter(@Qualifier("jdbcTemplate") JdbcTemplate jdbc,AuditLogService audit) {
         this.jdbc = jdbc;
+        this.audit = audit;
     }
 
     @Override
@@ -75,6 +79,8 @@ public final class DispatchCommunityMessageAdapter implements CommunityMessagePo
                 VALUES (?,?,?,'Community event notification','[]'::jsonb,'["IN_APP"]'::jsonb,'QUEUED',?)
                 ON CONFLICT (id) DO NOTHING
                 """, notificationId, tenantId, institutionId, actorUserId);
+            audit.record(AuditEventType.CREATE,null,actorUserId.toString(),tenantId.toString(),
+                    "C18 event reminder notification queued through the existing IN_APP dispatch worker.");
             jdbc.update("""
                 INSERT INTO app.message_dispatch
                   (id,tenant_id,institution_id,campaign_id,channel,attempt_order,recipient_user_id,
