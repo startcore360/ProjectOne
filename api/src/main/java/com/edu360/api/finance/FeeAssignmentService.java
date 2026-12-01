@@ -312,7 +312,7 @@ public class FeeAssignmentService {
                     .addValue("installmentId", installmentId).addValue("actorId", actorUserId));
         }
         audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
-                "A " + ("LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport stop") + " charge was posted to the student fee account. Next: review the invoice. Contact the institution Accounts office if the amount is unexpected.");
+                "A " + ("LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport stop") + " charge was posted to the student fee account. Why: the assessed source charge was linked to an active C8 fee assignment. Next: review the invoice. Contact the institution Accounts office if the amount is unexpected.");
         return installmentId;
     }
 
@@ -382,7 +382,7 @@ public class FeeAssignmentService {
                 if ("UNPAID".equals(source.get("installmentStatus"))) {
                     cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
                     audit.record(AuditEventType.UPDATE,null,actorUserId.toString(),tenantId.toString(),
-                            "An existing C8 reversal for the linked " + sourceLabel + " was reconciled by cancelling the unpaid installment.");
+                            "An existing C8 reversal for the linked " + sourceLabel + " was reconciled by cancelling the unpaid installment. Next: review the fee account. Contact the institution Accounts office if the balance is unexpected.");
                 } else if (!"CANCELLED".equals(source.get("installmentStatus"))
                         || ((java.math.BigDecimal)source.get("paidAmount")).signum() > 0) {
                     throw new BusinessRuleViolationException("FEE_SOURCE_ALREADY_SETTLED",
@@ -428,7 +428,7 @@ public class FeeAssignmentService {
                 .addValue("actorId", actorUserId));
         cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
         audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
-                "C8 reversal credit posted for the linked " + sourceLabel + "; the unpaid installment was cancelled.");
+                "A C8 reversal credit was posted for the linked " + sourceLabel + " and the unpaid installment was cancelled. Why: the source charge was approved for waiver or cancellation. Next: review the fee account. Contact the institution Accounts office if the balance is unexpected.");
         return true;
     }
 
