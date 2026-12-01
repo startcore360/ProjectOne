@@ -6,7 +6,7 @@ export const options = {
   iterations: 1,
   thresholds: {
     http_req_failed: ['rate<0.01'],
-    http_req_duration: ['p(95)<60000'],
+    http_req_duration: ['p(95)<120000'],
   },
 };
 
@@ -38,19 +38,30 @@ const csv = () => {
 };
 
 export default function () {
-  if (!__ENV.IMPORT_URL || !__ENV.INSTITUTION_ID || !__ENV.EDU360_BEARER_TOKEN) {
-    throw new Error('Set IMPORT_URL, INSTITUTION_ID and EDU360_BEARER_TOKEN for the synthetic 5,000-row import.');
+  if (!__ENV.IMPORT_BASE_URL || !__ENV.INSTITUTION_ID || !__ENV.EDU360_BEARER_TOKEN) {
+    throw new Error('Set IMPORT_BASE_URL, INSTITUTION_ID and EDU360_BEARER_TOKEN for the synthetic 5,000-row import.');
   }
+  const base = __ENV.IMPORT_BASE_URL.replace(/\\/$/, '');
   const payload = {
     csvContent: csv(),
     institutionId: __ENV.INSTITUTION_ID,
     importKind: __ENV.IMPORT_KIND || 'STUDENT_FAMILIES_SCHOOL',
   };
-  const response = http.post(__ENV.IMPORT_URL, JSON.stringify(payload), {
+  const response = http.post(`${base}/user-imports`, JSON.stringify(payload), {
     headers: headers(),
     timeout: '90s',
   });
-  check(response, {
-    'import accepted': (r) => r.status === 201 || r.status === 202,
+  const accepted = check(response, {
+    'import validated': (r) => r.status === 202 && r.json('status') === 'VALIDATED',
+  });
+  if (!accepted) return;
+  const jobId = response.json('importJobId');
+  const started = http.post(`${base}/imports/${jobId}/start`, JSON.stringify({ importMode: 'CLEAN_ONLY' }), {
+    headers: headers(),
+    timeout: '120s',
+  });
+  check(started, {
+    '5,000-row import completed': (r) => r.status === 202 && r.json('status') === 'COMPLETED',
+    'all 5,000 rows imported': (r) => r.json('validRows') === 5000 && r.json('errorRows') === 0,
   });
 }
