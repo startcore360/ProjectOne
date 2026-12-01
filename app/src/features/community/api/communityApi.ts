@@ -26,7 +26,7 @@ export const communityApi = {
     const data = new FormData(); data.append("file", file);
     return (await api.post(`${base(tenant)}/files`, data, {
       params: { institutionId: institution }, headers: { "Content-Type": "multipart/form-data" },
-    })).data as { fileId?: string; file_id?: string };
+    })).data as { fileId?: string; file_id?: string; scanStatus?: string; scan_status?: string };
   },
   download: async (tenant: string, fileId: string) =>
     (await api.get(`/tenants/${tenant}/files/${fileId}/download`,{responseType:"blob"})).data as Blob,
