@@ -3,7 +3,6 @@ package com.edu360.api.imports;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -16,7 +15,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.files.FileObjectRepository;
 import com.edu360.api.files.FileScanner;
@@ -28,6 +26,7 @@ import com.edu360.api.institution.InstitutionRepository;
 import com.edu360.api.institution.InstitutionIdFormatService;
 import com.edu360.api.imports.dto.UserImportRequest;
 import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
 
 @ExtendWith(MockitoExtension.class)
 class UserBulkUploadFileScanTest {
@@ -56,7 +55,7 @@ class UserBulkUploadFileScanTest {
                 "studentName,className,sectionName\nSynthetic Student,8,A", UUID.randomUUID(), "STUDENT_FAMILIES_SCHOOL");
 
         BusinessRuleViolationException error = assertThrows(BusinessRuleViolationException.class,
-                () -> service.createUserImport(new TenantPrincipal(tenantId, userId, null, "Test", false),
+                () -> service.createUserImport(new RbacPrincipal(tenantId, userId),
                         tenantId, request));
 
         assertTrue(error.getMessage().contains("Files are waiting for the virus check"));
