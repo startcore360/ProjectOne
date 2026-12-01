@@ -47,6 +47,7 @@ final class LifecycleApiScenario {
     private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId, renewalInvoiceId;
     private String principalToken, principalStaffId, parentEmail, parentMobile, forgedStudentId, libraryBookId, libraryCopyId, libraryCirculationId;
     private Integer tenantRowVersion, tenantStudentLimit;
+    private boolean tenantReactivated;
     private String platformOwnerUsername;
     private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
 
@@ -1063,12 +1064,15 @@ final class LifecycleApiScenario {
         HttpResponse<String> reactivated = request("POST", "/api/platform/tenants/" + tenantId + "/reactivation",
                 platformToken, null, Map.of());
         if (reactivated.statusCode() != 200) return httpOutcome(reactivated, "C1", "Tenant reactivation after renewal payment failed.");
+        tenantReactivated = true;
         return Outcome.blocked(reactivated.statusCode(), "A renewal-period invoice was created, approved and paid, and the suspended tenant was reactivated. The branch has no HTTP renewal trigger and TenantSettingsResponse does not expose nextRenewalAt, so the test cannot prove that PlatformTenantRenewalService advanced the subscription period. The scheduled job is the only discovered renewal trigger.",
                 "Expose a supported renewal operation or renewal-date readback, or arrange the scheduled renewal job in the local stack; then assert the paid renewal advances the next period.",
                 "C1 platform billing/renewal owner");
     }
 
     private Outcome assertStudentPlanLimit() throws Exception {
+        if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; the plan-limit request was not attempted.",
+                "Resolve step 16 reactivation before testing the student quota boundary.", "C1 platform lifecycle owner");
         if (tenantStudentLimit == null || tenantStudentLimit < 1 || tenantStudentLimit > 5)
             return Outcome.blocked("The selected plan's maxStudents limit is not available or exceeds the safe C11 fixture ceiling of five.",
                     "Provide a low-cap plan fixture (maxStudents <= 5) for this tenant or a supported tenant-only plan override; C11 will not alter a global plan.",
@@ -1153,6 +1157,8 @@ final class LifecycleApiScenario {
     }
 
     private Outcome runPayrollWithSecondApprover() throws Exception {
+        if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; payroll cannot be attempted.",
+                "Resolve step 16 reactivation before running payroll.", "C1 platform lifecycle owner");
         if (blank(teacherStaffId) || blank(teacherToken))
             return Outcome.blocked("Teacher staff record, teacher token or independent Management approver token is unavailable.",
                     "Complete steps 6 and 11 before payroll.", "C3 owner");
@@ -1221,6 +1227,8 @@ final class LifecycleApiScenario {
     }
 
     private Outcome runPromotionPreviewApplyAndUndo() throws Exception {
+        if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; promotion cannot be attempted.",
+                "Resolve step 16 reactivation before running year-end promotion.", "C1 platform lifecycle owner");
         Outcome principalReady = ensurePrincipalToken();
         if (!"PASS".equals(principalReady.status)) return principalReady;
         HttpResponse<String> targetSession = request("POST", "/api/tenants/" + tenantId + "/academic-sessions",
@@ -1342,6 +1350,8 @@ final class LifecycleApiScenario {
     }
 
     private Outcome verifyStudentAndParentPortals() throws Exception {
+        if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; portal reads cannot be attempted.",
+                "Resolve step 16 reactivation before testing student and parent portals.", "C1 platform lifecycle owner");
         if (blank(studentToken) || blank(studentId))
             return Outcome.blocked("The first student profile/login from step 7 is unavailable.",
                     "Complete student creation and login before testing student/parent portal isolation.", "C4 owner");
@@ -1405,6 +1415,8 @@ final class LifecycleApiScenario {
     }
 
     private Outcome submitAndApproveCommunityPost() throws Exception {
+        if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; community post cannot be attempted.",
+                "Resolve step 16 reactivation before testing community approval.", "C1 platform lifecycle owner");
         Outcome principalReady = ensurePrincipalToken();
         if (!"PASS".equals(principalReady.status)) return principalReady;
         if (blank(teacherToken)) return Outcome.blocked("Teacher token from step 6 is unavailable.",
@@ -1448,6 +1460,8 @@ final class LifecycleApiScenario {
     }
 
     private Outcome refuseTransferCertificateWithDues() throws Exception {
+        if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; certificate request cannot be attempted.",
+                "Resolve step 16 reactivation before testing the no-dues guard.", "C1 platform lifecycle owner");
         if (blank(studentId)) return Outcome.blocked("Student profile ID from step 7 is unavailable.",
                 "Complete student creation before requesting the transfer certificate.", "C4 owner");
         String base = "/api/tenants/" + tenantId + "/documents/certificates";
@@ -1501,6 +1515,8 @@ final class LifecycleApiScenario {
     }
 
     private Outcome verifyLibraryFinePosting() throws Exception {
+        if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; library circulation cannot be attempted.",
+                "Resolve step 16 reactivation before testing library fine posting.", "C1 platform lifecycle owner");
         if (blank(studentUserId) || blank(studentToken))
             return Outcome.blocked("The first student login is unavailable for library circulation and fee-ledger verification.",
                     "Complete step 7 student onboarding first.", "C4 owner");
