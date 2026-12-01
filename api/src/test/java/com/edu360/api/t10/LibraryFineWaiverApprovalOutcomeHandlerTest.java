@@ -43,7 +43,8 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
         doAnswer(invocation -> {
             String sql=invocation.getArgument(0);
             if(sql.contains("approval_step")) return "Approved with supporting evidence.";
-            if(sql.contains("FROM app.library_fine ")) return Map.of("amount",new BigDecimal("100.00"),
+            if(sql.contains("FROM app.library_fine_waiver")) return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
+            if(sql.matches("(?s).*FROM app\\.library_fine\\s+WHERE.*")) return Map.of("amount",new BigDecimal("100.00"),
                     "paid",new BigDecimal("20.00"),"waived",new BigDecimal("10.00"),"borrowerRole","STUDENT");
             return Map.of("institutionId",institution,"fineId",fine,"requestedBy",requester,"status","PENDING");
         }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
