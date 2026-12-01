@@ -56,10 +56,6 @@ final class LifecycleApiScenario {
         step(6, "Create teacher and complete staff import plus sign-in sheet", List.of(5), this::createTeacherAndStaffImport);
         step(7, "Import and create first student; verify student login and sign-in sheet", List.of(5, 6), this::createStudentAndImportFamilies);
         step(8, "Configure the staff leave policy", List.of(4, 6), this::configureLeavePolicy);
-        blocked(7, "Student import and sign-in sheet", "C1/C4",
-                "Needs institution and section/semester IDs from step 5 and the C4 student-import/sign-in-sheet sequence.");
-        blocked(8, "Configure leave policy", "C3",
-                "The leave-policy API exists, but the institution and leave-type fixtures must first be created through HTTP.");
         step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(3), this::salarySecurityCheck);
         blocked(10, "Create timetable draft and publish it", "C6",
                 "Needs institution, session, class/program, section/semester, subject allocation and room IDs created through HTTP.");
@@ -595,8 +591,9 @@ final class LifecycleApiScenario {
         HttpResponse<String> sheet = request("GET", "/api/tenants/" + tenantId + "/imports/" + jobId + "/sign-in-sheet",
                 tenantAdminToken, null, Map.of());
         if (sheet.statusCode() != 200) return httpOutcome(sheet, "C1", "Student-family sign-in sheet download failed.");
+        JsonNode statusBody = JSON.readTree(status.body());
         return Outcome.pass(sheet.statusCode(), "studentId=" + studentId + "; studentLogin=PASS; importJobId=" + jobId
-                + "; importedRows=" + text(JSON.readTree(status.body(), "validRows") == null ? JSON.readTree(status.body()) : JSON.readTree(status.body()), "validRows")
+                + "; importStatus=" + text(statusBody, "status") + "; validRows=" + statusBody.path("validRows").asInt()
                 + "; signInSheetBytes=" + sheet.body().length());
     }
 
