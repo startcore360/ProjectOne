@@ -11,7 +11,6 @@ import com.edu360.api.audit.AuditLogService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 /** Queues pending C18 event notifications through the existing tenant dispatch worker. */
 @Component
@@ -25,7 +24,6 @@ public final class DispatchCommunityMessageAdapter implements CommunityMessagePo
     }
 
     @Override
-    @Transactional
     public void enqueue(UUID tenantId, UUID institutionId, UUID communityEventId,
             String notificationKind, UUID actorUserId) {
         if (tenantId == null || institutionId == null || communityEventId == null
