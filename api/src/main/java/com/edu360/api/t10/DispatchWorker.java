@@ -104,6 +104,11 @@ public class DispatchWorker {
                 message.tenantId(),message.campaignId());
             jdbc.update("UPDATE app.communication_campaign SET status='SENT' WHERE id=? AND tenant_id=?",
                 message.campaignId(),message.tenantId());
+            jdbc.update("""
+                UPDATE app.community_event_notification
+                   SET delivery_state='SENT',delivered_at=now(),failure_reason=NULL
+                 WHERE tenant_id=? AND notification_id=? AND delivery_state='PENDING'
+                """,message.tenantId(),message.campaignId());
         });
     }
     private void markFailed(DispatchMessage message,String reason) {
@@ -112,6 +117,11 @@ public class DispatchWorker {
                 UPDATE app.message_dispatch SET status='FAILED',provider_state='FAILED',failure_reason=?,claimed_at=NULL
                  WHERE id=? AND tenant_id=? AND status='PROCESSING'
                 """,reason,message.dispatchId(),message.tenantId());
+            jdbc.update("""
+                UPDATE app.community_event_notification
+                   SET delivery_state='FAILED',failure_reason=?
+                 WHERE tenant_id=? AND notification_id=? AND delivery_state='PENDING'
+                """,reason,message.tenantId(),message.campaignId());
             List<Map<String,Object>> next=jdbc.queryForList("""
                 SELECT id FROM app.message_dispatch WHERE tenant_id=? AND campaign_id=? AND status='WAITING'
                  ORDER BY attempt_order LIMIT 1 FOR UPDATE
