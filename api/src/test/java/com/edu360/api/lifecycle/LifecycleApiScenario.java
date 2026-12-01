@@ -1328,6 +1328,8 @@ final class LifecycleApiScenario {
     }
 
     private Outcome submitAndApproveCommunityPost() throws Exception {
+        Outcome principalReady = ensurePrincipalToken();
+        if (!"PASS".equals(principalReady.status)) return principalReady;
         if (blank(teacherToken)) return Outcome.blocked("Teacher token from step 6 is unavailable.",
                 "Complete step 6 teacher onboarding before submitting the community post.", "C3/C18 owners");
         Map<String,Object> post = new LinkedHashMap<>();
@@ -1390,9 +1392,14 @@ final class LifecycleApiScenario {
     }
 
     private Outcome verifyLibraryFinePosting() throws Exception {
-        HttpResponse<String> policy = request("GET", "/api/tenants/" + tenantId + "/library/fine-policy?institutionId="
+        HttpResponse<String> policy = request("GET", "/api/tenants/" + tenantId + "/library/fine-policy/member?institutionId="
                 + institutionId, tenantAdminToken, null, Map.of());
-        if (policy.statusCode() != 200) return httpOutcome(policy, "C18", "Library fine policy read failed.");
+        if (policy.statusCode() != 200) return httpOutcome(policy, "C18", "Library member fine policy read failed.");
+        HttpResponse<String> configured = request("PUT", "/api/tenants/" + tenantId + "/library/fine-policy/member",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "memberType", "STUDENT", "gracePeriodDays", 0, "dailyAmount", 50,
+                        "maximumAmount", 500, "maxRenewals", 0)), Map.of());
+        if (configured.statusCode() != 200) return httpOutcome(configured, "C18", "Student library fine policy setup failed.");
         HttpResponse<String> book = request("POST", "/api/tenants/" + tenantId + "/library/catalog",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "isbn", "C11-" + runId, "title", "C11 Fine Test Book", "author", "EDU360",
@@ -1409,12 +1416,57 @@ final class LifecycleApiScenario {
         HttpResponse<String> issue = request("POST", "/api/tenants/" + tenantId + "/library/circulations",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "bookId", libraryBookId, "copyId", libraryCopyId, "borrowerUserId", studentUserId,
-                        "borrowerRole", "STUDENT", "dueDate", LocalDate.now().plusDays(1).toString())), Map.of());
+                        "borrowerRole", "STUDENT", "dueDate", LocalDate.now().toString())), Map.of());
         if (issue.statusCode() != 200) return httpOutcome(issue, "C18", "Library test circulation issue failed.");
         libraryCirculationId = text(JSON.readTree(issue.body()), "circulationId");
-        return Outcome.blocked(issue.statusCode(), "The library copy was issued to the tenant's real student account, but the API rejects past due dates at issue time. With nothing run and no clock-control API, a same-run overdue fine cannot be accrued deterministically. The inspected T10DomainService.returnBook posts to C8 only when the fine is positive and feeAccountExtraChargePort is connected.",
-                "Provide a deterministic test-clock/overdue simulation API or run the acceptance scenario after the due date; then return the book, read /library/fines and the student's fee ledger twice to prove exactly one LIBRARY_FINE charge.",
-                "C18 library owner and C8 fee-adapter owner");
+        HttpResponse<String> returned = request("POST", "/api/tenants/" + tenantId + "/library/circulations/"
+                + libraryCirculationId + "/return?institutionId=" + institutionId,
+                tenantAdminToken, null, Map.of());
+        if (returned.statusCode() != 200) return httpOutcome(returned, "C18", "Library book return failed.");
+        JsonNode returnBody = JSON.readTree(returned.body());
+        String feePostingStatus = text(returnBody, "feePostingStatus");
+        BigDecimal fineAssessed = returnBody.hasNonNull("fineAssessed")
+                ? returnBody.get("fineAssessed").decimalValue() : BigDecimal.ZERO;
+        if (fineAssessed.signum() <= 0)
+            return Outcome.blocked(returned.statusCode(), "The real library circulation was issued and returned, but the database date calculation assessed no overdue fine because the API forbids a past due date at issue time. The C8 adapter is connected; a deterministic overdue clock is missing.",
+                    "Provide a test-clock/overdue simulation hook or run this step after the due date; then assert the fine is posted once to the student fee account.",
+                    "C18 library owner and C8 fee-adapter owner");
+        HttpResponse<String> fines = request("GET", "/api/tenants/" + tenantId + "/library/fines?institutionId="
+                + institutionId, tenantAdminToken, null, Map.of());
+        if (fines.statusCode() != 200) return httpOutcome(fines, "C18", "Library fine register lookup failed.");
+        JsonNode fineRows = JSON.readTree(fines.body());
+        if (fineRows.isArray()) for (JsonNode fine : fineRows)
+            if (libraryCirculationId.equals(text(fine, "circulationId"))) libraryFineId = text(fine, "fineId");
+        if (blank(libraryFineId)) return Outcome.fail(fines.statusCode(), "Return response assessed a fine but no fine register row exists for the circulation.",
+                "Check T10DomainService.returnBook fine insert and libraryFines query.", "C18 owner");
+        if (!"POSTED".equalsIgnoreCase(feePostingStatus))
+            return Outcome.blocked(returned.statusCode(), "The library fine exists but the return response did not report C8 fee posting. feePostingStatus=" + feePostingStatus,
+                    "Verify C8FeeAccountExtraChargeAdapter and student fee-account mapping.", "C8/C18 owners");
+        if (blank(studentFeeAccountId)) {
+            HttpResponse<String> accounts = request("GET", "/api/tenants/" + tenantId + "/me/student-fee-accounts",
+                    studentToken, null, Map.of());
+            if (accounts.statusCode() != 200) return httpOutcome(accounts, "C8", "Student fee account lookup for library fine verification failed.");
+            JsonNode accountRows = JSON.readTree(accounts.body());
+            if (accountRows.isArray() && !accountRows.isEmpty()) studentFeeAccountId = text(accountRows.get(0), "accountId");
+        }
+        if (blank(studentFeeAccountId)) return Outcome.blocked(returned.statusCode(), "Library fine posted but the student fee account ID is unavailable for ledger verification.",
+                "Check C8 student fee-account self-service mapping.", "C8 owner");
+        String ledgerPath = "/api/tenants/" + tenantId + "/student-fee-accounts/" + studentFeeAccountId + "/ledger";
+        HttpResponse<String> ledger1 = request("GET", ledgerPath, studentToken, null, Map.of());
+        if (ledger1.statusCode() != 200) return httpOutcome(ledger1, "C8", "Student fee ledger read after library fine posting failed.");
+        HttpResponse<String> ledger2 = request("GET", ledgerPath, studentToken, null, Map.of());
+        if (ledger2.statusCode() != 200) return httpOutcome(ledger2, "C8", "Repeated student fee ledger read failed.");
+        String narrative = "C16_EXTRA_CHARGE:LIBRARY_FINE:" + libraryFineId;
+        int count1 = 0, count2 = 0;
+        JsonNode entries1 = JSON.readTree(ledger1.body()).path("entries");
+        JsonNode entries2 = JSON.readTree(ledger2.body()).path("entries");
+        if (entries1.isArray()) for (JsonNode entry : entries1) if (narrative.equals(text(entry, "narrative"))) count1++;
+        if (entries2.isArray()) for (JsonNode entry : entries2) if (narrative.equals(text(entry, "narrative"))) count2++;
+        if (count1 != 1 || count2 != 1)
+            return Outcome.fail(ledger2.statusCode(), "Library fine ledger narrative count was " + count1 + " then " + count2 + "; expected exactly one.",
+                    "Check C8FeeAccountExtraChargeAdapter idempotency using LIBRARY_FINE and fineId.", "C8/C18 owners");
+        return Outcome.pass(ledger2.statusCode(), "circulationId=" + libraryCirculationId + "; fineId=" + libraryFineId
+                + "; fineAssessed=" + fineAssessed + "; feePostingStatus=POSTED; ledgerNarrativeCount=1 on both reads");
     }
 
     private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
