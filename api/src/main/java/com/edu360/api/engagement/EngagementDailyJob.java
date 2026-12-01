@@ -403,7 +403,7 @@ public class EngagementDailyJob {
                    greatest(previous_best,CASE WHEN class_count>0 AND class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,tenant,institution,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,timezone,day,
+            """,tenant,institution,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,timezone,day,
                 tenant,institution,day,tenant,institution,day);
     }
 
