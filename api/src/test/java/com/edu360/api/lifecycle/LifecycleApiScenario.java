@@ -384,17 +384,16 @@ final class LifecycleApiScenario {
                     "Check tenant-type provisioning and default-institution mapping.", "C1/C2 owners");
 
         String base = "/api/tenants/" + tenantId + "/institutions/" + institutionId;
+        HttpResponse<String> session = request("POST", "/api/tenants/" + tenantId + "/academic-sessions",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "sessionLabel", "C11 " + runId, "startDate", LocalDate.now().toString(),
+                        "endDate", LocalDate.now().plusDays(365).toString(),
+                        "academicYear", LocalDate.now().getYear(), "status", "ACTIVE")), Map.of());
+        if (session.statusCode() != 201) return httpOutcome(session, "C2", "Academic session creation failed.");
+        academicSessionId = text(JSON.readTree(session.body()), "academicSessionId");
+        if (blank(academicSessionId)) return Outcome.fail(session.statusCode(), "Academic session response omitted academicSessionId.",
+                "Check AcademicSessionResponse and MasterCalendarController.createAcademicSession.", "C2 owner");
         if (type.equals("SCHOOL")) {
-            HttpResponse<String> sessions = request("GET", base + "/academic-sessions", tenantAdminToken, null, Map.of());
-            if (sessions.statusCode() != 200) return httpOutcome(sessions, "C2", "Could not list school academic sessions.");
-            JsonNode sessionList = JSON.readTree(sessions.body());
-            if (!sessionList.isArray() || sessionList.isEmpty())
-                return Outcome.blocked(sessions.statusCode(), "The default school institution has no academic session; Class/Section creation needs an academicSessionId.",
-                        "C2 currently exposes session listing and current-session selection; verify the supported academic-year creation workflow and add it before this test can create a Section.",
-                        "C11 owner and C2 owner");
-            JsonNode current = sessionList.get(0);
-            for (JsonNode candidate : sessionList) if (candidate.path("current").asBoolean(false)) { current = candidate; break; }
-            academicSessionId = text(current, "academicSessionId");
             HttpResponse<String> createdClass = request("POST", base + "/classes", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("className", "C11 Class", "displayOrder", 1)), Map.of());
             if (createdClass.statusCode() != 201) return httpOutcome(createdClass, "C2", "School Class creation failed.");
