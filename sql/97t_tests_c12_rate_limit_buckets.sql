@@ -39,5 +39,12 @@ BEGIN
   EXCEPTION WHEN invalid_parameter_value THEN
     NULL;
   END;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+     WHERE n.nspname='platform' AND p.proname='fn_rate_limit_cleanup'
+  ) THEN
+    RAISE EXCEPTION 'DB-C12-97-06: rate-limit expiry cleanup function is missing';
+  END IF;
 END;
 $tests$;
