@@ -204,6 +204,15 @@ public class EngagementDailyJob {
                       AND (w.occurrence='ALL'
                         OR (w.occurrence='ODD' AND mod(extract(week FROM ?::date)::integer,2)=1)
                         OR (w.occurrence='EVEN' AND mod(extract(week FROM ?::date)::integer,2)=0)))
+                 AND NOT EXISTS (SELECT 1 FROM app.attendance_entry ae
+                    JOIN app.attendance_session ats ON ats.tenant_id=ae.tenant_id
+                     AND ats.institution_id=ae.institution_id AND ats.attendance_session_id=ae.attendance_session_id
+                    WHERE ae.tenant_id=e.tenant_id AND ae.enrollment_id=e.enrollment_id
+                      AND ats.attendance_date=? AND ae.status='ON_APPROVED_LEAVE')
+                 AND NOT EXISTS (SELECT 1 FROM app.attendance_medical_exemption m
+                    WHERE m.tenant_id=e.tenant_id AND m.institution_id=e.institution_id
+                      AND m.student_profile_id=e.student_profile_id AND m.status='APPROVED'
+                      AND m.start_date<=? AND m.end_date>=?)
                GROUP BY e.student_profile_id
             ), calculated AS (
               SELECT d.*,COALESCE(prev.current_streak,0) AS previous_streak,
@@ -225,7 +234,7 @@ public class EngagementDailyJob {
                    greatest(previous_best,CASE WHEN due_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,day,tenant,institution,timezone,day,day,day,day,day,day,day,day,
+            """,day,tenant,institution,timezone,day,day,day,day,day,day,day,day,day,day,day,
                 tenant,institution,day,tenant,institution,day);
     }
 
@@ -246,7 +255,27 @@ public class EngagementDailyJob {
                  AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
                     WHERE w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
                       AND w.day_of_week=extract(isodow FROM ?::date)
-                      AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date))
+                      AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date)
+                      AND (w.occurrence='ALL'
+                        OR (w.occurrence='ODD' AND mod(extract(week FROM ?::date)::integer,2)=1)
+                        OR (w.occurrence='EVEN' AND mod(extract(week FROM ?::date)::integer,2)=0)))
+                 AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
+                    WHERE w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
+                      AND w.day_of_week=extract(isodow FROM ?::date)
+                      AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date)
+                      AND (w.occurrence='ALL'
+                        OR (w.occurrence='ODD' AND mod(extract(week FROM ?::date)::integer,2)=1)
+                        OR (w.occurrence='EVEN' AND mod(extract(week FROM ?::date)::integer,2)=0)))
+                 AND NOT EXISTS (SELECT 1 FROM app.student_enrollment e
+                    JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.enrollment_id=e.enrollment_id
+                    JOIN app.attendance_session ats ON ats.tenant_id=ae.tenant_id AND ats.institution_id=ae.institution_id
+                     AND ats.attendance_session_id=ae.attendance_session_id
+                    WHERE e.tenant_id=p.tenant_id AND e.student_profile_id=p.student_profile_id
+                      AND ats.attendance_date=? AND ae.status='ON_APPROVED_LEAVE')
+                 AND NOT EXISTS (SELECT 1 FROM app.attendance_medical_exemption m
+                    WHERE m.tenant_id=p.tenant_id AND m.institution_id=c.institution_id
+                      AND m.student_profile_id=p.student_profile_id AND m.status='APPROVED'
+                      AND m.start_date<=? AND m.end_date>=?)
                GROUP BY p.student_profile_id
             ), calculated AS (
               SELECT r.*,COALESCE(prev.current_streak,0) AS previous_streak,
@@ -268,8 +297,8 @@ public class EngagementDailyJob {
                    greatest(previous_best,CASE WHEN return_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,timezone,tenant,institution,timezone,day,day,day,day,day,day,tenant,institution,day,
-                tenant,institution,day);
+            """,timezone,tenant,institution,timezone,day,day,day,day,day,day,day,day,day,day,day,
+                tenant,institution,day,tenant,institution,day);
     }
 
     private void materializeTeacherMarking(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
@@ -288,7 +317,10 @@ public class EngagementDailyJob {
                  AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
                     WHERE w.tenant_id=s.tenant_id AND w.institution_id=s.institution_id
                       AND w.day_of_week=extract(isodow FROM s.attendance_date)
-                      AND s.attendance_date BETWEEN w.effective_from AND COALESCE(w.effective_to,s.attendance_date))
+                      AND s.attendance_date BETWEEN w.effective_from AND COALESCE(w.effective_to,s.attendance_date)
+                      AND (w.occurrence='ALL'
+                        OR (w.occurrence='ODD' AND mod(extract(week FROM s.attendance_date)::integer,2)=1)
+                        OR (w.occurrence='EVEN' AND mod(extract(week FROM s.attendance_date)::integer,2)=0)))
                  AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance d
                     WHERE d.tenant_id=s.tenant_id AND d.institution_id=s.institution_id
                       AND d.staff_user_id=s.marked_by_user_id AND d.attendance_date=s.attendance_date
@@ -314,7 +346,7 @@ public class EngagementDailyJob {
                    greatest(previous_best,CASE WHEN class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,timezone,tenant,institution,day,tenant,institution,day,tenant,institution,day);
+            """,timezone,tenant,institution,day,day,day,tenant,institution,day,tenant,institution,day);
     }
 
     private void materializeTeacherHomeworkCheck(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
@@ -367,11 +399,12 @@ public class EngagementDailyJob {
             INSERT INTO app.engagement_badge_award
               (tenant_id,engagement_badge_award_id,institution_id,subject_kind,subject_id,
                badge_code,earned_on,reason,created_by)
-            SELECT ?,gen_random_uuid(),?,'STAFF',teacher_user_id,'TEACHER_HOMEWORK_ALL_CHECKED',?,
+            SELECT ?,gen_random_uuid(),?,'STAFF',teacher_user_id,
+                   'TEACHER_HOMEWORK_ALL_CHECKED_'||to_char(?::date,'IYYY_IW'),?,
                    'All submitted homework was checked this week',?
               FROM checked
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,badge_code) DO NOTHING
-            """,tenant,institution,timezone,day,timezone,day,tenant,institution,day,actor);
+            """,tenant,institution,timezone,day,timezone,day,day,tenant,institution,day,actor);
     }
 
     record InstitutionZone(UUID tenantId,UUID institutionId,String timezone) {}
