@@ -99,7 +99,7 @@ public class GrievanceEscalationJob {
                 TenantContext.clear();
             }
         }
-        log.info("C16 grievance escalation complete: tenants={}, institutions={}, escalated={}, failed={}",
+        log.info("event=scheduled_job_run job=grievance_escalation tenants={} institutions={} escalated={} failed={}",
                 tenantsProcessed, institutionsProcessed, escalated, failed);
     }
 
