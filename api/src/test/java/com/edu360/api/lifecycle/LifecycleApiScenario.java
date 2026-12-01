@@ -38,7 +38,8 @@ final class LifecycleApiScenario {
     private final List<StepResult> results = new ArrayList<>();
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
     private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
-    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId;
+    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId, teacherEmail;
+    private String studentToken, parentToken, studentId, studentUserId;
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
@@ -78,24 +79,6 @@ final class LifecycleApiScenario {
         step(22, "Submit community post and approve it as a different person", List.of(6, 19), this::submitAndApproveCommunityPost);
         step(23, "Refuse transfer certificate while student dues remain", List.of(7, 13), this::refuseTransferCertificateWithDues);
         step(24, "Accrue library fine and verify one-time fee-account posting", List.of(7, 11), this::verifyLibraryFinePosting);
-        blocked(11, "Set up fees and require a different second approver", "C8",
-                "Needs fee heads/structure and a separately provisioned second approver. The first Admin must never approve their own setup.");
-        blocked(12, "Record first attendance", "C6",
-                "Needs published timetable, section/subject group and enrolled student IDs.");
-        blocked(13, "Create first student invoice and record payment", "C8",
-                "Needs fee structure and student enrollment, followed by the tenant fee invoice/payment workflow.");
-        blocked(14, "Publish first notice", "C18",
-                "Needs institution and a supported audience created through the notice-bulletin API.");
-        blocked(20, "Preview and apply year-end promotion; refuse undo after attendance", "C15",
-                "Needs a real promotion cohort/target year and attendance; preview, apply and post-attendance undo refusal must be separate HTTP assertions.");
-        blocked(21, "Read student and parent portals; enforce child-only and forged-ID denial", "C4",
-                "Needs student and guardian identities linked through tenant APIs, plus at least two child records to prove parent isolation.");
-        blocked(22, "Submit community post and approve it as a different person", "C18",
-                "Needs post submission by one tenant user and moderation approval by a different authenticated user.");
-        blocked(23, "Refuse transfer certificate while dues remain", "C9",
-                "Needs a certificate request for a student with an outstanding fee balance and an HTTP no-dues refusal assertion.");
-        blocked(24, "Post library fine to fee account exactly once", "C18",
-                "Needs a real circulation/fine and fee-account integration; assert retries do not post a duplicate.");
         writeFooter();
         assertTrue(results.stream().allMatch(r -> r.status.equals("PASS")),
                 "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/agent-progress/C11.md");
@@ -1350,72 +1333,6 @@ final class LifecycleApiScenario {
                 JSON.writeValueAsString(Map.of("currentPassword", temporaryPassword, "newPassword", replacement)), Map.of());
         if (changed.statusCode() < 200 || changed.statusCode() >= 300) return null;
         return token(tokenRealm, email, replacement);
-    }
-
-    private Outcome createTeacherAndStaffImport() throws Exception {
-        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
-        teacherEmail = "c11-teacher-" + suffix + "@example.test";
-        Map<String,Object> requestBody = new LinkedHashMap<>();
-        requestBody.put("staffCode", "C11T" + suffix.substring(0, 8));
-        requestBody.put("fullName", "C11 Lifecycle Teacher");
-        requestBody.put("officialEmail", teacherEmail);
-        requestBody.put("initialRoleCode", "TEACHER");
-        requestBody.put("employmentStatus", "ACTIVE");
-        requestBody.put("staffCategory", "TEACHING");
-        requestBody.put("joinedOn", LocalDate.now().toString());
-        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/staff",
-                tenantAdminToken, JSON.writeValueAsString(requestBody), Map.of());
-        if (created.statusCode() != 201) return httpOutcome(created, "C3", "Teacher profile creation failed.");
-        JsonNode body = JSON.readTree(created.body());
-        String staffId = text(body.path("staff"), "id");
-        String temporary = text(body.path("login"), "temporaryPassword");
-        if (blank(staffId) || blank(temporary)) return Outcome.fail(created.statusCode(),
-                "Teacher onboarding response omitted staff ID or one-time login password.",
-                "Check StaffOnboardingResponse.", "C3 owner");
-        HttpResponse<String> assigned = request("POST", "/api/tenants/" + tenantId + "/staff/" + staffId + "/assignments",
-                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
-                        "designation", "Teacher", "effectiveFrom", LocalDate.now().toString())), Map.of());
-        if (assigned.statusCode() != 201) return httpOutcome(assigned, "C3", "Teacher institution assignment failed.");
-        teacherToken = changePasswordAndGetToken(realm, teacherEmail, temporary);
-        if (blank(teacherToken)) return Outcome.fail(201, "Teacher could not complete first sign-in and password change.",
-                "Verify the real Keycloak account and temporary-password flow.", "C1/C3 owners");
-        HttpResponse<String> template = request("GET", "/api/tenants/" + tenantId
-                + "/staff-import-template?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
-        if (template.statusCode() != 200) return httpOutcome(template, "C1", "Staff CSV template retrieval failed.");
-        String csv = text(JSON.readTree(template.body()), "csvTemplate");
-        if (blank(csv)) return Outcome.fail(template.statusCode(), "Staff template response omitted csvTemplate.",
-                "Check ImportTemplateResponse.", "C1 owner");
-        String[] rows = csv.split("\\r?\\n");
-        if (rows.length > 1) {
-            String[] cells = rows[1].split(",", -1);
-            if (cells.length >= 3) {
-                cells[0] = "C11 Import Staff";
-                cells[1] = "c11-import-" + suffix + "@example.test";
-                cells[2] = "+919876543212";
-                rows[1] = String.join(",", cells);
-                csv = String.join("\n", rows);
-            }
-        }
-        HttpResponse<String> checked = request("POST", "/api/tenants/" + tenantId + "/staff-imports/check?institutionId="
-                + institutionId, tenantAdminToken, JSON.writeValueAsString(Map.of("csvContent", csv)), Map.of());
-        if (checked.statusCode() != 202) return httpOutcome(checked, "C1", "Staff import validation failed.");
-        JsonNode job = JSON.readTree(checked.body());
-        String jobId = text(job, "importJobId");
-        if (blank(jobId) || job.path("validRows").asInt(0) < 1)
-            return Outcome.blocked(checked.statusCode(), "The staff template row was rejected by validation against this tenant's structure.",
-                    "Review the import row errors and supply a row matching the created class/program and subject allocation, then rerun step 6.",
-                    "C11 owner and C1/C3 owners");
-        HttpResponse<String> started = request("POST", "/api/tenants/" + tenantId + "/staff-imports/" + jobId + "/start",
-                tenantAdminToken, JSON.writeValueAsString(Map.of("importMode", "GOOD_ROWS_ONLY")), Map.of());
-        if (started.statusCode() != 200) return httpOutcome(started, "C1", "Staff import execution failed.");
-        if (!"COMPLETED".equalsIgnoreCase(text(JSON.readTree(started.body()), "status")))
-            return Outcome.blocked(started.statusCode(), "Staff import job has not completed yet.",
-                    "Wait for completion before requesting its one-time sign-in sheet.", "C1 owner");
-        HttpResponse<String> sheet = request("GET", "/api/tenants/" + tenantId + "/imports/" + jobId + "/sign-in-sheet",
-                tenantAdminToken, null, Map.of());
-        if (sheet.statusCode() != 200) return httpOutcome(sheet, "C1", "Staff sign-in sheet download failed.");
-        return Outcome.pass(sheet.statusCode(), "teacherStaffId=" + staffId + "; teacherLogin=PASS; importJobId="
-                + jobId + "; status=COMPLETED; signInSheetBytes=" + sheet.body().length());
     }
 
     private String token(String tokenRealm, String username, String password) throws Exception {
