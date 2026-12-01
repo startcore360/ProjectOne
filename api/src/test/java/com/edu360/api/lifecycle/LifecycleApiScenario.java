@@ -1723,6 +1723,13 @@ final class LifecycleApiScenario {
         if (!"POSTED".equalsIgnoreCase(feePostingStatus))
             return Outcome.blocked(returned.statusCode(), "The library fine exists but the return response did not report C8 fee posting. feePostingStatus=" + feePostingStatus,
                     "Verify C8FeeAccountExtraChargeAdapter and student fee-account mapping.", "C8/C18 owners");
+        HttpResponse<String> repeatedReturn = request("POST", "/api/tenants/" + tenantId + "/library/circulations/"
+                + libraryCirculationId + "/return?institutionId=" + institutionId,
+                tenantAdminToken, null, Map.of());
+        boolean repeatedReturnHandled = repeatedReturn.statusCode() == 200
+                || repeatedReturn.statusCode() == 400 || repeatedReturn.statusCode() == 409;
+        if (!repeatedReturnHandled)
+            return httpOutcome(repeatedReturn, "C18", "Repeated library return did not return a controlled already-returned or idempotent response.");
         if (blank(studentFeeAccountId)) {
             HttpResponse<String> accounts = request("GET", "/api/tenants/" + tenantId + "/me/student-fee-accounts",
                     studentToken, null, Map.of());
@@ -1747,7 +1754,7 @@ final class LifecycleApiScenario {
             return Outcome.fail(ledger2.statusCode(), "Library fine ledger narrative count was " + count1 + " then " + count2 + "; expected exactly one.",
                     "Check C8FeeAccountExtraChargeAdapter idempotency using LIBRARY_FINE and fineId.", "C8/C18 owners");
         return Outcome.pass(ledger2.statusCode(), "circulationId=" + libraryCirculationId + "; fineId=" + libraryFineId
-                + "; fineAssessed=" + fineAssessed + "; feePostingStatus=POSTED; ledgerNarrativeCount=1 on both reads");
+                + "; fineAssessed=" + fineAssessed + "; feePostingStatus=POSTED; repeatedReturnHttp=" + repeatedReturn.statusCode() + "; repeatedReturnHandled=true; ledgerNarrativeCount=1 on both reads");
     }
 
     private String hmacSha256Hex(String secret, String rawBody) throws Exception {
