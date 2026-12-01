@@ -1,7 +1,7 @@
 package com.edu360.api.t10;
 
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,9 +27,7 @@ class C8FeeAccountExtraChargeAdapterTest {
         adapter.postExtraCharge(tenant, institution, student, new BigDecimal("125.00"),
                 "LIBRARY", "LIBRARY_FINE", source, actor);
 
-        verify(fees).postExtraCharge(tenant, institution, student, new BigDecimal("125.00"),
+        verify(fees, times(1)).postExtraCharge(tenant, institution, student, new BigDecimal("125.00"),
                 "LIBRARY", "LIBRARY_FINE", source, actor);
-        verify(fees, never()).postExtraCharge(tenant, institution, student, new BigDecimal("125.00"),
-                "LIBRARY", "LIBRARY_FINE", UUID.randomUUID(), actor);
     }
 }
