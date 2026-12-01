@@ -1390,6 +1390,8 @@ final class LifecycleApiScenario {
                     "Ensure the new student is actively enrolled in the source session and C15 can produce a student-by-student preview.",
                     "C4/C15 owners");
         JsonNode firstDecision = sections.get(0).path("students").get(0);
+        String previewDecision = text(firstDecision, "decision");
+        if (blank(previewDecision)) previewDecision = text(firstDecision, "outcome");
         String targetSection = text(firstDecision, "targetSectionId");
         if (blank(targetSection) && type.equals("COLLEGE"))
             return Outcome.fail(preview.statusCode(), "College year-end preview did not map Program Year 1 / Semester 2 to Program Year 2 / Semester 1; the preview returned no targetSectionId even though the next Program Year and Semester 1 section were created through C2.",
@@ -1445,7 +1447,15 @@ final class LifecycleApiScenario {
                 + promotionRunId + "/undo", tenantAdminToken, null, Map.of());
         if (undo.statusCode() >= 400 && undo.statusCode() < 500
                 && undo.body().toLowerCase().contains("attendance"))
-            return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; preview=PASS; applied=true; newYearAttendance=true; undoRefusedAfterAttendance=true; message=" + safe(undo.body()));
+            if (!"PROMOTE".equalsIgnoreCase(previewDecision))
+            return new Outcome("BLOCKED", undo.statusCode(),
+                    "promotionRunId=" + promotionRunId + "; previewDecision=" + previewDecision
+                            + "; applied=true; newYearAttendance=true; undoRefusedAfterAttendance=true",
+                    "School preview, apply and post-attendance undo refusal executed, but the only student decision was " + previewDecision
+                            + " because no published final result exists. PromotionPreviewService.resultOutcome requires app.result plus a PUBLISHED app.result_publication; the branch exposes no initial result-publication POST route.",
+                    "Provide the supported initial result publication workflow and a passing published final result, then rerun C11 to assert an actual PROMOTE decision.",
+                    "C15 result/promotion owner and C6 examination/results owner");
+        return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; previewDecision=PROMOTE; applied=true; newYearAttendance=true; undoRefusedAfterAttendance=true; message=" + safe(undo.body()));
         if (undo.statusCode() >= 200 && undo.statusCode() < 300)
             return Outcome.fail(undo.statusCode(), "Promotion undo succeeded even though new-year attendance exists.",
                     "Verify the C15 undo guard against target-session attendance records.", "C15 promotion owner");
@@ -1528,7 +1538,7 @@ final class LifecycleApiScenario {
             return Outcome.blocked(children.statusCode(), "No second unlinked student could be created or found to prove that the parent sees only their own child.",
                     "Provide a second student in the same tenant within the plan limit, then rerun the parent isolation step.", "C4 owner");
         if (childList.isArray()) for (JsonNode child : childList)
-            if (otherStudentId.equals(text(child, "studentId"))) otherChildVisible = true;
+            if (!studentId.equals(text(child, "studentId"))) otherChildVisible = true;
         HttpResponse<String> ownFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
                 + studentId + "/attendance", parentToken, null, Map.of());
         HttpResponse<String> otherFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
