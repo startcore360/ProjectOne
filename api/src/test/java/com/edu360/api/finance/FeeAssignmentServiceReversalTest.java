@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,7 +42,7 @@ class FeeAssignmentServiceReversalTest {
         UUID source = UUID.randomUUID();
         UUID reference = UUID.randomUUID();
         UUID actor = UUID.randomUUID();
-        String reversalNarrative = "C12_SOURCE_REVERSAL:LIBRARY_FINE:" + source + ":REFERENCE:" + reference;
+        UUID reversalLedgerId = UUID.nameUUIDFromBytes(("EDU360_C8_REVERSAL_V1:" + tenant + ":LIBRARY_FINE:" + source + ":" + reference).getBytes(StandardCharsets.UTF_8));
         AtomicInteger priorChecks = new AtomicInteger();
         AtomicInteger sourceChecks = new AtomicInteger();
 
@@ -57,7 +58,7 @@ class FeeAssignmentServiceReversalTest {
                                 "installmentStatus", status, "paidAmount", new BigDecimal("0.00"));
                     }
                     if (sql.contains("SELECT narrative")) {
-                        return priorChecks.incrementAndGet() == 1 ? null : Map.of("narrative", reversalNarrative);
+                        return priorChecks.incrementAndGet() == 1 ? null : Map.of("ledgerId", reversalLedgerId);
                     }
                     throw new AssertionError("Unexpected C8 reversal query");
                 });
