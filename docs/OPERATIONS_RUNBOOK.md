@@ -86,6 +86,29 @@ Exact drain time, orchestration commands, and service identifiers are **OPEN: ho
 5. Record counts, bytes, checksums, and failures without logging file names that may contain personal information.
 6. Confirm the file backup aligns with the database backup point so database references and objects can be restored consistently.
 
+## 7A. Malware scanner configuration and recovery
+
+The API already defines the `FileScanner` port and a ClamAV `clamd INSTREAM` adapter. Configure the approved production scanner through the deployment environment:
+
+- `FILES_SCANNER_CLAMAV_ENABLED=true`
+- `FILES_SCANNER_CLAMAV_HOST=[approved private scanner hostname]`
+- `FILES_SCANNER_CLAMAV_PORT=3310` (or the port selected by the scanner owner)
+- `FILES_SCANNER_CLAMAV_CONNECT_TIMEOUT_MS=2000`
+- `FILES_SCANNER_CLAMAV_READ_TIMEOUT_MS=10000`
+- `FILES_SCANNER_PENDING_RESCAN_DELAY_MS=30000`
+- Keep `files.allow-pending-download=false` in production.
+
+When the scanner is disabled or unavailable, the upload is stored with scan state PENDING. The API and C18 attachment guards must keep it hidden; the scheduled pending-file scan job retries until the scanner returns CLEAN. An infected result moves the file to quarantine. The community composer/gallery uploader tells the user that files are waiting for the virus check, explains that they remain hidden, and tells them to retry/contact the institution Admin.
+
+If pending files accumulate:
+1. Check scanner health, daemon logs, signature-update status, private network route, and the configured host/port.
+2. Do not enable pending downloads or manually mark files CLEAN.
+3. Restore scanner availability and confirm the retry job is processing pending files.
+4. Confirm a known-safe synthetic file reaches CLEAN and a scanner test sample is quarantined in the isolated test environment.
+5. Contact the Security and File Storage owners if scanning remains unavailable.
+
+**OPEN: scanner decision.** Security/Infrastructure must confirm whether the production service will be self-hosted ClamAV or an approved managed scanner, who patches/signature-updates it, capacity/size limits, network isolation, health monitoring, and the on-call owner. The adapter/configuration is written, not verified.
+
 ## 8. Restore procedure and drill
 
 **Never restore over production during a drill.** Use a throwaway database and isolated storage prefix/account.
