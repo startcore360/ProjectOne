@@ -3,6 +3,7 @@ package com.edu360.api.lifecycle;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -69,16 +70,16 @@ final class LifecycleApiScenario {
         step(12, "Take the first attendance register", List.of(5, 10), this::recordFirstAttendance);
         step(13, "Assign first student invoice and record payment checkout", List.of(11, 12), this::createFirstStudentInvoiceAndPayment);
         step(14, "Create, approve and publish the first notice", List.of(5), this::publishFirstNotice);
-        step(15, "Suspend tenant and prove tenant users receive a plain refusal", List.of(14), this::suspendTenantAndAssertRefusal);
+        step(15, "Suspend tenant and prove tenant users receive a plain refusal", List.of(5), this::suspendTenantAndAssertRefusal);
         step(16, "Renew tenant subscription", List.of(14), this::renewTenant);
-        step(17, "Reach the plan student limit and refuse the next student", List.of(7, 15), this::assertStudentPlanLimit);
+        step(17, "Reach the plan student limit and refuse the next student", List.of(5, 15), this::assertStudentPlanLimit);
         step(18, "Request export, require separate DPO approval and verify tenant-only export", List.of(15), this::requestAndApproveTenantExport);
         step(19, "Run payroll with a second approver and generate the staff payslip", List.of(5, 15), this::runPayrollWithSecondApprover);
         step(20, "Preview and apply year-end promotion; refuse undo after attendance", List.of(5, 12), this::runPromotionPreviewApplyAndUndo);
-        step(21, "Verify student and parent portal isolation and forged student ID refusal", List.of(7, 15), this::verifyStudentAndParentPortals);
+        step(21, "Verify student and parent portal isolation and forged student ID refusal", List.of(5), this::verifyStudentAndParentPortals);
         step(22, "Submit community post and approve it as a different person", List.of(5), this::submitAndApproveCommunityPost);
-        step(23, "Refuse transfer certificate while student dues remain", List.of(5, 11, 12), this::refuseTransferCertificateWithDues);
-        step(24, "Accrue library fine and verify one-time fee-account posting", List.of(5, 11), this::verifyLibraryFinePosting);
+        step(23, "Refuse transfer certificate while student dues remain", List.of(5, 12), this::refuseTransferCertificateWithDues);
+        step(24, "Accrue library fine and verify one-time fee-account posting", List.of(5), this::verifyLibraryFinePosting);
         writeFooter();
         assertTrue(results.stream().allMatch(r -> r.status.equals("PASS")),
                 "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/agent-progress/C11.md");
@@ -1304,6 +1305,9 @@ final class LifecycleApiScenario {
     }
 
     private Outcome verifyStudentAndParentPortals() throws Exception {
+        if (blank(studentToken) || blank(studentId))
+            return Outcome.blocked("The first student profile/login from step 7 is unavailable.",
+                    "Complete student creation and login before testing student/parent portal isolation.", "C4 owner");
         HttpResponse<String> studentAttendance = request("GET", "/api/tenants/" + tenantId + "/portal/student/attendance",
                 studentToken, null, Map.of());
         if (studentAttendance.statusCode() != 200) return httpOutcome(studentAttendance, "C4", "Student's own attendance portal read failed.");
@@ -1460,6 +1464,9 @@ final class LifecycleApiScenario {
     }
 
     private Outcome verifyLibraryFinePosting() throws Exception {
+        if (blank(studentUserId) || blank(studentToken))
+            return Outcome.blocked("The first student login is unavailable for library circulation and fee-ledger verification.",
+                    "Complete step 7 student onboarding first.", "C4 owner");
         HttpResponse<String> policy = request("GET", "/api/tenants/" + tenantId + "/library/fine-policy/member?institutionId="
                 + institutionId, tenantAdminToken, null, Map.of());
         if (policy.statusCode() != 200) return httpOutcome(policy, "C18", "Library member fine policy read failed.");
