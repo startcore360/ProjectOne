@@ -1,10 +1,13 @@
 package com.edu360.api.engagement;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -19,6 +22,24 @@ import org.springframework.transaction.PlatformTransactionManager;
 import com.edu360.api.tenant.TenantRepository;
 
 class EngagementDailyJobTest {
+    @Test
+    void disabledInstitutionSkipsAllDailyComputation() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        EngagementService engagement=mock(EngagementService.class);
+        EngagementDailyJob job=new EngagementDailyJob(mock(TenantRepository.class),jdbc,
+                engagement,mock(PlatformTransactionManager.class));
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID();
+        when(engagement.isEnabled(tenant,institution)).thenReturn(false);
+
+        boolean materialized=job.materializeIfEnabled(
+                new EngagementDailyJob.InstitutionZone(tenant,institution,"Asia/Kolkata"),
+                LocalDate.of(2026,11,30),ZoneId.of("Asia/Kolkata"),UUID.randomUUID());
+
+        assertFalse(materialized);
+        verify(engagement).isEnabled(tenant,institution);
+        verify(jdbc,never()).update(any(String.class),any(Object[].class));
+    }
+
     @Test
     void dailyMaterializerPreservesProtectedDaysAndBestStreaksAndIsIdempotent() {
         JdbcTemplate jdbc=mock(JdbcTemplate.class);
