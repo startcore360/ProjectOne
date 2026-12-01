@@ -24,7 +24,7 @@ function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="CO
   vi.mocked(institutionService.listInstitutions).mockResolvedValue({items:[{institutionId:"institution-1",institutionType,institutionName:"Institution"}]} as never);
   vi.mocked(communityApi.audiences).mockResolvedValue([{institutionId:"institution-1",kind:"INSTITUTION",targetId:null}]);
   vi.mocked(communityApi.feed).mockResolvedValue([{community_post_id:"post-1",author_user_id:"user-2",post_text:"Welcome back",status:"PUBLISHED",audience_kind:"INSTITUTION",audience_target_id:null,published_at:new Date().toISOString(),created_at:new Date().toISOString(),is_pinned:false,likes:2,comments:0}]);
-  vi.mocked(communityApi.events).mockResolvedValue(eventRows);\n  vi.mocked(communityApi.studentTagCandidates).mockResolvedValue([]);\n  vi.mocked(communityApi.eventStudentTagCandidates).mockResolvedValue([]);
+  vi.mocked(communityApi.events).mockResolvedValue(eventRows);
   vi.mocked(communityApi.moderation).mockResolvedValue([]);
   render(<Provider store={store}><MemoryRouter initialEntries={[initialEntry]}><CommunityPage/></MemoryRouter></Provider>);
 }
@@ -33,7 +33,8 @@ describe("CommunityPage",()=>{
   beforeEach(()=>{
     vi.clearAllMocks();
     vi.mocked(communityApi.studentTagCandidates).mockResolvedValue([]);
-    vi.mocked(communityApi.eventStudentTagCandidates).mockResolvedValue([]);\n    vi.mocked(communityApi.gallery).mockResolvedValue([]);
+    vi.mocked(communityApi.eventStudentTagCandidates).mockResolvedValue([]);
+    vi.mocked(communityApi.gallery).mockResolvedValue([]);
   });
 
   it("shows first name and class only, and disables tags without guardian consent",async()=>{
