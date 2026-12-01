@@ -1160,8 +1160,8 @@ final class LifecycleApiScenario {
         if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; payroll cannot be attempted.",
                 "Resolve step 16 reactivation before running payroll.", "C1 platform lifecycle owner");
         if (blank(teacherStaffId) || blank(teacherToken))
-            return Outcome.blocked("Teacher staff record, teacher token or independent Management approver token is unavailable.",
-                    "Complete steps 6 and 11 before payroll.", "C3 owner");
+            return Outcome.blocked("Teacher staff record or teacher token is unavailable.",
+                    "Complete step 6 teacher onboarding before payroll.", "C3 owner");
         Outcome principalReady = ensurePrincipalToken();
         if (!"PASS".equals(principalReady.status)) return principalReady;
         if (!blank(salaryApprovalRequestId)) {
@@ -1362,7 +1362,7 @@ final class LifecycleApiScenario {
                 studentToken, null, Map.of());
         if (studentTimetable.statusCode() != 200) return httpOutcome(studentTimetable, "C4", "Student's own timetable portal read failed.");
         String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
-        parentEmail = "c11-parent-" + suffix + "@example.test";
+        parentEmail = "c11-portal-parent-" + suffix + "@example.test";
         parentMobile = "+9198" + suffix.replaceAll("[^0-9]", "").substring(0, 8);
         if (parentMobile.length() < 12) parentMobile = "+919876543214";
         Map<String,Object> parent = new LinkedHashMap<>();
