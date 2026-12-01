@@ -44,15 +44,19 @@ class EngagementControllerTest {
     }
 
     @Test
-    void leadershipResponseContainsOnlyAggregateAndClassFields() {
-        var names=Arrays.stream(EngagementService.LeadershipSummary.class.getRecordComponents())
-                .map(RecordComponent::getName).toList();
-        assertFalse(names.stream().anyMatch(n->n.toLowerCase().contains("studentid")
-                || n.toLowerCase().contains("userid") || n.toLowerCase().contains("personname")
-                || n.toLowerCase().contains("rank")));
-        var classNames=Arrays.stream(EngagementService.ClassSummary.class.getRecordComponents())
-                .map(RecordComponent::getName).toList();
-        assertFalse(classNames.stream().anyMatch(n->n.toLowerCase().contains("student")
-                || n.toLowerCase().contains("teacher") || n.toLowerCase().contains("rank")));
+    void engagementResponsesContainNoPersonalNamesPhotosOrRankings() {
+        assertNoPersonalFields(EngagementService.StudentView.class);
+        assertNoPersonalFields(EngagementService.TeacherView.class);
+        assertNoPersonalFields(EngagementService.LeadershipSummary.class);
+        assertNoPersonalFields(EngagementService.ClassSummary.class);
+        assertNoPersonalFields(EngagementService.BadgeView.class);
+    }
+
+    private static void assertNoPersonalFields(Class<?> recordType) {
+        var names=Arrays.stream(recordType.getRecordComponents()).map(RecordComponent::getName)
+                .map(String::toLowerCase).toList();
+        assertFalse(names.stream().anyMatch(n->n.contains("studentid") || n.contains("userid")
+                || n.contains("personname") || n.contains("name") || n.contains("photo")
+                || n.contains("rank") || n.contains("leaderboard")));
     }
 }
