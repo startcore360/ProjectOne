@@ -267,7 +267,7 @@ public class EngagementService {
         List<UUID> enabledInstitutions=new ArrayList<>();
         for(UUID institutionId:institutionIds) {
             authorize(actor,tenantId,"ATTENDANCE_VIEW",institutionId);
-            authorize(actor,tenantId,"HOMEWORK_COMPLIANCE_VIEW",institutionId);
+            authorize(actor,tenantId,"REPORTS_VIEW",institutionId);
             authorize(actor,tenantId,"STAFF_RECORD_VIEW",institutionId);
             if(isEnabled(tenantId,institutionId)) enabledInstitutions.add(institutionId);
         }
