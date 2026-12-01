@@ -66,7 +66,11 @@ export default function GrievanceCaseManagementPage({mode}:Props){
  <HearingMinutesModal isOpen={minutesOpen} onClose={()=>setMinutesOpen(false)} onSave={n=>void minutes(n)} busy={busy}/>
  </main>;
 }
-function categoryLabel(value:string):string {\n const labels:Record<string,string>={GENERAL:"General concern",HARASSMENT:"Harassment",DISCRIMINATION:"Discrimination",ACADEMIC_MISCONDUCT:"Academic misconduct"};\n return labels[value]??"Other concern";\n}\nfunction statusLabel(value:string):string {
+function categoryLabel(value:string):string {
+ const labels:Record<string,string>={GENERAL:"General concern",HARASSMENT:"Harassment",DISCRIMINATION:"Discrimination",ACADEMIC_MISCONDUCT:"Academic misconduct"};
+ return labels[value]??"Other concern";
+}
+function statusLabel(value:string):string {
  const labels:Record<string,string>={SUBMITTED:"Submitted",UNDER_REVIEW:"Under review",ESCALATED:"Escalated",RESOLVED:"Resolved",DISMISSED:"Dismissed"};
  return labels[value]??"Case update";
 }
