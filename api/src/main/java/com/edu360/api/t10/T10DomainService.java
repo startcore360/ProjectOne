@@ -730,12 +730,12 @@ public class T10DomainService {
                     """,UUID.class,tenant,institution,row.get("borrower_user_id"));
                 if(feeAccountExtraChargePort==null) {
                     feePostingStatus="PENDING_C8_ADAPTER";
-                    message += " It has not been added to the student's fee account because C8 extra-charge posting is not connected. Ask your Admin to connect the C8 fee adapter or contact EDU 360 support from the Support page.";
+                    message += " It has not been added to the student's fee account because fee-account posting is not configured. Ask your Admin to connect the fee-account service or contact EDU 360 support from the Support page.";
                 } else {
                     feeAccountExtraChargePort.postExtraCharge(tenant,institution,studentProfileId,fine,
                             "LIBRARY","LIBRARY_FINE",fineId,p.userAccountId());
                     feePostingStatus="POSTED";
-                    message += " The fine was added to the student's fee account through C8.";
+                    message += " The fine was added to the student's fee account through the fee-account service.";
                 }
             } else {
                 feePostingStatus="NOT_APPLICABLE";
@@ -975,11 +975,11 @@ public class T10DomainService {
         if(linkedStudent!=null) {
             if(feeAccountExtraChargePort==null)
                 throw new BusinessRuleViolationException("TRANSPORT_CREDIT_ADAPTER_MISSING",
-                        "The transport allocation was not cancelled because its C8 fee credit could not be posted. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
+                        "The transport allocation was not cancelled because its fee reversal credit could not be posted. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
             creditPosted=feeAccountExtraChargePort.postReversalCredit(tenant,"TRANSPORT_STOP",allocationId,allocationId,p.userAccountId());
             if(!creditPosted)
                 throw new BusinessRuleViolationException("TRANSPORT_CREDIT_NOT_POSTED",
-                        "The transport allocation was not cancelled because its original C8 charge could not be found for reversal. Next: reconcile the fee link and retry. Contact the institution Accounts office.");
+                        "The transport allocation was not cancelled because its original fee charge could not be found for reversal. Next: reconcile the fee link and retry. Contact the institution Accounts office.");
         }
         int changed=jdbc.update("""
             UPDATE app.transport_allocation SET status='CANCELLED'
@@ -988,8 +988,8 @@ public class T10DomainService {
         if(changed!=1) throw new BusinessRuleViolationException("ALLOCATION_NOT_ACTIVE","Active transport allocation not found.");
         return Map.of("allocationId",allocationId,"status","CANCELLED",
                 "feeCreditStatus",linkedStudent==null?"NOT_APPLICABLE":"POSTED",
-                "message",creditPosted?"The transport allocation was cancelled as requested. Why: a linked C8 fee charge was reversed and its credit was posted. Next: review the student fee account; any amount already paid remains as account credit, not a refund. Contact the institution Accounts office if the balance is unexpected."
-                        :"The transport allocation was cancelled as requested. Why: no C8 fee charge was linked, so no reversal credit was required. Next: review the allocation status. Contact your institution Admin if a fee should have been linked.");
+                "message",creditPosted?"The transport allocation was cancelled as requested. Why: a linked fee charge was reversed and its credit was posted. Next: review the student fee account; any amount already paid remains as account credit, not a refund. Contact the institution Accounts office if the balance is unexpected."
+                        :"The transport allocation was cancelled as requested. Why: no fee charge was linked, so no reversal credit was required. Next: review the allocation status. Contact your institution Admin if a fee should have been linked.");
     }
     @Transactional
     public Map<String,Object> cancelTransportRoute(UUID tenant,TenantPrincipal p,UUID institution,UUID routeId) {
@@ -998,18 +998,18 @@ public class T10DomainService {
                 (rs,n)->rs.getObject(1,UUID.class),tenant,institution,routeId);
         if(!linkedAllocations.isEmpty()&&feeAccountExtraChargePort==null)
             throw new BusinessRuleViolationException("TRANSPORT_CREDIT_ADAPTER_MISSING",
-                    "The transport route was not cancelled because C8 credits could not be posted for its linked student charges. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
+                    "The transport route was not cancelled because fee reversal credits could not be posted for its linked student charges. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
         for(UUID allocation:linkedAllocations) {
             boolean posted=feeAccountExtraChargePort.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,p.userAccountId());
             if(!posted) throw new BusinessRuleViolationException("TRANSPORT_CREDIT_NOT_POSTED",
-                    "The transport route was not cancelled because a linked C8 charge could not be reversed. Next: reconcile the fee link and retry. Contact the institution Accounts office.");
+                    "The transport route was not cancelled because a linked fee charge could not be reversed. Next: reconcile the fee link and retry. Contact the institution Accounts office.");
         }
         int changed=jdbc.update("UPDATE app.transport_route SET active=false WHERE id=? AND tenant_id=? AND institution_id=? AND active=true",routeId,tenant,institution);
         if(changed!=1) throw new BusinessRuleViolationException("ROUTE_NOT_ACTIVE","Active transport route not found.");
         jdbc.update("UPDATE app.transport_allocation SET status='CANCELLED' WHERE route_id=? AND tenant_id=? AND institution_id=? AND status='ACTIVE'",routeId,tenant,institution);
         return Map.of("routeId",routeId,"status","CANCELLED","feeCreditsPosted",linkedAllocations.size(),
-                "message",linkedAllocations.isEmpty()?"The transport route was cancelled as requested. Why: no linked C8 charges required reversal credits. Next: review the route status. Contact your institution Admin if a fee should have been linked."
-                        :"The transport route was cancelled as requested and "+linkedAllocations.size()+" C8 reversal credit(s) were posted. Why: each linked allocation had a C8 fee charge. Next: review the affected student fee accounts; amounts already paid remain as account credits, not refunds. Contact the institution Accounts office if a balance is unexpected.");
+                "message",linkedAllocations.isEmpty()?"The transport route was cancelled as requested. Why: no linked fee charges required reversal credits. Next: review the route status. Contact your institution Admin if a fee should have been linked."
+                        :"The transport route was cancelled as requested and "+linkedAllocations.size()+" fee reversal credit(s) were posted. Why: each linked allocation had a fee charge. Next: review the affected student fee accounts; amounts already paid remain as account credits, not refunds. Contact the institution Accounts office if a balance is unexpected.");
     }
     @Transactional
     public Map<String,Object> createRoute(UUID tenant,TenantPrincipal p,TransportController.RouteRequest r) {
@@ -1070,7 +1070,7 @@ public class T10DomainService {
         String feeReference=(String)pickupStop.get("feeStructureReference");
         if(transportFee!=null&&transportFee.signum()>0&&(feeReference==null||feeReference.isBlank()))
             throw new BusinessRuleViolationException("TRANSPORT_FEE_STRUCTURE_REQUIRED",
-                    "Add the C8 fee-structure reference to this pickup stop before allocating a fee-paying student.");
+                    "Add the fee-structure reference to this pickup stop before allocating a fee-paying student.");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.transport_allocation
@@ -1089,12 +1089,12 @@ public class T10DomainService {
                 message += " No student fee account was charged because this passenger is not a student.";
             } else if(feeAccountExtraChargePort==null) {
                 feePostingStatus="PENDING_C8_ADAPTER";
-                message += " The stop fee has not been added to the student's fee account because C8 extra-charge posting is not connected. Ask your Admin to connect the C8 fee adapter or contact EDU 360 support from the Support page.";
+                message += " The stop fee has not been added to the student's fee account because fee-account posting is not configured. Ask your Admin to connect the fee-account service or contact EDU 360 support from the Support page.";
             } else {
                 feeAccountExtraChargePort.postExtraCharge(tenant,r.institutionId(),
                         studentProfileId,transportFee,feeReference,"TRANSPORT_STOP",id,p.userAccountId());
                 feePostingStatus="POSTED";
-                message += " The stop fee was added to the student's fee account through C8.";
+                message += " The stop fee was added to the student's fee account through the fee-account service.";
             }
         }
         return Map.of("allocationId",id,"status","ACTIVE","feePostingStatus",feePostingStatus,"message",message);
@@ -1142,7 +1142,7 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
         String decisionReason=approvalRemark==null||approvalRemark.isBlank()
             ?(approved?"Approved through the PO-T04 fee concession approval action.":"Rejected through the approval inbox.")
             :approvalRemark.trim();
-        String creditOutcome="No C8 credit was posted because the waiver was rejected.";
+        String creditOutcome="No fee credit was posted because the waiver was rejected.";
         if(approved) {
             Map<String,Object> fine=jdbc.query("""
                 SELECT f.amount,f.amount_paid,f.waived_amount,c.borrower_role
@@ -1161,9 +1161,9 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
                 if(feeAccountExtraChargePort==null || !feeAccountExtraChargePort.postReversalCredit(
                         tenant,"LIBRARY_FINE",fineId,waiverId,actor)) {
                     throw new BusinessRuleViolationException("LIBRARY_FINE_CREDIT_NOT_POSTED",
-                            "The library fine waiver was not approved because its C8 reversal credit could not be posted. Next: reconcile the original fee charge and C8 adapter, then retry approval. Contact the institution Accounts office.");
+                            "The library fine waiver was not approved because its fee reversal credit could not be posted. Next: reconcile the original fee charge and fee-account service, then retry approval. Contact the institution Accounts office.");
                 }
-                creditOutcome="The linked student C8 reversal credit was posted.";
+                creditOutcome="The linked student fee reversal credit was posted.";
             } else if("STAFF".equalsIgnoreCase(borrowerRole)) {
                 creditOutcome="No student fee credit was required because the borrower is staff.";
             } else {
