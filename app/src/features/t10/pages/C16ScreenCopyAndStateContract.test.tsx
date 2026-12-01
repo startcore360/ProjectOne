@@ -18,7 +18,8 @@ describe("C16 screen copy and state contract", () => {
     const source = readFileSync(resolve(process.cwd(), path), "utf8");
     expect(source).toMatch(/Loading|loading|Spinner|busy/);
     expect(source).toMatch(/No .*|EmptyState|length\s*===\s*0/);
-    expect(source).toMatch(/error|Error|role="alert"|tone="danger"/);\n    expect(source).toMatch(/required|validation|setError|invalid/i);
+    expect(source).toMatch(/error|Error|role="alert"|tone="danger"/);
+    expect(source).toMatch(/required|validation|setError|invalid/i);
     expect(source).toMatch(/can[A-Z]|actions\\.includes|allowedActions/);
     expect(source).toMatch(/notice|Notice|role="status"|success|Success/);
     expect(source).toMatch(/var\(--color-/);
