@@ -1269,23 +1269,23 @@ final class LifecycleApiScenario {
                             "sectionName", "A", "capacity", 30)), Map.of());
             if (nextSection.statusCode() != 201) return httpOutcome(nextSection, "C2", "Next class section creation failed.");
         } else {
-            HttpResponse<String> sameSemesterSection = request("POST", "/api/tenants/" + tenantId + "/institutions/"
-                    + institutionId + "/sections", tenantAdminToken,
-                    JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "semesterId", semesterId,
-                            "sectionName", "C11-A", "capacity", 30)), Map.of());
-            if (sameSemesterSection.statusCode() != 201) return httpOutcome(sameSemesterSection, "C2", "Next-year same-semester section creation failed.");
-            HttpResponse<String> nextSemester = request("POST", "/api/tenants/" + tenantId + "/institutions/" + institutionId + "/program-years/"
-                    + programYearId + "/semesters", tenantAdminToken,
-                    JSON.writeValueAsString(Map.of("semesterNumber", 2, "label", "Semester 2",
+            HttpResponse<String> nextProgramYear = request("POST", "/api/tenants/" + tenantId + "/institutions/"
+                    + institutionId + "/programs/" + programId + "/years", tenantAdminToken,
+                    JSON.writeValueAsString(Map.of("yearNumber", 2, "label", "Year 2")), Map.of());
+            if (nextProgramYear.statusCode() != 201) return httpOutcome(nextProgramYear, "C2", "Next college Program Year creation failed.");
+            String nextProgramYearId = text(JSON.readTree(nextProgramYear.body()), "programYearId");
+            HttpResponse<String> nextSemester = request("POST", "/api/tenants/" + tenantId + "/institutions/" + institutionId
+                    + "/program-years/" + nextProgramYearId + "/semesters", tenantAdminToken,
+                    JSON.writeValueAsString(Map.of("semesterNumber", 1, "label", "Semester 1",
                             "startDate", LocalDate.now().plusDays(366).toString(),
                             "endDate", LocalDate.now().plusDays(548).toString())), Map.of());
-            if (nextSemester.statusCode() != 201) return httpOutcome(nextSemester, "C2", "Next college semester creation failed.");
+            if (nextSemester.statusCode() != 201) return httpOutcome(nextSemester, "C2", "Next Program Year Semester 1 creation failed.");
             String nextSemesterId = text(JSON.readTree(nextSemester.body()), "semesterId");
             HttpResponse<String> nextSection = request("POST", "/api/tenants/" + tenantId + "/institutions/"
                     + institutionId + "/sections", tenantAdminToken,
                     JSON.writeValueAsString(Map.of("academicSessionId", nextSessionId, "semesterId", nextSemesterId,
                             "sectionName", "C11-A", "capacity", 30)), Map.of());
-            if (nextSection.statusCode() != 201) return httpOutcome(nextSection, "C2", "Next semester section creation failed.");
+            if (nextSection.statusCode() != 201) return httpOutcome(nextSection, "C2", "Next Program Year section creation failed.");
         }
         HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/promotion-runs",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
@@ -1305,8 +1305,11 @@ final class LifecycleApiScenario {
                     "C4/C15 owners");
         JsonNode firstDecision = sections.get(0).path("students").get(0);
         String targetSection = text(firstDecision, "targetSectionId");
+        if (blank(targetSection) && type.equals("COLLEGE"))
+            return Outcome.fail(preview.statusCode(), "College year-end preview did not map Program Year 1 / Semester 2 to Program Year 2 / Semester 1; the preview returned no targetSectionId even though the next Program Year and Semester 1 section were created through C2.",
+                    "Implement the C15 college program-year rollover mapping; C11 does not alter C15 production logic.", "C15 promotion owner and C2 structure owner");
         if (blank(targetSection)) return Outcome.blocked(preview.statusCode(),
-                "Promotion preview has no targetSectionId. The next-year section may not match the promotion engine's same-class/next-class or same-semester/next-semester placement rule.",
+                "Promotion preview has no targetSectionId. The next-year section may not match the promotion engine's same-class/next-class placement rule.",
                 "Check C2 target-year section mapping and the C15 preview placement result before applying.", "C2/C15 owners");
         HttpResponse<String> submitted = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
                 + promotionRunId + "/submission", tenantAdminToken, null, Map.of());
