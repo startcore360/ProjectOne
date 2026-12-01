@@ -69,7 +69,4 @@ ALTER TABLE app.certificate_request
 ALTER TABLE app.certificate_request
  ADD CONSTRAINT ck_certificate_request_withdrawal_applied
  CHECK ((withdrawal_applied_by_user_id IS NULL) = (withdrawal_applied_at IS NULL));
-ALTER TABLE app.certificate_request DROP CONSTRAINT IF EXISTS ck_certificate_request_requester_kind;
-ALTER TABLE app.certificate_request ADD CONSTRAINT ck_certificate_request_requester_kind
- CHECK (requester_kind IN ('STUDENT_SELF','SCHOOL_PARENT','INSTITUTION_ADMIN'));
 COMMIT;

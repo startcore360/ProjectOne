@@ -283,7 +283,7 @@ BEGIN
    AND s.institution_id=NEW.institution_id AND s.status='ACTIVE'
    AND position(lower(s.full_name) in lower(NEW.post_text))>0
  ) THEN
-  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: the institution-wide post was not published because it contains an active student's full name. Next: remove the name or narrow the audience to an approved class/section. Contact your institution Admin if the restriction appears incorrect's full name. Next: remove the student's full name and resubmit. Contact your institution Admin if you need help'
+  RAISE EXCEPTION 'PUBLIC_STUDENT_NAME_PROHIBITED: the institution-wide post was not published because it contains an active student''s full name. Next: remove the name or narrow the audience to an approved class/section. Contact your institution Admin if the restriction appears incorrect.'
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -386,7 +386,7 @@ CREATE TRIGGER trg_community_resolve_post_queue AFTER UPDATE OF status ON app.co
  FOR EACH ROW EXECUTE FUNCTION app.fn_community_resolve_post_queue();
 
 CREATE OR REPLACE FUNCTION app.fn_community_public_student_name_comment_guard()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=app,pg_temp AS $$
 DECLARE v_audience_kind text;
 BEGIN
  IF TG_OP='UPDATE' AND NEW.comment_text IS NOT DISTINCT FROM OLD.comment_text AND NEW.status IS NOT DISTINCT FROM OLD.status THEN RETURN NEW; END IF;
@@ -402,7 +402,7 @@ BEGIN
    USING ERRCODE='23514';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER trg_community_public_student_name_comment_guard BEFORE INSERT OR UPDATE
  ON app.community_comment FOR EACH ROW EXECUTE FUNCTION app.fn_community_public_student_name_comment_guard();
 

@@ -93,6 +93,17 @@ function Run-Sql($file) {
             return
         }
     }
+    # Migrations numbered 76 and up were written one-shot (several cannot be applied twice, for example
+    # CREATE POLICY without a drop). So they are recorded here once applied and skipped afterwards, which
+    # keeps dev-up safe to run every day. Older files stay idempotent and run every time, as before.
+    $migrationNumber = 0
+    if ($file -match '^(\d+)') { $migrationNumber = [int]$Matches[1] }
+    $trackApplied = $migrationNumber -ge 76
+    if ($trackApplied) {
+        docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -q -c "CREATE TABLE IF NOT EXISTS public.edu360_applied_sql (file_name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())" | Out-Null
+        $already = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT 1 FROM public.edu360_applied_sql WHERE file_name='$file'"
+        if ($already -and $already.ToString().Trim() -eq "1") { return }
+    }
     docker cp (Join-Path $root "sql\$file") "${container}:$target" | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Copying sql\$file into the Postgres container failed (docker exit code $LASTEXITCODE)."
@@ -102,6 +113,9 @@ function Run-Sql($file) {
     docker exec $container rm -f $target | Out-Null
     if ($psqlExit -ne 0) {
         throw "Applying sql\$file to edu360db failed (psql exit code $psqlExit)."
+    }
+    if ($trackApplied) {
+        docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -q -c "INSERT INTO public.edu360_applied_sql(file_name) VALUES ('$file') ON CONFLICT DO NOTHING" | Out-Null
     }
 }
 

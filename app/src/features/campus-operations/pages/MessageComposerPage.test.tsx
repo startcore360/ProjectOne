@@ -1,0 +1,48 @@
+import { describe,it,expect,vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import MessageComposerPage from "./MessageComposerPage";
+const mockState = vi.hoisted(() => ({ auth: { user: { tenantId: "tenant-1" } }, institutionType: "SCHOOL", tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["MESSAGE_SEND","DELIVERY_FAILURES_VIEW"] } } }));
+vi.mock("../../../store/hooks",()=>({useAppSelector:(fn:(state:typeof mockState)=>unknown)=>fn(mockState)}));
+vi.mock("../api/campusOperationsApi",()=>({campusOperationsApi:{dispatch:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER",message:"Messages are saved but not sent yet. Ask your Admin to connect a provider."}),dispatchGroup:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER"}),dispatchHistory:vi.fn().mockResolvedValue([]),messageTemplates:vi.fn().mockResolvedValue([{id:"template-1",template_code:"PARENT_UPDATE",channel:"IN_APP",subject:null,body:"Hello {{child_name}}"}]),messageAudiences:vi.fn().mockResolvedValue([{value:"class-1",label:"Grade 7"}]),saveMessageTemplate:vi.fn().mockResolvedValue({status:"SAVED"})}}));
+vi.mock("../../user-management/api/userManagementService",()=>({userManagementService:{listUsers:vi.fn().mockResolvedValue({data:{users:[{userAccountId:"user-1",displayName:"Parent One",email:"parent@example.test",userType:"PARENT"}]}})}}));
+vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "inst-1"}));
+vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn().mockImplementation(async()=>({items:[{institutionId:"inst-1",institutionType:mockState.institutionType}]}))}}));
+describe("MessageComposerPage",()=>{
+  it("shows composer and empty dispatch history",async()=>{
+    render(<MessageComposerPage/>);
+    expect(screen.getByText("Communications & Dispatch")).toBeInTheDocument();
+    expect(await screen.findByText("No dispatch attempts recorded for this institution.")).toBeInTheDocument();
+  });
+  it("offers parent and staff group targeting with saved templates",async()=>{
+    render(<MessageComposerPage/>);
+    fireEvent.change(screen.getByLabelText("Message type"),{target:{value:"GROUP"}});
+    expect(await screen.findByText("Grade 7")).toBeInTheDocument();
+    expect(screen.getByLabelText("Send to")).toBeInTheDocument();
+    expect(screen.getByLabelText("Message template")).toBeInTheDocument();
+    expect(screen.getByText("Create or update a template")).toBeInTheDocument();
+  });
+  it("uses Class and Section scope choices for a school",async()=>{
+    mockState.institutionType="SCHOOL";
+    render(<MessageComposerPage/>);
+    fireEvent.change(screen.getByLabelText("Message type"),{target:{value:"GROUP"}});
+    expect(await screen.findByRole("option",{name:"Class"})).toBeInTheDocument();
+    expect(screen.getByRole("option",{name:"Section"})).toBeInTheDocument();
+    expect(screen.queryByRole("option",{name:"Program"})).not.toBeInTheDocument();
+  });
+  it("uses Program and Semester scope choices for a college",async()=>{
+    mockState.institutionType="COLLEGE";
+    render(<MessageComposerPage/>);
+    fireEvent.change(screen.getByLabelText("Message type"),{target:{value:"GROUP"}});
+    expect(await screen.findByRole("option",{name:"Program"})).toBeInTheDocument();
+    expect(screen.getByRole("option",{name:"Semester"})).toBeInTheDocument();
+    expect(screen.queryByRole("option",{name:"Class"})).not.toBeInTheDocument();
+  });
+  it("clearly says a message is saved but not sent when no provider is configured",async()=>{
+    render(<MessageComposerPage/>);
+    fireEvent.change(await screen.findByLabelText("Recipient *"),{target:{value:"user-1"}});
+    fireEvent.change(screen.getByLabelText("Message *"),{target:{value:"Term update"}});
+    fireEvent.click(screen.getByRole("button",{name:"Queue dispatch"}));
+    expect(await screen.findByText("Messages are saved but not sent yet. Ask your Admin to connect a provider.")).toBeInTheDocument();
+    expect(screen.queryByText(/Dispatch queued:/)).not.toBeInTheDocument();
+  });
+});

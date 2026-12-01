@@ -31,7 +31,7 @@ the message shows in a generic banner, no field turns red, no inline text under 
 `institution-admin/pages/StaffRecordsPage.tsx:411-412` ·
 `institution-admin/pages/TenantSupportPage.tsx:154` ·
 `staff/pages/StaffAppraisalPage.tsx:145` ·
-`t10/pages/MessageComposerPage.tsx:60` ·
+`campus-operations/pages/MessageComposerPage.tsx:60` ·
 `platform/components/observability/AuditLogView.tsx:164,168` ·
 `support/SupportSessionDashboard.tsx:139`.
 **Excluded, already correct as free text — do not touch:** any "National ID last 4 digits"/Aadhaar
@@ -149,7 +149,7 @@ ITEM 2 — Raw-UUID fields that must become pickers (19 confirmed instances — 
     - institution-admin/pages/StaffRecordsPage.tsx:411 (Institution ID), :412 (Department ID)
     - institution-admin/pages/TenantSupportPage.tsx:154 (Institution ID)
     - staff/pages/StaffAppraisalPage.tsx:145 (Academic year ID)
-    - t10/pages/MessageComposerPage.tsx:60 (Recipient user ID) — picker should search by name,
+    - campus-operations/pages/MessageComposerPage.tsx:60 (Recipient user ID) — picker should search by name,
       not show a UUID at all once resolved
     - platform/components/observability/AuditLogView.tsx:164 (Tenant ID), :168 (Actor user ID)
       — platform-side, picker searches tenant name / user display name

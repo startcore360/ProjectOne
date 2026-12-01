@@ -38,11 +38,11 @@ const CommunityPage = lazy(() => import("../features/community/pages/CommunityPa
 const RoleDashboardPage = lazy(() => import("../features/role-previews/RoleDashboardPage"));
 const ProfilePage = lazy(() => import("../features/profile/pages/ProfilePage"));
 const SelfServicePage = lazy(() => import("../features/self-service/pages/SelfServicePage"));
-const NoticeBulletinPage = lazy(() => import("../features/t10/pages/NoticeBulletinPage"));
-const MessageComposerPage = lazy(() => import("../features/t10/pages/MessageComposerPage"));
-const LibraryCatalogPage = lazy(() => import("../features/t10/pages/LibraryCatalogPage"));
-const TransportRoutePage = lazy(() => import("../features/t10/pages/TransportRoutePage"));
-const ExecutiveDashboardPage = lazy(() => import("../features/t10/pages/ExecutiveDashboardPage"));
+const NoticeBulletinPage = lazy(() => import("../features/campus-operations/pages/NoticeBulletinPage"));
+const MessageComposerPage = lazy(() => import("../features/campus-operations/pages/MessageComposerPage"));
+const LibraryCatalogPage = lazy(() => import("../features/campus-operations/pages/LibraryCatalogPage"));
+const TransportRoutePage = lazy(() => import("../features/campus-operations/pages/TransportRoutePage"));
+const ExecutiveDashboardPage = lazy(() => import("../features/campus-operations/pages/ExecutiveDashboardPage"));
 const SessionsPage = lazy(() => import("../features/sessions/pages/SessionsPage"));
 const FeeStructureManagementPage = lazy(() => import("../features/finance/pages/FeeStructureManagementPage"));
 const StudentFeeInvoicesPage = lazy(() => import("../features/finance/pages/StudentFeeInvoicesPage"));

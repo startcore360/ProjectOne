@@ -1877,7 +1877,7 @@ final class LifecycleApiScenario {
         if (fineRows.isArray()) for (JsonNode fine : fineRows)
             if (libraryCirculationId.equals(text(fine, "circulation_id"))) libraryFineId = text(fine, "id");
         if (blank(libraryFineId)) return Outcome.fail(fines.statusCode(), "Return response assessed a fine but no fine register row exists for the circulation.",
-                "Check T10DomainService.returnBook fine insert and libraryFines query.", "C18 owner");
+                "Check CampusOperationsService.returnBook fine insert and libraryFines query.", "C18 owner");
         if (!"POSTED".equalsIgnoreCase(feePostingStatus))
             return Outcome.blocked(returned.statusCode(), "The library fine exists but the return response did not report C8 fee posting. feePostingStatus=" + feePostingStatus,
                     "Verify C8FeeAccountExtraChargeAdapter and student fee-account mapping.", "C8/C18 owners");
