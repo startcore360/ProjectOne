@@ -197,13 +197,19 @@ public class FeeAssignmentService {
                     "A positive assessed charge and supported source record are required.");
         }
         String sourceKey = sourceType + ":" + sourceId;
+        String legacyNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
+        String chargeNarrative = "LIBRARY_FINE".equals(sourceType) ? "Library fine charge" : "Transport stop charge";
+        UUID installmentId = UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
-                + ":" + sourceKey + "', 0))");
-        String narrative = "C16_EXTRA_CHARGE:" + sourceKey;
-        UUID existing = jdbc.query("SELECT student_installment_id FROM app.ledger_entry "
-                + "WHERE tenant_id=:tenantId AND narrative=:narrative AND entry_type IN ('CHARGE','LATE_FEE') "
-                + "ORDER BY created_at LIMIT 1",
-                new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("narrative", narrative),
+                + ":" + installmentId + "', 0))");
+        UUID existing = jdbc.query("""
+                SELECT student_installment_id FROM app.ledger_entry
+                 WHERE tenant_id=:tenantId AND entry_type IN ('CHARGE','LATE_FEE')
+                   AND (student_installment_id=:installmentId OR narrative=:legacyNarrative)
+                 ORDER BY created_at LIMIT 1
+                """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                        .addValue("installmentId", installmentId).addValue("legacyNarrative", legacyNarrative),
                 rs -> rs.next() ? rs.getObject(1, UUID.class) : null);
         if (existing != null) {
             if ("TRANSPORT_STOP".equals(sourceType)) {
@@ -256,7 +262,6 @@ public class FeeAssignmentService {
             throw new BusinessRuleViolationException("FEE_EXTRA_CHARGE_STRUCTURE_NOT_FOUND",
                     "No active C8 fee assignment and matching fee head could be found for this student. Configure the relevant fee structure and contact the institution Accounts office.");
         }
-        UUID installmentId = UUID.randomUUID();
         int installmentNo = jdbc.queryForObject("""
             SELECT COALESCE(MAX(installment_no),0)+1 FROM app.student_installment
              WHERE tenant_id=:tenantId AND fee_assignment_id=:assignmentId
@@ -291,7 +296,7 @@ public class FeeAssignmentService {
                 .addValue("sessionId", assignment.get("sessionId"))
                 .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
                 .addValue("amount", amount).addValue("feeHeadId", assignment.get("feeHeadId"))
-                .addValue("installmentId", installmentId).addValue("narrative", narrative)
+                .addValue("installmentId", installmentId).addValue("narrative", chargeNarrative)
                 .addValue("actorId", actorUserId));
         if ("TRANSPORT_STOP".equals(sourceType)) {
             jdbc.update("""
@@ -307,7 +312,7 @@ public class FeeAssignmentService {
                     .addValue("installmentId", installmentId).addValue("actorId", actorUserId));
         }
         audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
-                "C8 extra charge posted for source " + sourceKey + ".");
+                "A " + ("LIBRARY_FINE".equals(sourceType) ? "library fine" : "transport stop") + " charge was posted to the student fee account.");
         return installmentId;
     }
 
@@ -325,6 +330,8 @@ public class FeeAssignmentService {
         }
         String sourceKey = sourceType + ":" + sourceId;
         String sourceNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
+        UUID sourceInstallmentId = UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
         UUID reversalLedgerId = UUID.nameUUIDFromBytes(("EDU360_C8_REVERSAL_V1:" + tenantId + ":"
                 + sourceType + ":" + sourceId + ":" + referenceId)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -343,7 +350,8 @@ public class FeeAssignmentService {
                 AND si.student_installment_id=le.student_installment_id
               LEFT JOIN app.v_fee_invoice invoice ON invoice.tenant_id=si.tenant_id
                 AND invoice.student_installment_id=si.student_installment_id
-             WHERE le.tenant_id=:tenantId AND le.narrative=:narrative AND le.entry_type='CHARGE'
+             WHERE le.tenant_id=:tenantId AND le.entry_type='CHARGE'
+               AND (le.student_installment_id=:installmentId OR le.narrative=:narrative)
              ORDER BY le.created_at LIMIT 1 FOR UPDATE OF le,si
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("narrative", sourceNarrative), rs -> {
