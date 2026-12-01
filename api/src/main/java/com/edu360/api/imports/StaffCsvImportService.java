@@ -18,6 +18,7 @@ import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.files.FileObject;
 import com.edu360.api.files.FileObjectId;
 import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.FileScanner;
 import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.imports.dto.ImportJobResponse;
 import com.edu360.api.imports.dto.ImportRowErrorResponse;
@@ -41,13 +42,14 @@ public class StaffCsvImportService {
     private final StaffCsvRowValidator validator;
     private final StaffBulkImportExecutor executor;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final FileScanner scanner;
 
     public StaffCsvImportService(ImportJobRepository jobs, ImportRowErrorRepository errors,
             FileObjectRepository files, LocalFileStorage storage, PermissionEvaluatorService permissions,
             StaffCsvRowValidator validator, StaffBulkImportExecutor executor,
-            org.springframework.jdbc.core.JdbcTemplate jdbc) {
+            org.springframework.jdbc.core.JdbcTemplate jdbc, FileScanner scanner) {
         this.jobs=jobs;this.errors=errors;this.files=files;this.storage=storage;this.permissions=permissions;
-        this.validator=validator;this.executor=executor;this.jdbc=jdbc;
+        this.validator=validator;this.executor=executor;this.jdbc=jdbc;this.scanner=scanner;
     }
 
     public ImportTemplateResponse template(RbacPrincipal actor, UUID institutionId) {
@@ -69,6 +71,11 @@ public class StaffCsvImportService {
         authorize(actor,institutionId);
         if(csvContent==null||csvContent.isBlank()) throw new BusinessRuleViolationException("EMPTY_IMPORT_FILE",
                 "Choose a staff CSV file before checking it. If you need a template, download it first.");
+        FileScanner.ScanResult scanResult=scanner.scan(csvContent.getBytes(StandardCharsets.UTF_8));
+        if(scanResult==FileScanner.ScanResult.PENDING) throw new BusinessRuleViolationException("FILE_SCAN_PENDING",
+                "Files are waiting for the virus check. The import has not started. Wait for the check and try again; contact your institution Admin if the message continues.");
+        if(scanResult==FileScanner.ScanResult.INFECTED) throw new BusinessRuleViolationException("FILE_INFECTED",
+                "The file was blocked because the virus check found a threat. Do not upload it again; contact your institution Admin.");
         List<List<String>> parsed=parse(csvContent);
         if(parsed.size()<2) throw new BusinessRuleViolationException("EMPTY_IMPORT_FILE",
                 "The CSV must contain the staff template header and at least one staff row.");
