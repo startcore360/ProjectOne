@@ -72,11 +72,9 @@ public final class DispatchCommunityMessageAdapter implements CommunityMessagePo
                     .getBytes(StandardCharsets.UTF_8));
             Timestamp startsAt = (Timestamp) event.get("startsAt");
             String body = "EVENT_REMINDER".equals(notificationKind)
-                    ? "Reminder: " + event.get("title") + " is scheduled for " + startsAt
-                        + " at " + event.get("place") + ". Open Community to review the event details."
-                    : "Your waiting-list place is now confirmed for " + event.get("title")
-                        + ", scheduled for " + startsAt + " at " + event.get("place")
-                        + ". Open Community to review the event details.";
+                    ? "Your event reminder was created for " + event.get("title") + ", scheduled for " + startsAt
+                        + " at " + event.get("place") + ". Why: you are confirmed for this event. Next: open Community to review the details and attend. Contact your institution Admin if this reminder is incorrect."
+                    : "Your waiting-list place for " + event.get("title") + " is now confirmed. Why: a place became available and your RSVP was promoted. Next: open Community to review the event details. Contact your institution Admin if this update is incorrect.";
             jdbc.update("""
                 INSERT INTO app.communication_campaign
                   (id,tenant_id,institution_id,name,target_roles_json,channels_json,status,created_by)
