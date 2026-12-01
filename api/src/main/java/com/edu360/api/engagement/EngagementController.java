@@ -67,6 +67,14 @@ public class EngagementController {
         return ResponseEntity.noContent().build();
     }
 
+    @PutMapping("/programs/{programId}/semesters/{semesterId}/goal")
+    public ResponseEntity<Void> saveProgramSemesterGoal(@PathVariable UUID tenantId,
+            @PathVariable UUID programId,@PathVariable UUID semesterId,
+            @RequestBody EngagementService.ClassGoalRequest request,Authentication auth) {
+        service.saveProgramSemesterGoal(tenantId,principal(auth,tenantId),programId,semesterId,request);
+        return ResponseEntity.noContent().build();
+    }
+
     private static TenantPrincipal principal(Authentication auth,UUID tenantId) {
         if(auth==null || !(auth.getPrincipal() instanceof TenantPrincipal actor))
             throw new UnauthorizedException("A signed-in tenant account is required.");
