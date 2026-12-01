@@ -900,7 +900,7 @@ final class LifecycleApiScenario {
                     "Complete student enrolment in step 7 before taking attendance.", "C4/C6 owners");
         List<Map<String,Object>> entries = new ArrayList<>();
         for (JsonNode row : rows) {
-            String id = text(row, "enrollmentId");
+            String id = text(row, "enrollment_id");
             if (!blank(id)) {
                 if (enrollmentId == null) enrollmentId = id;
                 entries.add(Map.of("enrollmentId", id, "status", "PRESENT"));
@@ -1451,8 +1451,8 @@ final class LifecycleApiScenario {
         JsonNode rosterRows = JSON.readTree(roster.body());
         String promotedEnrollmentId = null;
         if (rosterRows.isArray()) for (JsonNode row : rosterRows) {
-            if (studentId.equals(text(row, "studentProfileId"))) {
-                promotedEnrollmentId = text(row, "enrollmentId");
+            if (studentId.equals(text(row, "student_profile_id"))) {
+                promotedEnrollmentId = text(row, "enrollment_id");
                 break;
             }
         }
@@ -1491,7 +1491,7 @@ final class LifecycleApiScenario {
         boolean remainsPromoted = false;
         JsonNode afterRows = JSON.readTree(rosterAfterUndo.body());
         if (afterRows.isArray()) for (JsonNode row : afterRows)
-            if (studentId.equals(text(row, "studentProfileId"))) remainsPromoted = true;
+            if (studentId.equals(text(row, "student_profile_id"))) remainsPromoted = true;
         if (!remainsPromoted)
             return Outcome.fail(rosterAfterUndo.statusCode(), "The C11 student's target enrollment disappeared after the undo attempt.",
                     "Check C15 PromotionStudentTransactionService undo guard and target-session attendance enforcement.",
