@@ -988,7 +988,7 @@ public class T10DomainService {
         if(changed!=1) throw new BusinessRuleViolationException("ALLOCATION_NOT_ACTIVE","Active transport allocation not found.");
         return Map.of("allocationId",allocationId,"status","CANCELLED",
                 "feeCreditStatus",linkedStudent==null?"NOT_APPLICABLE":"POSTED",
-                "message",creditPosted?"The transport allocation was cancelled as requested. Why: a linked fee charge was reversed and its credit was posted. Next: review the student fee account; any amount already paid remains as account credit, not a refund. Contact the institution Accounts office if the balance is unexpected."
+                "message",creditPosted?"The transport allocation was cancelled as requested. Why: its linked C8 charge was reversed and the unpaid installment was cancelled. Next: review the student fee account and confirm the invoice is closed. Contact the institution Accounts office if the balance is unexpected."
                         :"The transport allocation was cancelled as requested. Why: no fee charge was linked, so no reversal credit was required. Next: review the allocation status. Contact your institution Admin if a fee should have been linked.");
     }
     @Transactional
@@ -1009,7 +1009,7 @@ public class T10DomainService {
         jdbc.update("UPDATE app.transport_allocation SET status='CANCELLED' WHERE route_id=? AND tenant_id=? AND institution_id=? AND status='ACTIVE'",routeId,tenant,institution);
         return Map.of("routeId",routeId,"status","CANCELLED","feeCreditsPosted",linkedAllocations.size(),
                 "message",linkedAllocations.isEmpty()?"The transport route was cancelled as requested. Why: no linked fee charges required reversal credits. Next: review the route status. Contact your institution Admin if a fee should have been linked."
-                        :"The transport route was cancelled as requested and "+linkedAllocations.size()+" fee reversal credit(s) were posted. Why: each linked allocation had a fee charge. Next: review the affected student fee accounts; amounts already paid remain as account credits, not refunds. Contact the institution Accounts office if a balance is unexpected.");
+                        :"The transport route was cancelled as requested and "+linkedAllocations.size()+" C8 reversal credit(s) were posted. Why: each linked unpaid installment was reversed and cancelled. Next: review the affected student fee accounts and confirm the invoices are closed. Contact the institution Accounts office if a balance is unexpected.");
     }
     @Transactional
     public Map<String,Object> createRoute(UUID tenant,TenantPrincipal p,TransportController.RouteRequest r) {
