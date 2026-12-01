@@ -418,7 +418,7 @@ public class EngagementDailyJob {
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
              WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND sub.status='GRADED'
                AND (sub.graded_at AT TIME ZONE ?)::date=?
-             GROUP BY a.created_by_user_id
+             GROUP BY sub.graded_by_user_id
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
             """,tenant,institution,day,tenant,institution,timezone,day);
     }
