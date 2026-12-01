@@ -9,10 +9,10 @@ The API now emits the following log events. Log aggregation should parse the `ev
 | Event | Fields | Purpose |
 |---|---|---|
 | `http_request` / `http_error` | method, matched route template, status, duration_ms | Request rate, errors, latency |
-| `scheduled_job_run` / attendance | job, tenants, created, finalized, unchanged, failed | End-of-day attendance job |
-| `scheduled_job_run` / grievance_escalation | job, tenants, institutions, escalated, failed | Grievance escalation job |
-| `scheduled_job_run` / staff_leave_accrual | job, tenants, policies, failed | Leave accrual job |
-| `scheduled_job_run` / engagement_daily_badges | job, institutions, disabled, failed, skipped_system | Daily engagement and badge generation |
+| `scheduled_job_run` / attendance | job, tenants, created, finalized, unchanged, failed, duration_ms | End-of-day attendance job |
+| `scheduled_job_run` / grievance_escalation | job, tenants, institutions, escalated, failed, duration_ms | Grievance escalation job |
+| `scheduled_job_run` / staff_leave_accrual | job, tenants, policies, failed, duration_ms | Leave accrual job |
+| `scheduled_job_run` / engagement_daily_badges | job, institutions, disabled, failed, skipped_system, duration_ms | Daily engagement and badge generation |
 | `dispatch_queue_depth` | tenant_ref (one-way hash), queued, processing, oldest_queued_age_seconds | Dispatch queue depth and age |
 
 The HTTP telemetry filter logs only the Spring route template. If no route template is resolved, it logs `unmatched`; it does not fall back to the raw URI or query string. The dispatch queue metric uses a one-way tenant reference, not the tenant ID.
@@ -23,7 +23,7 @@ The HTTP telemetry filter logs only the Spring route template. If no route templ
 - `http_request_duration_ms{method,route}`
 - `http_errors_total{route,status_class}`
 - `scheduled_job_runs_total{job,result}`
-- `scheduled_job_duration_ms{job}` (requires duration field in the job event pipeline)
+- `scheduled_job_duration_ms{job}` (directly from each scheduled-job event's `duration_ms` field)
 - `dispatch_queue_depth{tenant_ref,status}`
 - `dispatch_queue_oldest_age_seconds{tenant_ref}`
 
