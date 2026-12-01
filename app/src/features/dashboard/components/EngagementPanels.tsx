@@ -92,7 +92,7 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
     setLoading(true); setError(null); setDenied(false); setDisabled(false);
     try {
       const response = await api.get<StudentView>(endpoint);
-      if (response.status === 204 || !response.data) { setDisabled(true); setData(null); }
+      if (response.status === 204 || !response.data || Array.isArray(response.data)) { setDisabled(true); setData(null); }
       else setData(response.data);
     } catch (cause) { const state = message(cause); setDenied(state.denied); setError(state.text); }
     finally { setLoading(false); }
@@ -170,7 +170,7 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
     setLoading(true); setError(null); setDenied(false); setDisabled(false);
     try {
       const response = await api.get<TeacherView>(endpoint);
-      if (response.status === 204 || !response.data) { setDisabled(true); setData(null); }
+      if (response.status === 204 || !response.data || Array.isArray(response.data)) { setDisabled(true); setData(null); }
       else setData(response.data);
     } catch (cause) { const state = message(cause); setDenied(state.denied); setError(state.text); }
     finally { setLoading(false); }
@@ -204,7 +204,7 @@ export function EngagementLeadershipPanel({ tenantId }: { tenantId: string }) {
     setLoading(true); setError(null); setDenied(false); setDisabled(false);
     try {
       const response = await api.get<LeadershipView>(`/api/tenants/${tenantId}/engagement/overview`);
-      if (response.status === 204 || !response.data) { setDisabled(true); setData(null); }
+      if (response.status === 204 || !response.data || Array.isArray(response.data)) { setDisabled(true); setData(null); }
       else setData(response.data);
     } catch (cause) { const state = message(cause); setDenied(state.denied); setError(state.text); }
     finally { setLoading(false); }
@@ -266,7 +266,7 @@ export function EngagementOverviewPage() {
     setLoading(true);setError(null);setDenied(false);
     try{
       const response=await api.get<LeadershipView>(`/api/tenants/${tenantId}/engagement/overview`);
-      if(response.status===204||!response.data){setDisabled(true);setData(null);}else setData(response.data);
+      if(response.status===204||!response.data||Array.isArray(response.data)){setDisabled(true);setData(null);}else setData(response.data);
     }catch(cause){const state=message(cause);setDenied(state.denied);setError(state.text);}
     finally{setLoading(false);}
   },[tenantId,version]);
