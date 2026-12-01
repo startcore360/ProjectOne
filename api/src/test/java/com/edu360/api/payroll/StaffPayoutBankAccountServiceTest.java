@@ -15,6 +15,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Base64;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -33,8 +35,10 @@ class StaffPayoutBankAccountServiceTest {
     private final PayrollOwnerAccessGuard access=mock(PayrollOwnerAccessGuard.class);
     private final PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
     private final StaffPayoutBankAccessAudit audit=mock(StaffPayoutBankAccessAudit.class);
+    private final BankAccountFieldEncryption encryption = new BankAccountFieldEncryption("test",
+            "test:" + Base64.getEncoder().encodeToString(new byte[32]));
     private final StaffPayoutBankAccountService service=
-            new StaffPayoutBankAccountService(jdbc,access,permissions,audit);
+            new StaffPayoutBankAccountService(jdbc,access,permissions,audit,encryption);
 
     @AfterEach void clearTenantContext(){TenantContext.clear();}
 
@@ -50,6 +54,7 @@ class StaffPayoutBankAccountServiceTest {
             when(rs.getString("institution_name")).thenReturn("Example School");
             return List.of(mapper.mapRow(rs,0));
         });
+        var encryptedAccount = encryption.encrypt("123456789012");
         when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT b.account_holder_name")),
                 any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff))).thenAnswer(invocation->{
             @SuppressWarnings("unchecked") ResultSetExtractor<Object> extractor=invocation.getArgument(1);
@@ -57,7 +62,10 @@ class StaffPayoutBankAccountServiceTest {
             when(rs.next()).thenReturn(true);
             when(rs.getString("account_holder_name")).thenReturn("Staff member");
             when(rs.getString("bank_name")).thenReturn("Example Bank");
-            when(rs.getString("account_number")).thenReturn("123456789012");
+            when(rs.getString("account_number")).thenReturn(null);
+            when(rs.getBytes("account_number_ciphertext")).thenReturn(encryptedAccount.ciphertext());
+            when(rs.getString("account_number_key_id")).thenReturn("test");
+            when(rs.getString("account_number_last4")).thenReturn("9012");
             when(rs.getString("ifsc_code")).thenReturn("ABCD0123456");
             when(rs.getDate("effective_from")).thenReturn(java.sql.Date.valueOf("2026-01-01"));
             return extractor.extractData(rs);
@@ -150,5 +158,10 @@ class StaffPayoutBankAccountServiceTest {
         verify(permissions).authorize(any(),eq("SELF_SERVICE_VIEW"),any(),any());
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.approval_request"),any(Object[].class));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.approval_step"),any(Object[].class));
+        org.mockito.ArgumentCaptor<Object[]> bankValues = org.mockito.ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.staff_payout_bank_revision"),bankValues.capture());
+        assertNull(bankValues.getValue()[7]);
+        assertEquals("123456789012", encryption.decrypt((byte[]) bankValues.getValue()[8], (String) bankValues.getValue()[9]));
+        assertFalse(Arrays.toString(bankValues.getValue()).contains("123456789012"));
     }
 }
