@@ -5,11 +5,14 @@
 ## Existing design-system support found
 
 - `app/src/design-system/components.css` applies a visible `:focus-visible` outline to buttons, inputs, selects, textareas, links and tabindex elements using the design-system focus token and offset.
+- C12 adds `prefers-contrast: more` control borders/text decoration and `forced-colors: active` focus styling in `app/src/main.css`; these supplement the design-system focus/reduced-motion rules.
 - The same stylesheet includes a `prefers-reduced-motion: reduce` media query that disables smooth scrolling and reduces animation/transition durations.
 - Shared button styles use a minimum height and target-size token; coarse-pointer styles preserve the larger minimum target for small buttons.
 - `app/src/design-system/tokens.css` defines semantic text/background/border/focus tokens for light and dark themes. Token presence alone does not prove contrast ratios.
 
 ## Main-screen source review
+
+C12 also added a manual checklist for login, dashboard, student directory, staff directory, imports, timetable, fees/payroll, grievance, community and platform workflows. The checklist is not a browser test result; the screens below remain the only ones with prior source-level inspection.
 
 | Screen | Source evidence | Remaining review |
 |---|---|---|
