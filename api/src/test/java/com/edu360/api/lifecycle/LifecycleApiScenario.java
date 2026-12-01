@@ -450,5 +450,6 @@ final class LifecycleApiScenario {
         static Outcome pass(int http, String fields) { return new Outcome("PASS", http, fields, "", "", ""); }
         static Outcome fail(Integer http, String what, String next, String contact) { return new Outcome("FAIL", http, "", what, next, contact); }
         static Outcome blocked(String what, String next, String contact) { return new Outcome("BLOCKED", null, "", what, next, contact); }
+        static Outcome blocked(int http, String what, String next, String contact) { return new Outcome("BLOCKED", http, "", what, next, contact); }
     }
 }
