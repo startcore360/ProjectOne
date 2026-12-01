@@ -17,6 +17,7 @@ import {
 } from "../../role-previews/roleDashboardCatalog";
 import { greeting, renderGreeting } from "../../../utils/greeting";
 import { RolePortalFeed } from "./RolePortalFeed";
+import { EngagementFeatureSwitch, EngagementLeadershipPanel, EngagementTeacherPanel } from "./EngagementPanels";
 
 export interface RoleWorkspaceProps {
   name: string;
@@ -45,6 +46,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
   const activeInstitutionId = useAppSelector((s) => s.tenantPermissions?.current?.institutionId ?? "");
   const communityActions = useAppSelector((s) => s.tenantPermissions?.current?.allowedActions ?? []);
+  const canManageStructure = communityActions.includes("STRUCTURE_MANAGE");
   // The server applies the authenticated tenant and institution RLS scope to every metric.
   // Institution-scoped roles load only their own figures; tenant-wide counts are omitted for LIST scope.
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -302,6 +304,13 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <PageHeader title={renderGreeting(name)} description={`${role.name} · ${content.focus}`} />
       )}
 
+      {tenantId && (ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code)) && (
+        <EngagementLeadershipPanel tenantId={tenantId} />
+      )}
+      {tenantId && activeInstitutionId && ADMIN_ROLES.has(role.code) && canManageStructure && (
+        <EngagementFeatureSwitch tenantId={tenantId} institutionId={activeInstitutionId} />
+      )}
+
       {summary?.setup && summary.totalStudents === 0 && summary.totalStaff === 0 && (
         <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
       )}
@@ -375,7 +384,9 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
       {TEACHING_ROLES.has(role.code) && (
         <>
-          <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+          <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+            {tenantId && <EngagementTeacherPanel tenantId={tenantId} endpoint={`/api/tenants/${tenantId}/engagement/teacher`} />}
+          </div>
           {tenantId && <div className="app-content-grid">
             <RolePortalFeed title="My leave balance" endpoint={`/api/tenants/${tenantId}/me/leave-balances`} emptyTitle="No leave balance available" emptyMessage="Your C5 leave balance is not available for this leave year. Contact HR or your institution Admin if you expected a balance." description="C5 · YOUR OWN STAFF LEAVE BALANCE" />
             <RolePortalFeed title="Today’s timetable" endpoint={`/api/tenants/${tenantId}/portal/teacher/timetable`} emptyTitle="No published periods today" emptyMessage="No published slots are assigned to you today. Contact your Academic Admin if you expected a class." description="YOUR ALLOCATIONS · INCLUDING TODAY'S SUBSTITUTIONS" actionHref="/academic/timetable" actionLabel="Open timetable" />
