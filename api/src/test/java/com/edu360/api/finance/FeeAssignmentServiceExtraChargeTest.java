@@ -24,6 +24,31 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 
 class FeeAssignmentServiceExtraChargeTest {
     @Test
+    void reversalCreditPostsOnceAndSameReferenceRetryIsANoOp() {
+        NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
+        JdbcTemplate raw = mock(JdbcTemplate.class);
+        when(jdbc.getJdbcTemplate()).thenReturn(raw);
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),source=UUID.randomUUID();
+        UUID reference=UUID.randomUUID(),actor=UUID.randomUUID(),sourceLedger=UUID.randomUUID();
+        Map<String,Object> sourceRow=Map.of(
+                "ledgerId",sourceLedger,"institutionId",institution,"accountId",UUID.randomUUID(),
+                "sessionId",UUID.randomUUID(),"amount",new BigDecimal("75.00"),"currency","INR",
+                "feeHeadId",UUID.randomUUID(),"installmentId",UUID.randomUUID(),"direction","DEBIT");
+        String reversalNarrative="C12_SOURCE_REVERSAL:LIBRARY_FINE:"+source+":REFERENCE:"+reference;
+        Map<String,Object> priorRow=Map.of("narrative",reversalNarrative);
+        org.mockito.Mockito.doReturn(sourceRow).doReturn(null).doReturn(sourceRow).doReturn(priorRow)
+                .when(jdbc).query(anyString(),any(MapSqlParameterSource.class),any(ResultSetExtractor.class));
+        FeeAssignmentService service=new FeeAssignmentService(jdbc,
+                mock(PermissionEvaluatorService.class),mock(AuditLogService.class));
+
+        assertThat(service.postReversalCredit(tenant,"LIBRARY_FINE",source,reference,actor)).isTrue();
+        assertThat(service.postReversalCredit(tenant,"LIBRARY_FINE",source,reference,actor)).isTrue();
+
+        verify(jdbc,times(1)).update(anyString(),any(MapSqlParameterSource.class));
+        verify(raw,times(2)).execute(anyString());
+    }
+
+    @Test
     void existingSourceReferenceMakesEveryRepeatANoOp() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
         JdbcTemplate raw = mock(JdbcTemplate.class);
