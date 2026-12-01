@@ -132,7 +132,7 @@ public class CommunityService {
                         THEN COALESCE(concat_ws(' · ',sc.class_name,sec.section_name),'')
                         ELSE COALESCE(concat_ws(' · ',pr.program_name,sem.label),pr.program_name,sem.label,'')
                    END AS class_name,
-                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'"""+consentScope+"""') AS photo_consent
+                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,?) AS photo_consent
               FROM app.student_profile sp
               JOIN app.institution inst ON inst.tenant_id=sp.tenant_id AND inst.institution_id=sp.institution_id
               JOIN app.student_enrollment e ON e.tenant_id=sp.tenant_id
@@ -193,8 +193,8 @@ public class CommunityService {
             throw new UnauthorizedException("Photo consent was not shown because this account is not an active linked parent or guardian. Next: sign in with the linked guardian account or ask the institution Admin to correct the link.");
         requireInstitution(p,institution);
         return jdbc.queryForList("select sp.student_profile_id,sp.full_name,"+
-                "app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'COMMUNITY') as community_consent,"+
-                "app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'EVENT_GALLERY') as event_gallery_consent "+
+                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,?) AS photo_consent
+                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,?) AS photo_consent
                 "from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id and gl.guardian_profile_id=gp.guardian_profile_id "+
                 "join app.student_profile sp on sp.tenant_id=gl.tenant_id and sp.student_profile_id=gl.student_profile_id "+
                 "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' and sp.institution_id=? and sp.status='ACTIVE' order by sp.full_name",
