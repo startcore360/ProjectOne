@@ -12,7 +12,7 @@ type StudentView = {
   homework: Streak;
   library: Streak;
   weeklyGoal: { progress: number; target: number };
-  classProgress: { attendancePercent: number; targetPercent: number };
+  classProgress: { attendancePercent: number; targetPercent: number | null };
   badges: Badge[];
 };
 type TeacherView = {
@@ -30,7 +30,7 @@ type ClassSummary = {
   classOrProgram: string;
   sectionOrSemester: string;
   progressPercent: number;
-  targetPercent: number;
+  targetPercent: number | null;
   sectionRef?: string | null;
   programRef?: string | null;
   semesterRef?: string | null;
@@ -116,7 +116,7 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
       <p>Every positive step counts. Your progress will appear here as your school records are updated.</p>
       <div className="app-engagement__lower">
         <div><h3>Your weekly goal</h3><GoalRing progress={data.weeklyGoal.progress} target={data.weeklyGoal.target} /></div>
-        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={`Attendance · target ${data.classProgress.targetPercent}%`} /></div>
+        <div><h3>Class monthly goal</h3><p className="app-engagement__muted">Shared progress for your class</p><ProgressBar value={data.classProgress.attendancePercent} label={data.classProgress.targetPercent == null ? "Attendance · class goal not set" : `Attendance · target ${data.classProgress.targetPercent}%`} /></div>
       </div>
     </div>}
     {!loading && !error && data && !empty && <>
@@ -144,9 +144,9 @@ export function EngagementStudentPanel({ endpoint, title = "Your streaks and bad
 
 export function EngagementClassGoalEditor({ tenantId, sectionRef, programRef, semesterRef, targetPercent }: {
   tenantId: string; sectionRef?: string | null; programRef?: string | null;
-  semesterRef?: string | null; targetPercent: number;
+  semesterRef?: string | null; targetPercent: number | null;
 }) {
-  const [value, setValue] = useState(String(targetPercent ?? 90));
+  const [value, setValue] = useState(targetPercent == null ? "" : String(targetPercent));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,7 +200,7 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
       && data.homeworkCheckedThisWeek===0 && data.homeworkSubmittedThisWeek===0 && data.badges.length===0 && <div className="app-dashboard__data-status" role="status">
         <strong>Your first teaching streak starts with the next attendance session.</strong>
         <p>Small, consistent steps make a difference. Your weekly wrap-up will appear here as records are updated.</p>
-        {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? 90} />}
+        {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? null} />}
       </div>}
     {!loading && !error && data && (data.marking.currentDays>0 || data.classesTakenThisWeek>0
       || data.homeworkCheckedThisWeek>0 || data.homeworkSubmittedThisWeek>0 || data.badges.length>0) && <>
@@ -210,7 +210,7 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
         <article className="app-engagement__stat"><span>Homework checked this week</span><strong>{data.homeworkCheckedThisWeek}</strong><small>{data.homeworkSubmittedThisWeek} submissions in your homework this week</small></article>
       </div>
       <p className="app-engagement__teacher-note">{data.allHomeworkCheckedThisWeek ? "Lovely work — all submitted homework is checked this week." : "A steady rhythm makes a difference. Keep going at a pace that works."}</p>
-      {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? 90} />}
+      {data.classSectionRef && <EngagementClassGoalEditor tenantId={tenantId} sectionRef={data.classSectionRef} targetPercent={data.classGoalPercent ?? null} />}
       <div className="app-engagement__badge-section"><h3>Badges earned</h3><BadgeList badges={data.badges} /></div>
     </>}
   </Panel>;
@@ -316,7 +316,7 @@ export function EngagementOverviewPage() {
       <Panel title="Class and section goals" description="MONTH-TO-DATE ATTENDANCE · ALPHABETICAL ORDER">
         {data.classes.length===0?<p className="app-engagement__muted">Class progress will appear when daily records are available.</p>:
           <div className="app-engagement__class-list">{data.classes.map((item)=><article key={item.sectionRef ?? `${item.programRef}-${item.semesterRef}`}>
-            <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}<small>{item.institutionLabel}</small></strong><span>{item.progressPercent.toFixed(1)}% / {item.targetPercent.toFixed(1)}%</span></div>
+            <div className="app-engagement__class-heading"><strong>{item.classOrProgram} · {item.sectionOrSemester}<small>{item.institutionLabel}</small></strong><span>{item.progressPercent.toFixed(1)}% {item.targetPercent == null ? "· goal not set" : `/ ${item.targetPercent.toFixed(1)}%`}</span></div>
             <ProgressBar value={item.progressPercent} label="Monthly attendance progress"/>
             {tenantId&&canManageStructure&&<EngagementClassGoalEditor tenantId={tenantId} sectionRef={item.sectionRef} programRef={item.programRef} semesterRef={item.semesterRef} targetPercent={item.targetPercent}/>}
           </article>)}</div>}
