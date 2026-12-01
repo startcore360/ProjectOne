@@ -46,9 +46,10 @@ BEGIN
         RAISE EXCEPTION 'C19_BADGE_IDEMPOTENCY_CONSTRAINT_MISSING';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint
-                    WHERE conrelid='app.engagement_class_goal'::regclass
-                      AND conname='uq_engagement_class_goal') THEN
-        RAISE EXCEPTION 'C19_CLASS_GOAL_IDEMPOTENCY_CONSTRAINT_MISSING';
+    IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_engagement_goal_section')
+       OR NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname='app' AND indexname='uq_engagement_goal_program_semester')
+       OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.engagement_class_goal'::regclass
+                       AND conname='ck_engagement_class_goal_scope') THEN
+        RAISE EXCEPTION 'C19_CLASS_GOAL_SCOPE_OR_IDEMPOTENCY_MISSING';
     END IF;
 END $c19_test$;
