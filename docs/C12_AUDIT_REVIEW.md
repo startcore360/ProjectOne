@@ -40,3 +40,7 @@
 ## Test evidence status
 
 Existing SQL tests cover student-note immutability/legal-hold privileges, payroll audit immutability, and payout-bank access audit immutability. C12 has not executed them. All new audit calls and required integration coverage are **written, not verified**.
+
+## C12 follow-up — student-note view audit test
+
+A service-level test was added at api/src/test/java/com/edu360/api/student/StudentDirectoryServiceAuditTest.java. It asserts that student-note and student legal-hold views emit their corresponding audit action codes and that the note body is not copied into audit values. The test is written, not run; this does not replace tenant-database integration verification of audit persistence, append-only triggers or grants.
