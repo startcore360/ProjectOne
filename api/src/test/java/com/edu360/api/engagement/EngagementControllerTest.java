@@ -1,0 +1,58 @@
+package com.edu360.api.engagement;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.lang.reflect.RecordComponent;
+import java.util.Arrays;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.identity.UserType;
+
+class EngagementControllerTest {
+    @Test
+    void forgedGuardianChildReferenceIsPassedOnlyToTheVerifiedGuardianService() {
+        UUID tenant=UUID.randomUUID(),guardian=UUID.randomUUID(),forgedChild=UUID.randomUUID();
+        EngagementService service=mock(EngagementService.class);
+        EngagementController controller=new EngagementController(service);
+        var auth=new UsernamePasswordAuthenticationToken(
+                new TenantPrincipal(tenant,guardian,UserType.GUARDIAN,"Guardian",false),null);
+        when(service.guardianChild(tenant,(TenantPrincipal)auth.getPrincipal(),forgedChild))
+                .thenThrow(new UnauthorizedException("Linked child not found."));
+
+        assertThrows(UnauthorizedException.class,()->controller.guardianChild(tenant,forgedChild,auth));
+        verify(service).guardianChild(tenant,(TenantPrincipal)auth.getPrincipal(),forgedChild);
+    }
+
+    @Test
+    void crossTenantPrincipalIsRejectedBeforeServiceAccess() {
+        UUID tenant=UUID.randomUUID(),other=UUID.randomUUID();
+        EngagementService service=mock(EngagementService.class);
+        EngagementController controller=new EngagementController(service);
+        var auth=new UsernamePasswordAuthenticationToken(
+                new TenantPrincipal(other,UUID.randomUUID(),UserType.STUDENT,"Student",false),null);
+
+        assertThrows(UnauthorizedException.class,()->controller.student(tenant,auth));
+    }
+
+    @Test
+    void leadershipResponseContainsOnlyAggregateAndClassFields() {
+        var names=Arrays.stream(EngagementService.LeadershipSummary.class.getRecordComponents())
+                .map(RecordComponent::getName).toList();
+        assertFalse(names.stream().anyMatch(n->n.toLowerCase().contains("studentid")
+                || n.toLowerCase().contains("userid") || n.toLowerCase().contains("personname")
+                || n.toLowerCase().contains("rank")));
+        var classNames=Arrays.stream(EngagementService.ClassSummary.class.getRecordComponents())
+                .map(RecordComponent::getName).toList();
+        assertFalse(classNames.stream().anyMatch(n->n.toLowerCase().contains("student")
+                || n.toLowerCase().contains("teacher") || n.toLowerCase().contains("rank")));
+    }
+}
