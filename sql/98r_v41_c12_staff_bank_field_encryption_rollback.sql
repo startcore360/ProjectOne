@@ -38,4 +38,6 @@ BEGIN
     USING ERRCODE='23514';
 END $bank_immutable$;
 
+GRANT SELECT,INSERT,UPDATE,DELETE ON app.staff_payout_bank_revision TO edu_app;
+
 COMMIT;
