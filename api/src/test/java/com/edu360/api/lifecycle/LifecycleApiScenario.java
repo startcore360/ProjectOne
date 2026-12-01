@@ -212,11 +212,22 @@ final class LifecycleApiScenario {
         HttpResponse<String> readiness = request("GET", "/api/platform/tenants/" + tenantId + "/activation-readiness",
                 platformToken, null, Map.of());
         if (readiness.statusCode() != 200) return httpOutcome(readiness, "C1", "Activation readiness check failed.");
+        List<String> blockerCodes = new ArrayList<>();
+        JsonNode blockerList = JSON.readTree(readiness.body()).get("blockers");
+        if (blockerList != null && blockerList.isArray())
+            for (JsonNode blocker : blockerList) if (blocker.hasNonNull("code")) blockerCodes.add(blocker.get("code").asText());
         HttpResponse<String> activated = request("POST", "/api/platform/tenants/" + tenantId + "/activation",
                 platformToken, JSON.writeValueAsString(Map.of("invoiceId", invoiceId, "note", "C11 local lifecycle test")),
                 Map.of("Idempotency-Key", "c11-activate-" + runId, "If-Match", "\"1\""));
-        if (activated.statusCode() < 200 || activated.statusCode() >= 300)
-            return httpOutcome(activated, "C1", "Tenant activation did not succeed.");
+        if (activated.statusCode() < 200 || activated.statusCode() >= 300) {
+            if (blockerCodes.contains("PRINCIPAL_LEAVE_APPROVER_MISSING"))
+                return Outcome.fail(activated.statusCode(), "Activation was refused because the auto-created active institution has no active Principal leave approver. Readiness blockers=" + blockerCodes,
+                        "The requested order activates before the first Admin can sign in and configure the Principal/approver. Resolve the bootstrap/sequence gap with the C1 platform lifecycle owner and C3 leave-approver owner.",
+                        "C1 platform lifecycle owner and C3 leave-approver owner");
+            return new Outcome("FAIL", activated.statusCode(), "readinessBlockers=" + blockerCodes,
+                    "Tenant activation did not succeed.", "Resolve the readiness blockers returned by the platform API, then rerun.",
+                    "C11 owner and C1 owner");
+        }
         return Outcome.pass(activated.statusCode(), "tenantId=" + tenantId + "; invoiceId=" + invoiceId
                 + "; state=" + text(JSON.readTree(activated.body()), "state"));
     }
