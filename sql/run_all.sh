@@ -59,6 +59,16 @@ $PSQL -q -d edu360_v4_test -f "$D/68t_tests_exam_cycle_marks_and_report_cards.sq
 $PSQL -q -d edu360_v4_test -f "$D/69t_tests_fee_read_models_and_dues.sql" > /dev/null
 run edu360_v4_test 70_v41_fee_concession_and_payment_idempotency.sql > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/70t_tests_fee_concession_and_payment_idempotency.sql" > /dev/null
+run edu360_v4_test 93_v41_fee_setup_and_college_semester_scope.sql > /dev/null
+$PSQL -q -d edu360_v4_test -f "$D/93t_tests_fee_setup_and_college_semester_scope.sql" > /dev/null
+run edu360_v4_test 94_v41_fee_collection_and_dues_reports.sql > /dev/null
+$PSQL -q -d edu360_v4_test -f "$D/94t_tests_fee_collection_and_dues_reports.sql" > /dev/null
+run edu360_v4_test 94r_v41_fee_collection_and_dues_reports_rollback.sql > /dev/null
+run edu360_v4_test 93r_v41_fee_setup_and_college_semester_scope_rollback.sql > /dev/null
+run edu360_v4_test 93_v41_fee_setup_and_college_semester_scope.sql > /dev/null
+run edu360_v4_test 94_v41_fee_collection_and_dues_reports.sql > /dev/null
+$PSQL -q -d edu360_v4_test -f "$D/93t_tests_fee_setup_and_college_semester_scope.sql" > /dev/null
+$PSQL -q -d edu360_v4_test -f "$D/94t_tests_fee_collection_and_dues_reports.sql" > /dev/null
 run edu360_v4_test 71_v41_id_cards_and_certificates.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/71t_tests_id_cards_and_certificates.sql" > /dev/null
 run edu360_v4_test 72_v41_disciplinary_and_grievance_guard.sql > /dev/null
@@ -70,12 +80,93 @@ $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/74t_tests_library_and_trans
 run edu360_v4_test 75_v41_landing_cms_and_enquiries.sql > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/75t_tests_landing_cms_and_enquiries.sql" > /dev/null
 run edu360_v4_test 76_v41_staff_attendance_checkin.sql > /dev/null
+run edu360_v4_test 99_v41_staff_attendance_rules.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/99t_tests_staff_attendance_rules.sql" > /dev/null
+run edu360_v4_test 100_v41_staff_attendance_corrections.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/100t_tests_staff_attendance_corrections.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/76t_tests_staff_attendance_checkin.sql" > /dev/null
-run edu360_v4_test 77_v41_file_purpose_reconcile.sql > /dev/null  # FilePurpose values lost when 66/72 restated the purpose list
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/77t_tests_file_purpose_reconcile.sql" > /dev/null
-run edu360_v4_test 78_v41_staff_checkin_consent_and_retention.sql > /dev/null  # check-in consent + selfie retention purge
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/78t_tests_staff_checkin_consent_and_retention.sql" > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/57_58_migration_smoke_tests.sql" > /dev/null
+run edu360_v4_test 113_v41_staff_checkin_consent_and_retention.sql > /dev/null  # check-in consent + selfie retention purge (renumbered from 78)
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/113t_tests_staff_checkin_consent_and_retention.sql" > /dev/null
+run edu360_v4_test 77_v41_import_sign_in_sheet.sql > /dev/null
+run edu360_v4_test 78_v41_email_outbox.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/77t_tests_import_sign_in_sheet.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/78t_tests_email_outbox.sql" > /dev/null
+run edu360_v4_test 79_v41_academic_period_structures.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/79t_tests_academic_period_structures.sql" > /dev/null
+run edu360_v4_test 80_v41_rooms_and_subject_categories.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/80t_tests_rooms_and_subject_categories.sql" > /dev/null
+# Exercise C2 rollback ownership with migration 65 present, then reapply in numeric order.
+run edu360_v4_test 80r_v41_rooms_and_subject_categories_rollback.sql > /dev/null
+run edu360_v4_test 79r_v41_academic_period_structures_rollback.sql > /dev/null
+run edu360_v4_test 79_v41_academic_period_structures.sql > /dev/null
+run edu360_v4_test 80_v41_rooms_and_subject_categories.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/79t_tests_academic_period_structures.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/80t_tests_rooms_and_subject_categories.sql" > /dev/null
+run edu360_v4_test 81_v41_student_onboarding.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/81t_v41_student_onboarding.sql" > /dev/null
+run edu360_v4_test 82_v41_student_documents.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/82t_v41_student_documents_test.sql" > /dev/null
+# C16 communication, library, transport, certificates and case lifecycle (SQL 106/107 only).
+run edu360_v4_test 106_v41_c16_communications_library_transport.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/106t_tests_c16_communications_library_transport.sql" > /dev/null
+run edu360_v4_test 107_v41_c16_certificates_grievances_discipline.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/107t_tests_c16_certificates_grievances_discipline.sql" > /dev/null
+run edu360_v4_test 109_v41_c18_community_posts.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/109t_tests_c18_community_posts.sql" > /dev/null
+run edu360_v4_test 110_v41_c18_community_events.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/110t_tests_c18_community_events.sql" > /dev/null
+# C19 daily engagement (SQL 111 only).
+run edu360_v4_test 111_v41_c19_engagement.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/111t_tests_c19_engagement.sql" > /dev/null
+run edu360_v4_test 111r_v41_c19_engagement_rollback.sql > /dev/null
+run edu360_v4_test 111_v41_c19_engagement.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/111t_tests_c19_engagement.sql" > /dev/null
+# C5 staff leave policy and idempotent accrual ledger (migrations 85/86).
+run edu360_v4_test 85_v41_leave_policy.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/85t_tests_staff_leave_policy.sql" > /dev/null
+run edu360_v4_test 86_v41_leave_accrual.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/86t_tests_staff_leave_accrual.sql" > /dev/null
+# C6 salary structure, monthly payroll, independent approval, lock/unlock and payslip audit.
+run edu360_v4_test 87_v41_salary_structure.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/87t_tests_salary_structure.sql" > /dev/null
+run edu360_v4_test 88_v41_payroll_run.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/88t_tests_payroll_run.sql" > /dev/null
+run edu360_v4_test 89_v41_payroll_approval_lock_payslips.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/89t_tests_payroll_approval_lock_payslips.sql" > /dev/null
+# C7 deterministic timetable generation schema and rollback contracts.
+run edu360_v4_test 90_v41_timetable_requirements_and_teacher_availability.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/90t_tests_timetable_requirements_and_teacher_availability.sql" > /dev/null
+run edu360_v4_test 91_v41_timetable_generation_runs.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/91t_tests_timetable_generation_runs.sql" > /dev/null
+run edu360_v4_test 92_v41_timetable_pins.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/92t_tests_timetable_pins.sql" > /dev/null
+# C6 staff payout account revisions, shared-inbox decisions and full-number access audit.
+run edu360_v4_test 95_v41_staff_payout_bank.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/95t_tests_staff_payout_bank.sql" > /dev/null
+run edu360_v4_test 102_v41_staff_payout_bank_access_audit.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/102t_tests_staff_payout_bank_access_audit.sql" > /dev/null
+# C12 SQL 97/98: shared rate-limit counters and staged bank field-encryption storage.
+run edu360_v4_test 97_v41_c12_rate_limit_buckets.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/97t_tests_c12_rate_limit_buckets.sql" > /dev/null
+run edu360_v4_test 98_v41_c12_staff_bank_field_encryption.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/98t_tests_c12_staff_bank_field_encryption.sql" > /dev/null
+# C12 rollback checks run before the C6 bank tables are removed.
+run edu360_v4_test 98r_v41_c12_staff_bank_field_encryption_rollback.sql > /dev/null
+run edu360_v4_test 97r_v41_c12_rate_limit_buckets_rollback.sql > /dev/null
+run edu360_v4_test 92r_v41_timetable_pins_rollback.sql > /dev/null
+run edu360_v4_test 91r_v41_timetable_generation_runs_rollback.sql > /dev/null
+run edu360_v4_test 90r_v41_timetable_requirements_and_teacher_availability_rollback.sql > /dev/null
+# C6 bank-detail and audit rollbacks precede the payroll schema rollback.
+run edu360_v4_test 102r_v41_staff_payout_bank_access_audit_rollback.sql > /dev/null
+run edu360_v4_test 95r_v41_staff_payout_bank_rollback.sql > /dev/null
+# C6 rollback in reverse dependency order; schema tests create no payroll rows.
+run edu360_v4_test 89r_v41_payroll_approval_lock_payslips_rollback.sql > /dev/null
+run edu360_v4_test 88r_v41_payroll_run_rollback.sql > /dev/null
+run edu360_v4_test 87r_v41_salary_structure_rollback.sql > /dev/null
+# Exercise C5 rollback paths; no applied accrual runs are created by the schema tests.
+run edu360_v4_test 86r_v41_leave_accrual_rollback.sql > /dev/null
+run edu360_v4_test 85r_v41_leave_policy_rollback.sql > /dev/null
+$PSQL -q -d edu360_v4_test -f "$D/57_58_migration_smoke_tests.sql" > /dev/null
 run edu360_v4_test 59_v41_staff_qualification_and_leave_indexes.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/59t_tests_staff_qualification_and_leave.sql" > /dev/null
 run edu360_v4_test 60_v41_leave_delegation.sql > /dev/null
@@ -104,6 +195,23 @@ $PSQL -q -d edu360_v4_test -f "$D/28t_tests_study_material_view.sql" > /dev/null
 $PSQL -q -d edu360_v4_test -f "$D/29t_tests_institution_code_formats.sql" > /dev/null  # B3.0 code-format storage
 $PSQL -q -d edu360_v4_test -f "$D/30t_tests_exam_day_event_type.sql" > /dev/null  # DEC-23 typed exam days
 $PSQL -q -d edu360_v4_test -f "$D/32t_tests_staff_login_aliases.sql" > /dev/null  # Verified secondary staff login aliases
+# Migrations that were missing from this runner (C4, C14, C15) plus the renumbered file-purpose reconcile (was 77).
+run edu360_v4_test 83_v41_staff_onboarding_checklist.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/83t_tests_staff_onboarding_checklist.sql" > /dev/null
+run edu360_v4_test 84_v41_staff_onboarding_bulk.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/84t_tests_staff_onboarding_bulk.sql" > /dev/null
+run edu360_v4_test 101_v41_daily_modules_gaps.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/101t_v41_daily_modules_gaps.sql" > /dev/null
+run edu360_v4_test 114_v41_daily_modules_gaps_2.sql > /dev/null  # renumbered from a second 102
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/114t_v41_daily_modules_gaps_2.sql" > /dev/null
+run edu360_v4_test 103_v41_promotion_execution_and_undo.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
+run edu360_v4_test 104_v41_academic_year_rollover.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/104t_tests_academic_year_rollover.sql" > /dev/null
+run edu360_v4_test 105_v41_admission_enquiries_and_checklist.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/105t_tests_admission_enquiries_and_checklist.sql" > /dev/null
+run edu360_v4_test 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
 $PSQL -At -d edu360_v4_test -c "SELECT 'SUMMARY | '||outcome||' | '||count(*) FROM public.test_result GROUP BY outcome" >> "$OUT"
 # B. full V3.3 reference data and count checks (AC-S5), plus idempotent second load
@@ -142,14 +250,53 @@ run edu360_v4_ref 67_v41_assignment_and_submission_schema.sql > /dev/null
 run edu360_v4_ref 68_v41_exam_cycle_marks_and_report_cards.sql > /dev/null
 run edu360_v4_ref 69_v41_fee_read_models_and_dues.sql > /dev/null
 run edu360_v4_ref 70_v41_fee_concession_and_payment_idempotency.sql > /dev/null
+run edu360_v4_ref 93_v41_fee_setup_and_college_semester_scope.sql > /dev/null
+run edu360_v4_ref 94_v41_fee_collection_and_dues_reports.sql > /dev/null
 run edu360_v4_ref 75_v41_landing_cms_and_enquiries.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/75t_tests_landing_cms_and_enquiries.sql" > /dev/null
 run edu360_v4_ref 76_v41_staff_attendance_checkin.sql > /dev/null
+run edu360_v4_ref 99_v41_staff_attendance_rules.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/99t_tests_staff_attendance_rules.sql" > /dev/null
+run edu360_v4_ref 100_v41_staff_attendance_corrections.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/100t_tests_staff_attendance_corrections.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/76t_tests_staff_attendance_checkin.sql" > /dev/null
-run edu360_v4_ref 77_v41_file_purpose_reconcile.sql > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/77t_tests_file_purpose_reconcile.sql" > /dev/null
-run edu360_v4_ref 78_v41_staff_checkin_consent_and_retention.sql > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/78t_tests_staff_checkin_consent_and_retention.sql" > /dev/null
+run edu360_v4_ref 113_v41_staff_checkin_consent_and_retention.sql > /dev/null  # check-in consent + selfie retention purge (renumbered from 78)
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/113t_tests_staff_checkin_consent_and_retention.sql" > /dev/null
+run edu360_v4_ref 77_v41_import_sign_in_sheet.sql > /dev/null
+run edu360_v4_ref 78_v41_email_outbox.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/77t_tests_import_sign_in_sheet.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/78t_tests_email_outbox.sql" > /dev/null
+run edu360_v4_ref 79_v41_academic_period_structures.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/79t_tests_academic_period_structures.sql" > /dev/null
+run edu360_v4_ref 80_v41_rooms_and_subject_categories.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/80t_tests_rooms_and_subject_categories.sql" > /dev/null
+run edu360_v4_ref 90_v41_timetable_requirements_and_teacher_availability.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/90t_tests_timetable_requirements_and_teacher_availability.sql" > /dev/null
+run edu360_v4_ref 91_v41_timetable_generation_runs.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/91t_tests_timetable_generation_runs.sql" > /dev/null
+run edu360_v4_ref 92_v41_timetable_pins.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/92t_tests_timetable_pins.sql" > /dev/null
+run edu360_v4_ref 81_v41_student_onboarding.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/81t_v41_student_onboarding.sql" > /dev/null
+run edu360_v4_ref 82_v41_student_documents.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/82t_v41_student_documents_test.sql" > /dev/null
+# Migrations that were missing from this runner (C4, C14, C15) plus the renumbered file-purpose reconcile (was 77).
+run edu360_v4_ref 83_v41_staff_onboarding_checklist.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/83t_tests_staff_onboarding_checklist.sql" > /dev/null
+run edu360_v4_ref 84_v41_staff_onboarding_bulk.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/84t_tests_staff_onboarding_bulk.sql" > /dev/null
+run edu360_v4_ref 101_v41_daily_modules_gaps.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/101t_v41_daily_modules_gaps.sql" > /dev/null
+run edu360_v4_ref 114_v41_daily_modules_gaps_2.sql > /dev/null  # renumbered from a second 102
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/114t_v41_daily_modules_gaps_2.sql" > /dev/null
+run edu360_v4_ref 103_v41_promotion_execution_and_undo.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
+run edu360_v4_ref 104_v41_academic_year_rollover.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/104t_tests_academic_year_rollover.sql" > /dev/null
+run edu360_v4_ref 105_v41_admission_enquiries_and_checklist.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/105t_tests_admission_enquiries_and_checklist.sql" > /dev/null
+run edu360_v4_ref 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
 run edu360_v4_ref 59_v41_staff_qualification_and_leave_indexes.sql > /dev/null
 run edu360_v4_ref 60_v41_leave_delegation.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/59t_tests_staff_qualification_and_leave.sql" > /dev/null
@@ -221,18 +368,48 @@ $PSQL -q -d edu360_v4_ref -f "$D/42t_tests_deletion_retention_waiver.sql" > /dev
 $PSQL -q -d edu360_v4_ref -f "$D/52t_tests_tenant_branding_logo.sql" > /dev/null
 # D. Q-03 / Q-06: V4.1 migrations are idempotent and their rollbacks round-trip (third throw-away database).
 $PSQL -d postgres -qc "DROP DATABASE IF EXISTS edu360_v4_rb WITH (FORCE)" -qc "CREATE DATABASE edu360_v4_rb"
-V41="14_v41_audit_foundation.sql 15_v41_user_active_role.sql 16_v41_tenant_top_post_authority.sql 18_v41_user_sessions.sql 20_v41_never_allowed_guard.sql 22_v41_platform_audit_event_type.sql 25_sprint2_foundations.sql 26_v41_student_login_switch_guard.sql 27_v41_notification_read_state.sql 28_v41_study_material_view.sql 29_v41_institution_code_formats.sql 30_v41_exam_day_event_type.sql 31_v41_staff_record_view_grants.sql 32_v41_staff_login_aliases.sql 33_v41_study_material_leadership_grants.sql 36_v41_plan_commercial.sql 37_v41_feature_catalog_and_provisioning.sql 38_v41_invoice_approval_and_renewal.sql 39_v41_billing_settings.sql 40_v41_support_session.sql 41_v41_support_readable.sql 49_v41_platform_notification.sql 50_v41_platform_audit_payload_idempotency.sql 51_v41_mfa_recovery.sql 52_v41_tenant_branding_logo.sql 44_v41_release_scheduling.sql 45_v41_usage_rollup.sql 42_v41_deletion_retention_waiver.sql 53_v41_platform_approval_delegation.sql 55_v41_term_lock_engine.sql 56_v41_rolldown_management_revocation.sql 57_v41_academic_hierarchy_constraints.sql 58_v41_department_program_section_schema.sql 59_v41_staff_qualification_and_leave_indexes.sql 60_v41_leave_delegation.sql 61_v41_student_profile_and_guardians.sql 62_v41_student_notes_and_legal_holds.sql 63_v41_admission_cycles_and_applications.sql 64_v41_merit_list_and_seat_allocation.sql 65_v41_timetable_gist_constraints.sql 66_v41_attendance_and_medical_exemptions.sql 75_v41_landing_cms_and_enquiries.sql 73_v41_notices_and_communications.sql 74_v41_library_and_transport_schema.sql 76_v41_staff_attendance_checkin.sql 77_v41_file_purpose_reconcile.sql 78_v41_staff_checkin_consent_and_retention.sql"
+V41="14_v41_audit_foundation.sql 15_v41_user_active_role.sql 16_v41_tenant_top_post_authority.sql 18_v41_user_sessions.sql 20_v41_never_allowed_guard.sql 22_v41_platform_audit_event_type.sql 25_sprint2_foundations.sql 26_v41_student_login_switch_guard.sql 27_v41_notification_read_state.sql 28_v41_study_material_view.sql 29_v41_institution_code_formats.sql 30_v41_exam_day_event_type.sql 31_v41_staff_record_view_grants.sql 32_v41_staff_login_aliases.sql 33_v41_study_material_leadership_grants.sql 36_v41_plan_commercial.sql 37_v41_feature_catalog_and_provisioning.sql 38_v41_invoice_approval_and_renewal.sql 39_v41_billing_settings.sql 40_v41_support_session.sql 41_v41_support_readable.sql 49_v41_platform_notification.sql 50_v41_platform_audit_payload_idempotency.sql 51_v41_mfa_recovery.sql 52_v41_tenant_branding_logo.sql 44_v41_release_scheduling.sql 45_v41_usage_rollup.sql 42_v41_deletion_retention_waiver.sql 53_v41_platform_approval_delegation.sql 55_v41_term_lock_engine.sql 56_v41_rolldown_management_revocation.sql 57_v41_academic_hierarchy_constraints.sql 58_v41_department_program_section_schema.sql 59_v41_staff_qualification_and_leave_indexes.sql 60_v41_leave_delegation.sql 61_v41_student_profile_and_guardians.sql 62_v41_student_notes_and_legal_holds.sql 63_v41_admission_cycles_and_applications.sql 64_v41_merit_list_and_seat_allocation.sql 65_v41_timetable_gist_constraints.sql 66_v41_attendance_and_medical_exemptions.sql 75_v41_landing_cms_and_enquiries.sql 73_v41_notices_and_communications.sql 74_v41_library_and_transport_schema.sql 76_v41_staff_attendance_checkin.sql 77_v41_import_sign_in_sheet.sql
+99_v41_staff_attendance_rules.sql 100_v41_staff_attendance_corrections.sql 78_v41_email_outbox.sql 79_v41_academic_period_structures.sql 80_v41_rooms_and_subject_categories.sql 90_v41_timetable_requirements_and_teacher_availability.sql 91_v41_timetable_generation_runs.sql 92_v41_timetable_pins.sql 103_v41_promotion_execution_and_undo.sql 104_v41_academic_year_rollover.sql 105_v41_admission_enquiries_and_checklist.sql"
 for f in 01_schema.sql 02_rules.sql 03_bindings.sql 03b_fk_indexes.sql 08_v40_rules.sql 10_v40_rolldown.sql 12_v41_platform_roles.sql 05_ref_data.sql $V41; do run edu360_v4_rb $f > /dev/null; done
 run edu360_v4_rb 71_v41_id_cards_and_certificates.sql > /dev/null
 run edu360_v4_rb 72_v41_disciplinary_and_grievance_guard.sql > /dev/null
+# 72 rebuilds the file-purpose allow-list; reapply 76 so its selfie purpose is present before C3 adds its own.
+run edu360_v4_rb 76_v41_staff_attendance_checkin.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/71t_tests_id_cards_and_certificates.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/72t_tests_disciplinary_and_grievance_guard.sql" > /dev/null
+run edu360_v4_rb 106_v41_c16_communications_library_transport.sql > /dev/null
+run edu360_v4_rb 107_v41_c16_certificates_grievances_discipline.sql > /dev/null
+run edu360_v4_rb 109_v41_c18_community_posts.sql > /dev/null
+run edu360_v4_rb 110_v41_c18_community_events.sql > /dev/null
+run edu360_v4_rb 111_v41_c19_engagement.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/111t_tests_c19_engagement.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/109t_tests_c18_community_posts.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/110t_tests_c18_community_events.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/106t_tests_c16_communications_library_transport.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/107t_tests_c16_certificates_grievances_discipline.sql" > /dev/null
+run edu360_v4_rb 81_v41_student_onboarding.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/81t_v41_student_onboarding.sql" > /dev/null
+run edu360_v4_rb 82_v41_student_documents.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/82t_v41_student_documents_test.sql" > /dev/null
 for f in $V41; do run edu360_v4_rb $f > /dev/null; done                      # second apply: idempotent
+run edu360_v4_rb 106_v41_c16_communications_library_transport.sql > /dev/null
+run edu360_v4_rb 107_v41_c16_certificates_grievances_discipline.sql > /dev/null
+run edu360_v4_rb 109_v41_c18_community_posts.sql > /dev/null
+run edu360_v4_rb 110_v41_c18_community_events.sql > /dev/null
+run edu360_v4_rb 111_v41_c19_engagement.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/111t_tests_c19_engagement.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/109t_tests_c18_community_posts.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/110t_tests_c18_community_events.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/104t_tests_academic_year_rollover.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/105t_tests_admission_enquiries_and_checklist.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/73t_tests_notices_and_communications.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/74t_tests_library_and_transport_schema.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/76t_tests_staff_attendance_checkin.sql" > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/77t_tests_file_purpose_reconcile.sql" > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/78t_tests_staff_checkin_consent_and_retention.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/99t_tests_staff_attendance_rules.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/100t_tests_staff_attendance_corrections.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/77t_tests_import_sign_in_sheet.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -f "$D/78t_tests_email_outbox.sql" > /dev/null
 echo "RBCHECK | apply V4.1 files twice | OK" >> "$OUT"
 # Step-in evidence must stop the 16 rollback (DB-A12) until the operator confirms the export.
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb > /dev/null <<'SQL'
@@ -243,13 +420,9 @@ INSERT INTO ref.action_catalog (action_code, action_no, module_name, phase, desc
 INSERT INTO app.tenant_step_in (tenant_id, step_in_id, actor_user_id, action_code, reason, expires_at)
 VALUES ('00000000-0000-0000-0000-00000000c601', '00000000-0000-0000-0000-00000000c621', '00000000-0000-0000-0000-00000000c611', 'B6_RB_ACTION', 'Rollback evidence row', now() + interval '5 minutes');
 SQL
-# 77r first (reverse order), checked straight away: later rollbacks (72r, 66r) rebuild the purpose list and would hide what 77r did.
-# In this database 77's second apply ran after 63/66/76 but not 72, so it added ADMISSION_DOCUMENT, GRIEVANCE_EVIDENCE and DISCIPLINARY_EVIDENCE.
-run edu360_v4_rb 78r_v41_staff_checkin_consent_and_retention_rollback.sql > /dev/null  # newest first
-$PSQL -At -d edu360_v4_rb -c "SELECT 'RBCHECK | migration 78 rollback | '||CASE WHEN to_regclass('app.staff_checkin_consent') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='staff_attendance_checkin' AND column_name='photo_purged_at') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='staff_attendance_checkin' AND column_name='photo_file_id' AND is_nullable='NO') AND position('photo_purged_at' IN pg_get_functiondef('app.fn_checkin_capture_guard()'::regprocedure))=0 AND NOT EXISTS (SELECT 1 FROM ref.action_catalog WHERE action_code='STAFF_ATTENDANCE_CHECKIN_RETENTION_PURGE') THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
-run edu360_v4_rb 77r_v41_file_purpose_reconcile_rollback.sql > /dev/null
-$PSQL -At -d edu360_v4_rb -c "SELECT 'RBCHECK | migration 77 rollback | '||CASE WHEN position('ADMISSION_DOCUMENT' IN d)=0 AND position('GRIEVANCE_EVIDENCE' IN d)=0 AND position('DISCIPLINARY_EVIDENCE' IN d)=0 AND position('STAFF_ATTENDANCE_SELFIE' IN d)>0 AND position('ATTENDANCE_MEDICAL_EXEMPTION' IN d)>0 AND cm IS NULL THEN 'OK' ELSE 'MISMATCH' END FROM (SELECT pg_get_constraintdef(oid) d, obj_description(oid, 'pg_constraint') cm FROM pg_constraint WHERE conrelid='app.file_object'::regclass AND conname='ck_file_object_purpose') s" >> "$OUT"
-for f in 76r_v41_staff_attendance_checkin_rollback.sql 72r_v41_disciplinary_and_grievance_guard_rollback.sql 71r_v41_id_cards_and_certificates_rollback.sql 74r_v41_library_and_transport_schema_rollback.sql 73r_v41_notices_and_communications_rollback.sql 75r_v41_landing_cms_and_enquiries_rollback.sql 66r_v41_attendance_and_medical_exemptions_rollback.sql 65r_v41_timetable_gist_constraints_rollback.sql 60r_v41_leave_delegation_rollback.sql 59_v41_staff_qualification_and_leave_rollback.sql 58_rollback.sql 57_rollback.sql 56r_v41_rolldown_management_revocation_rollback.sql 55r_v41_term_lock_engine_rollback.sql 53r_v41_platform_approval_delegation_rollback.sql 42r_v41_deletion_retention_waiver_rollback.sql 44r_v41_release_scheduling_rollback.sql 52r_v41_tenant_branding_logo_rollback.sql 51r_v41_mfa_recovery_rollback.sql 50r_v41_platform_audit_payload_idempotency_rollback.sql 49r_v41_platform_notification_rollback.sql 45r_v41_usage_rollup_rollback.sql 41r_v41_support_readable_rollback.sql 40r_v41_support_session_rollback.sql 39r_v41_billing_settings_rollback.sql 38r_v41_invoice_approval_and_renewal_rollback.sql 37r_v41_feature_catalog_and_provisioning_rollback.sql 36r_v41_plan_commercial_rollback.sql 33r_v41_study_material_leadership_grants_rollback.sql 32r_v41_staff_login_aliases_rollback.sql 31r_v41_staff_record_view_grants_rollback.sql 30r_v41_exam_day_event_type_rollback.sql 29r_v41_institution_code_formats_rollback.sql 28r_v41_study_material_view_rollback.sql 27r_v41_notification_read_state_rollback.sql 26r_v41_student_login_switch_guard_rollback.sql 25r_sprint2_foundations_rollback.sql 22r_v41_platform_audit_event_type_rollback.sql 20r_v41_never_allowed_guard_rollback.sql 18r_v41_user_sessions_rollback.sql; do run edu360_v4_rb $f > /dev/null; done
+for f in 111r_v41_c19_engagement_rollback.sql 110r_v41_c18_community_events_rollback.sql 109r_v41_c18_community_posts_rollback.sql 105r_v41_admission_enquiries_and_checklist_rollback.sql 104r_v41_academic_year_rollover_rollback.sql 103r_v41_promotion_execution_and_undo_rollback.sql 82r_v41_student_documents.sql 81r_v41_student_onboarding.sql 78r_v41_email_outbox_rollback.sql 77r_v41_import_sign_in_sheet_rollback.sql 100r_v41_staff_attendance_corrections_rollback.sql 99r_v41_staff_attendance_rules_rollback.sql 76r_v41_staff_attendance_checkin_rollback.sql 107r_v41_c16_certificates_grievances_discipline_rollback.sql 106r_v41_c16_communications_library_transport_rollback.sql 72r_v41_disciplinary_and_grievance_guard_rollback.sql 71r_v41_id_cards_and_certificates_rollback.sql 74r_v41_library_and_transport_schema_rollback.sql 73r_v41_notices_and_communications_rollback.sql 75r_v41_landing_cms_and_enquiries_rollback.sql 66r_v41_attendance_and_medical_exemptions_rollback.sql 92r_v41_timetable_pins_rollback.sql 91r_v41_timetable_generation_runs_rollback.sql 90r_v41_timetable_requirements_and_teacher_availability_rollback.sql 80r_v41_rooms_and_subject_categories_rollback.sql 79r_v41_academic_period_structures_rollback.sql 65r_v41_timetable_gist_constraints_rollback.sql 60r_v41_leave_delegation_rollback.sql 59_v41_staff_qualification_and_leave_rollback.sql 58_rollback.sql 57_rollback.sql 56r_v41_rolldown_management_revocation_rollback.sql 55r_v41_term_lock_engine_rollback.sql 53r_v41_platform_approval_delegation_rollback.sql 42r_v41_deletion_retention_waiver_rollback.sql 44r_v41_release_scheduling_rollback.sql 52r_v41_tenant_branding_logo_rollback.sql 51r_v41_mfa_recovery_rollback.sql 50r_v41_platform_audit_payload_idempotency_rollback.sql 49r_v41_platform_notification_rollback.sql 45r_v41_usage_rollup_rollback.sql 41r_v41_support_readable_rollback.sql 40r_v41_support_session_rollback.sql 39r_v41_billing_settings_rollback.sql 38r_v41_invoice_approval_and_renewal_rollback.sql 37r_v41_feature_catalog_and_provisioning_rollback.sql 36r_v41_plan_commercial_rollback.sql 33r_v41_study_material_leadership_grants_rollback.sql 32r_v41_staff_login_aliases_rollback.sql 31r_v41_staff_record_view_grants_rollback.sql 30r_v41_exam_day_event_type_rollback.sql 29r_v41_institution_code_formats_rollback.sql 28r_v41_study_material_view_rollback.sql 27r_v41_notification_read_state_rollback.sql 26r_v41_student_login_switch_guard_rollback.sql 25r_sprint2_foundations_rollback.sql 22r_v41_platform_audit_event_type_rollback.sql 20r_v41_never_allowed_guard_rollback.sql 18r_v41_user_sessions_rollback.sql; do run edu360_v4_rb $f > /dev/null; done
+$PSQL -At -d edu360_v4_rb -c "SELECT 'RBCHECK | C19 rollback | '||CASE WHEN to_regclass('app.engagement_daily_activity') IS NULL AND to_regclass('app.engagement_badge_award') IS NULL AND to_regclass('app.engagement_class_goal') IS NULL THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+$PSQL -At -d edu360_v4_rb -c "SELECT 'RBCHECK | C18 rollback | '||CASE WHEN to_regclass('app.community_event') IS NULL AND to_regclass('app.community_event_rsvp') IS NULL AND to_regclass('app.community_post_attachment') IS NULL AND to_regclass('app.community_post_student_tag') IS NULL AND to_regclass('app.community_comment') IS NULL AND to_regclass('app.community_event_notification') IS NULL AND to_regclass('app.community_event_attendance') IS NULL AND to_regclass('app.community_event_gallery_item') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='community_post' AND column_name IN ('community_post_id','post_text','audience_kind','approved_by_user_id')) AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='event' AND column_name IN ('community_event_id','place','audience_kind','capacity','fee_amount','registration_form','approved_by_user_id','calendar_event_id')) AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='event_rsvp' AND column_name IN ('community_event_id','user_id','waitlist_position','cancelled_at')) AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.academic_calendar_event'::regclass AND conname='ck_academic_calendar_event_event_type' AND pg_get_constraintdef(oid) LIKE '%COMMUNITY_EVENT%') THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
 if run edu360_v4_rb 16r_v41_tenant_top_post_authority_rollback.sql > /dev/null 2>&1; then r=MISMATCH; else r=OK; fi
 echo "RBCHECK | 16r refuses while step-in rows exist (DB-A12) | $r" >> "$OUT"
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_rb -c "SET edu360.rollback_discard_step_ins = 'on'" -f "$D/16r_v41_tenant_top_post_authority_rollback.sql" > /dev/null

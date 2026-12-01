@@ -30,13 +30,13 @@ export default function DashboardPage() {
   }
 
   if (user?.userType === "STUDENT") {
-    return <StudentDashboard name={name} tenantId={user.tenantId ?? ""} />;
+    return <StudentDashboard name={name} tenantId={user.tenantId ?? ""} roleCode={user.roleCode} />;
   }
 
   if (user?.userType === "GUARDIAN") {
     return <div className="app-page">
-      <PageHeader title={renderGreeting(user.displayName)} description="Choose a child linked to your account to see their details. At the moment, only the student code and status are shown." />
-      <GuardianChildSwitcher value={selectedChildId} onChange={setSelectedChildId} />
+      <PageHeader title={renderGreeting(user.displayName)} description="Choose one of your children from the active guardian links verified by the institution. Attendance and published results are shown per child; fees and receipts are available only to the verified primary guardian with the existing fee permission." />
+      <GuardianChildSwitcher tenantId={user.tenantId ?? ""} value={selectedChildId} onChange={setSelectedChildId} />
     </div>;
   }
 

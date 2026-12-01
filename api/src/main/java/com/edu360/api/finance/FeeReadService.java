@@ -52,15 +52,32 @@ public class FeeReadService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listFeeStructures(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
-        authorize(actor, tenantId, institutionId);
+        permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
+                "FEE_STRUCTURE_CREATE", RbacScope.institution(institutionId), RbacTarget.NONE);
         String sql = """
             SELECT fs.fee_structure_id AS "feeStructureId", fs.institution_id AS "institutionId",
-                   fs.academic_session_id AS "academicSessionId", fs.program_year_id AS "programYearId",
-                   fs.class_id AS "classId", fs.fee_policy_id AS "feePolicyId", fs.version_no AS "versionNo",
-                   fs.status, fs.applies_from_date AS "appliesFromDate", fs.row_version AS "rowVersion",
+                   fs.academic_session_id AS "academicSessionId", ac.session_label AS "academicYearName",
+                   fs.program_year_id AS "programYearId", fs.class_id AS "classId", fs.semester_id AS "semesterId",
+                   sc.class_name AS "className", pr.program_name AS "programName",
+                   py.label AS "programYearName", sem.label AS "semesterName",
+                   fp.policy_name AS "feePolicyName", fs.fee_policy_id AS "feePolicyId",
+                   fs.version_no AS "versionNo", fs.status,
+                   fs.applies_from_date AS "appliesFromDate", fs.row_version AS "rowVersion",
                    COALESCE(lines.total_amount, 0) AS "totalAmount",
                    COALESCE(inst.installment_count, 0) AS "installmentCount"
               FROM app.fee_structure fs
+              LEFT JOIN app.academic_session ac
+                ON ac.tenant_id=fs.tenant_id AND ac.academic_session_id=fs.academic_session_id
+              LEFT JOIN app.school_class sc
+                ON sc.tenant_id=fs.tenant_id AND sc.class_id=fs.class_id
+              LEFT JOIN app.semester sem
+                ON sem.tenant_id=fs.tenant_id AND sem.semester_id=fs.semester_id
+              LEFT JOIN app.program_year py
+                ON py.tenant_id=fs.tenant_id AND py.program_year_id=COALESCE(fs.program_year_id, sem.program_year_id)
+              LEFT JOIN app.program pr
+                ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+              LEFT JOIN app.fee_policy fp
+                ON fp.tenant_id=fs.tenant_id AND fp.fee_policy_id=fs.fee_policy_id
               LEFT JOIN LATERAL (
                 SELECT SUM(l.amount) AS total_amount FROM app.fee_structure_line l
                  WHERE l.tenant_id=fs.tenant_id AND l.fee_structure_id=fs.fee_structure_id

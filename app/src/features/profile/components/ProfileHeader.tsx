@@ -1,5 +1,5 @@
 import { useRef, type ChangeEvent } from "react";
-import { Badge } from "../../../design-system/components";
+import { Badge, Button } from "../../../design-system/components";
 import type { ProfileResponse } from "../api/profileService";
 import { CameraIcon } from "./ProfileIcons";
 import { initialsFor, roleLabel } from "./profileFormatting";
@@ -53,8 +53,10 @@ export function ProfileHeader({
               className="app-file-input"
               onChange={onPhotoSelected}
             />
-            <button
+            <Button
               type="button"
+              variant="tertiary"
+              size="sm"
               className="app-profile-hero__photo-btn"
               onClick={() => fileInputRef.current?.click()}
               disabled={photoUploading}
@@ -62,7 +64,7 @@ export function ProfileHeader({
               title={photoObjectUrl ? "Change photo (JPEG or PNG, up to 2 MB)" : "Add photo (JPEG or PNG, up to 2 MB)"}
             >
               <CameraIcon />
-            </button>
+            </Button>
           </>
         )}
       </div>

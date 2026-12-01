@@ -1,11 +1,16 @@
 package com.edu360.api.academic.controller;
 
 import com.edu360.api.academic.ReportCardService;
+import com.edu360.api.academic.AcademicPdfService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.UnauthorizedException;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,11 +18,20 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping({"/api/tenants/{tenantId}/academic/report-cards", "/v1/tenants/{tenantId}/academic/report-cards"})
 public class ReportCardController {
     private final ReportCardService service;
-    public ReportCardController(ReportCardService service) { this.service = service; }
+    private final AcademicPdfService pdfService;
+    public ReportCardController(ReportCardService service, AcademicPdfService pdfService) { this.service = service; this.pdfService = pdfService; }
 
     @GetMapping("/{reportCardId}")
     public Map<String, Object> get(@PathVariable UUID tenantId, @PathVariable UUID reportCardId, Authentication auth) {
         return service.get(tenantId, principal(auth, tenantId), reportCardId);
+    }
+
+    @GetMapping(value = "/{reportCardId}/pdf", produces = "application/pdf")
+    public ResponseEntity<byte[]> pdf(@PathVariable UUID tenantId, @PathVariable UUID reportCardId, Authentication auth) {
+        Map<String,Object> card=service.get(tenantId,principal(auth,tenantId),reportCardId);
+        if(!"PUBLISHED".equals(card.get("status"))) throw new BusinessRuleViolationException("REPORT_CARD_NOT_PUBLISHED","This report card is not published yet. Complete moderation and the publish checks before downloading it.");
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=report-card.pdf")
+                .contentType(MediaType.APPLICATION_PDF).body(pdfService.renderReportCard(card));
     }
 
     @PostMapping("/{reportCardId}/publish")

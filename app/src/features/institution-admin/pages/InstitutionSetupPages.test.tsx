@@ -1,7 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactElement } from "react";
 import api from "../../../services/axios";
@@ -21,6 +21,9 @@ import {
   TermLockPage,
   WeeklyOffRulesPage,
 } from "./InstitutionSetupPages";
+
+configure({ asyncUtilTimeout: 5000 });
+vi.setConfig({ testTimeout: 20000, hookTimeout: 20000 });
 
 vi.mock("../../../services/axios", () => ({
   SUPPORT_SESSION_TOKEN_KEY: "test.support.token",

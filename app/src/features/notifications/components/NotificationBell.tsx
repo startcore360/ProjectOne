@@ -2,7 +2,7 @@
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
-import { SkeletonText } from "../../../design-system/components";
+import { Button, EmptyState, ErrorState, SkeletonText } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { useNotifications } from "../hooks/useNotifications";
 import { timeAgo } from "../utils/timeAgo";
@@ -72,9 +72,10 @@ export const NotificationBell = memo(function NotificationBell() {
 
   return (
     <>
-      <button
+      <Button
         ref={buttonRef}
         type="button"
+        variant="tertiary"
         className="app-icon-button notif-bell__button"
         aria-label={label}
         aria-haspopup="dialog"
@@ -84,7 +85,7 @@ export const NotificationBell = memo(function NotificationBell() {
       >
         <Icon name="bell" size={20} strokeWidth={1.75} />
         {badgeCount > 0 && <span className="notif-bell__badge" aria-hidden="true">{badgeCount > 99 ? "99+" : badgeCount}</span>}
-      </button>
+      </Button>
       {open && createPortal(
         <div className="notif-bell__backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
           <section id={panelId} ref={panelRef} tabIndex={-1} className="notif-bell__panel" role="dialog" aria-modal="true" aria-label="Notifications">
@@ -92,14 +93,20 @@ export const NotificationBell = memo(function NotificationBell() {
             <header className="notif-bell__head">
               <div><h2>Notifications</h2>{pendingApprovalCount > 0 && <p className="notif-bell__state" role="status">{pendingApprovalCount} approval{pendingApprovalCount === 1 ? "" : "s"} awaiting your decision</p>}</div>
               <div className="notif-bell__head-actions">
-                {hasUnread && <button type="button" className="notif-bell__link" onClick={() => void markAllRead()}>Mark all read</button>}
-                <button type="button" className="app-icon-button notif-bell__close" onClick={close} aria-label="Close notifications">
+                {hasUnread && <Button type="button" variant="tertiary" size="sm" className="notif-bell__link" onClick={() => void markAllRead()}>Mark all read</Button>}
+                <Button type="button" variant="tertiary" size="sm" className="app-icon-button notif-bell__close" onClick={close} aria-label="Close notifications">
                   <Icon name="x" size={16} />
-                </button>
+                </Button>
               </div>
             </header>
             <div className="notif-bell__body">
-              {error && <p className="notif-bell__state notif-bell__state--error" role="alert">{error}</p>}
+              {error && (
+                <ErrorState
+                  title="Notifications are unavailable"
+                  message={`${error} The notification service may be temporarily unavailable. Refresh and try again. If the problem continues, contact your institution administrator or EDU 360 support.`}
+                  action={<Button type="button" variant="secondary" onClick={() => void refresh()}>Retry</Button>}
+                />
+              )}
               {loading && items.length === 0 && (
                 <div className="notif-bell__list" role="status" aria-busy="true" aria-label="Loading notifications">
                   <span className="sr-only">Loading notifications...</span>
@@ -114,7 +121,13 @@ export const NotificationBell = memo(function NotificationBell() {
                   ))}
                 </div>
               )}
-              {!loading && !error && items.length === 0 && <p className="notif-bell__state">You have no notifications.</p>}
+              {!loading && !error && items.length === 0 && (
+                <EmptyState
+                  title="No notifications yet"
+                  description="There are no new notifications for your account. Refresh to check again. If you expected an important update, contact your institution administrator or EDU 360 support."
+                  action={<Button type="button" variant="secondary" onClick={() => void refresh()}>Refresh notifications</Button>}
+                />
+              )}
               {visible.length > 0 && (
                 <ul className="notif-bell__list">
                   {visible.map((n) => {
@@ -131,9 +144,9 @@ export const NotificationBell = memo(function NotificationBell() {
                           </small>
                         </div>
                         {unread && (
-                          <button type="button" className="notif-bell__link" aria-label={`Mark "${n.title}" as read`} onClick={() => void markRead(n.notificationId)}>
+                          <Button type="button" variant="tertiary" size="sm" className="notif-bell__link" aria-label={`Mark "${n.title}" as read`} onClick={() => void markRead(n.notificationId)}>
                             Mark read
-                          </button>
+                          </Button>
                         )}
                       </li>
                     );

@@ -10,7 +10,7 @@ const DISMISS_KEY = "edu360.setupGuide.dismissed";
  * full list a click away. Steps tick from live data (the dashboard re-reads them each time it is
  * opened). When everything is done it says so once and can be dismissed.
  */
-export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
+export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: DashboardSetupStep[]; institutionType?: "SCHOOL" | "COLLEGE" }) {
   const navigate = useNavigate();
   const [showAll, setShowAll] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
@@ -25,7 +25,7 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
 
   if (allDone) {
     return (
-      <Panel title="Your school is ready" description={`All ${steps.length} setup steps are done.`}>
+      <Panel title={institutionType === "COLLEGE" ? "Your college is ready" : "Your school is ready"} description={`All ${steps.length} setup steps are done.`}>
         <div className="app-panel__body">
           <Button
             type="button"
@@ -44,7 +44,7 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
 
   return (
     <Panel
-      title="Get your school ready"
+      title={institutionType === "COLLEGE" ? "Get your college ready" : "Get your school ready"}
       description={`${done} of ${steps.length} steps done. Do them in this order. Each step opens the right screen.`}
     >
       <div className="app-panel__body">
@@ -63,6 +63,31 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
             const isNext = next?.key === step.key;
             // Finished steps fold away behind "Show all steps"; the current step is always visible.
             if (!showAll && !isNext) return null;
+            const collegeLabels: Record<string, string> = {
+              program: "Program",
+              semester: "Semester",
+              classes: "Program and Semester",
+              subjects: "Course",
+              staff: "Faculty added",
+              staff_category: "Staff category set",
+              principal_approver: "Principal’s approver assigned",
+              attendance_location: "Attendance location set",
+              leave_policy: "Leave policy set",
+              fees: "First fee structure",
+              students: "Students added",
+            };
+            const schoolLabels: Record<string, string> = {
+              classes: "Class and Section",
+              subjects: "Subject",
+              staff: "Staff added",
+              staff_category: "Staff category set",
+              principal_approver: "Principal’s approver assigned",
+              attendance_location: "Attendance location set",
+              leave_policy: "Leave policy set",
+              fees: "First fee structure",
+              students: "Students added",
+            };
+            const label = (institutionType === "COLLEGE" ? collegeLabels : schoolLabels)[step.key] ?? step.label;
             return (
               <li
                 key={step.key}
@@ -81,8 +106,9 @@ export function SetupGuideCard({ steps }: { steps: DashboardSetupStep[] }) {
                 <div>
                   <strong style={{ textDecoration: step.done ? "line-through" : "none", color: step.done ? "var(--color-text-muted)" : "var(--color-text)" }}>
                     <span aria-hidden="true">{step.done ? "✓ " : "○ "}</span>
-                    {step.label}
+                    {label}
                   </strong>
+                  <span style={{ marginLeft: "var(--space-2)", fontSize: "0.75rem", color: "var(--color-text-muted)" }}>{step.done ? "Done" : isNext ? "Next" : "To do"}</span>
                   <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
                   {!step.done && (
                     <div style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>{step.hint}</div>

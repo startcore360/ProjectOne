@@ -32,6 +32,7 @@ import com.edu360.api.config.PlatformPrincipal;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.platform.PlatformRole;
+import com.edu360.api.security.RateLimitService;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -48,6 +49,7 @@ class AuthControllerTest {
     @Mock private AuthService authService;
     @Mock private AuditLogService auditLogService;
     @Mock private IdentityEventTokenValidator identityEventTokenValidator;
+    @Mock private RateLimitService rateLimitService;
     @Mock private HttpServletRequest httpServletRequest;
     @Mock private Jwt jwt;
 
@@ -57,7 +59,7 @@ class AuthControllerTest {
     private static final UUID USER_ACCOUNT_ID = UUID.randomUUID();
 
     private AuthController controller() {
-        return new AuthController(authService, auditLogService, identityEventTokenValidator);
+        return new AuthController(authService, auditLogService, identityEventTokenValidator, rateLimitService);
     }
 
     // ------------------------------------------------------------------------------- login/refresh
@@ -69,6 +71,7 @@ class AuthControllerTest {
         request.setEmail("teacher1");
         request.setPassword("pw");
         when(httpServletRequest.getRemoteAddr()).thenReturn("10.0.0.5");
+        when(httpServletRequest.getServerName()).thenReturn("tenant.edu360.test");
         AuthTokenResponse expected = AuthTokenResponse.builder().accessToken("at").build();
         when(authService.login(httpServletRequest, "teacher1", "pw", null, "10.0.0.5")).thenReturn(expected);
 
@@ -76,6 +79,7 @@ class AuthControllerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isSameAs(expected);
+        verify(rateLimitService).checkLogin("teacher1", "tenant.edu360.test", "10.0.0.5");
     }
 
     @Test

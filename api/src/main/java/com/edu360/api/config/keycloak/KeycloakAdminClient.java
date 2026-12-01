@@ -130,16 +130,10 @@ public class KeycloakAdminClient {
                     "publicClient", true,
                     "directAccessGrantsEnabled", true,
                     "protocolMappers", List.of(mustChangePasswordClaimMapper()),
-                    // Dev addresses: *.edu360.localhost (no hosts file needed), *.edu360.local (hosts
-                    // file) and plain localhost.
-                    // PRODUCTION (docker/PRODUCTION_TENANT_ROUTING.txt, P7): must come from configuration
-                    // (app.keycloak.frontend-redirect-uris=${KEYCLOAK_FRONTEND_REDIRECT_URIS}), e.g.
-                    // https://*.edu360.com/* - HTTPS only, the real domain covered by the wildcard
-                    // DNS record and certificate. Verified custom school domains are added on top.
-                    "redirectUris", List.of(
-                            "http://*.edu360.localhost:5273/*",
-                            "http://*.edu360.local:5273/*",
-                            "http://localhost:5273/*"));
+                    // Dev defaults are retained in KeycloakProperties; deployments bind this list
+                    // from app.keycloak.frontend-redirect-uris. Production must use HTTPS only,
+                    // for example https://*.edu360.com/* (docker/PRODUCTION_TENANT_ROUTING.txt, P7).
+                    "redirectUris", properties.getFrontendRedirectUris());
             restClient.post()
                     .uri(properties.getBaseUrl() + "/admin/realms/" + realm + "/clients")
                     .header("Authorization", "Bearer " + adminToken)

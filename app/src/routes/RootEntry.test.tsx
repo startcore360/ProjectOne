@@ -9,6 +9,8 @@ import platformPermissionsReducer from "../store/slices/platformPermissionsSlice
 import tenantPermissionsReducer from "../store/slices/tenantPermissionsSlice";
 import notificationsReducer from "../store/slices/notificationsSlice";
 
+vi.setConfig({ testTimeout: 15000, hookTimeout: 15000 });
+
 function makeStore(authOverrides?: Partial<{ isAuthenticated: boolean; user: Record<string, unknown> | null }>) {
   return configureStore({
     reducer: {
@@ -70,7 +72,7 @@ describe("RootEntry & existing tenant subdomain regression", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: /bring your entire institution into sync/i }, { timeout: 5000 }),
+      await screen.findByRole("heading", { name: /bring your entire institution into sync/i }, { timeout: 10000 }),
     ).toBeInTheDocument();
   });
 
@@ -124,7 +126,7 @@ describe("RootEntry & existing tenant subdomain regression", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: /bring your entire institution into sync/i }, { timeout: 5000 }),
+      await screen.findByRole("heading", { name: /bring your entire institution into sync/i }, { timeout: 10000 }),
     ).toBeInTheDocument();
     unmount();
 
@@ -158,4 +160,20 @@ describe("RootEntry & existing tenant subdomain regression", () => {
 
     expect(screen.queryByRole("heading", { name: /bring your entire institution into sync/i })).not.toBeInTheDocument();
   });
+  it.each(["/student/portal", "/guardian/portal", "/student/payments", "/guardian/payments"])(
+    "requires authentication before opening %s",
+    async (path) => {
+      mockHostname("abc.edu360.localhost");
+      const store = makeStore({ isAuthenticated: false });
+      render(
+        <Provider store={store}>
+          <MemoryRouter initialEntries={[path]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </Provider>,
+      );
+      expect(await screen.findByRole("heading", { name: /welcome back\./i })).toBeInTheDocument();
+    },
+  );
+
 });

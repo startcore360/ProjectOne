@@ -22,6 +22,9 @@ public class TransportController {
     @GetMapping("/routes/{routeId}/stops") public List<Map<String,Object>> stops(@PathVariable UUID tenantId,@PathVariable UUID routeId,@RequestParam UUID institutionId,Authentication auth) {
         return service.transportStops(tenantId,principal(auth,tenantId),institutionId,routeId);
     }
+    @GetMapping("/routes/{routeId}/manifest") public List<Map<String,Object>> manifest(@PathVariable UUID tenantId,@PathVariable UUID routeId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.transportManifest(tenantId,principal(auth,tenantId),institutionId,routeId);
+    }
     @PostMapping("/routes") public Map<String,Object> createRoute(@PathVariable UUID tenantId,@RequestBody RouteRequest r,Authentication auth) {
         return service.createRoute(tenantId,principal(auth,tenantId),r);
     }
@@ -42,7 +45,13 @@ public class TransportController {
         if(!t.equals(p.tenantId())) throw new AccessDeniedException("Cross-tenant access forbidden");
         return p;
     }
-    public record StopRequest(String name,LocalTime pickupTime,LocalTime dropTime,BigDecimal feeAmount,int order) {}
+    public record StopRequest(String name,LocalTime pickupTime,LocalTime dropTime,BigDecimal feeAmount,int order,String feeStructureReference) {
+        public StopRequest(String name,LocalTime pickupTime,LocalTime dropTime,BigDecimal feeAmount,int order) { this(name,pickupTime,dropTime,feeAmount,order,null); }
+    }
     public record RouteRequest(UUID institutionId,String routeName,String vehicleNumber,String driverName,String driverPhone,int capacity,String transportFeeCode,List<StopRequest> stops) {}
-    public record AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId) {}
+    public record AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId,UUID pickupStopId,UUID dropStopId) {
+        public AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId) {
+            this(institutionId,routeId,stopId,passengerUserId,stopId,null);
+        }
+    }
 }

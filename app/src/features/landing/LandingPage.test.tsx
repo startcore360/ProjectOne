@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { configure, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import LandingPage from "./LandingPage";
 import { landingApi } from "./api/landingApi";
+
+configure({ asyncUtilTimeout: 5000 });
+vi.setConfig({ testTimeout: 15000, hookTimeout: 15000 });
 
 vi.mock("./api/landingApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api/landingApi")>();

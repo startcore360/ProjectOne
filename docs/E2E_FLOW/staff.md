@@ -440,7 +440,7 @@ tenant ID in the URL, even before any action-code check runs.
      value in `lib/checkInPresentation.ts:127`. `recordConsent` refuses an old version
      (`CONSENT_VERSION_MISMATCH`, `:326-329`). The table `app.staff_checkin_consent` cannot be
      edited (trigger `fn_checkin_consent_guard`, and no UPDATE/DELETE grant:
-     `sql/78_v41_staff_checkin_consent_and_retention.sql:59-72`). *Prevents:* collecting a
+     `sql/113_v41_staff_checkin_consent_and_retention.sql:59-72`). *Prevents:* collecting a
      photo and location from someone who never agreed, and anyone quietly changing a consent
      record later. It is checked before the location is used, so a refused request never
      processes the position.
@@ -476,7 +476,7 @@ tenant ID in the URL, even before any action-code check runs.
      is saved as `BLOCKED` and the check-in is still kept. *Prevents:* a check-in being lost
      or auto-approved just because nobody is set up to review it.
   9. **Capture facts never change** (`sql/76_v41_staff_attendance_checkin.sql:168-178`,
-     replaced by `sql/78_v41_staff_checkin_consent_and_retention.sql:92-132`). After insert,
+     replaced by `sql/113_v41_staff_checkin_consent_and_retention.sql:92-132`). After insert,
      the photo, time, date, position, accuracy, distance and score cannot be edited, and the
      row cannot be deleted. Only the status and review columns can change, plus one narrow
      exception: the retention job may clear the photo link. *Prevents:* anyone, including a

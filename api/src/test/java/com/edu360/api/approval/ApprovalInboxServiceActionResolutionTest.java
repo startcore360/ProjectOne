@@ -16,6 +16,18 @@ class ApprovalInboxServiceActionResolutionTest {
   when(request.getProcessCode()).thenReturn("ATTENDANCE_BULK_UPLOAD_ADMIN");
   assertThat(ApprovalInboxService.resolveApprovalAction(request)).isEqualTo("ATTENDANCE_BULK_UPLOAD_APPROVE");
  }
+ @Test void feeConcessionUsesExistingPOT04ApprovalAction(){
+  ApprovalRequest request=mock(ApprovalRequest.class);
+  when(request.getSubjectType()).thenReturn("CONCESSION");
+  when(request.getProcessCode()).thenReturn("CONCESSION");
+  assertThat(ApprovalInboxService.resolveApprovalAction(request)).isEqualTo("CONCESSION_APPROVE");
+ }
+ @Test void libraryFineWaiverMapsToExistingFeeConcessionApprovalAction(){
+  ApprovalRequest request=mock(ApprovalRequest.class);
+  when(request.getSubjectType()).thenReturn("LIBRARY_FINE_WAIVER");
+  when(request.getProcessCode()).thenReturn("LIBRARY_FINE_WAIVER");
+  assertThat(ApprovalInboxService.resolveApprovalAction(request)).isEqualTo("CONCESSION_APPROVE");
+ }
  @Test void unknownProcessFailsClosed(){
   ApprovalRequest request=mock(ApprovalRequest.class);
   when(request.getSubjectType()).thenReturn("UNKNOWN");

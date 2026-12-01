@@ -57,7 +57,7 @@ public interface StaffAttendanceCheckinRepository
             @Param("cutoff") Instant cutoff, Pageable page);
 
     /**
-     * The retention purge: the one write to photo_file_id after insert (sql/78 guard). Native so the
+     * The retention purge: the one write to photo_file_id after insert (sql/113 guard). Native so the
      * insert-only mapping of the capture columns stays untouched; status and review columns are not
      * written. Returns 0 when the row no longer qualifies (already purged, or not decided).
      */

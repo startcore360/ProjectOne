@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../../../components/ui/Icon";
-import { SkeletonText } from "../../../../design-system/components";
+import { Button, EmptyState, ErrorState, SkeletonText } from "../../../../design-system/components";
 import { platformNotificationsApi, type PlatformBellNotification } from "../../api/platformNotificationsApi";
 import { timeAgo } from "../../../notifications/utils/timeAgo";
 
@@ -95,9 +95,10 @@ export function PlatformNotificationBell() {
   const visible = items.slice(0, MAX_VISIBLE);
   return (
     <>
-      <button
+      <Button
         ref={buttonRef}
         type="button"
+        variant="tertiary"
         className="app-icon-button notif-bell__button"
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
         aria-haspopup="dialog"
@@ -107,7 +108,7 @@ export function PlatformNotificationBell() {
       >
         <Icon name="bell" size={20} strokeWidth={1.75} />
         {unreadCount > 0 && <span className="notif-bell__badge" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
-      </button>
+      </Button>
       {open && createPortal(
         <div className="notif-bell__backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
           <section id={panelId} ref={panelRef} tabIndex={-1} className="notif-bell__panel" role="dialog" aria-modal="true" aria-label="Notifications">
@@ -115,12 +116,18 @@ export function PlatformNotificationBell() {
             <header className="notif-bell__head">
               <div><h2>Notifications</h2></div>
               <div className="notif-bell__head-actions">
-                {unreadCount > 0 && <button type="button" className="notif-bell__link" onClick={() => void markAllRead()}>Mark all read</button>}
-                <button type="button" className="app-icon-button notif-bell__close" onClick={close} aria-label="Close notifications"><Icon name="x" size={16} /></button>
+                {unreadCount > 0 && <Button type="button" variant="tertiary" size="sm" className="notif-bell__link" onClick={() => void markAllRead()}>Mark all read</Button>}
+                <Button type="button" variant="tertiary" size="sm" className="app-icon-button notif-bell__close" onClick={close} aria-label="Close notifications"><Icon name="x" size={16} /></Button>
               </div>
             </header>
             <div className="notif-bell__body">
-              {error && <p className="notif-bell__state notif-bell__state--error" role="alert">{error}</p>}
+              {error && (
+                <ErrorState
+                  title="Notifications are unavailable"
+                  message={`${error} The notification service may be temporarily unavailable. Refresh and try again. If the problem continues, contact your platform administrator.`}
+                  action={<Button type="button" variant="secondary" onClick={() => void refresh()}>Retry</Button>}
+                />
+              )}
               {loading && items.length === 0 && (
                 <div className="notif-bell__list" role="status" aria-busy="true" aria-label="Loading notifications">
                   <span className="sr-only">Loading notifications</span>
@@ -135,7 +142,13 @@ export function PlatformNotificationBell() {
                   ))}
                 </div>
               )}
-              {!loading && !error && items.length === 0 && <p className="notif-bell__state">You have no notifications.</p>}
+              {!loading && !error && items.length === 0 && (
+                <EmptyState
+                  title="No notifications yet"
+                  description="There are no new platform notifications. Refresh to check again. If you expected an important update, contact your platform administrator."
+                  action={<Button type="button" variant="secondary" onClick={() => void refresh()}>Refresh notifications</Button>}
+                />
+              )}
               {visible.length > 0 && <ul className="notif-bell__list">
                 {visible.map((item) => {
                   const unread = item.readAt == null;
@@ -146,7 +159,7 @@ export function PlatformNotificationBell() {
                       {item.body && <span>{item.body}</span>}
                       <small>{priority && <span className="notif-bell__tag">{item.priorityClass.toLowerCase()}</span>}{timeAgo(item.createdAt)}</small>
                     </div>
-                    {unread && <button type="button" className="notif-bell__link" aria-label={`Mark "${item.title}" as read`} onClick={() => void markRead(item.notificationId)}>Mark read</button>}
+                    {unread && <Button type="button" variant="tertiary" size="sm" className="notif-bell__link" aria-label={`Mark "${item.title}" as read`} onClick={() => void markRead(item.notificationId)}>Mark read</Button>}
                   </li>;
                 })}
               </ul>}

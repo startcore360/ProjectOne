@@ -78,6 +78,16 @@ public class LocalFileStorage implements FileStorage {
     }
 
     @Override
+    public boolean isAvailable() {
+        try {
+            Files.createDirectories(baseDir);
+            return Files.isDirectory(baseDir) && Files.isReadable(baseDir) && Files.isWritable(baseDir);
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
+    @Override
     public void delete(String storageKey) {
         Path target = baseDir.resolve(storageKey).normalize();
         if (!target.startsWith(baseDir)) throw new IllegalArgumentException("Invalid storage key.");

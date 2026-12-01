@@ -1,0 +1,103 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { configureStore } from "@reduxjs/toolkit";
+import { Provider } from "react-redux";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import authReducer, { setUser } from "../../../store/slices/authSlice";
+import { institutionService } from "../api/institutionService";
+import { staffLeaveCalendarService } from "../api/staffLeaveCalendarService";
+import StaffLeaveCalendarPage from "./StaffLeaveCalendarPage";
+
+vi.mock("../api/institutionService", () => ({
+  institutionService: { listInstitutions: vi.fn(), listDepartments: vi.fn() },
+}));
+vi.mock("../api/staffLeaveCalendarService", () => ({
+  staffLeaveCalendarService: { list: vi.fn() },
+}));
+
+function renderCalendar(institutionType: "SCHOOL" | "COLLEGE") {
+  const store = configureStore({ reducer: { auth: authReducer } });
+  store.dispatch(setUser({
+    id: "user-1", displayName: "Admin", roleCode: "ADMIN", roleName: "Admin",
+    tenantId: "tenant-1", userType: "STAFF", platformRole: null, photoUrl: null,
+    mustChangePassword: false,
+  }));
+  vi.mocked(institutionService.listDepartments).mockResolvedValue([{ departmentId: "department-1", institutionId: "institution-1", departmentCode: "SCI", departmentName: "Science", status: "ACTIVE" }] as never);
+  vi.mocked(institutionService.listInstitutions).mockResolvedValue({
+    items: [{ institutionId: "institution-1", institutionType }],
+  } as never);
+  vi.mocked(staffLeaveCalendarService.list).mockResolvedValue({ data: [] } as never);
+  return render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={["/university/institutions/institution-1/leave-calendar"]}>
+        <Routes>
+          <Route path="/university/institutions/:institutionId/leave-calendar" element={<StaffLeaveCalendarPage />} />
+        </Routes>
+      </MemoryRouter>
+    </Provider>,
+  );
+}
+
+describe("StaffLeaveCalendarPage school and college language", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("shows the day count and opens staff names from the month grid", async () => {
+    vi.mocked(staffLeaveCalendarService.list).mockResolvedValue({ data: [{
+      staffProfileId: "staff-1", staffName: "Asha Rao", designation: "Teacher",
+      startDate: "2026-11-05", endDate: "2026-11-06",
+      documentFileId: null, documentScanStatus: null,
+    }] } as never);
+    renderCalendar("SCHOOL");
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
+    const day = await screen.findByRole("button", { name: "2026-11-05: 1 staff away" });
+    fireEvent.click(day);
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Staff away on 2026-11-05" })).toBeInTheDocument();
+  });
+
+  it("offers a list view alongside the month grid", async () => {
+    vi.mocked(staffLeaveCalendarService.list).mockResolvedValue({ data: [{
+      staffProfileId: "staff-2", staffName: "Ravi Das", designation: "Teacher",
+      startDate: "2026-11-08", endDate: "2026-11-08",
+      documentFileId: null, documentScanStatus: null,
+    }] } as never);
+    renderCalendar("SCHOOL");
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
+    fireEvent.click(await screen.findByRole("button", { name: "List view" }));
+    expect(await screen.findByRole("columnheader", { name: "Away dates" })).toBeInTheDocument();
+    expect(screen.getByText("Ravi Das")).toBeInTheDocument();
+  });
+
+  it("filters college absences by department", async () => {
+    renderCalendar("COLLEGE");
+    const department = await screen.findByLabelText("Department");
+    fireEvent.change(department, { target: { value: "department-1" } });
+    await waitFor(() => expect(staffLeaveCalendarService.list).toHaveBeenLastCalledWith(
+      "tenant-1", "institution-1", expect.any(String), expect.any(String), { departmentId: "department-1" },
+    ));
+  });
+
+  it("filters school absences to class teachers", async () => {
+    renderCalendar("SCHOOL");
+    fireEvent.click(await screen.findByLabelText("Class teachers only"));
+    await waitFor(() => expect(staffLeaveCalendarService.list).toHaveBeenLastCalledWith(
+      "tenant-1", "institution-1", expect.any(String), expect.any(String), { classTeachersOnly: true },
+    ));
+  });
+
+  it("uses teacher, class and section wording for a school", async () => {
+    renderCalendar("SCHOOL");
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Staff away" })).toBeInTheDocument();
+      expect(screen.getByText(/class and section cover/i)).toBeInTheDocument();
+    });
+  });
+
+  it("uses faculty, program and semester wording for a college", async () => {
+    renderCalendar("COLLEGE");
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Faculty away" })).toBeInTheDocument();
+      expect(screen.getByText(/program and semester cover/i)).toBeInTheDocument();
+    });
+  });
+});

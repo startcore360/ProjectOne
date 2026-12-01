@@ -161,7 +161,22 @@ foreach ($f in @("12d_v41_platform_role_templates.sql", "14_v41_audit_foundation
                  "71_v41_id_cards_and_certificates.sql", "72_v41_disciplinary_and_grievance_guard.sql",
                  "73_v41_notices_and_communications.sql", "74_v41_library_and_transport_schema.sql",
                  "75_v41_landing_cms_and_enquiries.sql", "76_v41_staff_attendance_checkin.sql",
-                 "77_v41_file_purpose_reconcile.sql", "78_v41_staff_checkin_consent_and_retention.sql")) {
+                 "77_v41_import_sign_in_sheet.sql", "78_v41_email_outbox.sql",
+                 "79_v41_academic_period_structures.sql", "80_v41_rooms_and_subject_categories.sql",
+                 "81_v41_student_onboarding.sql", "82_v41_student_documents.sql",
+                 "83_v41_staff_onboarding_checklist.sql", "84_v41_staff_onboarding_bulk.sql",
+                 "85_v41_leave_policy.sql", "86_v41_leave_accrual.sql",
+                 "87_v41_salary_structure.sql", "88_v41_payroll_run.sql", "89_v41_payroll_approval_lock_payslips.sql",
+                 "90_v41_timetable_requirements_and_teacher_availability.sql", "91_v41_timetable_generation_runs.sql", "92_v41_timetable_pins.sql",
+                 "93_v41_fee_setup_and_college_semester_scope.sql", "94_v41_fee_collection_and_dues_reports.sql",
+                 "95_v41_staff_payout_bank.sql", "97_v41_c12_rate_limit_buckets.sql", "98_v41_c12_staff_bank_field_encryption.sql",
+                 "99_v41_staff_attendance_rules.sql", "100_v41_staff_attendance_corrections.sql",
+                 "101_v41_daily_modules_gaps.sql", "102_v41_staff_payout_bank_access_audit.sql",
+                 "103_v41_promotion_execution_and_undo.sql", "104_v41_academic_year_rollover.sql", "105_v41_admission_enquiries_and_checklist.sql",
+                 "106_v41_c16_communications_library_transport.sql", "107_v41_c16_certificates_grievances_discipline.sql",
+                 "109_v41_c18_community_posts.sql", "110_v41_c18_community_events.sql", "111_v41_c19_engagement.sql",
+                 "112_v41_file_purpose_reconcile.sql", "113_v41_staff_checkin_consent_and_retention.sql",
+                 "114_v41_daily_modules_gaps_2.sql")) {
     Run-Sql $f
 }
 Write-Host "V4.1 migrations applied (including the term lock and permanent roll-down revocation engines)."

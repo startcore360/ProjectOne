@@ -7,20 +7,20 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
-import com.edu360.api.exception.ApiException;
-import org.springframework.http.HttpStatus;
-
 /**
- * ClamAV clamd INSTREAM adapter. A scanner transport/protocol failure fails closed with 503;
- * it never converts an unavailable scanner into a CLEAN result.
+ * ClamAV clamd INSTREAM adapter. A scanner transport/protocol failure returns PENDING;
+ * the file remains hidden and the scheduled retry job scans it when the service recovers.
  */
 @Component
 @ConditionalOnProperty(prefix = "files.scanner.clamav", name = "enabled", havingValue = "true")
 public class ClamAvFileScanner implements FileScanner {
+    private static final Logger log = LoggerFactory.getLogger(ClamAvFileScanner.class);
     private static final int CHUNK_BYTES = 8192;
     private static final int MAX_RESPONSE_BYTES = 1024;
     private final String host;
@@ -61,11 +61,12 @@ public class ClamAvFileScanner implements FileScanner {
                 String response = readResponse(input);
                 if (response.endsWith(": OK")) return ScanResult.CLEAN;
                 if (response.endsWith(" FOUND")) return ScanResult.INFECTED;
-                throw unavailable("ClamAV returned an error response.");
+                log.warn("Malware scanner returned an unrecognized response; file remains PENDING.");
+                return ScanResult.PENDING;
             }
         } catch (IOException | IllegalArgumentException ex) {
-            if (ex instanceof ApiException apiException) throw apiException;
-            throw unavailable("The malware scanning service is unavailable.", ex);
+            log.warn("Malware scanning service is unavailable; file remains PENDING.");
+            return ScanResult.PENDING;
         }
     }
 
@@ -83,13 +84,5 @@ public class ClamAvFileScanner implements FileScanner {
         return new String(response, 0, length, StandardCharsets.US_ASCII).trim();
     }
 
-    private static ApiException unavailable(String message) {
-        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", message);
-    }
 
-    private static ApiException unavailable(String message, Throwable cause) {
-        ApiException exception = unavailable(message);
-        exception.initCause(cause);
-        return exception;
-    }
 }

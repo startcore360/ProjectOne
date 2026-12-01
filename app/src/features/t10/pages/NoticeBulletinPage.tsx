@@ -23,6 +23,7 @@ import {
 
 export default function NoticeBulletinPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
+  const currentUserId = useAppSelector((s) => s.auth.user?.userAccountId ?? "");
   const activeInstitution = useActiveInstitutionId();
   const actions = useAppSelector(
     (s) => s.tenantPermissions.current?.allowedActions ?? []
@@ -33,6 +34,7 @@ export default function NoticeBulletinPage() {
     "NOTICE_PUBLISH_UNIVERSITY",
   ].some((action) => actions.includes(action));
   const canPublishUrgent = actions.includes("NOTICE_EMERGENCY");
+  const canView = actions.includes("SELF_SERVICE_VIEW") || canPublish || canPublishUrgent;
 
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [selectedInstitution, setSelectedInstitution] = useState(activeInstitution);
@@ -43,6 +45,11 @@ export default function NoticeBulletinPage() {
   const [body, setBody] = useState("");
   const [targetRoleCodes, setTargetRoleCodes] = useState<string[]>([]);
   const [targetKind, setTargetKind] = useState<"ROLE" | "INSTITUTION">("ROLE");
+  const [audienceKind, setAudienceKind] = useState("INSTITUTION");
+  const [audienceId, setAudienceId] = useState("");
+  const [audienceOptions, setAudienceOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [expiresAt, setExpiresAt] = useState("");
+  const [approvalRequired, setApprovalRequired] = useState(false);
   const [urgent, setUrgent] = useState(false);
   const [requiresAcknowledgment, setRequiresAcknowledgment] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -63,10 +70,23 @@ export default function NoticeBulletinPage() {
   }, [tenant, activeInstitution, selectedInstitution]);
 
   const effectiveInstitution = selectedInstitution || activeInstitution;
+  const isCollege = institutions.find((item) => item.institutionId === effectiveInstitution)?.institutionType === "COLLEGE";
+  const noticeAudienceOptions = [
+    { value: "INSTITUTION", label: "Whole institution" },
+    ...(!isCollege ? [{ value: "CLASS", label: "A class" }, { value: "SECTION", label: "A section" }] : []),
+    { value: "DEPARTMENT", label: "A department" },
+    ...(isCollege ? [{ value: "PROGRAM", label: "A program" }, { value: "SEMESTER", label: "A semester" }] : []),
+    { value: "STAFF", label: "Staff only" }, { value: "PARENTS", label: "Parents only" },
+  ];
+  useEffect(() => {
+    if (isCollege && ["CLASS", "SECTION"].includes(audienceKind)) setAudienceKind("INSTITUTION");
+    if (!isCollege && ["PROGRAM", "SEMESTER"].includes(audienceKind)) setAudienceKind("INSTITUTION");
+  }, [isCollege, audienceKind]);
 
   const load = useCallback(async () => {
-    if (!tenant || !effectiveInstitution) {
+    if (!tenant || !effectiveInstitution || !canView) {
       setLoading(false);
+      setItems([]);
       return;
     }
     setLoading(true);
@@ -75,54 +95,66 @@ export default function NoticeBulletinPage() {
     try {
       setItems(await t10Api.notices(tenant, effectiveInstitution));
     } catch {
-      setError("Notices could not be loaded for this institution.");
+      setError("Notices could not be loaded. Check your institution access or connection, then contact your Admin if the problem continues.");
     } finally {
       setLoading(false);
     }
-  }, [tenant, effectiveInstitution]);
+  }, [tenant, effectiveInstitution, canView]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!tenant || !effectiveInstitution || !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind)) { setAudienceOptions([]); setAudienceId(""); return; }
+    t10Api.noticeAudiences(tenant, effectiveInstitution, audienceKind).then((options) => { setAudienceOptions(options); setAudienceId(""); })
+      .catch(() => { setAudienceOptions([]); setAudienceId(""); setError("Audience choices could not be loaded. Check institution access and contact your Admin."); });
+  }, [tenant, effectiveInstitution, audienceKind]);
+
+  const payload = () => ({
+    institutionId: effectiveInstitution, title: title.trim(), body: body.trim(),
+    targetRoles: targetRoleCodes, targetKind: "ROLE", targetId: null,
+    audienceKind, audienceId: ["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) ? audienceId : null,
+    expiresAt: expiresAt || null, approvalRequired, urgent, requiresAcknowledgment,
+  });
+  const resetForm = () => { setTitle(""); setBody(""); setTargetRoleCodes([]); setAudienceKind("INSTITUTION"); setAudienceId(""); setExpiresAt(""); setApprovalRequired(false); setUrgent(false); setRequiresAcknowledgment(false); };
+  const saveDraft = async () => {
+    if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) { setError("Add a title and message before saving the draft."); return; }
+    if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before saving."); return; }
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { await t10Api.saveNoticeDraft(tenant, payload()); resetForm(); setSuccessMsg("Draft saved. It is not visible to recipients until published."); await load(); }
+    catch { setError("The draft could not be saved. Check the audience and institution access, then contact your Admin."); }
+    finally { setBusy(false); }
+  };
   const publish = async () => {
-    if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) return;
-    setBusy(true);
-    setError("");
-    setSuccessMsg("");
-    try {
-      const targetRoles = targetRoleCodes;
-      await t10Api.publishNotice(tenant, {
-        institutionId: effectiveInstitution,
-        title: title.trim(),
-        body: body.trim(),
-        targetRoles,
-        targetKind,
-        targetId: targetKind === "INSTITUTION" ? effectiveInstitution : null,
-        urgent,
-        requiresAcknowledgment,
-      });
-      setTitle("");
-      setBody("");
-      setTargetRoleCodes([]);
-      setUrgent(false);
-      setRequiresAcknowledgment(false);
-      setSuccessMsg("Notice published successfully.");
-      await load();
-    } catch {
-      setError(
-        "Notice could not be published. Check your permission, target roles and institution scope."
-      );
-    } finally {
-      setBusy(false);
-    }
+    if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) { setError("Add a title and message before publishing."); return; }
+    if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before publishing."); return; }
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { const draft = await t10Api.saveNoticeDraft(tenant, payload()); const result = await t10Api.publishNoticeDraft(tenant, effectiveInstitution, draft.noticeId); resetForm(); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The notice was submitted for approval. A different authorised person must approve it before publication." : "The notice was published to its selected audience."); await load(); }
+    catch { setError("The notice could not be published. It may remain a draft; check its audience and permissions, then contact your Admin."); await load(); }
+    finally { setBusy(false); }
+  };
+  const approve = async (notice: NoticeType) => {
+    if (!tenant || !effectiveInstitution) return;
+    const reason = window.prompt("Reason for approving this notice"); if (!reason?.trim()) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { await t10Api.approveNotice(tenant, effectiveInstitution, notice.notice_id, reason.trim()); setSuccessMsg("The notice was approved and published to its selected audience. Review the read-receipt count as recipients acknowledge it; contact your Admin if it is not visible."); await load(); }
+    catch { setError("The notice could not be approved. Its preparer cannot approve it; ask another authorised approver or contact your Admin."); }
+    finally { setBusy(false); }
+  };
+  const publishSavedDraft = async (notice: NoticeType) => {
+    if (!tenant || !effectiveInstitution) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { const result = await t10Api.publishNoticeDraft(tenant, effectiveInstitution, notice.notice_id); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The draft was submitted for approval." : "The draft was published."); await load(); }
+    catch { setError("The draft could not be published. Check its status and your access, then contact your Admin."); }
+    finally { setBusy(false); }
   };
 
   return (
     <main className="app-page">
       <PageHeader
         title="Notice Board & Circulars"
-        description="Publish circulars, urgent alerts and notices for selected roles. Some notices ask people to confirm that they have read them."
+        description={isCollege ? "Publish notices for the whole institution, a Program or Semester, a Department, staff only or parents only. Some notices require independent approval or read acknowledgment." : "Publish notices for the whole institution, a Class or Section, a Department, staff only or parents only. Some notices require independent approval or read acknowledgment."}
         actions={
           <Button
             variant="secondary"
@@ -155,13 +187,14 @@ export default function NoticeBulletinPage() {
         </Panel>
       )}
 
+      {!canView && <Notice tone="warning">You do not have permission to view notices for this institution. Ask your Admin to grant notice or self-service access.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {successMsg && <Notice tone="success">{successMsg}</Notice>}
 
       {canPublish && (
         <Panel
-          title="Publish a notice"
-          description="Draft and distribute a formal circular or urgent alert to target roles."
+          title="Create a notice or circular"
+          description="Save a draft, publish it, or submit it for independent approval."
         >
           <form
             className="app-form"
@@ -191,25 +224,19 @@ export default function NoticeBulletinPage() {
               placeholder="Enter full notice text..."
             />
             <div className="app-form-grid">
-              <SelectField
-                id="notice-target-kind"
-                label="Target scope"
-                value={targetKind}
-                onChange={(event) =>
-                  setTargetKind(event.target.value as "ROLE" | "INSTITUTION")
-                }
-                options={[
-                  { value: "ROLE", label: "Role-scoped" },
-                  { value: "INSTITUTION", label: "Entire institution" },
-                ]}
-              />
-              <RoleChecklist
-                idPrefix="notice-target"
-                legend="Who should see this notice?"
-                tenantId={tenant}
-                value={targetRoleCodes}
-                onChange={setTargetRoleCodes}
-              />
+              <SelectField id="notice-audience-kind" label="Audience" value={audienceKind}
+                onChange={(event) => setAudienceKind(event.target.value)}
+                options={noticeAudienceOptions} />
+              {["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) &&
+                <SelectField id="notice-audience-record" label="Choose audience" value={audienceId}
+                  onChange={(event) => setAudienceId(event.target.value)}
+                  options={audienceOptions.map((option) => ({ value: option.value, label: option.label }))} />}
+              {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter"
+                tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}
+            </div>
+            <div className="app-form-grid">
+              <TextField id="notice-expires-at" label="Expiry (optional)" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+              <CheckboxField id="notice-approval-required" label="Require independent approval before publication" checked={approvalRequired} onChange={(event) => setApprovalRequired(event.target.checked)} />
             </div>
             <div
               style={{
@@ -235,23 +262,18 @@ export default function NoticeBulletinPage() {
               />
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <Button
-                type="submit"
-                disabled={
-                  busy || !title.trim() || !body.trim() || !effectiveInstitution
-                }
-                busy={busy}
-              >
-                Publish notice
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" variant="secondary" disabled={busy || !title.trim() || !body.trim()} busy={busy} onClick={() => void saveDraft()}>Save draft</Button>
+                <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{approvalRequired ? "Submit for approval" : "Publish notice"}</Button>
+              </div>
             </div>
           </form>
         </Panel>
       )}
 
-      <Panel
-        title="Published notices"
-        description="Active circulars and bulletins for this institution."
+      {canView && <Panel
+        title="Notices and circulars"
+        description="Published notices, saved drafts and pending approvals for this institution."
       >
         {loading ? (
           <div
@@ -265,8 +287,8 @@ export default function NoticeBulletinPage() {
           </div>
         ) : items.length === 0 ? (
           <EmptyState
-            title="No published notices"
-            description="Published notices will appear here."
+            title="No notices for this audience"
+            description="Published notices, saved drafts and pending approvals will appear here when available."
             icon="file-text"
           />
         ) : (
@@ -294,11 +316,8 @@ export default function NoticeBulletinPage() {
                     style={{ display: "flex", gap: "var(--space-2)" }}
                   >
                     {notice.is_urgent && <Badge tone="danger">Urgent</Badge>}
-                    {notice.published_at && (
-                      <Badge tone="neutral">
-                        {new Date(notice.published_at).toLocaleDateString()}
-                      </Badge>
-                    )}
+                    <Badge tone="neutral">{notice.status.replaceAll("_", " ")}</Badge>
+                    {notice.published_at && <Badge tone="neutral">{new Date(notice.published_at).toLocaleDateString()}</Badge>}
                   </div>
                 </div>
                 <p
@@ -311,7 +330,10 @@ export default function NoticeBulletinPage() {
                 >
                   {notice.body}
                 </p>
-                {notice.requires_acknowledgment && !notice.acknowledged && (
+                <p className="text-xs text-[var(--color-text-muted)]">Read receipts: {notice.read_receipt_count}</p>
+                {notice.status === "DRAFT" && notice.created_by === currentUserId && canPublish && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>Publish draft</Button>}
+                {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && <Button size="sm" onClick={() => void approve(notice)} busy={busy}>Approve and publish</Button>}
+                {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
                   <div style={{ marginTop: "var(--space-2)" }}>
                     <Button
                       size="sm"
@@ -326,7 +348,7 @@ export default function NoticeBulletinPage() {
                           await load();
                         } catch {
                           setError(
-                            "Notice acknowledgment could not be saved. Please try again."
+                            "The read acknowledgment could not be saved. Check your connection and notice access, then contact your Admin if it continues."
                           );
                         }
                       }}
@@ -335,7 +357,7 @@ export default function NoticeBulletinPage() {
                     </Button>
                   </div>
                 )}
-                {notice.requires_acknowledgment && notice.acknowledged && (
+                {notice.requires_acknowledgment && notice.status === "PUBLISHED" && notice.acknowledged && (
                   <Notice tone="success" style={{ marginTop: "var(--space-2)" }}>
                     Read acknowledgment recorded.
                   </Notice>
@@ -344,7 +366,7 @@ export default function NoticeBulletinPage() {
             ))}
           </div>
         )}
-      </Panel>
+      </Panel>}
     </main>
   );
 }

@@ -29,6 +29,7 @@ import com.edu360.api.rbac.ScopeType;
 @Service
 public class StaffDirectoryService {
     private static final Set<String> EMPLOYMENT_STATUSES = Set.of("ACTIVE", "INACTIVE", "LEFT");
+    private static final Set<String> STAFF_CATEGORIES = Set.of("TEACHING", "NON_TEACHING", "CONTRACT");
     private static final Set<String> SERVICE_EVENT_TYPES = Set.of(
             "JOINED", "DESIGNATION_CHANGE", "TRANSFER", "CONFIRMATION",
             "LEAVE_OF_ABSENCE", "LEFT", "OTHER");
@@ -127,6 +128,7 @@ public class StaffDirectoryService {
         profile.setNationalIdLast4(trimToNull(request.nationalIdLast4()));
         profile.setPhotoFileId(request.photoFileId());
         profile.setEmploymentStatus(employmentStatus);
+        profile.setStaffCategory(normalizeStaffCategory(request.staffCategory()));
         profile.setJoinedOn(request.joinedOn());
         profile.setLeftOn(request.leftOn());
         profile.setCreatedBy(actor.userAccountId());
@@ -179,6 +181,7 @@ public class StaffDirectoryService {
         if (request.personalMobile() != null) profile.setPersonalMobile(trimToNull(request.personalMobile()));
         if (request.nationalIdLast4() != null) profile.setNationalIdLast4(trimToNull(request.nationalIdLast4()));
         if (request.photoFileId() != null) profile.setPhotoFileId(request.photoFileId());
+        if (request.staffCategory() != null) profile.setStaffCategory(normalizeStaffCategory(request.staffCategory()));
         if (request.employmentStatus() != null) {
             String nextStatus = request.employmentStatus().trim().toUpperCase();
             if (!"ACTIVE".equals(profile.getEmploymentStatus()) && "ACTIVE".equals(nextStatus)
@@ -645,6 +648,17 @@ public class StaffDirectoryService {
             case INSTITUTION -> RbacScope.institution(institutionId);
             case DEPARTMENT -> RbacScope.department(institutionId, departmentId);
         };
+    }
+
+    private static String normalizeStaffCategory(String staffCategory) {
+        String normalized = trimToNull(staffCategory);
+        if (normalized == null) return null;
+        normalized = normalized.toUpperCase();
+        if (!STAFF_CATEGORIES.contains(normalized)) {
+            throw new BusinessRuleViolationException("INVALID_STAFF_CATEGORY",
+                    "Choose Teaching, Non-teaching or Contract as the staff category. Correct the value or contact your Admin.");
+        }
+        return normalized;
     }
 
     private static void validateProfile(String fullName, String email, String mobile, String nationalIdLast4,

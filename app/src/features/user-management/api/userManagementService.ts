@@ -128,6 +128,7 @@ export type ImportJobResponse = {
   startedAt?: string;
   finishedAt?: string;
   createdAt: string;
+  signInSheetAvailable?: boolean;
 };
 
 export type ImportRowErrorResponse = {
@@ -242,6 +243,10 @@ export const userManagementService = {
   getImportTemplate: (tenantId: string, kind: string = "USERS") =>
     api.get<ImportTemplateResponse>(`/tenants/${tenantId}/import-templates/${kind}`),
 
+  // GET institution-specific student-family CSV template (School or College).
+  getStudentFamilyTemplate: (tenantId: string, institutionId: string) =>
+    api.get<ImportTemplateResponse>(`/tenants/${tenantId}/institutions/${institutionId}/student-import-template`),
+
   // POST /api/tenants/{tenantId}/user-imports (USER_BULK_UPLOAD / Rule MD-27 pre-validation)
   createUserImport: (
     tenantId: string,
@@ -262,6 +267,10 @@ export const userManagementService = {
   // GET /api/tenants/{tenantId}/imports/{importJobId}/errors (Rule MD-27 bad rows breakdown)
   listImportErrors: (tenantId: string, importJobId: string) =>
     api.get<ImportRowErrorResponse[]>(`/tenants/${tenantId}/imports/${importJobId}/errors`),
+
+  // GET /api/tenants/{tenantId}/imports/{importJobId}/sign-in-sheet (one-time confidential PDF)
+  downloadSignInSheet: (tenantId: string, importJobId: string) =>
+    api.get<Blob>(`/tenants/${tenantId}/imports/${importJobId}/sign-in-sheet`, { responseType: "blob" }),
 
   // POST /api/tenants/{tenantId}/imports/{importJobId}/start (execute import under chosen mode: CLEAN_ONLY | GOOD_ROWS_ONLY)
   startImport: (

@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -34,6 +35,22 @@ public class AssignmentController {
             @RequestParam(required = false) UUID institutionId,
             @RequestParam(required = false) UUID sectionId, Authentication auth) {
         return service.list(tenantId, principal(auth, tenantId), institutionId, sectionId);
+    }
+
+    @GetMapping("/{assignmentId}")
+    public Map<String,Object> get(@PathVariable UUID tenantId,@PathVariable UUID assignmentId,Authentication auth) {
+        return service.get(tenantId,principal(auth,tenantId),assignmentId);
+    }
+
+    @GetMapping("/{assignmentId}/submissions")
+    public List<Map<String,Object>> submissions(@PathVariable UUID tenantId,@PathVariable UUID assignmentId,Authentication auth) {
+        return service.submissions(tenantId,principal(auth,tenantId),assignmentId);
+    }
+
+    @GetMapping("/compliance")
+    public List<Map<String,Object>> compliance(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
+            @RequestParam(required=false) LocalDate fromDate,@RequestParam(required=false) LocalDate toDate,Authentication auth) {
+        return service.homeworkCompliance(tenantId,principal(auth,tenantId),institutionId,fromDate,toDate);
     }
 
     @PostMapping(value = "/{assignmentId}/submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

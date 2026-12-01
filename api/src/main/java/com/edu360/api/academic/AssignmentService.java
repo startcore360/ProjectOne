@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -60,7 +61,7 @@ public class AssignmentService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID sectionId) {
-        authorizeAny(tenantId, actor, institutionId, "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
+        authorizeAny(tenantId, actor, institutionId, "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
         return jdbc.queryForList("""
                 SELECT assignment_id, institution_id, section_id, course_offering_id, teacher_user_id,
                        title, description, max_marks, due_at, allow_late_submission,
@@ -96,8 +97,77 @@ public class AssignmentService {
                     put("createdAt", rs.getTimestamp("created_at").toInstant());
                 }} : null, tenantId, assignmentId);
         if (row == null) throw new ResourceNotFoundException("Assignment not found.");
-        authorizeAny(tenantId, actor, (UUID) row.get("institutionId"), "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
+        authorizeAny(tenantId, actor, (UUID) row.get("institutionId"), "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
         return row;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String,Object>> submissions(UUID tenantId,TenantPrincipal teacher,UUID assignmentId) {
+        Map<String,Object> assignment;
+        try {
+            assignment=jdbc.queryForMap("SELECT institution_id,teacher_user_id FROM app.assignment WHERE tenant_id=? AND assignment_id=?",tenantId,assignmentId);
+        } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("Assignment not found.");
+        }
+        authorize(tenantId,teacher,"ASSIGNMENT_EVALUATE",(UUID)assignment.get("institution_id"));
+        if(!teacher.userAccountId().equals(assignment.get("teacher_user_id")))
+            throw new BusinessRuleViolationException("ASSIGNMENT_OWNER_REQUIRED","Only the assigned teacher can review submissions for this assignment.");
+        return jdbc.queryForList("""
+                SELECT s.submission_id,s.submitted_at,s.is_late,s.late_penalty_marks,s.status,
+                       s.marks_awarded,s.final_marks,s.feedback,s.file_id,p.full_name,p.student_code,p.admission_id,
+                       f.original_filename
+                  FROM app.assignment_submission s
+                  JOIN app.student_profile p ON p.tenant_id=s.tenant_id AND p.student_profile_id=s.student_profile_id
+                  JOIN app.file_object f ON f.tenant_id=s.tenant_id AND f.file_id=s.file_id
+                 WHERE s.tenant_id=? AND s.assignment_id=?
+                 ORDER BY s.submitted_at,p.full_name
+                """,tenantId,assignmentId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String,Object>> homeworkCompliance(UUID tenantId,TenantPrincipal actor,UUID institutionId,
+            LocalDate fromDate,LocalDate toDate) {
+        authorize(tenantId,actor,"HOMEWORK_COMPLIANCE_VIEW",institutionId);
+        if(fromDate!=null&&toDate!=null&&toDate.isBefore(fromDate))
+            throw new BusinessRuleViolationException("HOMEWORK_COMPLIANCE_DATE_RANGE","The end date must be on or after the start date.");
+        return jdbc.queryForList("""
+                WITH per_assignment AS (
+                    SELECT a.assignment_id,a.teacher_user_id,a.section_id,date_trunc('week',a.due_at)::date AS week_start,
+                           count(DISTINCT e.enrollment_id) AS expected_count,
+                           count(DISTINCT sub.submission_id) AS submitted_count,
+                           count(DISTINCT sub.submission_id) FILTER (WHERE sub.status='GRADED') AS graded_count
+                      FROM app.assignment a
+                      JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.institution_id=a.institution_id AND sec.section_id=a.section_id
+                      LEFT JOIN app.student_enrollment e ON e.tenant_id=sec.tenant_id AND e.institution_id=sec.institution_id
+                       AND e.section_id=sec.section_id AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+                      LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id
+                       AND sub.assignment_id=a.assignment_id AND sub.student_profile_id=e.student_profile_id
+                     WHERE a.tenant_id=? AND a.institution_id=? AND a.status IN ('PUBLISHED','CLOSED')
+                       AND (?::date IS NULL OR a.due_at::date>=?::date)
+                       AND (?::date IS NULL OR a.due_at::date<=?::date)
+                     GROUP BY a.assignment_id,a.teacher_user_id,a.section_id,date_trunc('week',a.due_at)::date
+                )
+                SELECT COALESCE(sc.class_name,pr.program_name) AS class_or_program,
+                       COALESCE(sec.section_name,sem.label) AS section_or_semester,
+                       ua.display_name AS teacher_name,pa.week_start,
+                       count(*) AS assignments,
+                       sum(pa.expected_count) AS expected_submissions,
+                       sum(pa.submitted_count) AS submitted_submissions,
+                       sum(pa.graded_count) AS graded_submissions,
+                       greatest(sum(pa.expected_count)-sum(pa.submitted_count),0) AS outstanding_submissions,
+                       CASE WHEN sum(pa.expected_count)=0 THEN 100
+                            ELSE round(100.0*sum(pa.submitted_count)/sum(pa.expected_count),2) END AS compliance_percentage
+                  FROM per_assignment pa
+                  JOIN app.assignment a ON a.tenant_id=? AND a.assignment_id=pa.assignment_id
+                  JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.institution_id=a.institution_id AND sec.section_id=pa.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+                  LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+                  JOIN app.user_account ua ON ua.tenant_id=a.tenant_id AND ua.user_account_id=pa.teacher_user_id
+                 GROUP BY COALESCE(sc.class_name,pr.program_name),COALESCE(sec.section_name,sem.label),ua.display_name,pa.week_start
+                 ORDER BY pa.week_start DESC,class_or_program,teacher_name
+                """,tenantId,institutionId,fromDate,fromDate,toDate,toDate,tenantId);
     }
 
     @Transactional

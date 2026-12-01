@@ -12,6 +12,7 @@ public record ApprovalInboxItemDto(
         String processCode,
         String subjectType,
         UUID subjectId,
+        String subjectDisplay,
         UUID institutionId,
         String requesterActiveRole,
         Instant requestedAt,

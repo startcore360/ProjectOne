@@ -21,6 +21,10 @@ import com.edu360.api.imports.dto.ImportTemplateResponse;
 import com.edu360.api.imports.dto.StartImportRequest;
 import com.edu360.api.imports.dto.UserImportRequest;
 import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.security.RateLimitService;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +44,8 @@ import lombok.RequiredArgsConstructor;
 public class UserBulkUploadController {
 
     private final UserBulkUploadService userBulkUploadService;
+    @Autowired(required = false)
+    private RateLimitService rateLimits;
 
     @GetMapping("/import-templates/{kind}")
     @Operation(summary = "Download standard CSV template for bulk uploads (Rule MD-26)")
@@ -47,6 +53,14 @@ public class UserBulkUploadController {
             @PathVariable UUID tenantId,
             @PathVariable String kind) {
         return ResponseEntity.ok(userBulkUploadService.getImportTemplate(kind));
+    }
+
+    @GetMapping("/institutions/{institutionId}/student-import-template")
+    @Operation(summary = "Download the School or College student-family template for the selected institution")
+    public ResponseEntity<ImportTemplateResponse> getStudentFamilyTemplate(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID institutionId) {
+        return ResponseEntity.ok(userBulkUploadService.getStudentFamilyTemplate(tenantId, institutionId));
     }
 
     @PostMapping("/user-imports")
@@ -57,6 +71,7 @@ public class UserBulkUploadController {
             Authentication authentication) {
 
         RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
+        if (rateLimits != null) rateLimits.checkBulkImport(tenantId, principal.userAccountId(), remoteAddress());
         ImportJobResponse response = userBulkUploadService.createUserImport(principal, tenantId, request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
     }
@@ -94,6 +109,13 @@ public class UserBulkUploadController {
         RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
         ImportJobResponse response = userBulkUploadService.startImport(principal, tenantId, importJobId, request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
+    }
+
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
     }
 
     private RbacPrincipal extractTenantPrincipal(UUID tenantId, Authentication authentication) {

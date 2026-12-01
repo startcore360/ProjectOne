@@ -23,6 +23,7 @@ const ApplicantPortalPage = lazy(() => import("../features/admissions/pages/Appl
 const AdmissionCyclesPage = lazy(() => import("../features/admissions/pages/AdmissionCyclesPage"));
 const ApplicationScrutinyPage = lazy(() => import("../features/admissions/pages/ApplicationScrutinyPage"));
 const MeritListGenerationPage = lazy(() => import("../features/admissions/pages/MeritListGenerationPage"));
+const YearEndOperationsPage = lazy(() => import("../features/institution-admin/pages/YearEndOperationsPage"));
 
 const StudentDirectoryPage = lazy(() => import("../features/students/pages/StudentDirectoryPage").then((m) => ({ default: m.StudentDirectoryPage })));
 const StudentDetailPage = lazy(() => import("../features/students/pages/StudentDirectoryPage").then((m) => ({ default: m.StudentDetailPage })));
@@ -31,7 +32,9 @@ const StudentSubrecordDetailPage = lazy(() => import("../features/students/pages
 // Lazy-loaded feature pages
 const ChangePasswordPage = lazy(() => import("../features/auth/pages/ChangePasswordPage"));
 const DashboardPage = lazy(() => import("../features/dashboard/pages/DashboardPage"));
+const EngagementOverviewPage = lazy(() => import("../features/dashboard/components/EngagementPanels").then((m) => ({ default: m.EngagementOverviewPage })));
 const ApprovalInboxPage = lazy(() => import("../features/approvals/pages/ApprovalInboxPage"));
+const CommunityPage = lazy(() => import("../features/community/pages/CommunityPage"));
 const RoleDashboardPage = lazy(() => import("../features/role-previews/RoleDashboardPage"));
 const ProfilePage = lazy(() => import("../features/profile/pages/ProfilePage"));
 const SelfServicePage = lazy(() => import("../features/self-service/pages/SelfServicePage"));
@@ -51,7 +54,17 @@ const GrievanceCaseManagementPage = lazy(() => import("../features/governance/pa
 const DisciplinaryIncidentManagementPage = lazy(() => import("../features/governance/pages/DisciplinaryIncidentManagementPage"));
 const TenantSupportPage = lazy(() => import("../features/institution-admin/pages/TenantSupportPage"));
 const StaffRecordsPage = lazy(() => import("../features/institution-admin/pages/StaffRecordsPage"));
+const PayrollPage = lazy(() => import("../features/payroll/pages/PayrollPage"));
+const MyPayslipsPage = lazy(() => import("../features/payroll/pages/MyPayslipsPage"));
+const StaffPeopleReadinessPage = lazy(() => import("../features/institution-admin/pages/StaffPeopleReadinessPage"));
+const StaffLeavePolicyPage = lazy(() => import("../features/institution-admin/pages/StaffLeavePolicyPage"));
+const StaffLeaveCalendarPage = lazy(() => import("../features/institution-admin/pages/StaffLeaveCalendarPage"));
 const StaffAppraisalPage = lazy(() => import("../features/staff/pages/StaffAppraisalPage"));
+const StaffAttendanceCheckInPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceCheckInPage })));
+const StaffAttendanceRegisterPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceRegisterPage })));
+const StaffAttendanceMonthlyReportPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceMonthlyReportPage })));
+const StaffAttendanceRulesPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceRulesPage })));
+
 const TenantDataProtectionPage = lazy(() => import("../features/dataprotection/TenantDataProtectionPage"));
 const StaffCheckInPage = lazy(() => import("../features/staff-checkin/pages/StaffCheckInPage"));
 const StaffCheckInReviewPage = lazy(() => import("../features/staff-checkin/pages/StaffCheckInReviewPage"));
@@ -86,16 +99,24 @@ const ProgramDetailPage = lazy(() => import("../features/institution-admin/pages
 const SectionDetailPage = lazy(() => import("../features/institution-admin/pages/SectionDetailPage"));
 const AcademicSessionDetailPage = lazy(() => import("../features/institution-admin/pages/AcademicSessionDetailPage"));
 const AssignmentManagementPage = lazy(() => import("../features/academic/pages/AssignmentManagementPage"));
+const HomeworkCompliancePage = lazy(() => import("../features/academic/pages/HomeworkCompliancePage"));
+const AssignmentSubmissionReviewPage = lazy(() => import("../features/academic/pages/AssignmentSubmissionReviewPage"));
 const ExamSchedulePage = lazy(() => import("../features/academic/pages/ExamSchedulePage"));
+const HallTicketManagementPage = lazy(() => import("../features/academic/pages/HallTicketManagementPage"));
 const TimetableGridView = lazy(() => import("../features/academic/pages/TimetableGridView"));
 const TimetableGridPage = lazy(() => import("../features/academic/pages/TimetableGridPage"));
 const DailyAttendanceSheetPage = lazy(() => import("../features/academic/pages/DailyAttendanceSheetPage"));
 const AttendanceOversightPage = lazy(() => import("../features/academic/pages/AttendanceOversightPage"));
 const AttendanceRegisterPage = lazy(() => import("../features/academic/pages/AttendanceRegisterPage"));
+const AttendanceCorrectionRequestPage = lazy(() => import("../features/academic/pages/AttendanceCorrectionRequestPage"));
+const AttendanceBulkUploadPage = lazy(() => import("../features/academic/pages/AttendanceBulkUploadPage"));
+const AttendanceShortagePage = lazy(() => import("../features/academic/pages/AttendanceShortagePage"));
 const StudentMedicalExemptionPage = lazy(() => import("../features/academic/pages/StudentMedicalExemptionPage"));
 const MedicalExemptionReviewPage = lazy(() => import("../features/academic/pages/MedicalExemptionReviewPage"));
 const MarksEntrySheetPage = lazy(() => import("../features/academic/pages/MarksEntrySheetPage"));
 const ReportCardViewerPage = lazy(() => import("../features/academic/pages/ReportCardViewerPage"));
+const ResultsAndMarksheetPage = lazy(() => import("../features/academic/pages/ResultsAndMarksheetPage"));
+const StudentRecordsCorrectionPage = lazy(() => import("../features/academic/pages/StudentRecordsCorrectionPage"));
 
 const MissingRolesPage = lazy(() => import("../features/institution-admin/pages/InstitutionAdminPages").then((m) => ({ default: m.MissingRolesPage })));
 const RolesPermissionsPage = lazy(() => import("../features/institution-admin/pages/InstitutionAdminPages").then((m) => ({ default: m.RolesPermissionsPage })));
@@ -170,7 +191,7 @@ function RootEntry() {
 function UniversityAdminRoute() {
   const userType = useAppSelector((s) => s.auth.user?.userType);
   const location = useLocation();
-  if ((userType === "STUDENT" || userType === "GUARDIAN") && !["/student/medical-exemptions", "/academic/timetable"].includes(location.pathname)) {
+  if ((userType === "STUDENT" || userType === "GUARDIAN") && !["/student/medical-exemptions", "/academic/timetable", "/student/portal", "/guardian/portal"].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
   return <Outlet />;
@@ -204,8 +225,21 @@ export default function AppRoutes() {
               <Route path="/university/setup/structure/:institutionId/academic-sessions/:academicSessionId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicSessionDetailPage /></ActionGate>} />
 
               <Route path="/university/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
+              <Route path="/school/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
+              <Route path="/college/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
               <Route path="/university/staff" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
+              <Route path="/university/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
+              <Route path="/school/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
+              <Route path="/college/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/leave-calendar" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffLeaveCalendarPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><StaffLeavePolicyPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/people-readiness" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffPeopleReadinessPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/appraisals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffAppraisalPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/check-in" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_SUBMIT"]}><StaffAttendanceCheckInPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/register" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceRegisterPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/monthly-report" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceMonthlyReportPage /></ActionGate>} />
+              <Route path="/university/institutions/:institutionId/staff-attendance/rules" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE"]}><StaffAttendanceRulesPage /></ActionGate>} />
               <Route path="/university/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
               <Route path="/university/roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.roles}><RolesPermissionsPage /></ActionGate>} />
               <Route path="/university/missing-roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.missingRoles}><MissingRolesPage /></ActionGate>} />
@@ -220,16 +254,24 @@ export default function AppRoutes() {
               <Route path="/university/setup/delegations" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.delegations}><DelegationsApprovalsPage /></ActionGate>} />
               <Route path="/university/setup/academic-governance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicGovernance}><AcademicGovernancePage /></ActionGate>} />
               <Route path="/academic/assignments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.assignments}><AssignmentManagementPage /></ActionGate>} />
+              <Route path="/academic/assignments/review" element={<ActionGate anyOf={["ASSIGNMENT_EVALUATE"]}><AssignmentSubmissionReviewPage /></ActionGate>} />
+              <Route path="/academic/homework/compliance" element={<ActionGate anyOf={["HOMEWORK_COMPLIANCE_VIEW"]}><HomeworkCompliancePage /></ActionGate>} />
               <Route path="/academic/exams" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.exams}><ExamSchedulePage /></ActionGate>} />
+              <Route path="/academic/hall-tickets" element={<ActionGate anyOf={["HALL_TICKET_GENERATE", "HALL_TICKET_OVERRIDE", "HALL_TICKET_CHECKS_SET"]}><HallTicketManagementPage /></ActionGate>} />
               <Route path="/academic/timetable" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.timetable}><TimetableGridView /></ActionGate>} />
               <Route path="/academic/timetable/grid" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.timetable}><TimetableGridPage /></ActionGate>} />
               <Route path="/academic/attendance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.attendance}><AttendanceRegisterPage /></ActionGate>} />
+              <Route path="/academic/attendance/corrections" element={<ActionGate anyOf={["ATTENDANCE_CORRECTION_REQUEST"]}><AttendanceCorrectionRequestPage /></ActionGate>} />
+              <Route path="/academic/attendance/uploads" element={<ActionGate anyOf={["ATTENDANCE_BULK_UPLOAD"]}><AttendanceBulkUploadPage /></ActionGate>} />
+              <Route path="/academic/attendance/shortage" element={<ActionGate anyOf={["ATTENDANCE_VIEW"]}><AttendanceShortagePage /></ActionGate>} />
               <Route path="/academic/attendance/daily" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.attendance}><DailyAttendanceSheetPage /></ActionGate>} />
               <Route path="/academic/attendance/oversight" element={<ActionGate anyOf={["ATTENDANCE_CORRECTION_APPROVE"]}><AttendanceOversightPage /></ActionGate>} />
               <Route path="/student/medical-exemptions" element={<ActionGate anyOf={["STUDENT_LEAVE_APPLY"]}><StudentMedicalExemptionPage /></ActionGate>} />
               <Route path="/academic/medical-exemptions/review" element={<ActionGate anyOf={["ATTENDANCE_CORRECTION_APPROVE"]}><MedicalExemptionReviewPage /></ActionGate>} />
               <Route path="/academic/marks" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.marks}><MarksEntrySheetPage /></ActionGate>} />
               <Route path="/academic/report-cards" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.reportCards}><ReportCardViewerPage /></ActionGate>} />
+              <Route path="/academic/results" element={<ActionGate anyOf={["RESULT_VIEW", "RESULT_PUBLISH", "RESULT_WITHDRAW"]}><ResultsAndMarksheetPage /></ActionGate>} />
+              <Route path="/academic/student-records/corrections" element={<ActionGate anyOf={["STUDENT_SEARCH", "NOTE_CORRECT", "RECORD_CORRECTION_APPLY"]}><StudentRecordsCorrectionPage /></ActionGate>} />
               <Route path="/tenants/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
               <Route path="/tenants/users/:userId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserDetailPage /></ActionGate>} />
               <Route path="/tenants/students" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentDirectoryPage /></ActionGate>} />
@@ -295,14 +337,27 @@ export default function AppRoutes() {
             </Route>
           </Route>
         </Route>
+        <Route element={<PrivateRoute />}>
+          <Route element={<AppLayout />}>
+            <Route element={<LazyRouteView />}>
+              <Route path="/student/portal" element={<DashboardPage />} />
+              <Route path="/guardian/portal" element={<DashboardPage />} />
+              <Route path="/student/payments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feePayments}><FeePaymentPortalPage /></ActionGate>} />
+              <Route path="/guardian/payments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feePayments}><FeePaymentPortalPage /></ActionGate>} />
+            </Route>
+          </Route>
+        </Route>
         <Route element={<AppLayout />}>
           <Route element={<LazyRouteView />}>
             <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/engagement" element={<ActionGate anyOf={["ATTENDANCE_VIEW", "REPORTS_VIEW", "STAFF_RECORD_VIEW"]}><EngagementOverviewPage /></ActionGate>} />
             <Route path="/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
+            <Route path="/community" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.community}><CommunityPage /></ActionGate>} />
             <Route path="/admissions/apply" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicantPortal}><ApplicantPortalPage /></ActionGate>} />
             <Route path="/admissions/cycles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.admissionCycles}><AdmissionCyclesPage /></ActionGate>} />
             <Route path="/admissions/scrutiny" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicationScrutiny}><ApplicationScrutinyPage /></ActionGate>} />
             <Route path="/admissions/merit" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.meritLists}><MeritListGenerationPage /></ActionGate>} />
+            <Route path="/academic/year-end" element={<ActionGate anyOf={["PROMOTION_RUN", "CALENDAR_MASTER_SET"]}><YearEndOperationsPage /></ActionGate>} />
             <Route path="/support" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.support}><TenantSupportPage /></ActionGate>} />
             <Route element={<PlatformOwnerRoute />}>
               <Route path="/role-previews" element={<RoleDashboardPage />} />
@@ -313,6 +368,7 @@ export default function AppRoutes() {
             {/* Selfies are personal data: no support-session bypass on either check-in screen. */}
             <Route path="/attendance/check-in" element={<TenantUserRoute><ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckIn} allowSupportSession={false}><StaffCheckInPage /></ActionGate></TenantUserRoute>} />
             <Route path="/attendance/check-ins/review" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckInReview} allowSupportSession={false}><StaffCheckInReviewPage /></ActionGate>} />
+            <Route path="/self-service/payslips" element={<TenantUserRoute><MyPayslipsPage /></TenantUserRoute>} />
             <Route path="/notices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.notices}><NoticeBulletinPage /></ActionGate>} />
             <Route path="/communications" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.communications}><MessageComposerPage /></ActionGate>} />
             <Route path="/library" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.library}><LibraryCatalogPage /></ActionGate>} />

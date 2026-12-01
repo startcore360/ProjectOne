@@ -17,6 +17,9 @@ import {
 } from "../api/staffService";
 import { institutionService, type InstitutionItem, type DepartmentItem } from "../api/institutionService";
 import { RoleSelect } from "../components/RoleSelect";
+import { StaffImportModal } from "../components/staff/StaffImportModal";
+import { StaffOnboardingChecklistPanel } from "../components/staff/StaffOnboardingChecklistPanel";
+import { StaffEmploymentDetails } from "../components/staff/StaffEmploymentDetails";
 import { getLocalDateString } from "../../../utils/dateUtils";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
@@ -127,6 +130,9 @@ export default function StaffRecordsPage() {
   });
   const [savingService, setSavingService] = useState(false);
   const [newStaffCreds, setNewStaffCreds] = useState<ProvisionedUserCredentials | null>(null);
+  const [staffImportOpen, setStaffImportOpen] = useState(false);
+  const [importInstitutionId, setImportInstitutionId] = useState("");
+  const checklistInstitutionId = assignments.find((item) => item.status === "ACTIVE" && item.institutionId)?.institutionId ?? "";
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const latestStaffIdRef = useRef<string | null>(staffId ?? null);
@@ -364,7 +370,7 @@ export default function StaffRecordsPage() {
   return (
     <div className="app-page">
       <PageHeader title={staffId ? "Staff profile" : "Staff records"} description={staffId ? "See and update this staff member’s profile, qualifications, assignments and service history." : "View and manage staff profiles, where each person is assigned, their service history and their verified documents."}
-        actions={canManage ? <Button onClick={() => setCreateOpen(true)}>Add staff member</Button> : null} />
+        actions={<div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "end" }}>{institutions.length > 0 && <><SelectField id="staff-active-institution" label="Institution" value={importInstitutionId || institutions[0].institutionId} onChange={(e) => setImportInstitutionId(e.target.value)} options={institutions.map((item) => ({ value: item.institutionId, label: item.institutionName }))} /><Button variant="tertiary" onClick={() => navigate("/university/institutions/" + (importInstitutionId || institutions[0].institutionId) + "/people-readiness")}>People readiness</Button></>}{canManage && <><Button variant="secondary" disabled={institutions.length === 0} onClick={() => { setImportInstitutionId(importInstitutionId || institutions[0]?.institutionId || ""); setStaffImportOpen(true); }}>Import staff CSV</Button><Button onClick={() => setCreateOpen(true)}>Add staff member</Button></>}</div>} />
       {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
       <div className="app-two-col staff-records-layout">
         {!staffId && <Panel title="Staff directory" description="Results are limited to the active role scope.">
@@ -426,7 +432,9 @@ export default function StaffRecordsPage() {
           {detailError && <ErrorState title="Could not load staff details" message={detailError} action={selected ? <Button variant="secondary" onClick={() => void loadProfile(selected.id)}>Retry</Button> : undefined} />}
           {selected && !detailLoading && !detailError && (
             <>
+              {checklistInstitutionId ? <StaffOnboardingChecklistPanel tenantId={tenantId!} institutionId={checklistInstitutionId} staffId={selected.id} /> : <Notice tone="info" inline>This staff member has no active institution assignment, so an institution checklist cannot be shown. Add an institution assignment first or contact your Admin.</Notice>}
               <Panel title={selected.fullName} description={`${selected.staffCode} · ${humanize(selected.employmentStatus)}`}>
+                <StaffEmploymentDetails staff={selected} />
                 {profileDraft && <form onSubmit={saveProfile} className="app-form">
                   <div className="app-form-grid">
                     <TextField id="staff-edit-code" label="Staff code" value={profileDraft.staffCode ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, staffCode: e.target.value })} disabled={!canManage} />
@@ -472,6 +480,17 @@ export default function StaffRecordsPage() {
                     <TextField id="staff-edit-national" label="National ID (last four only)" maxLength={4} value={profileDraft.nationalIdLast4 ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, nationalIdLast4: e.target.value.replace(/\D/g, "") })} disabled={!canManage} />
                     <SelectField id="staff-edit-status" label="Employment status" value={profileDraft.employmentStatus ?? "ACTIVE"} onChange={(e) => setProfileDraft({ ...profileDraft, employmentStatus: e.target.value })} disabled={!canManage}
                       options={[{ value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }, { value: "LEFT", label: "Left service" }]} />
+                    <SelectField id="staff-edit-category" label="Staff leave category"
+                      value={profileDraft.staffCategory ?? ""}
+                      onChange={(e) => setProfileDraft({ ...profileDraft, staffCategory: e.target.value as StaffProfilePayload["staffCategory"] })}
+                      disabled={!canManage}
+                      hint="Set this explicitly. Do not infer it from the designation. Leave requests and accruals are blocked until it is set."
+                      options={[
+                        { value: "", label: "Set the staff category first" },
+                        { value: "TEACHING", label: "Teaching" },
+                        { value: "NON_TEACHING", label: "Non-teaching" },
+                        { value: "CONTRACT", label: "Contract" },
+                      ]} />
                     <DateField id="staff-edit-joined" label="Joined on" value={profileDraft.joinedOn ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, joinedOn: e.target.value })} disabled={!canManage} />
                     <DateField id="staff-edit-left" label="Left on" value={profileDraft.leftOn ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, leftOn: e.target.value })} disabled={!canManage} />
                   </div>
@@ -572,6 +591,7 @@ export default function StaffRecordsPage() {
         </div>
       </div>
 
+      {tenantId && importInstitutionId && <StaffImportModal tenantId={tenantId} institutionId={importInstitutionId} isOpen={staffImportOpen} onClose={() => setStaffImportOpen(false)} onComplete={() => { void loadDirectory(""); }} />}
       <CreatedCredentialsModal
         isOpen={!!newStaffCreds}
         user={newStaffCreds ?? { displayName: "" }}
@@ -638,6 +658,16 @@ export default function StaffRecordsPage() {
             <DateField id="new-staff-dob" label="Date of birth" value={draft.dateOfBirth ?? ""} onChange={(e) => setDraft({ ...draft, dateOfBirth: e.target.value })} />
             <TextField id="new-staff-national-id" label="National ID (last four only)" maxLength={4} value={draft.nationalIdLast4 ?? ""} onChange={(e) => setDraft({ ...draft, nationalIdLast4: e.target.value.replace(/\D/g, "") })} />
             <DateField id="new-staff-joined-on" label="Joined on" value={draft.joinedOn ?? ""} onChange={(e) => setDraft({ ...draft, joinedOn: e.target.value })} />
+            <SelectField id="new-staff-category" label="Staff leave category"
+              value={draft.staffCategory ?? ""}
+              onChange={(e) => setDraft({ ...draft, staffCategory: e.target.value as StaffProfilePayload["staffCategory"] })}
+              options={[
+                { value: "", label: "Set the staff category first" },
+                { value: "TEACHING", label: "Teaching" },
+                { value: "NON_TEACHING", label: "Non-teaching" },
+                { value: "CONTRACT", label: "Contract" },
+              ]}
+              hint="Set this explicitly. Leave requests and accruals are blocked until the category is set." />
           </div>
           <footer className="app-modal__footer">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</Button>

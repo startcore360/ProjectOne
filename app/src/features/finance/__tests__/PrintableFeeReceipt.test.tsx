@@ -24,6 +24,8 @@ describe("PrintableFeeReceipt", () => {
     expect(screen.getByText("EDU/2026/0001")).toBeInTheDocument();
     expect(screen.getByText("Test Student")).toBeInTheDocument();
     expect(screen.getByText("Test College")).toBeInTheDocument();
+    expect(screen.queryByText("Payment ID")).not.toBeInTheDocument();
+    expect(screen.queryByText("payment-123")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Print / Save as PDF" }));
     expect(print).toHaveBeenCalledTimes(1);
   });

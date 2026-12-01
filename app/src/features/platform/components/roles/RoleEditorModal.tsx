@@ -1,5 +1,5 @@
 ﻿import { useState } from "react";
-import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { Button, CheckboxField, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import { PLATFORM_ROLE_LABELS, readErrorMessage } from "../common/types";
 import type { PlatformRole } from "../../api/platformUserService";
 import {
@@ -162,27 +162,29 @@ export function RoleEditorModal({ role, catalog, templates, onClose, onSaved }: 
       />
       {!role && (
         <div className="app-form-grid">
-          <label className="app-form-field">
-            Start from template
-            <select value={templateId} onChange={(e) => chooseTemplate(e.target.value)}>
-              <option value="">Blank</option>
-              {usableTemplates.map((t) => (
-                <option key={t.platformRoleTemplateId} value={t.platformRoleTemplateId}>
-                  {t.templateName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="app-form-field">
-            Based on
-            <select value={base} onChange={(e) => chooseBase(e.target.value as PlatformRole)}>
-              {CUSTOMISABLE_ROLES.map((value) => (
-                <option key={value} value={value}>
-                  {PLATFORM_ROLE_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            id="role-start-template"
+            label="Start from template"
+            value={templateId}
+            onChange={(e) => chooseTemplate(e.target.value)}
+            options={[
+              { value: "", label: "Blank" },
+              ...usableTemplates.map((template) => ({
+                value: template.platformRoleTemplateId,
+                label: template.templateName,
+              })),
+            ]}
+          />
+          <SelectField
+            id="role-base"
+            label="Based on"
+            value={base}
+            onChange={(e) => chooseBase(e.target.value as PlatformRole)}
+            options={CUSTOMISABLE_ROLES.map((value) => ({
+              value,
+              label: PLATFORM_ROLE_LABELS[value],
+            }))}
+          />
         </div>
       )}
       <PermissionPicker catalog={catalog} base={base} selected={selected} onChange={setSelected} />
@@ -191,15 +193,13 @@ export function RoleEditorModal({ role, catalog, templates, onClose, onSaved }: 
         to do that work yourself. You can take any permission back at any time.
       </p>
       {!role && (
-        <label className="app-form-field" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-          <input
-            type="checkbox"
-            checked={updateTemplate}
-            disabled={!templateId}
-            onChange={(e) => setUpdateTemplate(e.target.checked)}
-          />
-          Also update this template for future roles (existing roles won't change)
-        </label>
+        <CheckboxField
+          id="role-update-template"
+          label="Also update this template for future roles (existing roles won't change)"
+          checked={updateTemplate}
+          disabled={!templateId}
+          onChange={(e) => setUpdateTemplate(e.target.checked)}
+        />
       )}
     </Modal>
   );

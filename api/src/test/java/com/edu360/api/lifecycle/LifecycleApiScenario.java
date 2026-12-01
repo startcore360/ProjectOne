@@ -1,0 +1,484 @@
+package com.edu360.api.lifecycle;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/** HTTP-only C11 runner. It never calls application services or writes to the database. */
+final class LifecycleApiScenario {
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String API = env("EDU360_C11_API_BASE_URL", "http://127.0.0.1:8080");
+    private static final String KEYCLOAK = env("EDU360_C11_KEYCLOAK_BASE_URL", "http://127.0.0.1:8081");
+    private static final String PLATFORM_REALM = env("EDU360_C11_PLATFORM_REALM", "edu360-platform");
+    private static final DateTimeFormatter RUN_TIME = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssSSS'Z'").withZone(ZoneOffset.UTC);
+
+    private final String type;
+    private final String runId = RUN_TIME.format(Instant.now()) + "-" + UUID.randomUUID().toString().substring(0, 8);
+    private final List<StepResult> results = new ArrayList<>();
+    private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
+    private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
+    private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
+
+    private LifecycleApiScenario(String type) { this.type = type; }
+    static void runSchool() throws Exception { new LifecycleApiScenario("SCHOOL").run(); }
+    static void runCollege() throws Exception { new LifecycleApiScenario("COLLEGE").run(); }
+
+    private void run() throws Exception {
+        initialiseEvidence();
+        step(1, "Platform owner creates a unique tenant with first user role ADMIN", List.of(), this::createTenant);
+        step(2, "Pay platform invoice and activate tenant", List.of(1), this::activateTenant);
+        step(3, "First Admin signs in and changes temporary password before using tenant", List.of(1), this::changeFirstAdminPassword);
+        step(4, "Read tenant setup guide", List.of(1), this::readSetupGuide);
+
+        step(5, "Create institution structure: Class and Section / Program and Semester", List.of(3), this::createStructure);
+        blocked(6, "Staff import and sign-in sheet", "C1/C3",
+                "Needs the institution ID from step 5 and the staff CSV import plus sign-in-sheet response sequence.");
+        blocked(7, "Student import and sign-in sheet", "C1/C4",
+                "Needs institution and section/semester IDs from step 5 and the C4 student-import/sign-in-sheet sequence.");
+        blocked(8, "Configure leave policy", "C3",
+                "The leave-policy API exists, but the institution and leave-type fixtures must first be created through HTTP.");
+        step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(3), this::salarySecurityCheck);
+        blocked(10, "Create timetable draft and publish it", "C6",
+                "Needs institution, session, class/program, section/semester, subject allocation and room IDs created through HTTP.");
+        blocked(11, "Set up fees and require a different second approver", "C8",
+                "Needs fee heads/structure and a separately provisioned second approver. The first Admin must never approve their own setup.");
+        blocked(12, "Record first attendance", "C6",
+                "Needs published timetable, section/subject group and enrolled student IDs.");
+        blocked(13, "Create first student invoice and record payment", "C8",
+                "Needs fee structure and student enrollment, followed by the tenant fee invoice/payment workflow.");
+        blocked(14, "Publish first notice", "C18",
+                "Needs institution and a supported audience created through the notice-bulletin API.");
+        blocked(15, "Suspend tenant and prove tenant users receive a plain refusal", "C1",
+                "Must run after tenant workflows; requires current ETag and tenant token to verify suspension refusal.");
+        blocked(16, "Renew tenant", "C1",
+                "Needs verified renewal invoice/payment and approval contract; no renewal state is simulated.");
+        blocked(17, "Reach plan student limit and refuse the next student", "C1/C4",
+                "Needs a low-limit plan and real student creates up to the limit, followed by one additional HTTP create.");
+        blocked(18, "Request tenant export, require separate DPO approval and verify tenant-only data", "C1",
+                "Needs a separate Data Protection Officer token, export decision workflow and inspection of the generated export.");
+        blocked(19, "Run payroll with a second approver and generate staff payslip", "C3",
+                "Needs staff salary assignments, payroll draft/submit/approve/lock and an independent approver identity.");
+        blocked(20, "Preview and apply year-end promotion; refuse undo after attendance", "C15",
+                "Needs a real promotion cohort/target year and attendance; preview, apply and post-attendance undo refusal must be separate HTTP assertions.");
+        blocked(21, "Read student and parent portals; enforce child-only and forged-ID denial", "C4",
+                "Needs student and guardian identities linked through tenant APIs, plus at least two child records to prove parent isolation.");
+        blocked(22, "Submit community post and approve it as a different person", "C18",
+                "Needs post submission by one tenant user and moderation approval by a different authenticated user.");
+        blocked(23, "Refuse transfer certificate while dues remain", "C9",
+                "Needs a certificate request for a student with an outstanding fee balance and an HTTP no-dues refusal assertion.");
+        blocked(24, "Post library fine to fee account exactly once", "C18",
+                "Needs a real circulation/fine and fee-account integration; assert retries do not post a duplicate.");
+        writeFooter();
+        assertTrue(results.stream().allMatch(r -> r.status.equals("PASS")),
+                "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/agent-progress/C11.md");
+    }
+
+    private void initialiseEvidence() throws IOException {
+        Path dir = projectRoot().resolve("docs/lifecycle-evidence");
+        Files.createDirectories(dir);
+        evidencePath = "docs/lifecycle-evidence/" + runId + ".md";
+        String header = "# C11 lifecycle evidence — " + runId + "\n\n"
+                + "- Institution type: **" + type + "**\n"
+                + "- API: " + API + "; Keycloak: " + KEYCLOAK + "\n"
+                + "- Each run creates a unique throwaway tenant and never selects an existing tenant.\n"
+                + "- Tenant created: pending\n\n"
+                + "| Step | Name | Institution type | Result | HTTP | Key response fields | Failure: what / why / next / contact |\n"
+                + "|---:|---|---|---|---:|---|---|\n";
+        Files.writeString(dir.resolve(runId + ".md"), header, StandardCharsets.UTF_8);
+    }
+
+    private void step(int n, String name, List<Integer> dependencies, CheckedAction action) throws IOException {
+        for (Integer dependency : dependencies) {
+            StepResult prior = byNumber.get(dependency);
+            if (prior == null || !prior.status.equals("PASS")) {
+                record(n, name, "BLOCKED", null, "Prerequisite step " + dependency + " did not PASS.",
+                        "Dependent step was not attempted.", "Resolve step " + dependency + " and rerun.",
+                        "C11 owner and C1 owner");
+                return;
+            }
+        }
+        try {
+            Outcome outcome = action.run();
+            record(n, name, outcome.status, outcome.http, outcome.fields, outcome.what, outcome.next, outcome.contact);
+        } catch (Exception ex) {
+            record(n, name, "FAIL", null, "", ex.getClass().getSimpleName() + ": " + safe(ex.getMessage()),
+                    "Check local API/Keycloak availability and the relevant request contract, then rerun.",
+                    "C11 owner");
+        }
+    }
+
+    private void blocked(int n, String name, String chunk, String reason) throws IOException {
+        record(n, name, "BLOCKED", null, "",
+                reason + " Dependency progress is CODE COMPLETE - NOT TESTED, not a successful local-stack run.",
+                "Wire the real endpoint sequence and resource IDs; do not seed the database or reuse another tenant.",
+                "C11 owner and " + chunk + " owner");
+    }
+
+    private Outcome createTenant() throws Exception {
+        String username = System.getenv("EDU360_C11_PLATFORM_OWNER_USERNAME");
+        String password = System.getenv("EDU360_C11_PLATFORM_OWNER_PASSWORD");
+        if (blank(username) || blank(password)) return Outcome.blocked(
+                "Platform Owner credentials are not configured; no request was sent.",
+                "Set EDU360_C11_PLATFORM_OWNER_USERNAME and EDU360_C11_PLATFORM_OWNER_PASSWORD for the local Product Owner account.",
+                "Platform environment owner");
+        platformToken = token(PLATFORM_REALM, username, password);
+        HttpResponse<String> plans = request("GET", "/api/platform/plans", platformToken, null, Map.of());
+        if (plans.statusCode() != 200) return httpOutcome(plans, "C1", "Could not read platform plan catalogue.");
+        JsonNode planList = JSON.readTree(plans.body());
+        if (!planList.isArray() || planList.isEmpty() || !planList.get(0).hasNonNull("planId"))
+            return Outcome.fail(plans.statusCode(), "Plan catalogue response did not contain planId.",
+                    "Check local platform plan data; do not create a tenant without a plan.", "C1 owner");
+
+        JsonNode selectedPlan = planList.get(0);
+        String planWord = type.equals("SCHOOL") ? "school" : "college";
+        for (JsonNode candidate : planList) {
+            if (candidate.hasNonNull("planName") && candidate.get("planName").asText().toLowerCase().contains(planWord)) {
+                selectedPlan = candidate;
+                break;
+            }
+        }
+
+        String compact = runId.toLowerCase().replaceAll("[^a-z0-9]", "");
+        subdomain = ("c11-" + (type.equals("SCHOOL") ? "school-" : "college-") + compact).substring(0, 45);
+        tenantName = "C11 " + type + " " + runId;
+        firstAdminEmail = "c11-" + compact + "@example.test";
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tenantName", tenantName);
+        payload.put("tenantType", type.equals("SCHOOL") ? "STANDALONE_SCHOOL" : "STANDALONE_COLLEGE");
+        payload.put("planId", selectedPlan.get("planId").asText());
+        payload.put("subdomain", subdomain);
+        payload.put("isolationMode", "SHARED");
+        payload.put("retentionMonths", 12);
+        payload.put("backupRetentionDays", 30);
+        payload.put("firstAdminName", "C11 Lifecycle Admin");
+        payload.put("firstAdminEmail", firstAdminEmail);
+        payload.put("firstAdminMobile", "+919876543210");
+        payload.put("firstAdminNationalIdLast4", "3600");
+        payload.put("firstUserRole", "ADMIN");
+        HttpResponse<String> created = request("POST", "/api/platform/tenants", platformToken,
+                JSON.writeValueAsString(payload), Map.of("Idempotency-Key", "c11-create-" + runId));
+        if (created.statusCode() != 201) return httpOutcome(created, "C1", "Tenant creation did not return HTTP 201.");
+        JsonNode body = JSON.readTree(created.body());
+        tenantId = text(body, "tenantId");
+        realm = text(body, "keycloakRealm");
+        firstAdminTemporaryPassword = text(body, "firstAdminTemporaryPassword");
+        if (blank(tenantId) || blank(realm) || blank(firstAdminTemporaryPassword))
+            return Outcome.fail(created.statusCode(), "Tenant response omitted tenantId, keycloakRealm or one-time first-admin password.",
+                    "Check the no-store tenant creation response; never log or persist the password.", "C1 owner");
+        return Outcome.pass(created.statusCode(), "tenantId=" + tenantId + "; tenantName=" + tenantName
+                + "; subdomain=" + subdomain + "; tenantType=" + text(body, "tenantType")
+                + "; firstUserRole=ADMIN; realm=" + realm + "; temporary password redacted");
+    }
+
+    private Outcome activateTenant() throws Exception {
+        HttpResponse<String> invoice = request("POST", "/api/platform/invoices", platformToken,
+                JSON.writeValueAsString(Map.of("tenantId", tenantId, "periodStart", LocalDate.now().toString(),
+                        "periodEnd", LocalDate.now().plusDays(30).toString(), "subtotalAmount", "1.00", "currencyCode", "INR")),
+                Map.of("Idempotency-Key", "c11-invoice-" + runId));
+        if (invoice.statusCode() != 201) return httpOutcome(invoice, "C1", "Platform invoice creation failed.");
+        String invoiceId = text(JSON.readTree(invoice.body()), "invoiceId");
+        if (blank(invoiceId)) return Outcome.fail(invoice.statusCode(), "Invoice response omitted invoiceId.",
+                "Check platform invoice response contract.", "C1 owner");
+        HttpResponse<String> approval = request("POST", "/api/platform/invoices/" + invoiceId + "/approval",
+                platformToken, null, Map.of("Idempotency-Key", "c11-invoice-approval-" + runId));
+        if (approval.statusCode() < 200 || approval.statusCode() >= 300)
+            return httpOutcome(approval, "C1", "Platform invoice approval failed.");
+        HttpResponse<String> payment = request("POST", "/api/platform/invoices/" + invoiceId + "/record-payment",
+                platformToken, JSON.writeValueAsString(Map.of("paymentMode", "UPI", "paymentReference", "C11-" + runId)),
+                Map.of("Idempotency-Key", "c11-invoice-payment-" + runId));
+        if (payment.statusCode() < 200 || payment.statusCode() >= 300)
+            return httpOutcome(payment, "C1", "Platform invoice payment failed.");
+        HttpResponse<String> readiness = request("GET", "/api/platform/tenants/" + tenantId + "/activation-readiness",
+                platformToken, null, Map.of());
+        if (readiness.statusCode() != 200) return httpOutcome(readiness, "C1", "Activation readiness check failed.");
+        List<String> blockerCodes = new ArrayList<>();
+        JsonNode blockerList = JSON.readTree(readiness.body()).get("blockers");
+        if (blockerList != null && blockerList.isArray())
+            for (JsonNode blocker : blockerList) if (blocker.hasNonNull("code")) blockerCodes.add(blocker.get("code").asText());
+        HttpResponse<String> activated = request("POST", "/api/platform/tenants/" + tenantId + "/activation",
+                platformToken, JSON.writeValueAsString(Map.of("invoiceId", invoiceId, "note", "C11 local lifecycle test")),
+                Map.of("Idempotency-Key", "c11-activate-" + runId, "If-Match", "\"1\""));
+        if (activated.statusCode() < 200 || activated.statusCode() >= 300) {
+            if (blockerCodes.contains("PRINCIPAL_LEAVE_APPROVER_MISSING"))
+                return Outcome.fail(activated.statusCode(), "Activation was refused because the auto-created active institution has no active Principal leave approver. Readiness blockers=" + blockerCodes,
+                        "The requested order activates before the first Admin can sign in and configure the Principal/approver. Resolve the bootstrap/sequence gap with the C1 platform lifecycle owner and C3 leave-approver owner.",
+                        "C1 platform lifecycle owner and C3 leave-approver owner");
+            return new Outcome("FAIL", activated.statusCode(), "readinessBlockers=" + blockerCodes,
+                    "Tenant activation did not succeed.", "Resolve the readiness blockers returned by the platform API, then rerun.",
+                    "C11 owner and C1 owner");
+        }
+        return Outcome.pass(activated.statusCode(), "tenantId=" + tenantId + "; invoiceId=" + invoiceId
+                + "; state=" + text(JSON.readTree(activated.body()), "state"));
+    }
+
+    private Outcome changeFirstAdminPassword() throws Exception {
+        if (blank(firstAdminTemporaryPassword) || blank(realm))
+            return Outcome.blocked("First-admin credentials are unavailable because tenant creation did not complete.",
+                    "Complete step 1 before retrying.", "C1 owner");
+        String temporaryToken = token(realm, firstAdminEmail, firstAdminTemporaryPassword);
+        HttpResponse<String> guarded = request("GET", "/api/tenants/" + tenantId + "/dashboard/summary",
+                temporaryToken, null, Map.of());
+        if (guarded.statusCode() != 403 || !guarded.body().contains("PASSWORD_CHANGE_REQUIRED"))
+            return Outcome.fail(guarded.statusCode(), "The first Admin's temporary token was not blocked from the dashboard before password change.",
+                    "Verify MustChangePasswordFilter blocks protected tenant routes until the password is changed.",
+                    "C1 identity/security owner");
+        String replacement = "C11-" + UUID.randomUUID().toString().replace("-", "") + "aA9!";
+        HttpResponse<String> changed = request("POST", "/api/auth/change-password", temporaryToken,
+                JSON.writeValueAsString(Map.of("currentPassword", firstAdminTemporaryPassword, "newPassword", replacement)), Map.of());
+        if (changed.statusCode() < 200 || changed.statusCode() >= 300)
+            return httpOutcome(changed, "C1", "First Admin password change failed.");
+        tenantAdminToken = token(realm, firstAdminEmail, replacement);
+        return Outcome.pass(changed.statusCode(), "temporaryTokenDashboard=403/PASSWORD_CHANGE_REQUIRED; passwordChanged=true; freshLogin=PASS; credentials redacted");
+    }
+
+    private Outcome readSetupGuide() throws Exception {
+        HttpResponse<String> response = request("GET", "/api/platform/tenants/" + tenantId + "/provisioning",
+                platformToken, null, Map.of());
+        if (response.statusCode() != 200) return httpOutcome(response, "C1", "Setup guide request failed.");
+        String detail = "tenantId=" + tenantId + "; provisioningResponse=received";
+        if (!blank(tenantAdminToken)) {
+            HttpResponse<String> dashboard = request("GET", "/api/tenants/" + tenantId + "/dashboard/summary",
+                    tenantAdminToken, null, Map.of());
+            if (dashboard.statusCode() == 200) {
+                JsonNode setup = JSON.readTree(dashboard.body()).get("setup");
+                if (setup != null && setup.isArray() && !setup.isEmpty()) {
+                    List<String> labels = new ArrayList<>();
+                    for (JsonNode item : setup) if (item.hasNonNull("label")) labels.add(item.get("label").asText());
+                    boolean schoolLabels = labels.contains("Class and Section") && labels.contains("Subjects");
+                    boolean collegeLabels = labels.contains("Program") && labels.contains("Semester") && labels.contains("Courses");
+                    boolean wrongSchoolLabels = labels.contains("Program") || labels.contains("Semester") || labels.contains("Courses");
+                    boolean wrongCollegeLabels = labels.contains("Class and Section") || labels.contains("Subjects");
+                    if (type.equals("SCHOOL") && (!schoolLabels || wrongSchoolLabels))
+                        return Outcome.fail(dashboard.statusCode(), "School dashboard setup labels did not use Class and Section and Subjects exclusively: " + labels,
+                                "Correct the school dashboard terminology in the owning chunk; C11 must not change production labels.",
+                                "C11 owner and C2/dashboard owner");
+                    if (type.equals("COLLEGE") && (!collegeLabels || wrongCollegeLabels))
+                        return Outcome.fail(dashboard.statusCode(), "College dashboard setup labels did not use Program, Semester and Courses exclusively: " + labels,
+                                "Correct the college dashboard terminology in the owning chunk; C11 must not change production labels.",
+                                "C11 owner and C2/dashboard owner");
+                    detail += "; dashboardLabels=" + labels;
+                } else {
+                    detail += "; dashboardLabels=not-returned";
+                }
+            } else {
+                return httpOutcome(dashboard, "C2", "Tenant dashboard summary could not be read for institution terminology assertion.");
+            }
+        } else {
+            return new Outcome("BLOCKED", response.statusCode(), "", "The setup guide was retrieved, but the dashboard terminology check could not run because step 3 did not establish the first Admin session.", "Complete step 3, then rerun to verify Class and Section / Program and Semester labels.", "C11 owner and C2/dashboard owner");
+        }
+        return Outcome.pass(response.statusCode(), detail);
+    }
+
+    private Outcome salarySecurityCheck() throws Exception {
+        if (blank(institutionId))
+            return Outcome.blocked("Institution ID is unavailable; the salary access boundary could not be tested.",
+                    "Complete step 5, then rerun the platform-token denial assertion.", "C2 and C3 owners");
+        String path = "/v1/tenants/" + tenantId + "/institutions/" + institutionId + "/payroll/salary-templates";
+        HttpResponse<String> response = request("GET", path, platformToken, null, Map.of());
+        if (response.statusCode() == 404) return httpOutcome(response, "C3", "Salary endpoint was not found.");
+        if (response.statusCode() == 200)
+            return Outcome.fail(response.statusCode(), "Platform owner token unexpectedly read tenant salary templates.",
+                    "Treat this as a tenant-isolation/security defect; C11 must not patch production authorization.",
+                    "C3 payroll owner and platform security owner");
+        if (response.statusCode() != 401 && response.statusCode() != 403)
+            return httpOutcome(response, "C3", "Platform-token salary access returned an unexpected status.");
+        return new Outcome("BLOCKED", response.statusCode(), "platformSalaryReadDenied=true; http=" + response.statusCode(),
+                "The platform salary-read denial assertion passed, but salary structure creation remains blocked until a staff profile and salary-assignment fixture are created through tenant HTTP APIs.",
+                "Complete staff onboarding and salary-template/assignment requests, then rerun this step.",
+                "C11 owner and C3 payroll owner");
+    }
+
+    private Outcome createStructure() throws Exception {
+        HttpResponse<String> institutions = request("GET", "/api/tenants/" + tenantId + "/institutions",
+                tenantAdminToken, null, Map.of());
+        if (institutions.statusCode() != 200) return httpOutcome(institutions, "C2", "Could not list the auto-provisioned institution.");
+        JsonNode items = JSON.readTree(institutions.body()).get("items");
+        if (items == null || !items.isArray() || items.isEmpty())
+            return Outcome.blocked(institutions.statusCode(), "No institution was returned for the new standalone tenant.",
+                    "Confirm the default-institution provisioning step in C1/C2 before continuing.", "C11 owner and C2 owner");
+        JsonNode institution = items.get(0);
+        institutionId = text(institution, "institutionId");
+        String returnedType = text(institution, "institutionType");
+        if (blank(institutionId)) return Outcome.fail(institutions.statusCode(), "Institution response omitted institutionId.",
+                "Check the InstitutionResponse contract.", "C2 owner");
+        if (!type.equalsIgnoreCase(returnedType))
+            return Outcome.fail(institutions.statusCode(), "Expected " + type + " institution but received " + returnedType + ".",
+                    "Check tenant-type provisioning and default-institution mapping.", "C1/C2 owners");
+
+        String base = "/api/tenants/" + tenantId + "/institutions/" + institutionId;
+        if (type.equals("SCHOOL")) {
+            HttpResponse<String> sessions = request("GET", base + "/academic-sessions", tenantAdminToken, null, Map.of());
+            if (sessions.statusCode() != 200) return httpOutcome(sessions, "C2", "Could not list school academic sessions.");
+            JsonNode sessionList = JSON.readTree(sessions.body());
+            if (!sessionList.isArray() || sessionList.isEmpty())
+                return Outcome.blocked(sessions.statusCode(), "The default school institution has no academic session; Class/Section creation needs an academicSessionId.",
+                        "C2 currently exposes session listing and current-session selection; verify the supported academic-year creation workflow and add it before this test can create a Section.",
+                        "C11 owner and C2 owner");
+            JsonNode current = sessionList.get(0);
+            for (JsonNode candidate : sessionList) if (candidate.path("current").asBoolean(false)) { current = candidate; break; }
+            academicSessionId = text(current, "academicSessionId");
+            HttpResponse<String> createdClass = request("POST", base + "/classes", tenantAdminToken,
+                    JSON.writeValueAsString(Map.of("className", "C11 Class", "displayOrder", 1)), Map.of());
+            if (createdClass.statusCode() != 201) return httpOutcome(createdClass, "C2", "School Class creation failed.");
+            classId = text(JSON.readTree(createdClass.body()), "classId");
+            if (blank(classId)) return Outcome.fail(createdClass.statusCode(), "Class response omitted classId.",
+                    "Check the SchoolClassResponse contract.", "C2 owner");
+            HttpResponse<String> createdSection = request("POST", base + "/sections", tenantAdminToken,
+                    JSON.writeValueAsString(Map.of("academicSessionId", academicSessionId, "classId", classId,
+                            "sectionName", "A", "capacity", 30)), Map.of());
+            if (createdSection.statusCode() != 201) return httpOutcome(createdSection, "C2", "School Section creation failed.");
+            sectionId = text(JSON.readTree(createdSection.body()), "sectionId");
+            if (blank(sectionId)) return Outcome.fail(createdSection.statusCode(), "Section response omitted sectionId.",
+                    "Check the SectionResponse contract.", "C2 owner");
+            return Outcome.pass(createdSection.statusCode(), "institutionId=" + institutionId + "; academicSessionId="
+                    + academicSessionId + "; classId=" + classId + "; sectionId=" + sectionId);
+        }
+
+        HttpResponse<String> createdDepartment = request("POST", base + "/departments", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("departmentCode", "C11", "departmentName", "C11 Department")), Map.of());
+        if (createdDepartment.statusCode() != 201) return httpOutcome(createdDepartment, "C2", "College department creation failed.");
+        departmentId = text(JSON.readTree(createdDepartment.body()), "departmentId");
+        if (blank(departmentId)) return Outcome.fail(createdDepartment.statusCode(), "Department response omitted departmentId.",
+                "Check the DepartmentResponse contract.", "C2 owner");
+        String compact = runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 6).toUpperCase();
+        HttpResponse<String> createdProgram = request("POST", base + "/programs", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("departmentId", departmentId, "programCode", "C11" + compact,
+                        "programName", "C11 Lifecycle Program", "durationYears", 1, "semestersPerYear", 2,
+                        "degreeLevel", "UG", "totalCredits", "30.00")), Map.of());
+        if (createdProgram.statusCode() != 201) return httpOutcome(createdProgram, "C2", "College Program creation failed.");
+        programId = text(JSON.readTree(createdProgram.body()), "programId");
+        if (blank(programId)) return Outcome.fail(createdProgram.statusCode(), "Program response omitted programId.",
+                "Check the ProgramResponse contract.", "C2 owner");
+        HttpResponse<String> createdYear = request("POST", base + "/programs/" + programId + "/years",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("yearNumber", 1, "label", "Year 1")), Map.of());
+        if (createdYear.statusCode() != 201) return httpOutcome(createdYear, "C2", "College program-year creation failed.");
+        programYearId = text(JSON.readTree(createdYear.body()), "programYearId");
+        if (blank(programYearId)) return Outcome.fail(createdYear.statusCode(), "Program-year response omitted programYearId.",
+                "Check the ProgramYearResponse contract.", "C2 owner");
+        HttpResponse<String> createdSemester = request("POST", base + "/program-years/" + programYearId + "/semesters",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("semesterNumber", 1, "label", "Semester 1",
+                        "startDate", LocalDate.now().toString(), "endDate", LocalDate.now().plusMonths(6).toString())), Map.of());
+        if (createdSemester.statusCode() != 201) return httpOutcome(createdSemester, "C2", "College Semester creation failed.");
+        semesterId = text(JSON.readTree(createdSemester.body()), "semesterId");
+        if (blank(semesterId)) return Outcome.fail(createdSemester.statusCode(), "Semester response omitted semesterId.",
+                "Check the SemesterResponse contract.", "C2 owner");
+        return Outcome.pass(createdSemester.statusCode(), "institutionId=" + institutionId + "; departmentId=" + departmentId
+                + "; programId=" + programId + "; programYearId=" + programYearId + "; semesterId=" + semesterId);
+    }
+
+    private String token(String tokenRealm, String username, String password) throws Exception {
+        String form = "client_id=edu360-frontend&grant_type=password&username=" + enc(username) + "&password=" + enc(password);
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(KEYCLOAK + "/realms/" + tokenRealm + "/protocol/openid-connect/token"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form)).build();
+        HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) throw new IOException("Keycloak token request returned HTTP " + response.statusCode());
+        String accessToken = text(JSON.readTree(response.body()), "access_token");
+        if (blank(accessToken)) throw new IOException("Keycloak response omitted access_token");
+        return accessToken;
+    }
+
+    private HttpResponse<String> request(String method, String path, String bearer, String body,
+            Map<String, String> headers) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder().uri(URI.create(API + path)).header("Accept", "application/json");
+        if (!blank(bearer)) builder.header("Authorization", "Bearer " + bearer);
+        headers.forEach(builder::header);
+        if (body == null) builder.method(method, HttpRequest.BodyPublishers.noBody());
+        else builder.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body));
+        return HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private Outcome httpOutcome(HttpResponse<String> response, String chunk, String what) {
+        String fields = safeFields(response.body());
+        String reason = fields.isBlank() ? "HTTP " + response.statusCode() : fields;
+        boolean missing = response.statusCode() == 404;
+        return new Outcome(missing ? "BLOCKED" : "FAIL", response.statusCode(), reason,
+                what + " Response: " + reason,
+                missing ? "Route is missing; verify the exact path in " + chunk + " and record it as an OPEN endpoint."
+                        : "Inspect the response and correct the request or dependency, then rerun.",
+                "C11 owner and " + chunk + " owner");
+    }
+
+    private void record(int n, String name, String status, Integer http, String fields,
+            String what, String next, String contact) throws IOException {
+        StepResult result = new StepResult(n, name, status);
+        results.add(result);
+        byNumber.put(n, result);
+        String failure = status.equals("PASS") ? "—" : safe("What happened: " + what
+                + " Why: " + (blank(fields) ? what : fields)
+                + " Next: " + next + " Contact: " + contact);
+        String line = "| " + n + " | " + safe(name) + " | " + type + " | " + status + " | "
+                + (http == null ? "—" : http) + " | " + safe(fields) + " | " + failure + " |\n";
+        Files.writeString(projectRoot().resolve(evidencePath), line, StandardCharsets.UTF_8,
+                java.nio.file.StandardOpenOption.APPEND);
+    }
+
+    private void writeFooter() throws IOException {
+        String footer = "\n## Run metadata\n\n- Run ID: " + runId + "\n"
+                + "- Tenant: " + (tenantId == null ? "not created" : tenantName + " (" + tenantId + "), host " + subdomain) + "\n"
+                + "- Cleanup: this test intentionally leaves the throwaway tenant for inspection. After retaining evidence, remove the tenant, its Keycloak realm and linked test artifacts using the approved owner process.\n"
+                + "- Secrets, bearer tokens and temporary/replacement passwords are never written to this file.\n"
+                + "- Totals: PASS=" + count("PASS") + ", FAIL=" + count("FAIL") + ", BLOCKED=" + count("BLOCKED") + "\n";
+        Files.writeString(projectRoot().resolve(evidencePath), footer, StandardCharsets.UTF_8,
+                java.nio.file.StandardOpenOption.APPEND);
+    }
+
+    private long count(String status) { return results.stream().filter(r -> r.status.equals(status)).count(); }
+    private static Path projectRoot() {
+        Path cwd = Path.of("").toAbsolutePath();
+        if (Files.isDirectory(cwd.resolve("docs"))) return cwd;
+        if (Files.isDirectory(cwd.resolve("..").resolve("docs"))) return cwd.resolve("..").normalize();
+        return cwd;
+    }
+    private static String safeFields(String raw) {
+        try {
+            JsonNode node = JSON.readTree(raw);
+            if (node == null || !node.isObject()) return "";
+            List<String> keys = List.of("tenantId", "tenantName", "tenantType", "state", "planId", "invoiceId",
+                    "keycloakRealm", "rowVersion", "status", "errorCode");
+            List<String> values = new ArrayList<>();
+            for (String key : keys) if (node.hasNonNull(key)) values.add(key + "=" + safe(node.get(key).asText()));
+            return String.join("; ", values);
+        } catch (Exception ignored) { return ""; }
+    }
+    private static String text(JsonNode node, String key) { return node != null && node.hasNonNull(key) ? node.get(key).asText() : null; }
+    private static String enc(String value) { return URLEncoder.encode(value, StandardCharsets.UTF_8); }
+    private static String safe(String value) {
+        if (value == null || value.isBlank()) return "";
+        String clean = value.replace("|", "/").replace("\r", " ").replace("\n", " ").replaceAll("\\s+", " ").trim();
+        return clean.length() > 220 ? clean.substring(0, 220) + "..." : clean;
+    }
+    private static boolean blank(String value) { return value == null || value.isBlank(); }
+    private static String env(String key, String fallback) { String value = System.getenv(key); return blank(value) ? fallback : value; }
+
+    @FunctionalInterface private interface CheckedAction { Outcome run() throws Exception; }
+    private record StepResult(int number, String name, String status) {}
+    private record Outcome(String status, Integer http, String fields, String what, String next, String contact) {
+        static Outcome pass(int http, String fields) { return new Outcome("PASS", http, fields, "", "", ""); }
+        static Outcome fail(Integer http, String what, String next, String contact) { return new Outcome("FAIL", http, "", what, next, contact); }
+        static Outcome blocked(String what, String next, String contact) { return new Outcome("BLOCKED", null, "", what, next, contact); }
+        static Outcome blocked(int http, String what, String next, String contact) { return new Outcome("BLOCKED", http, "", what, next, contact); }
+    }
+}

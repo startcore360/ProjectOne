@@ -143,6 +143,22 @@ describe("StaffRecordsPage", () => {
     expect(screen.queryByText("Staff Member 1")).not.toBeInTheDocument();
   });
 
+  it("lets Admin explicitly set staff leave category when creating a profile", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
+    const modal = screen.getByRole("dialog");
+    const category = within(modal).getByLabelText("Staff leave category");
+    expect(category).toBeInTheDocument();
+    expect(within(category).getByRole("option", { name: "Set the staff category first" })).toBeInTheDocument();
+    fireEvent.change(category, { target: { value: "TEACHING" } });
+    expect(category).toHaveValue("TEACHING");
+  });
+
   it("fires blur-triggered format validation on mobile field in add staff modal", async () => {
     vi.mocked(staffService.list).mockResolvedValue({
       items: [],

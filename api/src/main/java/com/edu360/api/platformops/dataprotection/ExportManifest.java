@@ -58,7 +58,7 @@ public final class ExportManifest {
                 "term_lock_event", "term_unlock_log", "risk_flag", "risk_remark",
                 // V4.1 staff self-attendance check-in (sql/76); photo bytes travel via file_object -> documents/.
                 "institution_attendance_location", "staff_attendance_checkin", "staff_reference_photo",
-                // sql/78: the consent record is evidence and travels with the check-ins.
+                // sql/113: the consent record is evidence and travels with the check-ins.
                 "staff_checkin_consent"));
         groups.put("exams", List.of("grading_scheme_version", "grade_band", "exam_rule", "exam_pattern",
                 "exam_pattern_component", "exam", "exam_schedule_item", "exam_schedule", "exam_invigilator", "exam_cycle", "exam_mark", "grade_scale", "report_card", "hall_ticket", "marks_submission",

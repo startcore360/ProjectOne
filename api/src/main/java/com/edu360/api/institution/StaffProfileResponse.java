@@ -8,7 +8,8 @@ public record StaffProfileResponse(
         UUID id, UUID userAccountId, String staffCode, String fullName,
         LocalDate dateOfBirth, String personalEmail, String personalMobile,
         String nationalIdLast4, UUID photoFileId, String employmentStatus,
-        LocalDate joinedOn, LocalDate leftOn, Instant createdAt, UUID createdBy,
+        LocalDate joinedOn, LocalDate leftOn, String employmentType, String staffCategory, String qualification, java.math.BigDecimal experienceYears,
+        Instant createdAt, UUID createdBy,
         Instant updatedAt, UUID updatedBy, Integer version
 ) {
     /**
@@ -26,6 +27,7 @@ public record StaffProfileResponse(
                 includeSensitive ? p.getPersonalMobile() : null,
                 includeSensitive ? p.getNationalIdLast4() : null,
                 p.getPhotoFileId(), p.getEmploymentStatus(), p.getJoinedOn(), p.getLeftOn(),
+                p.getEmploymentType(), p.getStaffCategory(), p.getQualification(), p.getExperienceYears(),
                 p.getCreatedAt(), p.getCreatedBy(), p.getUpdatedAt(), p.getUpdatedBy(),
                 p.getRowVersion() == null ? 1 : p.getRowVersion());
     }

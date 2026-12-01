@@ -43,6 +43,35 @@ export interface PromotionRunItem {
   createdAt: string;
 }
 
+
+export interface PromotionStudentDecision {
+  promotionRunItemId: string;
+  enrollmentId: string;
+  studentProfileId: string | null;
+  studentName: string | null;
+  studentCode: string | null;
+  decision: "PROMOTE" | "DETAIN" | "LEFT_OUT" | "GRADUATE";
+  resultPercentage: number | null;
+  reason: string;
+  targetSectionId: string | null;
+  overridden: boolean;
+  executionStatus: string;
+  executionMessage: string | null;
+}
+export interface PromotionPreview {
+  promotionRunId: string;
+  sections: { sourceSectionId: string; sectionName: string; students: PromotionStudentDecision[]; promotedCount: number; detainedCount: number; heldBackCount: number; graduatingCount: number }[];
+  promotedCount: number;
+  detainedCount: number;
+  heldBackCount: number;
+  graduatingCount: number;
+}
+export interface PromotionExecutionResult extends PromotionRunItem {
+  undoUntil: string | null;
+  executionSummary: Record<string, number> | null;
+  message: string | null;
+}
+
 export interface StudentStatusItem {
   studentProfileId: string;
   institutionId: string | null;
@@ -123,6 +152,24 @@ export const academicService = {
     decision: { decision: string; comment?: string }
   ): Promise<PromotionRunItem> => {
     const res = await api.post<PromotionRunItem>(`/v1/tenants/${tenantId}/promotion-runs/${id}/decisions`, decision);
+    return res.data;
+  },
+
+  previewPromotionRun: async (tenantId: string, id: string): Promise<PromotionPreview> => {
+    const res = await api.get<PromotionPreview>(`/v1/tenants/${tenantId}/promotion-runs/${id}/preview`);
+    return res.data;
+  },
+  overridePromotionDecision: async (tenantId: string, runId: string, itemId: string,
+    req: { decision: PromotionStudentDecision["decision"]; reason: string }): Promise<PromotionStudentDecision> => {
+    const res = await api.post<PromotionStudentDecision>(`/v1/tenants/${tenantId}/promotion-runs/${runId}/students/${itemId}/override`, req);
+    return res.data;
+  },
+  applyPromotionRun: async (tenantId: string, id: string): Promise<PromotionExecutionResult> => {
+    const res = await api.post<PromotionExecutionResult>(`/v1/tenants/${tenantId}/promotion-runs/${id}/execution`);
+    return res.data;
+  },
+  undoPromotionRun: async (tenantId: string, id: string): Promise<PromotionExecutionResult> => {
+    const res = await api.post<PromotionExecutionResult>(`/v1/tenants/${tenantId}/promotion-runs/${id}/undo`);
     return res.data;
   },
 

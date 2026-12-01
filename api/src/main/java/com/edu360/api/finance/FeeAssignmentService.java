@@ -34,10 +34,10 @@ public class FeeAssignmentService {
                 || request.enrollmentIds().size() > 500
                 || new HashSet<>(request.enrollmentIds()).size() != request.enrollmentIds().size()) {
             throw new BusinessRuleViolationException("FEE_ASSIGNMENT_ENROLLMENTS_INVALID",
-                    "Provide 1–500 distinct enrollment IDs.");
+                    "Select 1–500 different enrolled students.");
         }
         Map<String, Object> structure = jdbc.query("""
-            SELECT institution_id, academic_session_id, program_year_id, class_id,
+            SELECT institution_id, academic_session_id, program_year_id, class_id, semester_id,
                    applies_from_date, status
               FROM app.fee_structure
              WHERE tenant_id=:tenantId AND fee_structure_id=:structureId
@@ -50,6 +50,7 @@ public class FeeAssignmentService {
                 row.put("sessionId", rs.getObject("academic_session_id", UUID.class));
                 row.put("programYearId", rs.getObject("program_year_id", UUID.class));
                 row.put("classId", rs.getObject("class_id", UUID.class));
+                row.put("semesterId", rs.getObject("semester_id", UUID.class));
                 row.put("appliesFrom", rs.getDate("applies_from_date") == null
                         ? LocalDate.now() : rs.getDate("applies_from_date").toLocalDate());
                 row.put("status", rs.getString("status"));
@@ -83,6 +84,7 @@ public class FeeAssignmentService {
                    AND s.status='ACTIVE'
                    AND (
                        (:programYearId IS NOT NULL AND sem.program_year_id=:programYearId)
+                       OR (:semesterId IS NOT NULL AND sem.semester_id=:semesterId)
                        OR (:classId IS NOT NULL AND s.class_id=:classId)
                    )
                 """, new MapSqlParameterSource().addValue("tenantId", tenantId)
@@ -90,11 +92,12 @@ public class FeeAssignmentService {
                         .addValue("sessionId", structure.get("sessionId"))
                         .addValue("effectiveFrom", structure.get("appliesFrom"))
                         .addValue("programYearId", structure.get("programYearId"))
+                        .addValue("semesterId", structure.get("semesterId"))
                         .addValue("classId", structure.get("classId")),
                     rs -> rs.next() ? rs.getObject(1, UUID.class) : null);
             if (studentProfileId == null) {
                 throw new BusinessRuleViolationException("FEE_ASSIGNMENT_ENROLLMENT_MISMATCH",
-                        "Enrollment " + enrollmentId + " is not active in the fee structure's institution, session and class/program year.");
+                        "A selected student is not actively enrolled in the fee structure's institution, academic year and class/programme. Refresh the student list and contact the institution office if this appears incorrect.");
             }
 
             jdbc.update("""
@@ -177,6 +180,140 @@ public class FeeAssignmentService {
                         + " enrollments; " + invoices + " installment invoices created.");
         return Map.of("feeStructureId", feeStructureId, "enrollmentsAssigned", assigned,
                 "invoicesCreated", invoices, "status", "ASSIGNED");
+    }
+
+
+    /**
+     * Minimal C8 posting seam for assessed charges originating outside fee setup.
+     * The source identity is the idempotency key; the canonical ledger is written only here.
+     */
+    @Transactional
+    public UUID postExtraCharge(UUID tenantId, UUID institutionId, UUID studentProfileId,
+            java.math.BigDecimal amount, String feeStructureReference, String sourceType,
+            UUID sourceId, UUID actorUserId) {
+        if (amount == null || amount.signum() <= 0 || sourceId == null
+                || sourceType == null || !List.of("LIBRARY_FINE", "TRANSPORT_STOP").contains(sourceType)) {
+            throw new BusinessRuleViolationException("FEE_EXTRA_CHARGE_INVALID",
+                    "A positive assessed charge and supported source record are required.");
+        }
+        String sourceKey = sourceType + ":" + sourceId;
+        jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
+                + ":" + sourceKey + "', 0))");
+        String narrative = "C16_EXTRA_CHARGE:" + sourceKey;
+        UUID existing = jdbc.query("SELECT student_installment_id FROM app.ledger_entry "
+                + "WHERE tenant_id=:tenantId AND narrative=:narrative AND entry_type IN ('CHARGE','LATE_FEE') "
+                + "ORDER BY created_at LIMIT 1",
+                new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("narrative", narrative),
+                rs -> rs.next() ? rs.getObject(1, UUID.class) : null);
+        if (existing != null) {
+            if ("TRANSPORT_STOP".equals(sourceType)) {
+                jdbc.update("""
+                    INSERT INTO app.transport_fee_link
+                      (id,tenant_id,institution_id,transport_allocation_id,student_profile_id,
+                       student_installment_id,linked_by_user_id)
+                    VALUES (:id,:tenantId,:institutionId,:allocationId,:studentProfileId,
+                            :installmentId,:actorId)
+                    ON CONFLICT (tenant_id,transport_allocation_id) DO NOTHING
+                    """, new MapSqlParameterSource().addValue("id", UUID.randomUUID())
+                        .addValue("tenantId", tenantId).addValue("institutionId", institutionId)
+                        .addValue("allocationId", sourceId).addValue("studentProfileId", studentProfileId)
+                        .addValue("installmentId", existing).addValue("actorId", actorUserId));
+            }
+            return existing;
+        }
+
+        Map<String,Object> assignment = jdbc.query("""
+            SELECT sfa.student_fee_account_id AS account_id, fa.fee_assignment_id,
+                   fs.academic_session_id, fh.fee_head_id
+              FROM app.student_profile sp
+              JOIN app.student_fee_account sfa ON sfa.tenant_id=sp.tenant_id
+                AND sfa.student_profile_id=sp.student_profile_id AND sfa.status='ACTIVE'
+              JOIN app.fee_assignment fa ON fa.tenant_id=sfa.tenant_id
+                AND fa.student_fee_account_id=sfa.student_fee_account_id AND fa.status='ACTIVE'
+              JOIN app.fee_structure fs ON fs.tenant_id=fa.tenant_id
+                AND fs.fee_structure_id=fa.fee_structure_id AND fs.status='LIVE'
+              JOIN app.fee_structure_line fl ON fl.tenant_id=fs.tenant_id
+                AND fl.institution_id=fs.institution_id AND fl.fee_structure_id=fs.fee_structure_id
+              JOIN app.fee_head fh ON fh.tenant_id=fl.tenant_id
+                AND fh.fee_head_id=fl.fee_head_id AND fh.status='ACTIVE'
+             WHERE sp.tenant_id=:tenantId AND sp.institution_id=:institutionId
+               AND sp.student_profile_id=:studentProfileId
+               AND ((:referenceIsStructure AND fs.fee_structure_id::text=:reference)
+                 OR (NOT :referenceIsStructure AND upper(fh.category)=:category))
+             ORDER BY fa.effective_from DESC, fs.created_at DESC
+             LIMIT 1
+            """, new MapSqlParameterSource()
+                .addValue("tenantId", tenantId).addValue("institutionId", institutionId)
+                .addValue("studentProfileId", studentProfileId)
+                .addValue("referenceIsStructure", isUuid(feeStructureReference))
+                .addValue("reference", feeStructureReference)
+                .addValue("category", "LIBRARY_FINE".equals(sourceType) ? "LIBRARY" : "TRANSPORT"),
+                rs -> rs.next() ? Map.of("accountId", rs.getObject("account_id", UUID.class),
+                        "assignmentId", rs.getObject("fee_assignment_id", UUID.class),
+                        "sessionId", rs.getObject("academic_session_id", UUID.class),
+                        "feeHeadId", rs.getObject("fee_head_id", UUID.class)) : null);
+        if (assignment == null) {
+            throw new BusinessRuleViolationException("FEE_EXTRA_CHARGE_STRUCTURE_NOT_FOUND",
+                    "No active C8 fee assignment and matching fee head could be found for this student. Configure the relevant fee structure and contact the institution Accounts office.");
+        }
+        UUID installmentId = UUID.randomUUID();
+        int installmentNo = jdbc.queryForObject("""
+            SELECT COALESCE(MAX(installment_no),0)+1 FROM app.student_installment
+             WHERE tenant_id=:tenantId AND fee_assignment_id=:assignmentId
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                .addValue("assignmentId", assignment.get("assignmentId")), Integer.class);
+        LocalDate postingDate = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        jdbc.update("""
+            INSERT INTO app.student_installment
+              (tenant_id,student_installment_id,institution_id,student_fee_account_id,
+               fee_assignment_id,installment_no,due_date,billed_amount,status,created_by,updated_by)
+            VALUES (:tenantId,:installmentId,:institutionId,:accountId,:assignmentId,
+                    :installmentNo,:dueDate,:amount,'UNPAID',:actorId,:actorId)
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                .addValue("installmentId", installmentId).addValue("institutionId", institutionId)
+                .addValue("accountId", assignment.get("accountId"))
+                .addValue("assignmentId", assignment.get("assignmentId"))
+                .addValue("installmentNo", installmentNo).addValue("dueDate", postingDate)
+                .addValue("amount", amount).addValue("actorId", actorUserId));
+        short financialYear = (short)(postingDate.getMonthValue() >= 4
+                ? postingDate.getYear() : postingDate.getYear() - 1);
+        jdbc.update("""
+            INSERT INTO app.ledger_entry
+              (tenant_id,ledger_entry_id,institution_id,student_fee_account_id,academic_session_id,
+               financial_year,posting_date,entry_type,direction,amount,fee_head_id,
+               student_installment_id,narrative,created_by,updated_by)
+            VALUES (:tenantId,:ledgerId,:institutionId,:accountId,:sessionId,:financialYear,
+                    :postingDate,'CHARGE','DEBIT',:amount,:feeHeadId,:installmentId,
+                    :narrative,:actorId,:actorId)
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                .addValue("ledgerId", UUID.randomUUID()).addValue("institutionId", institutionId)
+                .addValue("accountId", assignment.get("accountId"))
+                .addValue("sessionId", assignment.get("sessionId"))
+                .addValue("financialYear", financialYear).addValue("postingDate", postingDate)
+                .addValue("amount", amount).addValue("feeHeadId", assignment.get("feeHeadId"))
+                .addValue("installmentId", installmentId).addValue("narrative", narrative)
+                .addValue("actorId", actorUserId));
+        if ("TRANSPORT_STOP".equals(sourceType)) {
+            jdbc.update("""
+                INSERT INTO app.transport_fee_link
+                  (id,tenant_id,institution_id,transport_allocation_id,student_profile_id,
+                   student_installment_id,linked_by_user_id)
+                VALUES (:id,:tenantId,:institutionId,:allocationId,:studentProfileId,
+                        :installmentId,:actorId)
+                ON CONFLICT (tenant_id,transport_allocation_id) DO NOTHING
+                """, new MapSqlParameterSource().addValue("id", UUID.randomUUID())
+                    .addValue("tenantId", tenantId).addValue("institutionId", institutionId)
+                    .addValue("allocationId", sourceId).addValue("studentProfileId", studentProfileId)
+                    .addValue("installmentId", installmentId).addValue("actorId", actorUserId));
+        }
+        audit.record(AuditEventType.CREATE, null, actorUserId.toString(), tenantId.toString(),
+                "C8 extra charge posted for source " + sourceKey + ".");
+        return installmentId;
+    }
+
+    private boolean isUuid(String value) {
+        try { UUID.fromString(value); return true; }
+        catch (RuntimeException ex) { return false; }
     }
 
     public record FeeAssignmentRequest(List<UUID> enrollmentIds) {}

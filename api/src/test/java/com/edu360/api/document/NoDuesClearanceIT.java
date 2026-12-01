@@ -19,7 +19,8 @@ class NoDuesClearanceIT {
     void feeLibraryAndDepartmentEquipmentIntegrationsArePresent() {
         for (String relation : new String[]{"app.v_fee_invoice", "app.book_circulation",
                 "app.library_fine", "app.v_student_library_dues_flag",
-                "app.department_equipment_clearance"}) {
+                "app.department_equipment_clearance", "app.transport_fee_link",
+                "app.v_student_transport_dues_flag", "app.v_student_transport_unlinked_dues"}) {
             Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, relation);
             assertThat(exists).as(relation + " is required for No-Dues").isTrue();
         }
@@ -38,6 +39,26 @@ class NoDuesClearanceIT {
     }
 
     @Test
+    void transportNoDuesUsesC8InstallmentsAndFailsClosedForUnlinkedAllocations() {
+        for (String view : new String[]{"app.v_student_transport_dues_flag",
+                "app.v_student_transport_unlinked_dues"}) {
+            Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, view);
+            assertThat(exists).as(view + " is required for certificate No-Dues").isTrue();
+            Boolean securityInvoker = jdbc.queryForObject("""
+                SELECT COALESCE('security_invoker=true'=ANY(reloptions),false)
+                  FROM pg_class WHERE oid=to_regclass(?)
+                """, Boolean.class, view);
+            assertThat(securityInvoker).as(view + " must respect caller RLS").isTrue();
+        }
+        String linkedDefinition = jdbc.queryForObject(
+                "SELECT pg_get_viewdef('app.v_student_transport_dues_flag'::regclass,true)", String.class);
+        assertThat(linkedDefinition).contains("v_fee_invoice", "outstanding_amount", "student_installment_id");
+        String unlinkedDefinition = jdbc.queryForObject(
+                "SELECT pg_get_viewdef('app.v_student_transport_unlinked_dues'::regclass,true)", String.class);
+        assertThat(unlinkedDefinition).contains("transport_allocation", "fee_amount", "transport_fee_link");
+    }
+
+    @Test
     void departmentEquipmentClearanceIsForcedRlsAndInstitutionScoped() {
         Boolean forced = jdbc.queryForObject("""
             SELECT relrowsecurity AND relforcerowsecurity
@@ -50,6 +71,53 @@ class NoDuesClearanceIT {
             """, Integer.class);
         assertThat(forced).isTrue();
         assertThat(policy).isEqualTo(1);
+    }
+
+    @Test
+    void certificateNoDuesOverrideHasAnIndependentAuditTriggerAndThreeRequiredSources() {
+        for (String relation : new String[]{"app.v_fee_invoice", "app.v_student_library_dues_flag",
+                "app.v_student_transport_dues_flag", "app.v_student_transport_unlinked_dues",
+                "app.certificate_no_dues_override_audit"}) {
+            Boolean exists = jdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, relation);
+            assertThat(exists).as(relation + " is required before certificate clearance").isTrue();
+        }
+        Integer trigger = jdbc.queryForObject("""
+            SELECT count(*) FROM pg_trigger
+             WHERE tgrelid='app.certificate_request'::regclass
+               AND tgname='trg_audit_certificate_no_dues_override' AND NOT tgisinternal
+            """, Integer.class);
+        assertThat(trigger).isEqualTo(1);
+        Boolean auditForced = jdbc.queryForObject("""
+            SELECT relrowsecurity AND relforcerowsecurity
+              FROM pg_class WHERE oid='app.certificate_no_dues_override_audit'::regclass
+            """, Boolean.class);
+        assertThat(auditForced).isTrue();
+    }
+
+    @Test
+    void bonafideAndTransferCertificateTemplatesAreSupported() {
+        String check=jdbc.queryForObject("""
+            SELECT pg_get_constraintdef(oid) FROM pg_constraint
+             WHERE conrelid='app.certificate_template'::regclass
+               AND contype='c' AND pg_get_constraintdef(oid) LIKE '%BONAFIDE%'
+            """,String.class);
+        assertThat(check).contains("BONAFIDE","TRANSFER_CERTIFICATE");
+    }
+
+    @Test
+    void noDuesOverrideTriggerAuditsActorReasonAndCertificateRequestScope() {
+        String function=jdbc.queryForObject("""
+            SELECT pg_get_functiondef(tgfoid) FROM pg_trigger
+             WHERE tgrelid='app.certificate_request'::regclass
+               AND tgname='trg_audit_certificate_no_dues_override' AND NOT tgisinternal
+            """,String.class);
+        assertThat(function).contains("certificate_no_dues_override_audit",
+                "no_dues_override_by_user_id","no_dues_override_reason");
+        String auditColumns=jdbc.queryForObject("""
+            SELECT string_agg(column_name,',') FROM information_schema.columns
+             WHERE table_schema='app' AND table_name='certificate_no_dues_override_audit'
+            """,String.class);
+        assertThat(auditColumns).contains("tenant_id","institution_id","override_reason","overridden_by_user_id","student_id","certificate_request_id");
     }
 
     @Test

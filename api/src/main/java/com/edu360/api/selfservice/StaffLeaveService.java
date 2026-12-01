@@ -70,13 +70,14 @@ public class StaffLeaveService {
         RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
         permissions.authorize(actor, "LEAVE_TYPES_SET", RbacScope.institution(institutionId), RbacTarget.NONE);
         return jdbc.query("""
-                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay
+                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay,is_default,status
                   FROM app.leave_type WHERE tenant_id=? AND institution_id=? AND audience='STAFF'
                  ORDER BY is_default DESC,leave_name
                 """, (rs, row) -> new com.edu360.api.selfservice.dto.StaffLeaveTypeResponse(
                     rs.getObject("leave_type_id", UUID.class), rs.getObject("institution_id", UUID.class),
                     rs.getString("leave_code"), rs.getString("leave_name"),
-                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay")), tenantId, institutionId);
+                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay"),
+                    rs.getBoolean("is_default"), rs.getString("status")), tenantId, institutionId);
     }
 
     @Transactional
@@ -109,9 +110,70 @@ public class StaffLeaveService {
                 VALUES (?,?,?,'STAFF',?,?,?,?,?,'ACTIVE',?,?)
                 """, tenantId, id, institutionId, request.leaveCode(), request.leaveName().trim(),
                 request.tracksBalance(), request.isLossOfPay(), isDefault, actorId, actorId);
+        // Custom types begin with zero entitlement and restrictive controls. Admins explicitly
+        // configure each category before any automatic credit can occur.
+        for (String category : List.of("TEACHING", "NON_TEACHING", "CONTRACT")) {
+            jdbc.update("""
+                    INSERT INTO app.staff_leave_policy
+                      (tenant_id,staff_leave_policy_id,institution_id,staff_category,leave_type_id,
+                       days_per_year,days_per_month,leave_year_start_month,carry_forward_limit,
+                       encashment_allowed,can_go_negative,document_required_after_days,
+                       half_day_allowed,count_weekends,count_holidays,is_active,created_by,updated_by)
+                    VALUES (?,?,?,?,?,0.0,NULL,4,0,false,false,NULL,false,false,false,true,?,?)
+                    """, tenantId, UUID.randomUUID(), institutionId, category, id, actorId, actorId);
+        }
         return new com.edu360.api.selfservice.dto.StaffLeaveTypeResponse(
                 id, institutionId, request.leaveCode(), request.leaveName().trim(),
-                request.tracksBalance(), request.isLossOfPay());
+                request.tracksBalance(), request.isLossOfPay(), isDefault, "ACTIVE");
+    }
+
+    @Transactional
+    public com.edu360.api.selfservice.dto.StaffLeaveTypeResponse renameLeaveType(UUID tenantId, UUID actorId,
+            UUID institutionId, UUID leaveTypeId, String leaveName) {
+        if (leaveName == null || leaveName.isBlank() || leaveName.trim().length() > 60) {
+            throw new BusinessRuleViolationException("INVALID_LEAVE_TYPE_NAME",
+                    "Enter a leave type name between 1 and 60 characters. Correct the name or contact your Admin.");
+        }
+        RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
+        permissions.authorize(actor, "LEAVE_TYPES_SET", RbacScope.institution(institutionId), RbacTarget.NONE);
+        int changed = jdbc.update("""
+                UPDATE app.leave_type SET leave_name=?,updated_by=?,updated_at=now()
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND audience='STAFF'
+                """, leaveName.trim(), actorId, tenantId, institutionId, leaveTypeId);
+        if (changed == 0) throw new ResourceNotFoundException("Staff leave type not found.");
+        return staffLeaveType(tenantId, institutionId, leaveTypeId);
+    }
+
+    @Transactional
+    public com.edu360.api.selfservice.dto.StaffLeaveTypeResponse deactivateLeaveType(UUID tenantId, UUID actorId,
+            UUID institutionId, UUID leaveTypeId) {
+        RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
+        permissions.authorize(actor, "LEAVE_TYPES_SET", RbacScope.institution(institutionId), RbacTarget.NONE);
+        int changed = jdbc.update("""
+                UPDATE app.leave_type SET status='RETIRED',updated_by=?,updated_at=now()
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND audience='STAFF'
+                   AND status='ACTIVE'
+                """, actorId, tenantId, institutionId, leaveTypeId);
+        if (changed == 0) throw new ResourceNotFoundException("Active staff leave type not found.");
+        jdbc.update("""
+                UPDATE app.staff_leave_policy SET is_active=false,updated_by=?,updated_at=now()
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND is_active
+                """, actorId, tenantId, institutionId, leaveTypeId);
+        // Historical leave requests and balances are intentionally retained.
+        return staffLeaveType(tenantId, institutionId, leaveTypeId);
+    }
+
+    private com.edu360.api.selfservice.dto.StaffLeaveTypeResponse staffLeaveType(
+            UUID tenantId, UUID institutionId, UUID leaveTypeId) {
+        return jdbc.queryForObject("""
+                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay,is_default,status
+                  FROM app.leave_type
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=? AND audience='STAFF'
+                """, (rs, row) -> new com.edu360.api.selfservice.dto.StaffLeaveTypeResponse(
+                    rs.getObject("leave_type_id", UUID.class), rs.getObject("institution_id", UUID.class),
+                    rs.getString("leave_code"), rs.getString("leave_name"), rs.getBoolean("tracks_balance"),
+                    rs.getBoolean("is_loss_of_pay"), rs.getBoolean("is_default"), rs.getString("status")),
+                tenantId, institutionId, leaveTypeId);
     }
 
     @Transactional(readOnly = true)
@@ -121,7 +183,7 @@ public class StaffLeaveService {
         UUID institutionId = activeInstitution(tenantId, staff.getStaffProfileId());
         if (institutionId == null) return List.of();
         return jdbc.query("""
-                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay
+                SELECT leave_type_id,institution_id,leave_code,leave_name,tracks_balance,is_loss_of_pay,is_default,status
                   FROM app.leave_type
                  WHERE tenant_id=? AND institution_id=? AND audience='STAFF' AND status='ACTIVE'
                  ORDER BY is_default DESC,leave_name
@@ -129,7 +191,8 @@ public class StaffLeaveService {
                     rs.getObject("leave_type_id", UUID.class),
                     rs.getObject("institution_id", UUID.class),
                     rs.getString("leave_code"), rs.getString("leave_name"),
-                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay")),
+                    rs.getBoolean("tracks_balance"), rs.getBoolean("is_loss_of_pay"),
+                    rs.getBoolean("is_default"), rs.getString("status")),
                 tenantId, institutionId);
     }
 
@@ -160,7 +223,7 @@ public class StaffLeaveService {
                 SELECT leave_balance_id, staff_profile_id, leave_type_id, leave_year,
                        credited_days, used_days, credited_days-used_days AS available_days
                   FROM app.leave_balance
-                 WHERE tenant_id=? AND staff_profile_id=?
+                 WHERE tenant_id=? AND staff_profile_id=? AND balance_state='ACTIVE'
                  ORDER BY leave_year DESC, leave_type_id
                 """, (rs, row) -> new StaffLeaveBalanceResponse(
                     rs.getObject("leave_balance_id", UUID.class),
@@ -195,12 +258,13 @@ public class StaffLeaveService {
         if (institutionId == null || !institutionId.equals(type.get("institution_id"))) {
             throw new BusinessRuleViolationException("LEAVE_TYPE_SCOPE_MISMATCH", "Leave type does not belong to the staff member's institution.");
         }
+        ensureBalanceResolved(tenantId, staffProfileId, request.leaveTypeId(), request.leaveYear());
         jdbc.update("""
                 INSERT INTO app.leave_balance
                   (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,
                    credited_days,used_days,credited_by,created_by,updated_by)
                 VALUES (?,?,?,?,?,?,?,0,?,?,?)
-                ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year)
+                ON CONFLICT (tenant_id,staff_profile_id,leave_type_id,leave_year) WHERE balance_state='ACTIVE'
                 DO UPDATE SET credited_days=app.leave_balance.credited_days+EXCLUDED.credited_days,
                               credited_by=EXCLUDED.credited_by,updated_by=EXCLUDED.updated_by
                 """, tenantId, UUID.randomUUID(), institutionId, staffProfileId, request.leaveTypeId(),
@@ -208,7 +272,7 @@ public class StaffLeaveService {
         return jdbc.queryForObject("""
                 SELECT leave_balance_id,staff_profile_id,leave_type_id,leave_year,credited_days,used_days,
                        credited_days-used_days AS available_days
-                  FROM app.leave_balance WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
+                  FROM app.leave_balance WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE'
                 """, (rs, row) -> new StaffLeaveBalanceResponse(
                     rs.getObject("leave_balance_id", UUID.class), rs.getObject("staff_profile_id", UUID.class),
                     rs.getObject("leave_type_id", UUID.class), rs.getShort("leave_year"),
@@ -225,9 +289,6 @@ public class StaffLeaveService {
         }
         if (request.endDate().isBefore(request.startDate())) {
             throw new BusinessRuleViolationException("INVALID_LEAVE_DATES", "End date cannot be before start date.");
-        }
-        if (request.startDate().getYear() != request.endDate().getYear()) {
-            throw new BusinessRuleViolationException("CROSS_YEAR_LEAVE_UNSUPPORTED", "A leave request must fall within one calendar leave year.");
         }
         String unit = request.unit() == null ? "FULL_DAY" : request.unit().toUpperCase();
         if (!List.of("FULL_DAY", "HALF_DAY").contains(unit)) {
@@ -256,11 +317,75 @@ public class StaffLeaveService {
                 || !institutionId.equals(type.get("institution_id"))) {
             throw new BusinessRuleViolationException("INVALID_STAFF_LEAVE_TYPE", "Select an active staff leave type for your institution.");
         }
-        BigDecimal days = workingDays(tenantId, institutionId, request.startDate(), request.endDate());
+        String staffCategory = StaffLeavePolicyService.requireStaffCategory(staff.getStaffCategory());
+        Map<String, Object> policy;
+        try {
+            policy = jdbc.queryForMap("""
+                    SELECT half_day_allowed,count_weekends,count_holidays,document_required_after_days,
+                           can_go_negative,leave_year_start_month
+                      FROM app.staff_leave_policy
+                     WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                       AND staff_category=? AND is_active
+                    """, tenantId, institutionId, request.leaveTypeId(), staffCategory);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new BusinessRuleViolationException("LEAVE_POLICY_MISSING",
+                    "This leave type has no active policy for your staff category. Ask your Admin to configure it, or contact EDU 360 support.");
+        }
+        int leaveYearStartMonth = ((Number) policy.get("leave_year_start_month")).intValue();
+        int startLeaveYear = request.startDate().getMonthValue() >= leaveYearStartMonth
+                ? request.startDate().getYear() : request.startDate().getYear() - 1;
+        int endLeaveYear = request.endDate().getMonthValue() >= leaveYearStartMonth
+                ? request.endDate().getYear() : request.endDate().getYear() - 1;
+        if (startLeaveYear != endLeaveYear) {
+            throw new BusinessRuleViolationException("CROSS_LEAVE_YEAR_UNSUPPORTED",
+                    "A leave request cannot cross the configured leave-year boundary. Adjust the dates or ask your Admin for guidance.");
+        }
+        StaffLeavePolicyService.validateHalfDayPolicy(
+                Boolean.TRUE.equals(policy.get("half_day_allowed")), "HALF_DAY".equals(unit));
+        BigDecimal days = workingDays(tenantId, institutionId, request.startDate(), request.endDate(),
+                Boolean.TRUE.equals(policy.get("count_weekends")), Boolean.TRUE.equals(policy.get("count_holidays")));
         if ("HALF_DAY".equals(unit)) days = days.subtract(BigDecimal.ONE).add(new BigDecimal("0.5"));
         if (days.signum() <= 0) {
             throw new BusinessRuleViolationException("NO_WORKING_DAYS", "The selected date range contains no working days.");
         }
+        BigDecimal documentThreshold = (BigDecimal) policy.get("document_required_after_days");
+        if (StaffLeavePolicyService.documentRequired(days, documentThreshold) && request.documentFileId() == null) {
+            throw new BusinessRuleViolationException("LEAVE_DOCUMENT_REQUIRED",
+                    "This leave duration is more than the policy threshold and requires a supporting document. Attach it before submitting, or ask your Admin for help.");
+        }
+        if (request.documentFileId() != null) {
+            Map<String, Object> uploadedDocument;
+            try {
+                uploadedDocument = jdbc.queryForMap("""
+                        SELECT institution_id,purpose,uploaded_by,scan_status,status
+                          FROM app.file_object
+                         WHERE tenant_id=? AND file_id=?
+                        """, tenantId, request.documentFileId());
+            } catch (EmptyResultDataAccessException ex) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_NOT_FOUND",
+                        "The supporting document could not be found. Upload it again or contact your Admin.");
+            }
+            if (!institutionId.equals(uploadedDocument.get("institution_id"))
+                    || !"LEAVE_DOCUMENT".equals(uploadedDocument.get("purpose"))
+                    || !userId.equals(uploadedDocument.get("uploaded_by"))) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_SCOPE_INVALID",
+                        "Choose a supporting document uploaded by you for this institution. Upload it again or contact your Admin.");
+            }
+            if (!"ACTIVE".equals(uploadedDocument.get("status"))
+                    || !List.of("CLEAN", "PENDING").contains(uploadedDocument.get("scan_status"))) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_SCAN_UNAVAILABLE",
+                        "The supporting document did not pass security checks. Upload another file or contact your Admin or EDU 360 support.");
+            }
+            Boolean alreadyAttached = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM app.leave_request
+                                    WHERE tenant_id=? AND document_file_id=?)
+                    """, Boolean.class, tenantId, request.documentFileId());
+            if (Boolean.TRUE.equals(alreadyAttached)) {
+                throw new BusinessRuleViolationException("LEAVE_DOCUMENT_ALREADY_ATTACHED",
+                        "This supporting document is already attached to another leave request. Upload a new copy or contact your Admin.");
+            }
+        }
+
         if (unit.equals("HALF_DAY") && !request.startDate().equals(request.endDate())) {
             throw new BusinessRuleViolationException("HALF_DAY_SINGLE_DATE", "A half-day request must cover one date.");
         }
@@ -279,14 +404,17 @@ public class StaffLeaveService {
         boolean isLossOfPay = Boolean.TRUE.equals(type.get("is_loss_of_pay"));
         BigDecimal available = ZERO;
         if (tracksBalance) {
+            int leaveYear = request.startDate().getMonthValue() >= leaveYearStartMonth
+                    ? request.startDate().getYear() : request.startDate().getYear() - 1;
+            ensureBalanceResolved(tenantId, staffId, request.leaveTypeId(), leaveYear);
             List<BigDecimal> amounts = jdbc.query("""
                     SELECT credited_days-used_days FROM app.leave_balance
-                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
-                    """, (rs, row) -> rs.getBigDecimal(1), tenantId, staffId, request.leaveTypeId(), request.startDate().getYear());
+                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE' FOR UPDATE
+                    """, (rs, row) -> rs.getBigDecimal(1), tenantId, staffId, request.leaveTypeId(), leaveYear);
             if (!amounts.isEmpty()) available = amounts.get(0);
         }
         if (request.designatedDelegateStaffProfileId() != null) {
-            if (!isTeaching(assignment.getDesignation(), TenantContext.currentActiveRoleCode())) {
+            if (!"TEACHING".equals(staffCategory)) {
                 throw new BusinessRuleViolationException("LEAVE_COVER_TEACHING_ONLY", "A designated substitute is available only for teaching staff leave.");
             }
             if (request.designatedDelegateStaffProfileId().equals(staffId)) {
@@ -305,12 +433,15 @@ public class StaffLeaveService {
                 throw new BusinessRuleViolationException("LEAVE_COVER_UNAVAILABLE", "The designated leave cover has overlapping leave.");
             }
         }
-        BigDecimal lossOfPay = isLossOfPay ? days : (tracksBalance ? days.subtract(available).max(ZERO) : ZERO);
+        BigDecimal lossOfPay = tracksBalance
+                ? StaffLeavePolicyService.lossOfPayDays(days, available,
+                    Boolean.TRUE.equals(policy.get("can_go_negative")), isLossOfPay)
+                : (isLossOfPay ? days : ZERO);
         UUID requestId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         String activeRole = TenantContext.currentActiveRoleCode();
-        String process = resolveProcessCode(tenantId, assignment, activeRole);
-        List<StepSpec> steps = buildApprovalSteps(tenantId, staff, assignment, institutionId);
+        String process = resolveProcessCode(tenantId, assignment, activeRole, staffCategory);
+        List<StepSpec> steps = buildApprovalSteps(tenantId, staff, assignment, institutionId, staffCategory);
         boolean blocked = steps.isEmpty();
         if (activeRole == null || activeRole.isBlank()) {
             throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED", "Choose an active role before submitting leave.");
@@ -368,13 +499,23 @@ public class StaffLeaveService {
         BigDecimal days = (BigDecimal) row.get("days_counted");
         BigDecimal lossDays = Boolean.TRUE.equals(type.get("is_loss_of_pay")) ? days : BigDecimal.ZERO;
         if (Boolean.TRUE.equals(type.get("tracks_balance")) && !Boolean.TRUE.equals(type.get("is_loss_of_pay"))) {
+            Map<String, Object> policy = staffPolicy(tenantId, institutionId,
+                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"));
+            if (Boolean.TRUE.equals(policy.get("can_go_negative"))) {
+                throw new BusinessRuleViolationException("LOSS_OF_PAY_NOT_REQUIRED",
+                        "This policy allows a negative leave balance, so no unpaid days need confirmation. Ask your Admin if this looks incorrect.");
+            }
+            LocalDate startDate = ((java.sql.Date) row.get("start_date")).toLocalDate();
+            int leaveYear = leaveYear(startDate, ((Number) policy.get("leave_year_start_month")).intValue());
+            ensureBalanceResolved(tenantId, (UUID) row.get("for_staff_profile_id"),
+                    (UUID) row.get("leave_type_id"), leaveYear);
             BigDecimal available = BigDecimal.ZERO;
             List<BigDecimal> balances = jdbc.query("""
                     SELECT credited_days-used_days FROM app.leave_balance
-                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? FOR UPDATE
+                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE' FOR UPDATE
                     """, (rs, rowNum) -> rs.getBigDecimal(1), tenantId, row.get("for_staff_profile_id"),
-                    row.get("leave_type_id"), ((java.sql.Date) row.get("start_date")).toLocalDate().getYear());
-            if (!balances.isEmpty()) available = balances.get(0);
+                    row.get("leave_type_id"), leaveYear);
+            if (!balances.isEmpty()) available = balances.get(0).max(BigDecimal.ZERO);
             lossDays = days.subtract(available).max(BigDecimal.ZERO);
         }
         if (lossDays.signum() <= 0) {
@@ -439,11 +580,18 @@ public class StaffLeaveService {
                 BigDecimal debited = ((BigDecimal) row.get("days_counted"))
                         .subtract((BigDecimal) row.get("loss_of_pay_days")).max(BigDecimal.ZERO);
                 if (debited.signum() > 0) {
+                    ensureBalanceResolved(tenantId, (UUID) row.get("for_staff_profile_id"),
+                            (UUID) row.get("leave_type_id"),
+                            policyLeaveYear(tenantId, (UUID) row.get("institution_id"),
+                                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"),
+                                    ((java.sql.Date) row.get("start_date")).toLocalDate()));
                     jdbc.update("""
                             UPDATE app.leave_balance SET used_days=GREATEST(0,used_days-?),updated_by=?
-                             WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
+                             WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE'
                             """, debited, actorId, tenantId, row.get("for_staff_profile_id"), row.get("leave_type_id"),
-                            ((java.sql.Date) row.get("start_date")).toLocalDate().getYear());
+                            policyLeaveYear(tenantId, (UUID) row.get("institution_id"),
+                                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"),
+                                    ((java.sql.Date) row.get("start_date")).toLocalDate()));
                 }
             }
         }
@@ -458,6 +606,45 @@ public class StaffLeaveService {
                        acted_by_user_id=?,acted_active_role=?,decided_at=now(),updated_by=?
                  WHERE tenant_id=? AND approval_request_id=? AND decision='PENDING'
                 """, actorId, TenantContext.currentActiveRoleCode(), actorId, tenantId, approvalId);
+    }
+
+    private void ensureBalanceResolved(UUID tenantId, UUID staffProfileId, UUID leaveTypeId, int leaveYear) {
+        Boolean reviewRequired = jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM app.leave_balance
+                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=?
+                       AND balance_state='REVIEW_REQUIRED'
+                )
+                """, Boolean.class, tenantId, staffProfileId, leaveTypeId, leaveYear);
+        if (Boolean.TRUE.equals(reviewRequired)) {
+            throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",
+                    "This leave balance has duplicate records that need Admin review before it can be used. Contact your institution Admin.");
+        }
+    }
+
+    private Map<String, Object> staffPolicy(UUID tenantId, UUID institutionId,
+            UUID staffProfileId, UUID leaveTypeId) {
+        String staffCategory = jdbc.queryForObject("""
+                SELECT staff_category FROM app.staff_profile
+                 WHERE tenant_id=? AND staff_profile_id=?
+                """, String.class, tenantId, staffProfileId);
+        staffCategory = StaffLeavePolicyService.requireStaffCategory(staffCategory);
+        return jdbc.queryForMap("""
+                SELECT can_go_negative,leave_year_start_month
+                  FROM app.staff_leave_policy
+                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
+                   AND staff_category=? AND is_active
+                """, tenantId, institutionId, leaveTypeId, staffCategory);
+    }
+
+    private int policyLeaveYear(UUID tenantId, UUID institutionId, UUID staffProfileId,
+            UUID leaveTypeId, LocalDate date) {
+        Map<String, Object> policy = staffPolicy(tenantId, institutionId, staffProfileId, leaveTypeId);
+        return leaveYear(date, ((Number) policy.get("leave_year_start_month")).intValue());
+    }
+
+    private static int leaveYear(LocalDate date, int startMonth) {
+        return date.getMonthValue() >= startMonth ? date.getYear() : date.getYear() - 1;
     }
 
     private Map<String, Object> leaveRequest(UUID tenantId, UUID requestId) {
@@ -500,7 +687,7 @@ public class StaffLeaveService {
                 .findFirst().orElseThrow(() -> new BusinessRuleViolationException("STAFF_ASSIGNMENT_AMBIGUOUS", "A single active staff institution assignment is required."));
     }
 
-    private List<StepSpec> buildApprovalSteps(UUID tenantId, StaffProfile staff, StaffAssignment assignment, UUID institutionId) {
+    private List<StepSpec> buildApprovalSteps(UUID tenantId, StaffProfile staff, StaffAssignment assignment, UUID institutionId, String staffCategory) {
         String role = TenantContext.currentActiveRoleCode();
         if ("PRINCIPAL_COLLEGE".equalsIgnoreCase(role) || "SCHOOL_PRINCIPAL".equalsIgnoreCase(role)) {
             LeaveApproverSetting setting = approverSettings
@@ -527,7 +714,7 @@ public class StaffLeaveService {
         }
         List<StepSpec> chain = new ArrayList<>();
         boolean universityStaff = assignment.getInstitutionId() == null || isUniversityStaffRole(role);
-        boolean teaching = isTeaching(assignment.getDesignation(), role);
+        boolean teaching = "TEACHING".equals(staffCategory);
         if (universityStaff) {
             chain.add(new StepSpec("UNIVERSITY_HR_MANAGER", null));
         } else if (!school && !teaching) {
@@ -554,7 +741,7 @@ public class StaffLeaveService {
         return chain;
     }
 
-    private String resolveProcessCode(UUID tenantId, StaffAssignment assignment, String role) {
+    private String resolveProcessCode(UUID tenantId, StaffAssignment assignment, String role, String staffCategory) {
         if ("PRINCIPAL_COLLEGE".equalsIgnoreCase(role) || "SCHOOL_PRINCIPAL".equalsIgnoreCase(role)) return "PRINCIPAL_LEAVE";
         if ("VICE_CHANCELLOR".equalsIgnoreCase(role)) return "VC_LEAVE";
         if ("REGISTRAR".equalsIgnoreCase(role)) return "REGISTRAR_LEAVE";
@@ -566,13 +753,11 @@ public class StaffLeaveService {
         boolean school = institution.getInstitutionType() != null
                 && institution.getInstitutionType().toUpperCase().contains("SCHOOL");
         if (school) {
-            return isTeaching(assignment.getDesignation(), role) ? "TEACHER_LEAVE_SCHOOL" : "SCHOOL_STAFF_LEAVE";
+            return "TEACHING".equals(staffCategory) ? "TEACHER_LEAVE_SCHOOL" : "SCHOOL_STAFF_LEAVE";
         }
-        if (isTeaching(assignment.getDesignation(), role)) return "FACULTY_LEAVE_COLLEGE";
-        String designation = assignment.getDesignation() == null ? "" : assignment.getDesignation().toUpperCase();
+        if ("TEACHING".equals(staffCategory)) return "FACULTY_LEAVE_COLLEGE";
         String activeRole = role == null ? "" : role.toUpperCase();
-        if (designation.contains("ADMIN") || designation.contains("ACCOUNTANT")
-                || activeRole.contains("ADMIN") || activeRole.contains("ACCOUNTANT")) {
+        if (activeRole.contains("ADMIN") || activeRole.contains("ACCOUNTANT")) {
             return "ADMIN_ACCOUNTANT_LEAVE_COLLEGE";
         }
         return "NON_TEACHING_LEAVE_COLLEGE";
@@ -585,13 +770,8 @@ public class StaffLeaveService {
                 || value.equals("CONTROLLER_OF_EXAMINATIONS");
     }
 
-    private static boolean isTeaching(String designation, String activeRole) {
-        String value = ((designation == null ? "" : designation) + " " + (activeRole == null ? "" : activeRole)).toUpperCase();
-        return value.contains("FACULTY") || value.contains("PROFESSOR") || value.contains("TEACHER")
-                || value.contains("LECTURER") || value.contains("HOD") || value.contains("HEAD_OF_DEPARTMENT");
-    }
-
-    private BigDecimal workingDays(UUID tenantId, UUID institutionId, LocalDate start, LocalDate end) {
+    private BigDecimal workingDays(UUID tenantId, UUID institutionId, LocalDate start, LocalDate end,
+            boolean countWeekends, boolean countHolidays) {
         List<java.sql.Date[]> holidays = jdbc.query("""
                 SELECT start_date,end_date FROM app.academic_calendar_event
                  WHERE tenant_id=? AND (institution_id=? OR (institution_id IS NULL AND source_level='UNIVERSITY'))
@@ -601,10 +781,12 @@ public class StaffLeaveService {
         BigDecimal days = ZERO;
         for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
             LocalDate currentDate = date;
-            if (currentDate.getDayOfWeek() == DayOfWeek.SATURDAY || currentDate.getDayOfWeek() == DayOfWeek.SUNDAY) continue;
+            boolean weekend = currentDate.getDayOfWeek() == DayOfWeek.SATURDAY
+                    || currentDate.getDayOfWeek() == DayOfWeek.SUNDAY;
+            if (!countWeekends && weekend) continue;
             boolean holiday = holidays.stream().anyMatch(range ->
                     !currentDate.isBefore(range[0].toLocalDate()) && !currentDate.isAfter(range[1].toLocalDate()));
-            if (!holiday) days = days.add(BigDecimal.ONE);
+            if (countHolidays || !holiday) days = days.add(BigDecimal.ONE);
         }
         return days.setScale(1, RoundingMode.HALF_UP);
     }

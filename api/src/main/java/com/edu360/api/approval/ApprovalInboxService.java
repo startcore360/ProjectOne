@@ -246,12 +246,10 @@ public class ApprovalInboxService {
                     "Approval request is not in PENDING state (status=" + request.getStatus() + ")");
         }
 
-        // Rule 11: self-approval is prohibited except an APPROVED DEC-10 HOD correction for the session the HOD marked.
+        // No approval request may be self-approved; C14 closes the former HOD-marked attendance exception.
         String activeRole = TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null;
         String decision = requestDto.decision().trim().toUpperCase();
-        if (request.getRequestedByUserId().equals(userId)
-                && !("APPROVED".equals(decision)
-                    && isHodSelfApprovalForOwnMarkedSession(tenantId, request, activeRole, userId))) {
+        if (request.getRequestedByUserId().equals(userId)) {
             log.warn("Security violation: user {} attempted to decide their own approval request {}", userId, approvalRequestId);
             throw new SelfApprovalForbiddenException("A principal may not approve or decide their own request (Addendum rule 11).");
         }
@@ -378,36 +376,6 @@ public class ApprovalInboxService {
     }
 
     /** DEC-10: only a HOD requester correcting the attendance session they personally marked may self-approve. */
-    private boolean isHodSelfApprovalForOwnMarkedSession(UUID tenantId, ApprovalRequest request, String activeRole, UUID userId) {
-        if (!"HEAD_OF_DEPARTMENT".equalsIgnoreCase(activeRole) || jdbcTemplate == null || request.getInstitutionId() == null) return false;
-        String process = request.getProcessCode();
-        String subject = request.getSubjectType();
-        boolean attendanceCorrection =
-                "ATTENDANCE_CORRECTION_COLLEGE".equalsIgnoreCase(process)
-                || "ATTENDANCE_CORRECTION_SCHOOL".equalsIgnoreCase(process)
-                || "ATTENDANCE_CORRECTION".equalsIgnoreCase(process)
-                || "ATTENDANCE_CORRECTION_REQUEST".equalsIgnoreCase(subject)
-                || "ATTENDANCE_CORRECTION".equalsIgnoreCase(subject);
-        if (!attendanceCorrection) return false;
-        try {
-            UUID markedBy = jdbcTemplate.queryForObject("""
-                    SELECT s.marked_by_user_id
-                    FROM app.attendance_correction_request cr
-                    JOIN app.attendance_session s
-                      ON s.tenant_id = cr.tenant_id
-                     AND s.institution_id = cr.institution_id
-                     AND s.attendance_session_id = cr.attendance_session_id
-                     AND s.session_kind = 'PERIOD'
-                    WHERE cr.tenant_id = ?
-                      AND cr.institution_id = ?
-                      AND cr.attendance_correction_request_id = ?
-                    """, UUID.class, tenantId, request.getInstitutionId(), request.getSubjectId());
-            return userId.equals(markedBy);
-        } catch (EmptyResultDataAccessException ex) {
-            return false;
-        }
-    }
-
     /** Which action an approval process needs; null when the process is unknown (deny). */
     public static String resolveApprovalAction(ApprovalRequest request) {
         String subjectType = request.getSubjectType();
@@ -436,6 +404,32 @@ public class ApprovalInboxService {
         if ("ATTENDANCE_BULK_UPLOAD".equalsIgnoreCase(subjectType)
                 || (processCode != null && processCode.toUpperCase(java.util.Locale.ROOT).startsWith("ATTENDANCE_BULK_UPLOAD_"))) {
             return "ATTENDANCE_BULK_UPLOAD_APPROVE";
+        }
+        if ("RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(subjectType)
+                || "RESULT_WITHDRAW_STANDALONE".equalsIgnoreCase(processCode)) {
+            return "RESULT_WITHDRAW_APPROVE";
+        }
+        if ("CONCESSION".equalsIgnoreCase(subjectType) || "CONCESSION".equalsIgnoreCase(processCode)
+                || "LIBRARY_FINE_WAIVER".equalsIgnoreCase(subjectType)
+                || "LIBRARY_FINE_WAIVER".equalsIgnoreCase(processCode)) {
+            // C16 library fine waivers reuse PO-T04's existing fee concession approval authority.
+            return "CONCESSION_APPROVE";
+        }
+        if ("CERTIFICATE_REQUEST".equalsIgnoreCase(subjectType) || "CERTIFICATE_REQUEST".equalsIgnoreCase(processCode)) {
+            return "CERTIFICATE_APPROVE";
+        }
+        if ("SALARY_CHANGE_REQUEST".equalsIgnoreCase(subjectType)
+                && (processCode != null && processCode.toUpperCase(java.util.Locale.ROOT).startsWith("SALARY_CHANGE_"))) {
+            // Closest existing Action Register permission; no new action code is introduced by C6.
+            return "PAYROLL_APPROVE_TOTALS";
+        }
+        if ("PAYROLL_RUN".equalsIgnoreCase(subjectType)
+                || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(subjectType)) {
+            return "PAYROLL_APPROVE_TOTALS";
+        }
+        if ("STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(subjectType)
+                && "STAFF_BANK_CHANGE".equalsIgnoreCase(processCode)) {
+            return "PAYROLL_APPROVE_TOTALS";
         }
         if (isStaffAttendanceCheckinReview(request)) {
             return "STAFF_ATTENDANCE_CHECKIN_REVIEW";
@@ -535,8 +529,17 @@ public class ApprovalInboxService {
         } else if (isAttendanceProcess(request) || isStaffLeaveApproval(request)
                 || isStaffAttendanceCheckinReview(request)
                 || ("CONCESSION".equalsIgnoreCase(request.getProcessCode()) && "CONCESSION".equalsIgnoreCase(request.getSubjectType()))
+                || ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getProcessCode()) && "LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType()))
                 || "SCHOLARSHIP_LIST".equalsIgnoreCase(request.getProcessCode())
-                || "FEE_STRUCTURE".equalsIgnoreCase(request.getProcessCode())) {
+                || "FEE_STRUCTURE".equalsIgnoreCase(request.getProcessCode())
+                || "RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                || "CERTIFICATE_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                || "SALARY_CHANGE_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                || "PAYROLL_RUN".equalsIgnoreCase(request.getSubjectType())
+                || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                || "STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(request.getSubjectType())
+                || "COMMUNITY_POST".equalsIgnoreCase(request.getProcessCode())
+                || "EVENT".equalsIgnoreCase(request.getProcessCode())) {
             ApprovalOutcomeHandler handler = outcomeHandlers.stream().filter(candidate -> candidate.supports(request))
                     .findFirst().orElseThrow(() -> new BusinessRuleViolationException(
                             "APPROVAL_HANDLER_NOT_REGISTERED",
@@ -570,11 +573,94 @@ public class ApprovalInboxService {
         return new ResourceNotFoundException("Approval request " + approvalRequestId + " not found");
     }
 
+    private String subjectDisplay(ApprovalRequest request) {
+        if (jdbcTemplate == null || request == null || request.getSubjectId() == null) return null;
+        UUID tenantId=request.getId().getTenantId();
+        try {
+            if ("ATTENDANCE_CORRECTION_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                List<String> staffCorrectionLabels = jdbcTemplate.query("""
+                    SELECT CONCAT('Staff attendance correction · ',sp.full_name,' · ',
+                                  to_char(cr.attendance_date,'YYYY-MM-DD'),
+                                  ' · Check-in: ',COALESCE(to_char(cr.requested_check_in_at,'HH24:MI'),'unchanged'),
+                                  ' · Check-out: ',COALESCE(to_char(cr.requested_check_out_at,'HH24:MI'),'unchanged'),
+                                  ' · Reason: ',cr.reason)
+                      FROM app.staff_attendance_correction_request cr
+                      JOIN app.staff_profile sp ON sp.tenant_id=cr.tenant_id
+                        AND sp.user_account_id=cr.staff_user_id
+                     WHERE cr.tenant_id=? AND cr.correction_request_id=?
+                    """,(rs,n)->rs.getString(1),tenantId,request.getSubjectId());
+                if (!staffCorrectionLabels.isEmpty()) return staffCorrectionLabels.get(0);
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Attendance correction · ',p.full_name,' · ',
+                           COALESCE(sc.class_name,pr.program_name,'Class or program'),' / ',
+                           COALESCE(sec.section_name,sm.label,'Section or semester'),' · ',
+                           to_char(s.attendance_date,'YYYY-MM-DD'))
+                    FROM app.attendance_correction_request acr
+                    JOIN app.attendance_session s ON s.tenant_id=acr.tenant_id AND s.institution_id=acr.institution_id
+                      AND s.attendance_session_id=acr.attendance_session_id
+                    JOIN app.attendance_correction ac ON ac.tenant_id=acr.tenant_id
+                      AND ac.attendance_correction_request_id=acr.attendance_correction_request_id
+                    JOIN app.attendance_entry ae ON ae.tenant_id=ac.tenant_id AND ae.institution_id=ac.institution_id
+                      AND ae.attendance_entry_id=ac.attendance_entry_id AND ae.academic_year=ac.academic_year
+                    JOIN app.student_enrollment se ON se.tenant_id=ae.tenant_id AND se.institution_id=ae.institution_id
+                      AND se.enrollment_id=ae.enrollment_id
+                    JOIN app.student_profile p ON p.tenant_id=se.tenant_id AND p.institution_id=se.institution_id
+                      AND p.student_profile_id=se.student_profile_id
+                    LEFT JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                    LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                    LEFT JOIN app.semester sm ON sm.tenant_id=sec.tenant_id AND sm.institution_id=sec.institution_id AND sm.semester_id=sec.semester_id
+                    LEFT JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.institution_id=sm.institution_id AND py.program_year_id=sm.program_year_id
+                    LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+                    WHERE acr.tenant_id=? AND acr.attendance_correction_request_id=? LIMIT 1
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("ATTENDANCE_BULK_UPLOAD".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Attendance upload · ',row_count,' rows')
+                    FROM app.attendance_bulk_upload WHERE tenant_id=? AND attendance_bulk_upload_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Result withdrawal · ',e.exam_name)
+                    FROM app.result_withdrawal_request w
+                    JOIN app.result_publication rp ON rp.tenant_id=w.tenant_id
+                      AND rp.result_publication_id=w.result_publication_id
+                    JOIN app.exam e ON e.tenant_id=rp.tenant_id AND e.exam_id=rp.exam_id
+                    WHERE w.tenant_id=? AND w.result_withdrawal_request_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Library fine waiver · ',b.title,' · ',w.reason)
+                      FROM app.library_fine_waiver w
+                      JOIN app.library_fine f ON f.id=w.fine_id AND f.tenant_id=w.tenant_id
+                      JOIN app.book_circulation c ON c.id=f.circulation_id AND c.tenant_id=f.tenant_id
+                      JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
+                     WHERE w.tenant_id=? AND w.id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("CERTIFICATE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Student record correction · ',p.full_name)
+                    FROM app.certificate_request cr
+                    JOIN app.student_profile p ON p.tenant_id=cr.tenant_id
+                      AND p.student_profile_id=cr.student_profile_id
+                    WHERE cr.tenant_id=? AND cr.certificate_request_id=?
+                      AND cr.request_type='RECORD_CORRECTION'
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+        } catch (EmptyResultDataAccessException ignored) {
+            return null;
+        }
+        return null;
+    }
+
     private ApprovalInboxItemDto toInboxItemDto(ApprovalStep step, ApprovalRequest request) {
         return new ApprovalInboxItemDto(
                 request.getId().getApprovalRequestId(), step.getStepNo(), step.getApproverRoleCode(),
                 step.getDecision(), request.getProcessCode(), request.getSubjectType(), request.getSubjectId(),
-                request.getInstitutionId(), request.getRequesterActiveRole(), request.getCreatedAt(),
+                subjectDisplay(request), request.getInstitutionId(), request.getRequesterActiveRole(), request.getCreatedAt(),
                 request.getCurrentStepNo(), request.getStatus());
     }
 
@@ -583,11 +669,30 @@ public class ApprovalInboxService {
                 step.getActedByUserId(), step.getActedActiveRole(), step.getRemark(), step.getSkipReason(), step.getDecidedAt());
     }
 
+    private ApprovalSummaryDto.SubjectRef subjectRef(ApprovalRequest request) {
+        UUID documentFileId = null;
+        String documentScanStatus = null;
+        if (jdbcTemplate != null && "LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+            List<Map<String, Object>> documents = jdbcTemplate.queryForList("""
+                    SELECT lr.document_file_id,fo.scan_status
+                      FROM app.leave_request lr
+                      LEFT JOIN app.file_object fo
+                        ON fo.tenant_id=lr.tenant_id AND fo.file_id=lr.document_file_id
+                     WHERE lr.tenant_id=? AND lr.leave_request_id=?
+                    """, request.getId().getTenantId(), request.getSubjectId());
+            if (!documents.isEmpty()) {
+                documentFileId = (UUID) documents.get(0).get("document_file_id");
+                documentScanStatus = (String) documents.get(0).get("scan_status");
+            }
+        }
+        return new ApprovalSummaryDto.SubjectRef(request.getSubjectType(), request.getSubjectId(),
+                subjectDisplay(request), documentFileId, documentScanStatus);
+    }
+
     private ApprovalSummaryDto toSummaryDto(ApprovalRequest request, List<ApprovalStep> steps) {
         return new ApprovalSummaryDto(
                 request.getId().getApprovalRequestId(), request.getProcessCode(), request.getStatus(),
-                request.getCurrentStepNo(),
-                new ApprovalSummaryDto.SubjectRef(request.getSubjectType(), request.getSubjectId()),
+                request.getCurrentStepNo(), subjectRef(request),
                 steps.stream().map(this::toStepDto).toList());
     }
 }

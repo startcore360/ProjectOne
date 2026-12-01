@@ -1,0 +1,3 @@
+BEGIN;
+DROP TABLE IF EXISTS app.email_outbox;
+COMMIT;

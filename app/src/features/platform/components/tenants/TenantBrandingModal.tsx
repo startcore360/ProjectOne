@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Button, Modal, Notice, SkeletonCard, SkeletonText, TextField } from "../../../../design-system/components";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, EmptyState, ErrorState, Modal, Notice, SkeletonCard, SkeletonText, TextField } from "../../../../design-system/components";
 import api from "../../../../services/axios";
 import { readErrorMessage } from "../common/types";
 
@@ -30,8 +30,11 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
   const [removeLogo, setRemoveLogo] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
+    setLoadError("");
+    setLoading(true);
     try {
       const { data } = await api.get<Branding>(`/platform/tenants/${tenantId}/branding`);
       setBranding(data);
@@ -47,6 +50,12 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
       setLoading(false);
     }
   }, [tenantId]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setLoadError("");
+    void load();
+  };
 
   useEffect(() => {
     if (isOpen) void load();
@@ -86,7 +95,7 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
       await api.put(`/platform/tenants/${tenantId}/branding`, form);
       onSaved(`Branding of "${tenantName}" saved. Its users see it the next time they open the app.`);
     } catch (err) {
-      setSaveError(readErrorMessage(err, "Could not save the branding."));
+      setSaveError(`${readErrorMessage(err, "We could not save the branding.")} Review your logo and colour settings, then try again. If the problem continues, contact your platform administrator.`);
     } finally {
       setSaving(false);
     }
@@ -119,7 +128,11 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
           </SkeletonCard>
         </div>
       ) : loadError ? (
-        <Notice tone="danger">{loadError}</Notice>
+        <ErrorState
+          title="Branding details could not be loaded"
+          message={loadError + " Try again. If the problem continues, contact your platform administrator."}
+          action={<Button type="button" variant="secondary" onClick={retryLoad}>Try again</Button>}
+        />
       ) : branding ? (
         <div style={{ display: "grid", gap: "var(--space-4)" }}>
           {saveError && <Notice tone="danger">{saveError}</Notice>}
@@ -137,11 +150,20 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
                 </Button>
               )}
             </div>
-            <label htmlFor="branding-logo" style={{ display: "block", marginTop: "var(--space-2)" }}>
-              Upload a new logo (PNG or SVG, up to 512 KB)
-            </label>
-            <input id="branding-logo" type="file" accept="image/png,image/svg+xml"
-              onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+            <input
+              ref={logoInputRef}
+              id="branding-logo"
+              type="file"
+              accept="image/png,image/svg+xml"
+              tabIndex={-1}
+              aria-hidden="true"
+              className="app-file-input"
+              onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            />
+            <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => logoInputRef.current?.click()}>
+              Choose logo
+            </Button>
+            <p className="app-field-hint">PNG or SVG, up to 512 KB.</p>
             {fileError && <Notice tone="danger">{fileError}</Notice>}
           </div>
           <div className="app-form-grid">
@@ -155,7 +177,13 @@ export function TenantBrandingModal({ isOpen, tenantId, tenantName, onClose, onS
               hint={branding.colorsAllowed ? "Highlights." : undefined} />
           </div>
         </div>
-      ) : null}
+      ) : (
+        <EmptyState
+          title="Branding details are unavailable"
+          description="The server did not return branding details for this institution. Try loading them again. If the problem continues, contact your platform administrator."
+          action={<Button type="button" variant="secondary" onClick={retryLoad}>Refresh branding</Button>}
+        />
+      )}
     </Modal>
   );
 }

@@ -1,20 +1,36 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { SetupGuideCard } from "./SetupGuideCard";
 
 const steps = [
   { key: "year", label: "Academic year", done: true, path: "/university/setup/structure", hint: "Create the year." },
+  { key: "program", label: "Programme", done: false, path: "/university/setup/structure", hint: "Create a programme." },
+  { key: "semester", label: "Semester", done: false, path: "/university/setup/structure", hint: "Create a semester." },
+  { key: "subjects", label: "Subjects", done: false, path: "/university/setup/structure", hint: "Create courses." },
+  { key: "staff", label: "Staff", done: false, path: "/university/staff", hint: "Add faculty." },
+  { key: "staff_category", label: "Staff category", done: false, path: "/university/staff", hint: "Classify staff." },
+  { key: "principal_approver", label: "Principal approver", done: false, path: "/university/institutions", hint: "Assign the approver." },
+  { key: "attendance_location", label: "Attendance location", done: false, path: "/university/institutions/inst-1/staff-attendance/rules", hint: "Set attendance location." },
+  { key: "leave_policy", label: "Leave policy", done: false, path: "/university/institutions/inst-1/leave-policy", hint: "Set leave policy." },
+  { key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Set fee structure." },
   { key: "students", label: "Students and guardians", done: false, path: "/tenants/students", hint: "Upload one file." },
-  { key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Set the fee structure." },
+  { key: "timetable", label: "Timetable", done: false, path: "/academic/timetable", hint: "Create timetable." },
+  { key: "notice", label: "First notice", done: false, path: "/notices", hint: "Publish a notice." },
 ];
 
-function renderCard(list = steps) {
+function CurrentPath() {
+  const location = useLocation();
+  return <output>{location.pathname}</output>;
+}
+
+function renderCard(list = steps, institutionType: "SCHOOL" | "COLLEGE" = "SCHOOL") {
   return render(
     <MemoryRouter>
       <Routes>
-        <Route path="/" element={<SetupGuideCard steps={list} />} />
-        <Route path="/tenants/students" element={<p>Students screen</p>} />
+        <Route path="/" element={<><SetupGuideCard steps={list} institutionType={institutionType} /><CurrentPath /></>} />
+        <Route path="/tenants/students" element={<><p>Students screen</p><CurrentPath /></>} />
+        <Route path="*" element={<CurrentPath />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -23,14 +39,16 @@ function renderCard(list = steps) {
 describe("SetupGuideCard", () => {
   it("shows progress and points at the first open step", () => {
     renderCard();
-    expect(screen.getByText(/1 of 3 steps done/i)).toBeInTheDocument();
-    expect(screen.getByRole("progressbar", { name: /setup progress/i })).toHaveAttribute("aria-valuenow", "33");
+    expect(screen.getByText(/1 of 13 steps done/i)).toBeInTheDocument();
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.getByText("Next")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: /setup progress/i })).toHaveAttribute("aria-valuenow", "8");
     expect(screen.getAllByRole("button", { name: "Do this next" })).toHaveLength(1);
     expect(screen.getByText("Upload one file.")).toBeInTheDocument();
   });
 
-  it("opens the right screen from a step", () => {
-    renderCard();
+  it("opens the right screen from the next incomplete step", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "students" })));
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
     expect(screen.getByText("Students screen")).toBeInTheDocument();
   });
@@ -50,6 +68,56 @@ describe("SetupGuideCard", () => {
     expect(screen.getByText("Your school is ready")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("Your school is ready")).not.toBeInTheDocument();
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+  });
+
+  it("links attendance location to the C13 rules screen", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "attendance_location" })));
+    fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
+    expect(screen.getByText("/university/institutions/inst-1/staff-attendance/rules")).toBeInTheDocument();
+  });
+
+  it("links Principal approver setup to the institution register", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "principal_approver" })));
+    fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
+    expect(screen.getByText("/university/institutions")).toBeInTheDocument();
+  });
+
+  it("links leave policy setup to the existing institution leave policy screen", () => {
+    renderCard(steps.map((step) => ({ ...step, done: step.key !== "leave_policy" })));
+    fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
+    expect(screen.getByText("/university/institutions/inst-1/leave-policy")).toBeInTheDocument();
+  });
+
+  it("uses college Program, Semester, Course and Faculty wording", () => {
+    renderCard(steps, "COLLEGE");
+    expect(screen.getByText("Get your college ready")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    expect(screen.getByText("Program")).toBeInTheDocument();
+    expect(screen.getByText("Semester")).toBeInTheDocument();
+    expect(screen.getByText("Course")).toBeInTheDocument();
+    expect(screen.getByText("Faculty added")).toBeInTheDocument();
+    expect(screen.getByText("Staff category set")).toBeInTheDocument();
+    expect(screen.getByText("Principal’s approver assigned")).toBeInTheDocument();
+    expect(screen.getByText("Attendance location set")).toBeInTheDocument();
+    expect(screen.getByText("Leave policy set")).toBeInTheDocument();
+    expect(screen.getByText("First fee structure")).toBeInTheDocument();
+  });
+
+  it("uses school Class and Section, Subject and Staff wording", () => {
+    const schoolSteps = steps.filter((step) => step.key !== "program" && step.key !== "semester");
+    schoolSteps.splice(1, 0, { key: "classes", label: "Classes", done: false, path: "/university/setup/structure", hint: "Add classes and sections." });
+    renderCard(schoolSteps);
+    fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    expect(screen.getByText("Class and Section")).toBeInTheDocument();
+    expect(screen.getByText("Subject")).toBeInTheDocument();
+    expect(screen.getByText("Staff added")).toBeInTheDocument();
+  });
+
+  it("says the college is ready when every step is done", () => {
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+    renderCard(steps.map((s) => ({ ...s, done: true })), "COLLEGE");
+    expect(screen.getByText("Your college is ready")).toBeInTheDocument();
     window.localStorage.removeItem("edu360.setupGuide.dismissed");
   });
 });

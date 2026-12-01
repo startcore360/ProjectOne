@@ -1,48 +1,68 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import { selfServiceApi } from "../../self-service/api/selfServiceApi";
+import { render, screen } from "@testing-library/react";
+import { configureStore } from "@reduxjs/toolkit";
+import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
+import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
+import api from "../../../services/axios";
 import { StudentDashboard } from "./StudentDashboard";
 
-vi.mock("../../self-service/api/selfServiceApi", () => ({
-  selfServiceApi: { getNotices: vi.fn(), getLeaveBalances: vi.fn() },
-}));
+vi.mock("../../../services/axios", () => ({ default: { get: vi.fn().mockResolvedValue({ data: [] }) } }));
+
+function renderStudent(roleCode="STUDENT_SCHOOL", allowedActions:string[] = []) {
+  const store=configureStore({ reducer:{ tenantPermissions:tenantPermissionsReducer } });
+  store.dispatch(setTenantPermissions({
+    tenantId:"tenant-1",userAccountId:"student-1",activeRoleCode:roleCode,activeRoleName:roleCode,
+    scopeType:"INSTITUTION",institutionId:"institution-1",departmentId:null,allowedActions,
+  }));
+  return render(<Provider store={store}><MemoryRouter><StudentDashboard name="Asha" tenantId="tenant-1" roleCode={roleCode} /></MemoryRouter></Provider>);
+}
 
 describe("StudentDashboard", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    // The dashboard also loads leave balances for its KPI tile; these tests cover notices only.
-    vi.mocked(selfServiceApi.getLeaveBalances).mockResolvedValue([]);
+  beforeEach(() => vi.clearAllMocks());
+
+  it("loads own timetable, homework, attendance and published results independently", async () => {
+    renderStudent();
+    expect(await screen.findByText("No published periods today")).toBeInTheDocument();
+    expect(await screen.findByText("No homework due today")).toBeInTheDocument();
+    expect(screen.getByText("Class notices are not available yet")).toBeInTheDocument();
+    expect(await screen.findByText("Attendance not recorded yet")).toBeInTheDocument();
+    expect(await screen.findByText("No published results yet")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/timetable");
+    expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/homework");
+    expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/attendance");
+    expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/results");
   });
 
-  it("shows published campus notices returned for the signed-in tenant", async () => {
-    vi.mocked(selfServiceApi.getNotices).mockResolvedValue([
-      {
-        noticeId: "notice-1",
-        noticeLevel: "UNIVERSITY",
-        noticeKind: "GENERAL",
-        title: "Campus Holiday",
-        body: "Campus is closed tomorrow.",
-        authoredActiveRole: "REGISTRAR",
-        publishedAt: "2026-11-12T00:00:00Z",
-      },
-    ]);
-
-    render(<StudentDashboard name="Asha" tenantId="tenant-1" />);
-
-    expect(screen.getByRole("status")).toHaveTextContent("Loading published campus notices");
-    await waitFor(() => expect(screen.getByText("Campus Holiday")).toBeInTheDocument());
-    expect(screen.getByText("Campus is closed tomorrow.")).toBeInTheDocument();
-    expect(selfServiceApi.getNotices).toHaveBeenCalledWith("tenant-1");
+  it("hides own-fees tile when FEE_VIEW_OWN is absent", () => {
+    renderStudent();
+    expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
+    expect(screen.queryByText("My leave balance")).not.toBeInTheDocument();
   });
 
-  it("does not show an empty-state claim when campus notices fail to load", async () => {
-    vi.mocked(selfServiceApi.getNotices).mockRejectedValue(new Error("network"));
+  it("shows fees only when FEE_VIEW_OWN is present", async () => {
+    renderStudent("STUDENT_COLLEGE",["FEE_VIEW_OWN"]);
+    expect(await screen.findByText("No fees due")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/fees");
+  });
 
-    render(<StudentDashboard name="Asha" tenantId="tenant-1" />);
+  it("shows the C8 pay link only when FEE_PAY_ONLINE is also granted", async () => {
+    vi.mocked(api.get).mockImplementation((url:string) => Promise.resolve({ data: url.endsWith("/fees") ? [{ item_key:"fee-1", installment_no:1, billed_amount:500, status:"UNPAID" }] : [] } as never));
+    renderStudent("STUDENT_COLLEGE",["FEE_VIEW_OWN","FEE_PAY_ONLINE"]);
+    expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/student/payments");
+  });
 
-    await waitFor(() => {
-      expect(screen.getByText(/Campus notices could not be loaded/i)).toBeInTheDocument();
-    });
-    expect(screen.queryByText("No published campus notices")).not.toBeInTheDocument();
+  it("leaves the future learning engagement slot empty for C19", () => {
+    renderStudent();
+    expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
+    expect(screen.queryByText(/streak/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/badge/i)).not.toBeInTheDocument();
+  });
+
+  it("uses Program and Semester wording for a college student", async () => {
+    renderStudent("STUDENT_COLLEGE");
+    expect(await screen.findByText(/PUBLISHED TO YOUR PROGRAM AND SEMESTER/i)).toBeInTheDocument();
+    expect(screen.getByText(/your Program and Semester/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Class and Section/i)).not.toBeInTheDocument();
   });
 });

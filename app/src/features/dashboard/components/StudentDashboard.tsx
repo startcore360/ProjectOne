@@ -1,189 +1,60 @@
-import { useEffect, useState } from "react";
 import { Icon } from "../../../components/ui/Icon";
-import { PageHeader, Kpi, Panel, SkeletonCard, SkeletonText } from "../../../design-system/components";
-import { DashboardPanel, QuietEmpty } from "./DashboardPanel";
-import { selfServiceApi, type NoticeItem, type LeaveBalanceItem } from "../../self-service/api/selfServiceApi";
+import { PageHeader, Panel } from "../../../design-system/components";
 import { renderGreeting } from "../../../utils/greeting";
+import { RolePortalFeed } from "./RolePortalFeed";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
+import { EngagementStudentPanel } from "./EngagementPanels";
 
 export interface StudentDashboardProps {
   name: string;
-  tenantId?: string;
+  tenantId: string;
+  roleCode?: string | null;
 }
 
-export function StudentDashboard({ name, tenantId }: StudentDashboardProps) {
-  const [notices, setNotices] = useState<NoticeItem[]>([]);
-  const [noticesLoading, setNoticesLoading] = useState(Boolean(tenantId));
-  const [noticesError, setNoticesError] = useState(!tenantId);
-
-  const [leaveBalances, setLeaveBalances] = useState<LeaveBalanceItem[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    if (!tenantId) return () => { active = false; };
-    selfServiceApi.getNotices(tenantId)
-      .then((items) => { if (active) setNotices(Array.isArray(items) ? items.slice(0, 3) : []); })
-      .catch(() => { if (active) setNoticesError(true); })
-      .finally(() => { if (active) setNoticesLoading(false); });
-    return () => { active = false; };
-  }, [tenantId]);
-
-  useEffect(() => {
-    let active = true;
-    if (!tenantId) return () => { active = false; };
-    selfServiceApi.getLeaveBalances(tenantId)
-      .then((bals) => { if (active) setLeaveBalances(Array.isArray(bals) ? bals : []); })
-      .catch(() => { /* silent — the KPI stays at "—" */ });
-    return () => { active = false; };
-  }, [tenantId]);
-
-  const totalLeaveRemaining = leaveBalances.reduce((sum, b) => sum + b.remainingDays, 0);
+/**
+ * Student Today workspace. Each feed is independently loaded and scoped to the authenticated
+ * student's active enrollment; unpublished results and unpermitted fees remain hidden.
+ */
+export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardProps) {
+  const { can, loading: permissionsLoading, error: permissionsError } = useTenantAccess();
+  const base = `/api/tenants/${tenantId}/portal/student`;
+  const isCollege = roleCode === "STUDENT_COLLEGE";
+  const classLabel = isCollege ? "Program and Semester" : "Class and Section";
+  const teacherLabel = isCollege ? "Faculty" : "Class Teacher";
 
   return (
     <div className="app-dashboard app-page">
       <PageHeader
         title={renderGreeting(name)}
-        description="Your overview for today: timetable, assignments, notices and published results in one place."
+        description="Your day at a glance. This workspace shows only information verified for your own student account."
       />
 
-      <section className="hero" aria-labelledby="student-hero-title">
-        <div>
-          <p className="kicker">Your week, in balance</p>
-          <h2 className="hero__title" id="student-hero-title">
-            Progress isn&rsquo;t a race.
-            <br />
-            It&rsquo;s a rhythm.
-          </h2>
-          <p>
-            Take it one step at a time. Your classes and tasks for today will appear here once your
-            institution timetable is connected.
-          </p>
-          <a className="hero__cta" href="#student-plan">
-            View timetable status
-            <Icon name="send" size={16} />
-          </a>
-        </div>
-        <div className="hero__art" aria-hidden="true">
-          <span className="halo" />
-          <span className="leaf" />
-          <span className="star" />
-        </div>
-      </section>
-
-      <Panel title="Your progress" description="AT A GLANCE · Key metrics for this term">
-        <div className="app-panel__body">
-          <div className="kpi-grid">
-            <Kpi label="Attendance" value="—" context="Term-to-date · awaiting timetable data" icon="calendar" />
-            <Kpi label="Current CGPA" value="—" context="Awaiting published results" icon="chart" />
-            <Kpi
-              label="Leave balance"
-              value={leaveBalances.length > 0 ? String(totalLeaveRemaining) : "—"}
-              context={leaveBalances.length > 0 ? `${leaveBalances.length} quota${leaveBalances.length !== 1 ? "s" : ""} · days remaining` : "Awaiting leave service"}
-              icon="clock"
-            />
-            <Kpi label="Fee status" value="—" context="Awaiting finance service" icon="wallet" />
+      <Panel title="Today" description="YOUR TIMETABLE, HOMEWORK AND CLASS UPDATES">
+      <div className="app-content-grid">
+        <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="PUBLISHED SLOTS · YOUR CURRENT ENROLLMENT" />
+        <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description={isCollege ? "PUBLISHED ASSIGNMENTS · YOUR PROGRAM AND SEMESTER" : "PUBLISHED ASSIGNMENTS · YOUR CLASS AND SECTION"} />
+        <Panel title={isCollege ? "Program notices" : "Class notices"} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`}>
+          <div className="app-dashboard__data-status" role="status">
+            <strong>Class notices are not available yet</strong>
+            <p>The current action catalogue has no student/parent notice-read permission. Notices remain hidden until the authorised read action is added. Contact your {teacherLabel} or institution Admin for urgent information.</p>
           </div>
-        </div>
+        </Panel>
+      </div>
       </Panel>
 
+      <Panel title="Your progress" description="PERSONAL ATTENDANCE AND PUBLISHED RESULTS ONLY">
       <div className="app-content-grid">
-        <DashboardPanel
-          id="student-plan"
-          title="Your timetable"
-          eyebrow="TODAY · WHAT’S AHEAD"
-          
-        >
-          <QuietEmpty
-            title="Your classes will appear here"
-            description="See today’s periods, subjects, rooms and teachers when your institution timetable is connected."
-          />
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-focus"
-          title="Next small steps"
-          eyebrow="CLEAR PRIORITIES, NO CLUTTER"
-          
-        >
-          <QuietEmpty
-            title="Assignments are not connected yet"
-            description="Published assignments and due dates will appear here when the assignment service is available."
-          />
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-updates"
-          title="From your campus"
-          eyebrow="USEFUL UPDATES, IN ONE PLACE"
-          action={{ label: "All notices", href: "/self-service" }}
-        >
-          {noticesLoading ? (
-            <div className="app-stack--sm" role="status" aria-busy="true" aria-label="Loading campus notices">
-              <span className="sr-only">Loading published campus notices</span>
-              {Array.from({ length: 2 }, (_, index) => (
-                <SkeletonCard key={index} className="app-card app-card--notice">
-                  <SkeletonText height="1rem" width="55%" />
-                  <SkeletonText lines={2} height="0.875rem" />
-                </SkeletonCard>
-              ))}
-            </div>
-          ) : noticesError ? (
-            <p role="status">{tenantId ? "Campus notices could not be loaded. Open Self-Service to retry." : "Sign in as a student to view campus notices."}</p>
-          ) : notices.length === 0 ? (
-            <QuietEmpty title="No published campus notices" description="There are no published notices available to your account right now." />
-          ) : (
-            <div className="app-stack--sm">
-              {notices.map((notice) => (
-                <article key={notice.noticeId} className="app-card app-card--notice">
-                  <strong>{notice.title}</strong>
-                  <p>{notice.body}</p>
-                  <span className="app-card__meta">{notice.publishedAt ? new Date(notice.publishedAt).toLocaleDateString() : "Recently published"}</span>
-                </article>
-              ))}
-            </div>
-          )}
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-results"
-          title="Recent results"
-          eyebrow="LATEST PUBLISHED ASSESSMENTS"
-          
-        >
-          <QuietEmpty
-            title="Your results will appear here"
-            description="Only results that have been approved and published will be shown."
-          />
-        </DashboardPanel>
+        <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage={`No held attendance sessions have been recorded for your enrollment. Contact your ${teacherLabel} if this seems incorrect.`} description="YOUR ATTENDANCE · TERM TO DATE" />
+        <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="APPROVED AND PUBLISHED ASSESSMENTS ONLY" />
+        {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="YOUR OWN FEE ACCOUNT" actionHref={can("FEE_PAY_ONLINE") ? "/student/payments" : undefined} actionLabel="Pay fees" />}
       </div>
+      </Panel>
 
-      <div className="app-content-grid app-content-grid--lower">
-        <DashboardPanel
-          id="student-attendance"
-          title="Attendance, at a glance"
-          eyebrow="TERM TO DATE · ALL SUBJECTS"
-          
-        >
-          <div className="app-attendance-summary">
-            <div className="app-attendance-ring" aria-hidden="true">
-              <span>—</span>
-            </div>
-            <div>
-              <strong>Attendance data isn’t available yet</strong>
-              <p>
-                When registers are connected, this view will show your attendance percentage and
-                sessions attended.
-              </p>
-            </div>
-          </div>
-        </DashboardPanel>
-        <DashboardPanel id="student-study" title="Your learning rhythm" eyebrow="STUDY HABITS">
-          <QuietEmpty
-            title="Your weekly streak starts here"
-            description="Study goals and consistent learning activity will help you see your progress over time."
-          />
-        </DashboardPanel>
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+        <EngagementStudentPanel endpoint={`/api/tenants/${tenantId}/engagement/student`} />
       </div>
       <p className="app-data-note">
-        <Icon name="info" size={16} /> Your dashboard shows information available to your signed-in
-        account. No sample scores, attendance figures or assignment counts are presented as live
-        data.
+        <Icon name="info" size={16} /> Fees appear only when your active role has FEE_VIEW_OWN. Unavailable data is not replaced with sample figures, and staff leave balances are never shown on a student account.
       </p>
     </div>
   );

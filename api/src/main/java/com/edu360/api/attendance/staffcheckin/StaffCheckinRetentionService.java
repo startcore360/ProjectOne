@@ -26,7 +26,7 @@ import com.edu360.api.files.FileService;
  *
  * NEVER PURGED: a PROVISIONAL or CHECK_IN_ONLY (unresolved) check-in - the reviewer still needs the
  * photo - or any check-in under an active legal hold (STAFF on the staff member, INSTITUTION, or
- * TENANT). These are checked here first and again by app.fn_checkin_capture_guard (sql/78), which
+ * TENANT). These are checked here first and again by app.fn_checkin_capture_guard (sql/113), which
  * allows exactly this one transition and nothing else.
  *
  * HOW: the check-in link is cleared first (the guard runs then and refuses anything ineligible),

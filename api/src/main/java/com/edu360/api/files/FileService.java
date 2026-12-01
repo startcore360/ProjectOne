@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
@@ -26,6 +28,9 @@ import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.rbac.UserRoleAssignment;
+import com.edu360.api.security.RateLimitService;
+import com.edu360.api.payroll.PayrollOwnerAccessGuard;
+import com.edu360.api.payroll.PayrollSensitiveAccessAudit;
 
 @Service
 public class FileService {
@@ -43,6 +48,12 @@ public class FileService {
     private final FileAccessPolicy accessPolicy;
     private final AuditLogService auditLog;
     private final boolean allowPendingDownload;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RateLimitService rateLimits;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PayrollOwnerAccessGuard payrollOwnerAccess;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PayrollSensitiveAccessAudit payrollSensitiveAudit;
 
     public FileService(FileObjectRepository repository, LocalFileStorage storage,
             PermissionEvaluatorService permissions, FileContentInspector inspector,
@@ -68,6 +79,7 @@ public class FileService {
     public FileUploadResponse upload(TenantPrincipal principal, MultipartFile upload, String purposeValue,
             UUID requestedInstitutionId, String recordType, UUID recordId) {
         if (upload == null || upload.isEmpty()) throw new IllegalArgumentException("A non-empty file is required.");
+        if (rateLimits != null) rateLimits.checkFileUpload(principal.tenantId(), principal.userAccountId(), remoteAddress());
         if (upload.getSize() > MAX_BYTES) throw new BusinessRuleViolationException("PAYLOAD_TOO_LARGE", "Files may not exceed 10 MiB.");
         FilePurpose purpose = FilePurpose.parse(purposeValue);
         long purposeLimit = purpose == FilePurpose.ADMISSION_DOCUMENT ? ADMISSION_MAX_BYTES
@@ -87,7 +99,24 @@ public class FileService {
         RbacScope scope = requestedInstitutionId == null
                 ? PermissionEvaluatorService.scopeOf(active)
                 : permissions.targetScope(caller, institutionId, active.getDepartmentId());
-        permissions.authorize(caller, purpose.actionCode(), scope, RbacTarget.NONE);
+        String uploadAction = purpose.actionCode();
+        if (purpose == FilePurpose.PAYSLIP) {
+            if (payrollOwnerAccess == null) throw new UnauthorizedException(
+                    "Payslip storage is unavailable until payroll access controls are configured.");
+            payrollOwnerAccess.authorize(caller, institutionId, "STAFF_RECORD_MANAGE",
+                    "PAYROLL_GENERATE", RbacTarget.NONE);
+        } else if (purpose == FilePurpose.COMMUNITY_MEDIA) {
+            boolean direct = permissions.can(caller, "COMMUNITY_POST_DIRECT", scope, RbacTarget.NONE).allowed();
+            boolean submit = permissions.can(caller, "COMMUNITY_POST_SUBMIT", scope, RbacTarget.NONE).allowed();
+            boolean eventOrganiser = permissions.can(caller, "EVENT_PROPOSE", scope, RbacTarget.NONE).allowed();
+            boolean eventApprover = permissions.can(caller, "EVENT_APPROVE", scope, RbacTarget.NONE).allowed();
+            if (!direct && !submit && !eventOrganiser && !eventApprover) throw new UnauthorizedException(
+                    "Your current role cannot upload Community media. Contact your Admin if you need access.");
+            uploadAction = direct ? "COMMUNITY_POST_DIRECT" : submit ? "COMMUNITY_POST_SUBMIT"
+                    : eventApprover ? "EVENT_APPROVE" : "EVENT_PROPOSE";
+        } else {
+            permissions.authorize(caller, purpose.actionCode(), scope, RbacTarget.NONE);
+        }
 
         byte[] content;
         try { content = upload.getBytes(); }
@@ -133,7 +162,7 @@ public class FileService {
         FileObject saved = repository.save(candidate);
 
         // Audit persisted metadata only. Never write the original filename or file bytes to audit.
-        auditLog.record(new AuditEntry(AuditEventType.FILE_UPLOADED, purpose.actionCode(), "FILE_OBJECT",
+        auditLog.record(new AuditEntry(AuditEventType.FILE_UPLOADED, uploadAction, "FILE_OBJECT",
                 fileId, institutionId, null,
                 Map.of("purpose", purpose.name(), "size", content.length,
                         "sha256", checksum, "scan_status", scan.name(), "file_status", scan == FileScanner.ScanResult.INFECTED ? "QUARANTINED" : "ACTIVE"),
@@ -175,6 +204,11 @@ public class FileService {
                 // access policy already limited this to the routed approver / review holder.
                 authorizedForPending = true;
             }
+            if (purpose == FilePurpose.LEAVE_DOCUMENT) {
+                // The owning leave request policy has already limited this to its requester,
+                // current routed approver, or an institution staff-record administrator.
+                authorizedForPending = true;
+            }
             if (!authorizedForPending) {
                 throw new UnauthorizedException("Pending files are available only to the uploader or an authorized role.");
             }
@@ -194,6 +228,7 @@ public class FileService {
                     throw new UnauthorizedException("The active role cannot view staff documents.");
                 }
             }
+            case LEAVE_DOCUMENT -> { /* accessPolicy checked requester, current approver or Admin */ }
             case ADMISSION_DOCUMENT -> { /* accessPolicy already checked applicant ownership or verifier authority */ }
             case ATTENDANCE_UPLOAD -> {
                 if (!permissions.can(caller, "ATTENDANCE_VIEW", scope, RbacTarget.NONE).allowed()
@@ -206,6 +241,13 @@ public class FileService {
             case DISCIPLINARY_EVIDENCE -> permissions.authorize(caller,
                     "DISCIPLINARY_INCIDENT_VIEW", scope, RbacTarget.NONE);
             case STAFF_ATTENDANCE_SELFIE -> { /* accessPolicy already checked owner, routed approver or review holder */ }
+            case COMMUNITY_MEDIA -> { /* audience-scoped CommunityFileAccessPolicy has checked the owning post or gallery event */ }
+            case PAYSLIP -> { /* accessPolicy has checked self ownership or authorised salary-view access */ }
+        }
+        if (purpose == FilePurpose.PAYSLIP) {
+            if (payrollSensitiveAudit == null) throw new IllegalStateException(
+                    "Payslip access audit is unavailable; the file was not opened.");
+            payrollSensitiveAudit.recordPayslipView(principal, fileId);
         }
         if (purpose == FilePurpose.STAFF_ATTENDANCE_SELFIE && !principal.userAccountId().equals(file.getUploadedBy())) {
             auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, STAFF_ATTENDANCE_REVIEW_ACTION,
@@ -216,6 +258,11 @@ public class FileService {
             auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STAFF_RECORD_VIEW",
                     "FILE_OBJECT", fileId, file.getInstitutionId(), null,
                     Map.of("purpose", FilePurpose.STAFF_DOCUMENT.name()), 1, "P", "SUCCESS"));
+        }
+        if (FilePurpose.LEAVE_DOCUMENT.name().equals(file.getPurpose())) {
+            auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STAFF_RECORD_VIEW",
+                    "FILE_OBJECT", fileId, file.getInstitutionId(), null,
+                    Map.of("purpose", FilePurpose.LEAVE_DOCUMENT.name()), 1, "P", "SUCCESS"));
         }
         if (FilePurpose.GRIEVANCE_EVIDENCE.name().equals(file.getPurpose())) {
             auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "GRIEVANCE_EVIDENCE_VIEW",
@@ -248,6 +295,13 @@ public class FileService {
             repository.save(file);
         }
         storage.delete(file.getStorageKey());
+    }
+
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
     }
 
     private static String sanitizeFilename(String supplied) {

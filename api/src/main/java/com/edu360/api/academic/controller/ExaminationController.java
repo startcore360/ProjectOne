@@ -44,6 +44,37 @@ public class ExaminationController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/cycles")
+    public List<Map<String,Object>> cycles(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.cycles(tenantId,principal(auth,tenantId),institutionId);
+    }
+
+    @GetMapping("/hall-ticket-checks")
+    public Map<String,Object> hallTicketPolicy(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.hallTicketPolicy(tenantId,principal(auth,tenantId),institutionId);
+    }
+
+    @PutMapping("/hall-ticket-checks")
+    public Map<String,Object> updateHallTicketPolicy(@PathVariable UUID tenantId,@Valid @RequestBody HallTicketPolicyRequest request,Authentication auth) {
+        return service.updateHallTicketPolicy(tenantId,principal(auth,tenantId),request.institutionId(),request.attendanceCheckEnabled(),request.feeCheckEnabled());
+    }
+
+    @PostMapping("/cycles/{cycleId}/hall-tickets/generate")
+    public Map<String,Object> generateHallTickets(@PathVariable UUID tenantId,@PathVariable UUID cycleId,Authentication auth) {
+        return service.generateHallTickets(tenantId,principal(auth,tenantId),cycleId);
+    }
+
+    @GetMapping("/cycles/{cycleId}/hall-tickets")
+    public List<Map<String,Object>> hallTickets(@PathVariable UUID tenantId,@PathVariable UUID cycleId,Authentication auth) {
+        return service.hallTickets(tenantId,principal(auth,tenantId),cycleId);
+    }
+
+    @PostMapping("/hall-tickets/{ticketId}/override")
+    public Map<String,Object> overrideHallTicket(@PathVariable UUID tenantId,@PathVariable UUID ticketId,
+            @Valid @RequestBody HallTicketOverrideRequest request,Authentication auth) {
+        return service.overrideHallTicket(tenantId,principal(auth,tenantId),ticketId,request.reason());
+    }
+
     @PostMapping("/marks")
     public ResponseEntity<Map<String, Object>> enterMarks(@PathVariable UUID tenantId,
             @RequestBody ExaminationService.MarksEntryRequest request, Authentication auth) {
@@ -69,4 +100,6 @@ public class ExaminationController {
         return p;
     }
     public record ExternalModerationRequest(BigDecimal moderatedMarks, String decision, String comment) {}
+    public record HallTicketPolicyRequest(UUID institutionId, boolean attendanceCheckEnabled, boolean feeCheckEnabled) {}
+    public record HallTicketOverrideRequest(@jakarta.validation.constraints.NotBlank String reason) {}
 }

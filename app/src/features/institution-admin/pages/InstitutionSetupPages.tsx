@@ -59,6 +59,7 @@ import {
 } from "../api/institutionService";
 import { termLockService, type TermLockItem } from "../api/termLockService";
 import { useActiveInstitutionId } from "../hooks/useActiveInstitutionId";
+import { AcademicSchedulePanel } from "../components/academic/AcademicSchedulePanel";
 import { InstitutionPicker } from "../components/InstitutionPicker";
 import {
   approvalDelegationService,
@@ -2025,6 +2026,15 @@ export function AcademicStructurePage() {
         title="Academic structure"
         description={isSchool ? "Set up your school’s classes, sections and academic sessions." : "Set up your college’s academic departments and degree programmes."}
       />
+      {selectedInst && institutionId && (
+        <AcademicSchedulePanel
+          tenantId={tenantId}
+          institution={selectedInst}
+          schoolClasses={schoolClasses}
+          programs={programs}
+          readOnly={isSupportSession}
+        />
+      )}
 
       {isSupportSession && (
         <div style={{ marginBottom: "var(--space-4)" }}>

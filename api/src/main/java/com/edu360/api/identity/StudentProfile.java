@@ -44,6 +44,38 @@ public class StudentProfile {
 
     @Column(name = "national_id_last4")
     private String nationalIdLast4;
+    @Column(name = "gender")
+    private String gender;
+    @Column(name = "blood_group")
+    private String bloodGroup;
+    @Column(name = "allergies")
+    private String allergies;
+    @Column(name = "medical_note")
+    private String medicalNote;
+    @Column(name = "category")
+    private String category;
+    @Column(name = "quota")
+    private String quota;
+    @Column(name = "previous_institution")
+    private String previousInstitution;
+    @Column(name = "address_line1")
+    private String addressLine1;
+    @Column(name = "address_line2")
+    private String addressLine2;
+    @Column(name = "city")
+    private String city;
+    @Column(name = "state_region")
+    private String stateRegion;
+    @Column(name = "postal_code")
+    private String postalCode;
+    @Column(name = "country_code")
+    private String countryCode;
+    @Column(name = "emergency_contact_name")
+    private String emergencyContactName;
+    @Column(name = "emergency_contact_mobile")
+    private String emergencyContactMobile;
+    @Column(name = "emergency_contact_relationship")
+    private String emergencyContactRelationship;
 
     @Column(name = "photo_file_id")
     private UUID photoFileId;

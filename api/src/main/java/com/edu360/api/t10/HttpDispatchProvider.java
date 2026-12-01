@@ -43,6 +43,10 @@ public class HttpDispatchProvider implements DispatchProvider {
         return builder.requestFactory(factory).build();
     }
     @Override public boolean supports(String channel) { return gateways.containsKey(channel); }
+    @Override public boolean isConfigured(String channel) {
+        Gateway gateway=gateways.get(channel);
+        return gateway!=null && !gateway.url().isBlank() && !gateway.token().isBlank();
+    }
     @Override public DispatchProviderResult send(DispatchMessage message) {
         Gateway gateway=gateways.get(message.channel());
         if(gateway==null) throw new IllegalArgumentException("Unsupported external dispatch channel.");

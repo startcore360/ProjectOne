@@ -67,7 +67,7 @@ describe("TimetableGridView", () => {
   it("shows subject, class, teacher and room by NAME on the grid, never ID fragments", async () => {
     renderPage(BUILD);
     await screen.findByText("Mathematics");
-    const grid = screen.getByRole("table");
+    const grid = document.querySelector("#panel-week table") as HTMLElement;
     expect(within(grid).getByText("Mathematics")).toBeInTheDocument();
     expect(within(grid).getByText(/Class 8A/)).toBeInTheDocument();
     expect(within(grid).getByText(/Ravi Kumar · Room 12/)).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
-import { PageHeader, Panel } from "../../../design-system/components";
+import { Button, Notice, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import {
   approvalDelegationService,
@@ -35,7 +35,7 @@ export default function ApprovalInboxPage() {
     if (!tenantId) {
       setItems([]);
       setLoading(false);
-      setError("Your signed-in account does not have a tenant context.");
+      setError("Your signed-in account has no institution context. Sign out and sign in again; contact platform support if this continues.");
       return;
     }
     setLoading(true);
@@ -50,7 +50,7 @@ export default function ApprovalInboxPage() {
           : nextItems[0]?.approvalRequestId ?? "";
       });
     } catch {
-      setError("The approval inbox could not be loaded. Check your connection and retry.");
+      setError("The approval inbox could not be loaded. Check your connection and retry; contact your institution administrator if the problem continues.");
     } finally {
       setLoading(false);
     }
@@ -77,7 +77,7 @@ export default function ApprovalInboxPage() {
     const query = search.trim().toLowerCase();
     if (!query) return items;
     return items.filter((item) =>
-      [item.processCode, item.subjectType, item.subjectId, item.requesterActiveRole, item.approverRoleCode]
+      [item.processCode, item.subjectType, item.subjectDisplay ?? "", item.requesterActiveRole, item.approverRoleCode]
         .some((value) => value.toLowerCase().includes(query)),
     );
   }, [items, search]);
@@ -85,7 +85,7 @@ export default function ApprovalInboxPage() {
   const decide = async (decision: Decision) => {
     if (!tenantId || !request || busy) return;
     if (decision === "REJECTED" && !remark.trim()) {
-      setFeedback("A remark is required when rejecting an approval request.");
+      setFeedback("Add a decision remark before rejecting. The remark is required for the approval record.");
       return;
     }
     setBusy(true);
@@ -94,11 +94,11 @@ export default function ApprovalInboxPage() {
       await approvalDelegationService.decideApproval(
         tenantId, request.approvalRequestId, decision, remark.trim() || undefined, request.currentStepNo,
       );
-      setFeedback(decision === "APPROVED" ? "Approval decision recorded." : "Request rejected.");
+      setFeedback(decision === "APPROVED" ? "Approval decision recorded. The next approver or requester can continue." : "Request rejected. The requester can review your remark and follow up with the institution office.");
       setRemark("");
       await loadInbox();
     } catch {
-      setFeedback("The decision could not be recorded. The request may have changed or your approval scope may no longer be valid. Refresh and try again.");
+      setFeedback("The decision could not be recorded because the request may have changed or your approval scope may no longer be valid. Refresh and retry; contact your institution administrator if it continues.");
     } finally {
       setBusy(false);
     }
@@ -113,17 +113,15 @@ export default function ApprovalInboxPage() {
           <strong>{loading ? "…" : items.length}</strong>
           <span>Current approval steps assigned to your account</span>
         </div>
-        <button type="button" className="app-approval-refresh" onClick={() => void loadInbox()} disabled={loading || busy}>
-          <Icon name="refresh" size={16} /> Refresh inbox
-        </button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void loadInbox()} disabled={loading || busy}><Icon name="refresh" size={16} /> Refresh inbox</Button>
       </div>
-      {error && <div className="app-approval-alert" role="alert">{error}</div>}
-      {feedback && <div className="app-approval-feedback" role="status">{feedback}</div>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {feedback && <Notice tone={feedback.startsWith("The decision could not") ? "danger" : "success"}>{feedback}</Notice>}
 
       <div className="app-approval-layout">
         <Panel title="Assigned requests" description="This list shows only the requests that are waiting for your decision.">
           <div className="app-approval-list-tools">
-            <input aria-label="Search approval requests" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search type, role or reference" />
+            <TextField id="approval-search" label="Search approval requests" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by request details or role" />
           </div>
           {loading ? (
             <p className="app-approval-muted" role="status">Loading approval requests…</p>
@@ -136,17 +134,17 @@ export default function ApprovalInboxPage() {
           ) : (
             <div className="app-approval-list">
               {filteredItems.map((item) => (
-                <button type="button" key={item.approvalRequestId}
+                <Button type="button" key={item.approvalRequestId} variant="tertiary" block
                   className={item.approvalRequestId === selectedId ? "app-approval-item is-selected" : "app-approval-item"}
                   onClick={() => setSelectedId(item.approvalRequestId)}>
                   <span className="app-approval-item__top">
-                    <strong>{readable(item.processCode || item.subjectType)}</strong>
+                    <strong>{item.subjectDisplay || readable(item.processCode || item.subjectType)}</strong>
                     <span className="app-approval-status">Pending</span>
                   </span>
-                  <span className="app-approval-item__meta">{readable(item.subjectType)} · Step {item.stepNo}</span>
+                  <span className="app-approval-item__meta">Step {item.stepNo}</span>
                   <span className="app-approval-item__meta">Requested by {readable(item.requesterActiveRole)}</span>
                   <span className="app-approval-item__date">{formatDate(item.requestedAt)}</span>
-                </button>
+                </Button>
               ))}
             </div>
           )}
@@ -162,25 +160,38 @@ export default function ApprovalInboxPage() {
           ) : detailLoading ? (
             <p className="app-approval-muted" role="status">Loading request details…</p>
           ) : !request ? (
-            <div className="app-approval-alert" role="alert">Request details are unavailable or the request is no longer in your scope. Refresh the inbox.</div>
+            <Notice tone="warning">Request details are unavailable or the request is no longer in your approval scope. Refresh the inbox; contact your institution administrator if it remains unavailable.</Notice>
           ) : (
             <div className="app-approval-detail">
               <div className="app-approval-detail__heading">
                 <div>
                   <span className="app-eyebrow">{readable(request.processCode)}</span>
-                  <h2>{readable(request.subject.type)}</h2>
-                  <p>Reference: <code>{request.subject.id}</code></p>
+                  <h2>{request.subject.display || readable(request.subject.type)}</h2>
                 </div>
                 <span className="app-approval-status">{readable(request.status)}</span>
               </div>
               <dl className="app-approval-facts">
-                <div><dt>Request ID</dt><dd><code>{request.approvalRequestId}</code></dd></div>
                 <div><dt>Current step</dt><dd>{request.currentStepNo}</dd></div>
               </dl>
               {request.processCode === "STAFF_ATTENDANCE_REVIEW" && (
                 <p className="app-approval-muted">
                   This is a staff check-in. <Link to="/attendance/check-ins/review">Open staff check-in review</Link> to see the photo, location and accuracy before you decide.
                 </p>
+              )}
+              {request.subject.type === "LEAVE_REQUEST" && request.subject.documentFileId && (
+                request.subject.documentScanStatus === "CLEAN" ? (
+                  <p><a className="app-link" href={`/api/tenants/${tenantId}/files/${request.subject.documentFileId}/download`}>
+                    Download supporting document
+                  </a></p>
+                ) : request.subject.documentScanStatus === "PENDING" ? (
+                  <Notice tone="info" inline>
+                    The supporting document is uploaded and awaiting security scanning. It will be available to download when the scan is clear; contact your institution Admin if it remains pending.
+                  </Notice>
+                ) : (
+                  <Notice tone="warning" inline>
+                    The supporting document is not available because it did not pass security scanning. Ask the requester to upload a new file or contact EDU 360 support.
+                  </Notice>
+                )
               )}
               <h3>Approval chain</h3>
               <ol className="app-approval-timeline">
@@ -199,15 +210,10 @@ export default function ApprovalInboxPage() {
               </ol>
               {request.status === "PENDING" && (
                 <div className="app-approval-decision">
-                  <label htmlFor="approval-remark">Decision remark (required for rejection)</label>
-                  <textarea id="approval-remark" rows={3} value={remark} onChange={(event) => setRemark(event.target.value)} placeholder="Add context for your decision" />
+                  <TextAreaField id="approval-remark" label="Decision remark (required for rejection)" rows={3} value={remark} onChange={(event) => setRemark(event.target.value)} placeholder="Add context for your decision" />
                   <div className="app-approval-decision__actions">
-                    <button type="button" className="app-approval-reject" onClick={() => void decide("REJECTED")} disabled={busy}>
-                      {busy ? "Saving…" : "Reject"}
-                    </button>
-                    <button type="button" className="app-approval-approve" onClick={() => void decide("APPROVED")} disabled={busy}>
-                      {busy ? "Saving…" : "Approve"}
-                    </button>
+                    <Button type="button" variant="danger" busy={busy} onClick={() => void decide("REJECTED")}>Reject</Button>
+                    <Button type="button" variant="primary" busy={busy} onClick={() => void decide("APPROVED")}>Approve</Button>
                   </div>
                   <p className="app-approval-muted">The server rechecks your active role, approval sequence, delegation and institution/department scope when you submit.</p>
                 </div>

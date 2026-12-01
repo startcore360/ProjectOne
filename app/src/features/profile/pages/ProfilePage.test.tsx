@@ -91,6 +91,7 @@ const guardianProfile = {
 afterEach(() => {
   vi.clearAllMocks();
   toastRegistry.clear();
+
 });
 
 describe("ProfilePage", () => {
@@ -255,4 +256,5 @@ describe("ProfilePage", () => {
     expect(screen.getByRole("button", { name: "Manage devices" })).toBeInTheDocument();
     expect(screen.getByTestId("location-search")).toHaveTextContent("?tab=devices");
   });
+
 });

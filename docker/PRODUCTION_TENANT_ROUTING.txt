@@ -1,6 +1,6 @@
 # EDU 360: Production Tenant Routing
 
-**Status: not implemented. Required before the first production deployment.**
+**Status: application configuration and tenant binding are implemented; production infrastructure and staging validation remain.**
 **Written:** 2026-11-07, from reading the code. None of this has been run in a production setup.
 
 **Goal:** creating a tenant should need no frontend change, no DNS change and no redeploy. The tenant opens at `<subdomain>.edu360.com` straight away.
@@ -15,18 +15,18 @@ The backend picks the tenant from the web address (`tenant/LoginTenantResolver`)
 
 | # | Item | Where | Why it's needed |
 |---|---|---|---|
-| P1 | Wildcard DNS and HTTPS | Infrastructure | So new tenants need no DNS or certificate work |
-| P2 | Serve the app and API from the same address | Reverse proxy | So the browser and backend agree on the tenant |
-| P3 | Same-origin API calls | `app/src/services/axios.ts` | The API is hard-coded to port 8080 |
-| P4 | Tenant domain suffix in configuration | `KeycloakProperties`, `LoginTenantResolver`, prod properties | Otherwise `abc.edu360.com` is looked up as the full name, and login fails |
-| P5 | No wildcard CORS | `application-prod.properties` | Same-origin calls don't need CORS |
-| P6 | Reserved subdomains | `TenantCreateRequest` or `TenantManagementService` | A tenant named `platform` could never log in |
-| P7 | Keycloak client addresses from configuration | `KeycloakAdminClient` | New realms get dev-only redirect addresses |
+| P1 | Wildcard DNS and HTTPS | Infrastructure | **OPEN** — required so new tenants need no DNS or certificate work |
+| P2 | Serve the app and API from the same address | Reverse proxy | **OPEN** — production proxy and private API port still need deployment |
+| P3 | Same-origin API calls | `app/src/services/axios.ts` | **DONE in code** — production builds call `/api` on the active page origin; development retains port 8080 |
+| P4 | Tenant domain suffix in configuration | `KeycloakProperties`, `LoginTenantResolver`, prod properties | **DONE in code** — configured suffix is used for production subdomain resolution |
+| P5 | No wildcard CORS | `application-prod.properties` | **DONE in code** — production has no wildcard origin pattern |
+| P6 | Reserved subdomains | `TenantManagementService` | **DONE in code** — the service already rejects the reserved platform labels |
+| P7 | Keycloak client addresses from configuration | `KeycloakAdminClient` | **DONE for newly provisioned realms** — existing realms still need redirect-URI reconciliation |
 | P8 | Tenant address shown from the real domain | `TenantsView.tsx` | Done on 2026-11-07: see the note under P8 |
-| P9 | Custom domain login | `TenantRepository`, `LoginTenantResolver` | Custom domains are saved but can't be used |
-| P10 | Token's tenant must match the address | Security filter | D4 §2.4 check, not yet verified |
+| P9 | Custom domain login | `TenantRepository`, `LoginTenantResolver` | **DONE in code** — exact custom-domain lookup precedes subdomain lookup; domain verification and HTTPS remain deployment/product requirements |
+| P10 | Token's tenant must match the address | `TokenHostMatchingFilter` | **DONE in code** — authenticated tenant/platform/support principals are bound to the host; staging verification remains |
 
-Build them in this order. P1 to P7 and P10 are required for go-live. P9 is required only when a customer on a higher plan needs a custom domain.
+P1 and P2 remain production infrastructure work. The application changes for P3–P7 and P9–P10 are present on this branch; verify them in staging before go-live. P9 additionally requires verified domain ownership and HTTPS for customer-owned domains.
 
 The code below is a starting point and hasn't been compiled. Follow the normal `CLAUDE.md` workflow when building it.
 
@@ -83,43 +83,9 @@ const inferredBaseUrl = import.meta.env.DEV
 
 ## P4. Tenant domain suffix
 
-Today the setting is called `local-dev-host-suffix`, and it's blank in production. Rename it, because it's no longer dev-only.
+The generic `tenant-host-suffix` property is supported by `KeycloakProperties` and consumed by `LoginTenantResolver`. The legacy comma-separated `local-dev-host-suffix` setting remains supported so existing local hostnames and test fixtures keep working.
 
-In `KeycloakProperties`, rename `localDevHostSuffix` to `tenantHostSuffix`.
-
-In `application-dev.properties` and `application-test.properties`:
-
-```properties
-app.keycloak.tenant-host-suffix=${TENANT_HOST_SUFFIX:.edu360.local}
-```
-
-In `application-prod.properties`, with no default so a missing value stops startup:
-
-```properties
-app.keycloak.tenant-host-suffix=${TENANT_HOST_SUFFIX}
-app.keycloak.platform-host-label=${PLATFORM_HOST_LABEL:platform}
-```
-
-In `LoginTenantResolver`:
-
-```java
-public Resolution resolve(HttpServletRequest request) {
-    String host = request.getServerName().toLowerCase(Locale.ROOT);
-    String suffix = keycloakProperties.getTenantHostSuffix();
-
-    if (host.endsWith(suffix)) {
-        String label = host.substring(0, host.length() - suffix.length());
-        if (label.equals(keycloakProperties.getPlatformHostLabel())) {
-            return new PlatformLogin(keycloakProperties.getPlatformRealm());
-        }
-        return activeTenant(tenantRepository.findBySubdomain(label));
-    }
-    // A host outside the suffix can only be a custom domain (P9). Until P9 is built, refuse it.
-    throw new InvalidCredentialsException("Unknown sign-in address");
-}
-```
-
-Refuse `a.b.edu360.com` too: the label must be a single part, and `ck_tenant_subdomain` doesn't allow dots, so the lookup already finds nothing. Add a test for it.
+Production configuration currently defaults to `.edu360.com` **only as a clearly marked placeholder**. Set `TENANT_HOST_SUFFIX` to the final approved domain before deployment. Suffix matching requires a single non-empty tenant label; nested labels are rejected. Exact custom-domain matching is attempted before suffix-based subdomain resolution.
 
 ## P5. CORS
 
@@ -129,22 +95,11 @@ If the API must ever move to a separate address, come back and decide this again
 
 ## P6. Reserved subdomains
 
-The code only checks that a subdomain is unique. In `TenantManagementService.createTenant`:
-
-```java
-private static final Set<String> RESERVED_SUBDOMAINS =
-        Set.of("platform", "www", "api", "admin", "auth", "keycloak", "mail", "static", "status");
-
-if (RESERVED_SUBDOMAINS.contains(normalizedSubdomain)) {
-    throw new IllegalArgumentException("The subdomain '" + normalizedSubdomain + "' is reserved.");
-}
-```
-
-The list is a proposal, because the documents don't define one. Confirm it, and include the real platform label if it changes. Do this early, because a tenant created before the rule exists would have to be renamed.
+Reserved subdomains are already rejected by `TenantManagementService`. The current reserved set is `platform`, `www`, `api`, `admin`, `auth`, `keycloak`, `mail`, `static`, and `status`. Confirm that the final platform hostname label remains in this set if the domain plan changes.
 
 ## P7. Keycloak client addresses
 
-`KeycloakAdminClient.provisionRealm` creates each realm's client with hard-coded dev addresses:
+`KeycloakAdminClient.provisionRealm` now reads `properties.getFrontendRedirectUris()`. The property keeps the three existing HTTP development redirects by default and is configurable through `KEYCLOAK_FRONTEND_REDIRECT_URIS`.
 
 ```java
 "redirectUris", List.of(
@@ -166,6 +121,7 @@ private List<String> frontendRedirectUris = List.of();
 ```
 
 Also confirm that existing realms get corrected, not only new ones, and that `KEYCLOAK_BASE_URL` produces the same issuer as the tokens' `iss` claim. `TenantIssuerAuthenticationManagerResolver` rebuilds the issuer from it, so a mismatch rejects every token.
+Production currently uses `https://*.edu360.com/*` as a **placeholder default only**. Replace it with the approved domain and HTTPS redirect URIs before deployment. This change affects newly provisioned realms; existing realms still need a one-time redirect-URI reconciliation. Also confirm that `KEYCLOAK_BASE_URL` produces the same issuer as tokens' `iss` claim.
 
 ## P8. Tenant address on screen
 
@@ -173,31 +129,19 @@ Also confirm that existing realms get corrected, not only new ones, and that `KE
 
 ## P9. Custom domains
 
-`platform.tenant.custom_domain` exists and can be saved, but login never reads it. `TENANT_SETTINGS` limits custom domains to higher plans.
+**Login lookup is implemented.** `TenantRepository.findByCustomDomainIgnoreCase` and `LoginTenantResolver` perform an exact custom-domain lookup before subdomain matching. The tenant must still be ACTIVE or TRIAL.
 
-```java
-// TenantRepository
-Optional<Tenant> findByCustomDomain(String customDomain);
-
-// LoginTenantResolver, replacing the final throw in P4
-return activeTenant(tenantRepository.findByCustomDomain(host));
-```
-
-Also needed:
+Still required before enabling customer-owned domains:
 - **HTTPS per domain:** the wildcard certificate won't cover customer domains, so the proxy needs automatic certificates for them.
-- **Proof of ownership:** without it, one tenant could claim another organisation's domain and log its users in to the wrong place. The documents don't define how to do this, so **it needs a decision** before building.
+- **Proof of ownership:** without it, one tenant could claim another organisation's domain and route users to the wrong tenant. The ownership-verification method remains a product/security decision.
 
 ## P10. Token must match the address
 
-`TenantIssuerAuthenticationManagerResolver` picks the tenant from the token. Nothing I found compares that with the address the request arrived on, so a valid token for `abc` might work when sent to `xyz.edu360.com`, and still act on `abc`'s data. RLS should keep the tenants' data separate, so this is about consistency rather than a known data leak.
-
-`docs/SPRINT1_GAP_VALIDATION.md` lists this as still to check against D4 §2.4. Check D4, then add a filter that returns 403 when they differ, and a test for it.
+**Implemented in `TokenHostMatchingFilter`.** The filter runs after bearer-token authentication and compares the authenticated tenant, platform, or support principal with the tenant/platform resolved from the request host. A mismatch or unrecognized host fails closed with HTTP 403 and a clear message. `TokenHostMismatchIT` covers tenant and support token mismatch/match cases and platform-host mismatch. Run the tests and verify this behavior on staging before go-live.
 
 ## P11. Keycloak admin login for creating tenants
 
-**Required for go-live.** `application-prod.properties` sets `app.keycloak.admin-client-id` and `admin-client-secret`, but `KeycloakAdminClient` signs in with `master-admin-username` and `master-admin-password`, which only the dev and test profiles set. As written, creating a tenant or user in production would fail.
-
-Don't simply copy the dev approach, because a master-realm password in production has very wide power. Prefer a dedicated service account using the client credentials that production already expects, limited to the rights it needs. Change `fetchMasterAdminAccessToken` to use `grant_type=client_credentials`.
+**Client-credentials support is implemented.** `KeycloakAdminClient.fetchMasterAdminAccessToken` uses `grant_type=client_credentials` when the configured admin client ID and secret are present; the password-grant fallback remains for local development. Production properties require the admin client credentials. The deployed service account must be limited to the permissions needed for tenant/user provisioning, and its realm-level permissions must be verified in staging.
 
 ## P12. Keycloak service account for identity events
 
@@ -226,7 +170,7 @@ Add these to the deployment configuration and `CLAUDE.md`'s production list:
 
 Check all of these on a real staging environment that matches production:
 
-- [ ] Create a tenant from the platform console. With no DNS, frontend, config or deployment change, `<subdomain>.edu360.com` opens over HTTPS.
+- [ ] Configure wildcard DNS and HTTPS, then create a tenant from the platform console. With no per-tenant DNS, frontend, or deployment change, `<subdomain>.edu360.com` opens over HTTPS.
 - [ ] Its first admin can log in.
 - [ ] Two tenants at the same time each see only their own data.
 - [ ] `platform.edu360.com` opens the platform login.
@@ -236,7 +180,7 @@ Check all of these on a real staging environment that matches production:
 - [ ] A token for one tenant, sent to another tenant's address, is refused.
 - [ ] Port 8080 can't be reached from outside.
 - [ ] The browser's network tab shows API calls going to the same address, with no CORS errors.
-- [ ] If P9 is built: a verified custom domain logs in, and an unverified one doesn't.
+- [ ] A verified custom domain logs in over HTTPS, and an unverified one doesn't (once ownership verification is implemented).
 
 ## Local development (already working)
 
@@ -253,3 +197,21 @@ Production Keycloak must include the EDU 360 extension, or two-step-role users f
 - **Keep versions in step:** the extension is built against Keycloak 26.0.8 (`keycloak.version` in its `pom.xml`). Rebuild it whenever Keycloak is upgraded. It uses an SPI that Keycloak marks internal, so re-test after every upgrade.
 - **Admin access:** the API calls the extension with its Keycloak admin token. With a client-credentials admin client in production, that service account needs `manage-users` on each tenant realm's management client in master (or master `admin`).
 - [ ] Check: a two-step-role user with no authenticator sees the QR code inside EDU 360 and can sign in afterwards.
+
+## C12 production handoff — OPEN hosting decisions
+
+The application-side routing configuration above is written. Production routing is **not verified** until the hosting owner selects and configures the infrastructure below.
+
+| Decision | Required production value / evidence | Owner |
+|---|---|---|
+| Public DNS | Confirmed apex/domain, wildcard record for `*.TENANT_DOMAIN`, platform host record, DNS provider and TTL | Hosting owner |
+| TLS | Wildcard certificate SAN coverage, issuer, DNS-01/HTTP-01 challenge method, private-key storage, renewal automation and expiry alert | Hosting/Security |
+| Reverse proxy / ingress | Selected proxy or load balancer, wildcard host routing rule, forwarded-host/proto trust boundary, request-size/time-out limits, health-check path | Hosting owner |
+| API exposure | Private API service target; prove application port is not directly internet reachable | Hosting/Security |
+| Keycloak | Public issuer/hostname, tenant realm hostname behavior, callback/redirect allow-list, proxy headers and TLS termination | Identity/Hosting |
+| Tenant host validation | Exact accepted suffix and reserved labels; reject unknown, nested and IP-literal hosts | Platform |
+| CORS | Approved platform and tenant origins; no wildcard credentialed CORS | Security |
+| Certificate lifecycle | Renewal owner, monitoring alert destination, expiry escalation and emergency replacement procedure | Hosting/Security |
+| Staging acceptance | Evidence for two simultaneous tenants, unknown/suspended host rejection, token/host mismatch rejection, HTTPS, and direct-port closure | Release owner |
+
+Do not substitute the example `.edu360.com` values above for a formally approved production domain. Do not deploy public tenant login until every owner has supplied the decisions and staging acceptance evidence.

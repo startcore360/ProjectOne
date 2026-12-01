@@ -27,7 +27,12 @@ public class IdCardRenderer {
 
     public record CardData(String cardNumber, String fullName, String profileCode,
             String institutionName, String issueDate, String expiryDate, String layout,
-            String fieldsConfigJson) { }
+            String fieldsConfigJson, String photoDataUri) {
+        public CardData(String cardNumber,String fullName,String profileCode,String institutionName,
+                String issueDate,String expiryDate,String layout,String fieldsConfigJson) {
+            this(cardNumber,fullName,profileCode,institutionName,issueDate,expiryDate,layout,fieldsConfigJson,null);
+        }
+    }
 
     public String toSvg(CardData card, String qrToken) {
         try {
@@ -36,9 +41,9 @@ public class IdCardRenderer {
             boolean showQr = enabled(config, "showQr", true);
             int width = landscape ? 760 : 520;
             int height = landscape ? 520 : 760;
-            int qrSize = landscape ? 190 : 210;
+            int qrSize = landscape ? 150 : 210;
             int qrX = landscape ? width - qrSize - 44 : (width - qrSize) / 2;
-            int qrY = landscape ? 160 : 500;
+            int qrY = landscape ? 300 : 500;
             StringBuilder path = new StringBuilder();
             if (showQr) {
                 BitMatrix qr = qr(qrToken, qrSize);
@@ -68,6 +73,22 @@ public class IdCardRenderer {
             svg.append("<rect x=\"2\" y=\"2\" width=\"").append(width - 4)
                     .append("\" height=\"92\" rx=\"24\" fill=\"")
                     .append(colour(config, "headerColor", "#172554")).append("\"/>");
+            if (enabled(config, "showPhoto", true)) {
+                int photoX=landscape?width-150:(width-132)/2;
+                int photoY=112;
+                int photoW=landscape?104:132;
+                int photoH=landscape?116:148;
+                if(card.photoDataUri()!=null && card.photoDataUri().startsWith("data:image/")) {
+                    svg.append("<image href=\\"").append(card.photoDataUri()).append("\\" x=\\"")
+                        .append(photoX).append("\\" y=\\"").append(photoY).append("\\" width=\\"")
+                        .append(photoW).append("\\" height=\\"").append(photoH).append("\\" preserveAspectRatio=\\"xMidYMid slice\\"/>");
+                } else {
+                    svg.append("<rect x=\\"").append(photoX).append("\\" y=\\"").append(photoY)
+                        .append("\\" width=\\"").append(photoW).append("\\" height=\\"").append(photoH)
+                        .append("\\" rx=\\"10\\" fill=\\"#e2e8f0\\" stroke=\\"#94a3b8\\"/>");
+                    svg.append(text(photoX+photoW/2-30,photoY+photoH/2+5,14,"#475569",true,"PHOTO"));
+                }
+            }
             if (enabled(config, "showInstitution", true)) {
                 svg.append(text(textX, 58, 28, "#ffffff", true, card.institutionName()));
             }
@@ -129,6 +150,23 @@ public class IdCardRenderer {
                     stream.setNonStrokingColor(pdfColour(colour(config, "headerColor", "#172554")));
                     stream.addRect(0, height - 76, width, 76);
                     stream.fill();
+                    if (enabled(config, "showPhoto", true)) {
+                        float photoX=landscape?width-100:width-118,photoY=landscape?200:height-205,photoW=landscape?72:82,photoH=landscape?80:112;
+                        if(card.photoDataUri()!=null && card.photoDataUri().startsWith("data:image/")) {
+                            try {
+                                String encoded=card.photoDataUri().substring(card.photoDataUri().indexOf(',')+1);
+                                byte[] photoBytes=java.util.Base64.getDecoder().decode(encoded);
+                                PDImageXObject photo=PDImageXObject.createFromByteArray(document,photoBytes,"profile-photo");
+                                stream.drawImage(photo,photoX,photoY,photoW,photoH);
+                            } catch(Exception ignored) {
+                                stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                                drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
+                            }
+                        } else {
+                            stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                            drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
+                        }
+                    }
                     if (enabled(config, "showInstitution", true)) {
                         drawText(stream, ascii(card.institutionName()), 28, height - 45, 18, true, 255, 255, 255);
                     }
@@ -152,9 +190,9 @@ public class IdCardRenderer {
                                 28, textY, 12, false, 71, 85, 105);
                     }
                     if (showQr) {
-                        float qrSize = landscape ? 150 : 170;
+                        float qrSize = landscape ? 110 : 170;
                         float qrX = landscape ? width - qrSize - 26 : (width - qrSize) / 2;
-                        float qrY = landscape ? 78 : 92;
+                        float qrY = landscape ? 58 : 92;
                         stream.drawImage(image, qrX, qrY, qrSize, qrSize);
                     }
                 }

@@ -59,7 +59,7 @@ import com.edu360.api.tenant.TenantContext;
  * uses GUARDIAN_LINK, held by the College Admin and the School Admin.
  */
 @Service
-public class GuardianLinkService {
+public class GuardianLinkService implements GuardianChildReadGuard {
 
     private static final Logger log = LoggerFactory.getLogger(GuardianLinkService.class);
 
@@ -111,6 +111,28 @@ public class GuardianLinkService {
         }).toList();
     }
 
+    /**
+     * Re-check the current ACTIVE guardian link for every child-specific read. The browser may
+     * submit a student profile reference as a selector, but that reference grants no authority.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public StudentProfile requireActiveGuardianChild(
+            UUID tenantId, TenantPrincipal principal, UUID requestedStudentProfileId) {
+        if (principal == null || principal.userType() != UserType.GUARDIAN) {
+            throw new UnauthorizedException("Guardian account required to view a linked child.");
+        }
+        if (!tenantId.equals(principal.tenantId())) {
+            throw new UnauthorizedException("Tenant mismatch between path and authenticated guardian.");
+        }
+        return studentProfileRepository.findActiveChildrenByGuardianUser(tenantId, principal.userAccountId())
+                .stream()
+                .filter(child -> requestedStudentProfileId != null
+                        && requestedStudentProfileId.equals(child.getStudentProfileId()))
+                .findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Linked child not found."));
+    }
+
     /** Return only children connected to the authenticated guardian by an ACTIVE link. */
     @Transactional(readOnly = true)
     public List<GuardianChildResponse> listActiveChildren(UUID tenantId, TenantPrincipal principal) {
@@ -120,25 +142,45 @@ public class GuardianLinkService {
         return studentProfileRepository.findActiveChildrenByGuardianUser(tenantId, principal.userAccountId())
                 .stream()
                 .map(s -> new GuardianChildResponse(s.getStudentProfileId(), s.getInstitutionId(),
-                        s.getStudentCode(), s.getStatus()))
+                        institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, s.getInstitutionId())
+                                .map(institution -> institution.getInstitutionType())
+                                .orElseThrow(() -> new ResourceNotFoundException("Linked child institution not found.")),
+                        s.getStudentCode(), s.getFullName(), s.getStatus(), isPrimaryGuardianForChild(tenantId, principal, s.getStudentProfileId())))
                 .toList();
     }
 
+    private boolean isPrimaryGuardianForChild(UUID tenantId, TenantPrincipal principal, UUID studentProfileId) {
+        return linkRepository.findByIdTenantIdAndStudentProfileId(tenantId, studentProfileId).stream()
+                .filter(link -> "ACTIVE".equals(link.getStatus()) && Boolean.TRUE.equals(link.getIsPrimary()))
+                .anyMatch(link -> profileRepository.findByIdTenantIdAndIdGuardianProfileId(
+                                tenantId, link.getGuardianProfileId())
+                        .map(profile -> principal.userAccountId().equals(profile.getUserAccountId()))
+                        .orElse(false));
+    }
+
     @Transactional
-    public GuardianLinkResponse linkGuardian(
-            UUID tenantId,
-            UUID studentProfileId,
-            TenantPrincipal principal,
-            LinkGuardianRequest request
-    ) {
+    public GuardianLinkResponse linkGuardian(UUID tenantId, UUID studentProfileId,
+            TenantPrincipal principal, LinkGuardianRequest request) {
+        return linkGuardianInternal(tenantId, studentProfileId, principal, request, "GUARDIAN_LINK");
+    }
+
+    /** Bulk student import uses its existing USER_BULK_UPLOAD grant; no new permission is introduced. */
+    @Transactional
+    public GuardianLinkResponse linkGuardianForBulkImport(UUID tenantId, UUID studentProfileId,
+            TenantPrincipal principal, LinkGuardianRequest request) {
+        return linkGuardianInternal(tenantId, studentProfileId, principal, request, "USER_BULK_UPLOAD");
+    }
+
+    private GuardianLinkResponse linkGuardianInternal(UUID tenantId, UUID studentProfileId,
+            TenantPrincipal principal, LinkGuardianRequest request, String actionCode) {
         StudentProfile student = student(tenantId, studentProfileId);
-        authorizeAtStudent(tenantId, principal, "GUARDIAN_LINK", student);
+        authorizeAtStudent(tenantId, principal, actionCode, student);
 
         // Rule WF-21: Up to 3 guardians per student
         long currentCount = linkRepository.countByIdTenantIdAndStudentProfileIdAndStatusNot(tenantId, studentProfileId, "BLOCKED");
         if (currentCount >= 3) {
             throw new BusinessRuleViolationException("MAX_GUARDIANS_EXCEEDED",
-                    "A student can have at most 3 guardians (Rule WF-21).");
+                    "A student can have at most 3 guardians (Rule WF-21). Remove an existing guardian before adding another, or contact your Institution Admin if the current links are incorrect.");
         }
 
         // Rule WF-24: Exactly one primary guardian
@@ -163,7 +205,7 @@ public class GuardianLinkService {
                 .findByIdTenantIdAndMobileAndUserType(tenantId, request.mobile().trim(), UserType.GUARDIAN)
                 .filter(a -> a.getStatus() != UserAccountStatus.DEACTIVATED)
                 .orElseThrow(() -> new BusinessRuleViolationException("GUARDIAN_ACCOUNT_NOT_FOUND",
-                        "Create the guardian login for this mobile number before linking the student."));
+                        "The guardian login for this mobile number was not found. Create the guardian login before linking the student, or contact your Institution Admin if the account should already exist."));
 
         // Matched by mobile to avoid duplicates (Rule WF-22)
         GuardianProfile profile = profileRepository.findByIdTenantIdAndMobile(tenantId, request.mobile().trim())

@@ -21,6 +21,8 @@ vi.mock("../api/selfServiceApi", () => ({
   selfServiceApi: {
     getNotifications: vi.fn(),
     getLeaveBalances: vi.fn(),
+    getStaffLeaveTypes: vi.fn(),
+    submitLeaveRequest: vi.fn(),
     getLeaveRequests: vi.fn(),
     getNotices: vi.fn(),
   },
@@ -60,6 +62,11 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
         publishedAt: "2026-11-07T00:00:00Z",
       },
     ]);
+    vi.mocked(selfServiceApi.getStaffLeaveTypes).mockResolvedValue([{
+      leaveTypeId: "lt-1", institutionId: "inst-1", leaveCode: "CASUAL",
+      leaveName: "Casual leave", tracksBalance: true, isLossOfPay: false,
+    }]);
+    vi.mocked(selfServiceApi.submitLeaveRequest).mockResolvedValue(undefined);
     vi.mocked(selfServiceApi.getLeaveBalances).mockResolvedValue([
       {
         leaveBalanceId: "bal-1",
@@ -135,6 +142,27 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText(/days left/i)).toBeInTheDocument();
       expect(screen.getByText("Academic symposium")).toBeInTheDocument();
       expect(screen.getByText("Approved")).toBeInTheDocument();
+    });
+  });
+
+  it("allows staff to submit a leave request and refreshes the history", async () => {
+    renderWithStore(<SelfServicePage />);
+    await waitFor(() => expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: /Leave Balances & History/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Apply for leave" })).toBeInTheDocument());
+
+    fireEvent.change(screen.getByLabelText(/Leave type/), { target: { value: "lt-1" } });
+    fireEvent.change(screen.getByLabelText(/Start date/), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText(/End date/), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Personal appointment" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit leave request" }));
+
+    await waitFor(() => {
+      expect(selfServiceApi.submitLeaveRequest).toHaveBeenCalledWith("tenant-1", expect.objectContaining({
+        leaveTypeId: "lt-1", startDate: "2026-12-10", endDate: "2026-12-10",
+        unit: "FULL_DAY", reason: "Personal appointment",
+      }));
+      expect(screen.getByText(/Your leave request was submitted/)).toBeInTheDocument();
     });
   });
 

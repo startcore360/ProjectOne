@@ -1,11 +1,13 @@
 package com.edu360.api.academic.service;
 import java.math.BigDecimal;import java.time.LocalDate;import java.util.List;import java.util.Map;import java.util.UUID;
-import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
 import com.edu360.api.academic.calculator.AttendancePercentageCalculator;import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac.RbacPrincipal;import com.edu360.api.rbac.RbacScope;import com.edu360.api.rbac.RbacTarget;import com.edu360.api.rbac.UserRoleAssignment;
 @Service public class AttendanceService{
  private final JdbcTemplate jdbc;private final PermissionEvaluatorService permissions;private final AttendancePercentageCalculator calculator;
+ private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
+ @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
  public AttendanceService(JdbcTemplate jdbc,PermissionEvaluatorService permissions,AttendancePercentageCalculator calculator){this.jdbc=jdbc;this.permissions=permissions;this.calculator=calculator;}
  @Transactional public Map<String,Object> createSession(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,UUID group,UUID slot,UUID allocation,LocalDate date,String kind,boolean notHeld,List<AttendanceItem> entries){
   UUID session=academicSessionForScope(tenant,institution,section,group);if(session==null)throw new ResourceNotFoundException("Active section or subject group not found.");
@@ -22,6 +24,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    INSERT INTO app.attendance_entry(tenant_id,attendance_entry_id,institution_id,attendance_session_id,enrollment_id,academic_year,
     status,recorded_via,recorded_by_user_id,created_by,updated_by) VALUES (?,?,?,?,?,?,?,'MANUAL',?,?,?)
    """,tenant,UUID.randomUUID(),institution,id,item.enrollmentId(),year,notHeld?"NOT_HELD":item.status(),actor.userAccountId(),actor.userAccountId(),actor.userAccountId());
+  if(!notHeld&&entries!=null&&!entries.isEmpty())messagePort.attendanceRecorded(tenant,institution,id,entries.stream().map(AttendanceItem::enrollmentId).filter(java.util.Objects::nonNull).distinct().toList());
   return jdbc.queryForMap("SELECT attendance_session_id,institution_id,section_id,subject_group_id,session_kind,attendance_date,academic_year,held_status,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,id);
  }
  @Transactional
@@ -48,9 +51,25 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
     DO UPDATE SET status=EXCLUDED.status,recorded_via='MANUAL',recorded_by_user_id=EXCLUDED.recorded_by_user_id,updated_by=EXCLUDED.updated_by
     """,tenant,UUID.randomUUID(),institution,sessionId,item.enrollmentId(),year,item.status(),actor.userAccountId(),actor.userAccountId(),actor.userAccountId());
   }
+  if("HELD".equals(held))messagePort.attendanceRecorded(tenant,institution,sessionId,entries.stream().map(AttendanceItem::enrollmentId).distinct().toList());
   return entries.size();
  }
 
+ @Transactional public Map<String,Object> submitSession(UUID tenant,TenantPrincipal actor,UUID institution,UUID sessionId){
+  Map<String,Object> session;
+  try{session=jdbc.queryForMap("SELECT section_id,subject_group_id,submitted_at FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",tenant,institution,sessionId);}
+  catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Attendance session not found.");}
+  if(session.get("submitted_at")!=null)return jdbc.queryForMap("SELECT attendance_session_id,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,sessionId);
+  UUID section=(UUID)session.get("section_id"),group=(UUID)session.get("subject_group_id");
+  UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
+  authorize(tenant,actor,"ATTENDANCE_MARK",institution,dept);
+  Boolean owner=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND marked_by_user_id=?)",Boolean.class,tenant,institution,sessionId,actor.userAccountId());
+  if(!Boolean.TRUE.equals(owner))throw new UnauthorizedException("Only the teacher who marked this session can submit it.");
+  Integer count=jdbc.queryForObject("SELECT count(*) FROM app.attendance_entry WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",Integer.class,tenant,institution,sessionId);
+  if(count==null||count==0)throw new com.edu360.api.exception.BusinessRuleViolationException("ATTENDANCE_ENTRIES_REQUIRED","Add attendance for the enrolled students before submitting the register.");
+  jdbc.update("UPDATE app.attendance_session SET submitted_at=now(),updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND submitted_at IS NULL",actor.userAccountId(),tenant,institution,sessionId);
+  return jdbc.queryForMap("SELECT attendance_session_id,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,sessionId);
+ }
  @Transactional(readOnly=true) public List<Map<String,Object>> roster(UUID tenant,TenantPrincipal actor,UUID institution,UUID section){
   return roster(tenant,actor,institution,section,LocalDate.now());
  }
@@ -76,13 +95,62 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    ORDER BY p.full_name,p.student_code
    """,tenant,institution,group);
  }
+ @Transactional(readOnly=true) public List<Map<String,Object>> subjectGroups(UUID tenant,TenantPrincipal actor,UUID institution){
+  permissions.activeAssignment(new RbacPrincipal(tenant,actor.userAccountId())).orElseThrow(()->new UnauthorizedException("An active role is required to view subject groups."));
+  List<Map<String,Object>> groups=jdbc.queryForList("""
+   SELECT g.subject_group_id,g.group_name,pr.program_name,sm.label AS semester_label
+   FROM app.subject_group g
+   JOIN app.course_offering co ON co.tenant_id=g.tenant_id AND co.institution_id=g.institution_id AND co.course_offering_id=g.course_offering_id
+   LEFT JOIN app.semester sm ON sm.tenant_id=co.tenant_id AND sm.semester_id=co.semester_id
+   LEFT JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.program_year_id=sm.program_year_id
+   LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+   WHERE g.tenant_id=? AND g.institution_id=? AND g.status='ACTIVE'
+   ORDER BY pr.program_name,sm.label,g.group_name
+   """,tenant,institution);
+  return groups.stream().filter(group->{
+   try { authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,(UUID)group.get("subject_group_id"))); return true; }
+   catch(UnauthorizedException denied) { return false; }
+  }).toList();
+ }
+ @Transactional(readOnly=true) public List<Map<String,Object>> registerForGroup(UUID tenant,TenantPrincipal actor,UUID institution,UUID group,LocalDate date){
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group));
+  return jdbc.queryForList("""
+   SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,
+    CASE WHEN ts.period_no IS NOT NULL THEN 'Period '||ts.period_no||' · '||to_char(ts.start_time,'HH24:MI') ELSE s.session_kind END AS session_label,
+    a.attendance_entry_id,e.enrollment_id,p.student_profile_id,p.student_code,p.admission_id,p.full_name,
+    COALESCE(correction.new_status,a.status) AS attendance_status
+   FROM app.attendance_session s
+   LEFT JOIN app.attendance_entry a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id
+    AND a.attendance_session_id=s.attendance_session_id AND a.academic_year=s.academic_year
+   LEFT JOIN app.student_enrollment e ON e.tenant_id=a.tenant_id AND e.institution_id=a.institution_id AND e.enrollment_id=a.enrollment_id
+   LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
+   LEFT JOIN app.timetable_slot ts ON ts.tenant_id=s.tenant_id AND ts.institution_id=s.institution_id AND ts.timetable_slot_id=s.timetable_slot_id
+   LEFT JOIN LATERAL (
+    SELECT c.new_status FROM app.attendance_correction c
+    JOIN app.attendance_correction_request r ON r.tenant_id=c.tenant_id AND r.attendance_correction_request_id=c.attendance_correction_request_id
+    WHERE c.tenant_id=a.tenant_id AND c.institution_id=a.institution_id AND c.attendance_entry_id=a.attendance_entry_id
+      AND c.academic_year=a.academic_year AND r.status='APPROVED' AND r.applied_at IS NOT NULL
+    ORDER BY r.applied_at DESC,c.created_at DESC LIMIT 1
+   ) correction ON true
+   WHERE s.tenant_id=? AND s.institution_id=? AND s.subject_group_id=? AND s.attendance_date=?
+   ORDER BY ts.period_no,p.full_name
+   """,tenant,institution,group,date);
+ }
  @Transactional(readOnly=true) public List<Map<String,Object>> register(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,LocalDate date){
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section));
   return jdbc.queryForList("""
-   SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,e.enrollment_id,p.student_profile_id,
-    p.student_code,p.full_name,a.status AS attendance_status
+   SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,a.attendance_entry_id,e.enrollment_id,p.student_profile_id,
+    p.student_code,p.full_name,COALESCE(correction.new_status,a.status) AS attendance_status
    FROM app.attendance_session s
    LEFT JOIN app.attendance_entry a ON a.tenant_id=s.tenant_id AND a.institution_id=s.institution_id AND a.attendance_session_id=s.attendance_session_id AND a.academic_year=s.academic_year
+   LEFT JOIN app.timetable_slot ts ON ts.tenant_id=s.tenant_id AND ts.institution_id=s.institution_id AND ts.timetable_slot_id=s.timetable_slot_id
+   LEFT JOIN LATERAL (
+    SELECT c.new_status FROM app.attendance_correction c
+    JOIN app.attendance_correction_request r ON r.tenant_id=c.tenant_id AND r.attendance_correction_request_id=c.attendance_correction_request_id
+    WHERE c.tenant_id=a.tenant_id AND c.institution_id=a.institution_id AND c.attendance_entry_id=a.attendance_entry_id
+      AND c.academic_year=a.academic_year AND r.status='APPROVED' AND r.applied_at IS NOT NULL
+    ORDER BY r.applied_at DESC,c.created_at DESC LIMIT 1
+   ) correction ON true
    LEFT JOIN app.student_enrollment e ON e.tenant_id=a.tenant_id AND e.institution_id=a.institution_id AND e.enrollment_id=a.enrollment_id
    LEFT JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
    WHERE s.tenant_id=? AND s.institution_id=? AND s.section_id=? AND s.attendance_date=? ORDER BY s.session_kind,p.full_name
@@ -96,6 +164,41 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForEnrollment(tenant,institution,enrollment));
   try{return calculator.eligibility(tenant,institution,enrollment);}catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Exam eligibility could not be calculated; verify an active threshold policy.");}
  }
+ @Transactional(readOnly=true) public List<Map<String,Object>> shortage(UUID tenant,TenantPrincipal actor,UUID institution,UUID classId,UUID programId){
+  UUID department=programId==null?null:jdbc.query("SELECT department_id FROM app.program WHERE tenant_id=? AND institution_id=? AND program_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,programId);
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,department);
+  if(classId!=null&&programId!=null)throw new BusinessRuleViolationException("ATTENDANCE_SHORTAGE_SCOPE_INVALID","Choose either a school class or a college program, not both.");
+  return jdbc.queryForList("""
+   SELECT p.full_name,p.student_code,p.admission_id,sec.section_name,
+          sc.class_name,pr.program_name,sem.label AS semester_label,
+          eligibility.attendance_percentage,eligibility.threshold_percentage
+     FROM app.student_enrollment e
+     JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
+     JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id AND sec.section_id=e.section_id
+     LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+     LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+     LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+     LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+     CROSS JOIN LATERAL app.fn_attendance_exam_eligibility(?,?,e.enrollment_id) eligibility
+    WHERE e.tenant_id=? AND e.institution_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+      AND p.status='ACTIVE' AND NOT eligibility.eligible
+      AND (?::uuid IS NULL OR sec.class_id=?::uuid)
+      AND (?::uuid IS NULL OR pr.program_id=?::uuid)
+    ORDER BY COALESCE(sc.class_name,pr.program_name),sec.section_name,p.full_name
+   """,tenant,institution,tenant,institution,classId,classId,programId,programId);
+ }
+ @Transactional(readOnly=true) public String shortageCsv(UUID tenant,TenantPrincipal actor,UUID institution,UUID classId,UUID programId){
+  List<Map<String,Object>> rows=shortage(tenant,actor,institution,classId,programId);
+  StringBuilder csv=new StringBuilder("Student name,Admission number,Student code,Class or Program,Section or Semester,Attendance percentage,Required threshold\n");
+  for(Map<String,Object> row:rows){
+   csv.append(csv(row.get("full_name"))).append(',').append(csv(row.get("admission_id"))).append(',')
+    .append(csv(row.get("student_code"))).append(',').append(csv(row.get("class_name")!=null?row.get("class_name"):row.get("program_name"))).append(',')
+    .append(csv(row.get("section_name")!=null?row.get("section_name"):row.get("semester_label"))).append(',')
+    .append(csv(row.get("attendance_percentage"))).append(',').append(csv(row.get("threshold_percentage"))).append('\n');
+  }
+  return csv.toString();
+ }
+ private static String csv(Object value){String s=value==null?"":String.valueOf(value);return "\""+s.replace("\"","\"\"")+"\"";}
  @Transactional(readOnly=true) public Map<String,Object> threshold(UUID tenant,TenantPrincipal actor,UUID institution,UUID department){
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,department);
   try{return jdbc.queryForMap("""

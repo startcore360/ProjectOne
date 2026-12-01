@@ -328,7 +328,7 @@ instructions being carried out. No code was written or modified as part of this 
   - Automated face matching or any face recognition.
   - Any way to bypass the geofence or the accuracy limit.
 - **Why:** the photo plus a person's review discourages proxy check-ins. The geofence stops check-ins from home. Keeping liveness weak but honest, and sending doubtful cases to a person, avoids wrongly marking a real staff member absent. Not using face matching avoids storing face templates (biometric data) at all.
-- **New action codes (V4.1, `sql/76`, `sql/78`):**
+- **New action codes (V4.1, `sql/76`, `sql/113`):**
   - `STAFF_ATTENDANCE_CHECKIN_SUBMIT` — every staff role (`ref.standard_role.is_staff`). Personal action.
   - `STAFF_ATTENDANCE_CHECKIN_REVIEW` — College and School Principal, HOD, Management, Governing Body Approver. Approval action.
   - `STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE` — College and School Principal.
@@ -336,7 +336,7 @@ instructions being carried out. No code was written or modified as part of this 
   - These add four rows to `ref.action_catalog`, beyond the 280 counted under MFA-01.
 - **Related fixes made while building it:**
   - **HOD department scope in the shared approval engine.** An HOD holds a department-level role. The engine used to check every approver at institution level, so an HOD's approval never matched and was always denied. New `approval/ApprovalScopeResolver` now checks an HOD at the department of the request (from the requester's active staff assignment) and checks everyone else at institution level as before. It covers staff leave and staff check-in requests. **Side effect:** HOD steps on college faculty leave requests now work too; before, they were always denied. If the department cannot be worked out for certain, it fails closed (HOD denied, as before).
-  - **Migration 77 restores the `ADMISSION_DOCUMENT` upload type.** Migration 63 added it to `ck_file_object_purpose`, but 66 and 72 later rewrote the list without it, so admission uploads were refused by the database. `sql/77_v41_file_purpose_reconcile.sql` adds back every value `FilePurpose.java` can write, without restating the list, and records what it added so its rollback removes only that.
+  - **Migration 112 restores the `ADMISSION_DOCUMENT` upload type.** Migration 63 added it to `ck_file_object_purpose`, but 66 and 72 later rewrote the list without it, so admission uploads were refused by the database. `sql/77_v41_file_purpose_reconcile.sql` adds back every value `FilePurpose.java` can write, without restating the list, and records what it added so its rollback removes only that.
 - **Implementation:**
   - Database: `sql/76_v41_staff_attendance_checkin.sql` (tables `app.institution_attendance_location`, `app.staff_attendance_checkin`, `app.staff_reference_photo`; trigger `fn_checkin_capture_guard`; one-per-day index; approval process `STAFF_ATTENDANCE_REVIEW`), `sql/77_v41_file_purpose_reconcile.sql`, `sql/78_v41_staff_checkin_consent_and_retention.sql` (table `app.staff_checkin_consent`; photo purge columns; the guard's one allowed purge change), each with `r` (rollback) and `t` (tests) files.
   - Backend: `api/.../attendance/staffcheckin/` (controllers, `StaffCheckInService`, `StaffCheckinApproverResolver`, `BasicLivenessVerifier`, day-end and retention jobs), `approval/ApprovalScopeResolver`, and changes in `ApprovalInboxService`, `files/JdbcFileAccessPolicy`, `files/FileService`.
@@ -351,5 +351,15 @@ instructions being carried out. No code was written or modified as part of this 
   - **Day-end escalation happens once.** A `CHECK_IN_ONLY` record that the next level also leaves alone stays with that level; it is not escalated again.
   - **`app.staff_reference_photo` is unused.** It was created in 76 for an enrolment photo. This feature does not collect one, because there is no face matching.
   - **One SQL column comment is out of date.** The 76 comment on `staff_attendance_checkin.status` says outside-geofence check-ins become `PROVISIONAL`. The code hard-blocks them instead. 76 is committed history, so a later migration should correct the comment.
-  - **Not yet verified on a live dev stack or in a real browser.** Backend unit tests, frontend tests and SQL tests (`76t`, `77t`, `78t`) were written and reported passing by the build sessions. The `*IT` tests, real RLS, real camera, real GPS on phone and laptop, and the scheduled jobs against a real database still need a manual pass.
+  - **Not yet verified on a live dev stack or in a real browser.** Backend unit tests, frontend tests and SQL tests (`76t`, `112t`, `113t`) were written and reported passing by the build sessions. The `*IT` tests, real RLS, real camera, real GPS on phone and laptop, and the scheduled jobs against a real database still need a manual pass.
 - **Status:** Approved. Implemented (backend, frontend, SQL). Migration 76 is committed; the rest is not committed yet. Live-stack and browser verification pending.
+
+## Decisions in this round — 2026-11-29
+
+### TPA-08 — OD-20: Rooms are first-class institution entities
+
+- **Decision (Product Owner, 2026-11-29):** implement `app.room` as a real institution-scoped entity with a name, kind (`CLASSROOM`, `LAB`, `GROUND`, `HALL`, `OTHER`), optional capacity, and `ACTIVE` / `INACTIVE` status.
+- **Timetable compatibility:** add nullable `app.timetable_slot.room_id` with a tenant-and-institution-scoped foreign key. Keep `room_label` unchanged and do not rewrite legacy timetable rows.
+- **Subject classification approved with C2:** add `app.subject.category` with `COMPULSORY`, `OPTIONAL`, and `LANGUAGE`. Backfill existing elective subjects as `OPTIONAL` and all other existing subjects as `COMPULSORY`; preserve `is_elective` and enforce consistency.
+- **Decision number:** TPA-08 (next free Tenant/Product Admin decision number); closes OD-20.
+- **Status:** **Decided, implemented in C2** (database migration 80 and application integration).

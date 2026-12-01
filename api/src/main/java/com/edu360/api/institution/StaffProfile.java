@@ -38,6 +38,14 @@ public class StaffProfile {
     private UUID photoFileId;
     @Column(name = "employment_status", nullable = false)
     private String employmentStatus = "ACTIVE";
+    @Column(name = "employment_type")
+    private String employmentType;
+    @Column(name = "staff_category")
+    private String staffCategory;
+    @Column(name = "qualification")
+    private String qualification;
+    @Column(name = "experience_years", precision = 4, scale = 1)
+    private java.math.BigDecimal experienceYears;
     @Column(name = "joined_on")
     private LocalDate joinedOn;
     @Column(name = "left_on")

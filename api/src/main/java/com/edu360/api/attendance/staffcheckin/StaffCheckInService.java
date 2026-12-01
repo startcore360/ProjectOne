@@ -89,16 +89,16 @@ import com.edu360.api.tenant.TenantContext;
  *
  * CAPTURE COLUMNS ARE NEVER REWRITTEN: they are mapped updatable=false and guarded by
  * app.fn_checkin_capture_guard. The one exception is the retention purge of the selfie link
- * (sql/78, StaffCheckinRetentionService).
+ * (sql/113, StaffCheckinRetentionService).
  *
- * CONSENT (sql/78): a submit is refused (CHECKIN_CONSENT_REQUIRED) unless the staff member has
+ * CONSENT (sql/113): a submit is refused (CHECKIN_CONSENT_REQUIRED) unless the staff member has
  * consent on record for CONSENT_TEXT_VERSION at their check-in institution (app.staff_checkin_consent).
  *
  * BLOCKED REVIEWS: startBlockedReviews starts them once an approver for the Principal is set
  * (settings save and the hourly job), for PROVISIONAL and CHECK_IN_ONLY rows alike.
  */
 @Service
-public class StaffCheckInService {
+public class StaffCheckInService implements AttendanceVerifier {
 
     public static final String PROCESS_CODE = "STAFF_ATTENDANCE_REVIEW";
     public static final String SUBJECT_TYPE = "STAFF_ATTENDANCE_CHECKIN";
@@ -117,7 +117,7 @@ public class StaffCheckInService {
     /**
      * The consent text the staff member must have accepted before a check-in is accepted. Bump it
      * (and the UI text in checkInPresentation.ts) whenever the wording changes; everyone is asked
-     * again. v2 states the institution's real retention period, which sql/78 now enforces.
+     * again. v2 states the institution's real retention period, which sql/113 now enforces.
      */
     public static final String CONSENT_TEXT_VERSION = "staff-checkin-consent-v2";
     static final String CONSENT_ENTITY_TYPE = "STAFF_CHECKIN_CONSENT";
@@ -157,6 +157,7 @@ public class StaffCheckInService {
     private final StaffCheckinDeniedAttemptAuditor deniedAttempts;
     private final StaffCheckinConsentRepository consents;
     private final StaffCheckinStaffDirectory directory;
+    private com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService;
 
     public StaffCheckInService(PermissionEvaluatorService permissions, LivenessVerifier livenessVerifier,
             StaffProfileRepository staffProfiles, StaffAssignmentRepository staffAssignments,
@@ -184,6 +185,12 @@ public class StaffCheckInService {
         this.approvalRouting = approvalRouting;
         this.approverResolver = approverResolver;
         this.audit = audit;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDailyAttendanceService(
+            com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendanceService) {
+        this.dailyAttendanceService = dailyAttendanceService;
     }
 
     // ------------------------------------------------------------------------------- submit
@@ -223,33 +230,18 @@ public class StaffCheckInService {
                     "Read and accept the check-in notice before checking in.");
         }
 
-        // Hard, never-bypassable blocks: checked before anything is written. Each refusal is
-        // audited as a DENIED_ATTEMPT in its own transaction, so it survives this rollback.
-        if (request.gpsAccuracyMeters().compareTo(BigDecimal.valueOf(location.getGpsAccuracyThresholdMeters())) > 0) {
-            Map<String, Object> facts = new LinkedHashMap<>();
-            facts.put("gps_accuracy_m", request.gpsAccuracyMeters().setScale(0, RoundingMode.HALF_UP).longValue());
-            facts.put("gps_accuracy_threshold_m", location.getGpsAccuracyThresholdMeters());
-            deniedAttempts.recordHardBlock(userId, institutionId, "GPS_ACCURACY_TOO_LOW", facts);
-            throw new BusinessRuleViolationException("GPS_ACCURACY_TOO_LOW",
-                    "Reported GPS accuracy is worse than this institution's threshold of "
-                            + location.getGpsAccuracyThresholdMeters() + " meters. Move to open sky and try again.");
+        // Hard blocks (GPS accuracy, geofence, fresh selfie) now live in verify(), the
+        // AttendanceVerifier port, so QR or biometric verifiers can replace them later.
+        VerificationResult verification = verify(new VerificationRequest(tenantId, institutionId, userId,
+                request.latitude(), request.longitude(), request.gpsAccuracyMeters(),
+                request.photoFileId(), request.livenessFrames()));
+        BigDecimal distanceMeters = verification.distanceMeters();
+        double livenessConfidence = verification.confidence().doubleValue();
+        if (!verification.accepted()) {
+            throw new BusinessRuleViolationException("ATTENDANCE_VERIFICATION_FAILED",
+                    verification.userMessage() == null ? "Attendance verification could not be completed." : verification.userMessage());
         }
-        BigDecimal distanceMeters = haversineMeters(location.getLatitude(), location.getLongitude(),
-                request.latitude(), request.longitude());
-        if (distanceMeters.compareTo(BigDecimal.valueOf(location.getRadiusMeters())) > 0) {
-            Map<String, Object> facts = new LinkedHashMap<>();
-            facts.put("distance_m", distanceMeters.setScale(0, RoundingMode.HALF_UP).longValue());
-            facts.put("radius_m", location.getRadiusMeters());
-            deniedAttempts.recordHardBlock(userId, institutionId, "OUTSIDE_GEOFENCE", facts);
-            throw new BusinessRuleViolationException("OUTSIDE_GEOFENCE",
-                    "Check-in location is outside the institution's configured geofence.");
-        }
-
-        requireFreshOwnSelfie(tenantId, userId, request.photoFileId(), now);
-
-        double rawConfidence = livenessVerifier.scoreLiveness(request.livenessFrames());
-        double livenessConfidence = Double.isNaN(rawConfidence) ? 0.0 : Math.max(0.0, Math.min(1.0, rawConfidence));
-        boolean livenessPassed = livenessConfidence >= LIVENESS_CONFIDENCE_THRESHOLD;
+        boolean livenessPassed = !verification.provisional();
         String status = livenessPassed ? STATUS_PRESENT : STATUS_PROVISIONAL;
 
         UUID checkinId = UUID.randomUUID();
@@ -289,6 +281,9 @@ public class StaffCheckInService {
                 throw new DuplicateResourceException(ALREADY_CHECKED_IN_MESSAGE);
             }
             throw ex;
+        }
+        if (dailyAttendanceService != null && STATUS_PRESENT.equals(status)) {
+            dailyAttendanceService.recordCheckIn(tenantId, institutionId, userId, checkinId, now, userId);
         }
 
         Map<String, Object> newValues = new LinkedHashMap<>();
@@ -355,6 +350,59 @@ public class StaffCheckInService {
                 location == null ? null : location.getRetentionDays(),
                 location == null ? null : location.getTimezone(),
                 location == null ? null : LocalDate.now(StaffCheckinExpiryScheduler.attendanceZone(location.getTimezone())));
+    }
+
+    /** Existing GPS + fresh-selfie + liveness implementation behind the future-proof verifier port. */
+    @Override
+    public VerificationResult verify(VerificationRequest request) {
+        Instant now = Instant.now();
+        InstitutionAttendanceLocation location = locations.findByTenantIdAndInstitutionId(
+                request.tenantId(), request.institutionId())
+                .orElseThrow(() -> new BusinessRuleViolationException("CHECKIN_LOCATION_NOT_CONFIGURED",
+                        "This institution has no self-check-in geofence configured yet."));
+        if (request.gpsAccuracyMeters().compareTo(BigDecimal.valueOf(location.getGpsAccuracyThresholdMeters())) > 0) {
+            Map<String, Object> facts = new LinkedHashMap<>();
+            facts.put("gps_accuracy_m", request.gpsAccuracyMeters().setScale(0, RoundingMode.HALF_UP).longValue());
+            facts.put("gps_accuracy_threshold_m", location.getGpsAccuracyThresholdMeters());
+            deniedAttempts.recordHardBlock(request.staffUserId(), request.institutionId(), "GPS_ACCURACY_TOO_LOW", facts);
+            throw new BusinessRuleViolationException("GPS_ACCURACY_TOO_LOW",
+                    "Reported GPS accuracy is worse than this institution's threshold of "
+                            + location.getGpsAccuracyThresholdMeters() + " meters. Move to open sky and try again.");
+        }
+        BigDecimal distanceMeters = haversineMeters(location.getLatitude(), location.getLongitude(),
+                request.latitude(), request.longitude());
+        if (distanceMeters.compareTo(BigDecimal.valueOf(location.getRadiusMeters())) > 0) {
+            Map<String, Object> facts = new LinkedHashMap<>();
+            facts.put("distance_m", distanceMeters.setScale(0, RoundingMode.HALF_UP).longValue());
+            facts.put("radius_m", location.getRadiusMeters());
+            deniedAttempts.recordHardBlock(request.staffUserId(), request.institutionId(), "OUTSIDE_GEOFENCE", facts);
+            throw new BusinessRuleViolationException("OUTSIDE_GEOFENCE",
+                    "You are outside the institution attendance area. Move inside the marked area and try again.");
+        }
+        requireFreshOwnSelfie(request.tenantId(), request.staffUserId(), request.photoFileId(), now);
+        double raw = livenessVerifier.scoreLiveness(request.livenessFrames());
+        double confidence = Double.isNaN(raw) ? 0.0 : Math.max(0.0, Math.min(1.0, raw));
+        boolean passed = confidence >= LIVENESS_CONFIDENCE_THRESHOLD;
+        return new VerificationResult(true, !passed, passed ? "GPS_PHOTO_VERIFIED" : "LIVENESS_REVIEW_REQUIRED",
+                passed ? "Location and photo verified." : "Photo needs review before attendance is confirmed.",
+                distanceMeters, BigDecimal.valueOf(confidence).setScale(4, RoundingMode.HALF_UP));
+    }
+
+    /** One daily-table check-out; migration-76 capture columns remain untouched. */
+    @Transactional
+    public com.edu360.api.attendance.StaffDailyAttendanceService.CheckOutResult checkOut(
+            UUID tenantId, TenantPrincipal principal) {
+        UUID userId = principal.userAccountId();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, userId);
+        permissions.authorize(actor, SUBMIT_ACTION, permissions.ownScope(actor), RbacTarget.NONE);
+        StaffProfile staff = staffProfiles.findByIdTenantIdAndUserAccountId(tenantId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Staff profile not found"));
+        StaffAssignment assignment = activeAssignment(tenantId, staff.getId().getStaffProfileId());
+        UUID institutionId = assignment.getInstitutionId();
+        if (institutionId == null) throw new BusinessRuleViolationException("STAFF_INSTITUTION_REQUIRED",
+                "A staff institution assignment is required to check out.");
+        if (dailyAttendanceService == null) throw new IllegalStateException("Daily attendance service is unavailable.");
+        return dailyAttendanceService.checkOut(tenantId, institutionId, userId, userId);
     }
 
     // ------------------------------------------------------------------------------- own reads

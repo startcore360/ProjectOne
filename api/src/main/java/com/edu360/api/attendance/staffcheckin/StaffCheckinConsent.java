@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Maps app.staff_checkin_consent (sql/78_v41_staff_checkin_consent_and_retention.sql): the consent a
+ * Maps app.staff_checkin_consent (sql/113_v41_staff_checkin_consent_and_retention.sql): the consent a
  * staff member gave, per institution and consent text version, before self-check-in collects their
  * photo and location. Append-only: insert once, never updated (fn_checkin_consent_guard, and edu_app
  * holds no UPDATE/DELETE privilege). A new consent text version is a new row.

@@ -19,6 +19,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.edu360.api.files.FileObject;
+import com.edu360.api.files.FileObjectId;
+import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
@@ -38,15 +42,20 @@ public class IdCardService {
     private final IdCardRenderer renderer;
     private final ObjectMapper mapper;
     private final String signingSecret;
+    private final FileObjectRepository fileObjects;
+    private final LocalFileStorage fileStorage;
 
     public IdCardService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             AuditLogService audit, IdCardRenderer renderer, ObjectMapper mapper,
+            FileObjectRepository fileObjects, LocalFileStorage fileStorage,
             @Value("${edu360.documents.signing-secret:}") String signingSecret) {
         this.jdbc = jdbc;
         this.permissions = permissions;
         this.audit = audit;
         this.renderer = renderer;
         this.mapper = mapper;
+        this.fileObjects = fileObjects;
+        this.fileStorage = fileStorage;
         this.signingSecret = signingSecret;
     }
 
@@ -57,6 +66,8 @@ public class IdCardService {
             String fullName, String profileCode, String institutionName, String layout, String fieldsConfigJson) { }
     public record Replacement(UUID replacementId, UUID originalIssuanceId, String reason,
             String status, UUID replacementIssuanceId) { }
+    public record PublicVerification(boolean valid,String verificationStatus,String cardholderName,
+            String institutionName,String cardNumber,LocalDate issueDate,LocalDate expiryDate) { }
     private record Profile(UUID userId, UUID institutionId, UUID studentProfileId,
             UUID staffProfileId, String fullName, String profileCode) { }
 
@@ -141,6 +152,64 @@ public class IdCardService {
         return createIssuance(principal, institutionId, profile, templateId, expiryDate, "ID_CARD_ISSUE");
     }
 
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> scopeOptions(TenantPrincipal principal,UUID institutionId,String scopeType) {
+        authorize(principal,institutionId,"ID_CARD_ISSUE",RbacTarget.NONE);
+        String sql=switch(scopeType==null?"":scopeType) {
+            case "CLASS" -> "SELECT class_id AS value,class_name AS label FROM app.school_class WHERE tenant_id=? AND institution_id=? ORDER BY class_name";
+            case "SECTION" -> "SELECT section_id AS value,section_name AS label FROM app.section WHERE tenant_id=? AND institution_id=? ORDER BY section_name";
+            case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? ORDER BY program_name";
+            case "SEMESTER" -> "SELECT semester_id AS value,label FROM app.semester WHERE tenant_id=? AND institution_id=? ORDER BY label";
+            default -> throw new BusinessRuleViolationException("ID_CARD_BATCH_SCOPE_INVALID","Choose a class, section, program or semester.");
+        };
+        return jdbc.queryForList(sql,principal.tenantId(),institutionId);
+    }
+
+    @Transactional
+    public List<Card> issueBatch(TenantPrincipal principal,UUID institutionId,String scopeType,UUID scopeId,
+            UUID templateId,LocalDate expiryDate) {
+        authorize(principal,institutionId,"ID_CARD_ISSUE",RbacTarget.NONE);
+        if(scopeId==null||!List.of("CLASS","SECTION","PROGRAM","SEMESTER").contains(scopeType))
+            throw new BusinessRuleViolationException("ID_CARD_BATCH_SCOPE_INVALID","Choose a class, section, program or semester.");
+        String predicate=switch(scopeType) {
+            case "CLASS" -> "sec.class_id=?";
+            case "SECTION" -> "sec.section_id=?";
+            case "PROGRAM" -> "pr.program_id=?";
+            case "SEMESTER" -> "sem.semester_id=?";
+            default -> throw new BusinessRuleViolationException("ID_CARD_BATCH_SCOPE_INVALID","Choose a supported academic group.");
+        };
+        List<UUID> profileIds=jdbc.query("""
+            SELECT DISTINCT sp.student_profile_id
+              FROM app.student_profile sp
+              JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id
+                AND se.student_profile_id=sp.student_profile_id AND se.institution_id=sp.institution_id
+                AND se.outcome='IN_PROGRESS'
+              JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id
+                AND sec.section_id=se.section_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id
+                AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id
+                AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id
+                AND pr.program_id=py.program_id
+             WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
+               AND sp.user_account_id IS NOT NULL AND """+predicate+"""
+               AND NOT EXISTS(SELECT 1 FROM app.id_card_issuance i
+                 WHERE i.tenant_id=sp.tenant_id AND i.institution_id=sp.institution_id
+                   AND i.user_id=sp.user_account_id AND i.status='ACTIVE')
+             ORDER BY sp.student_profile_id LIMIT 101
+            """,(rs,n)->rs.getObject(1,UUID.class),principal.tenantId(),institutionId,scopeId);
+        if(profileIds.isEmpty()) throw new BusinessRuleViolationException("ID_CARD_BATCH_EMPTY","No eligible students without an active card were found in this academic group.");
+        if(profileIds.size()>100) throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT","This batch contains more than 100 eligible students. Choose a smaller Class, Section, Program or Semester group and submit the remaining group separately.");
+        List<Card> issued=profileIds.stream().map(id->{
+            Profile person=profile(principal.tenantId(),institutionId,"STUDENT",id);
+            return createIssuance(principal,institutionId,person,templateId,expiryDate,"ID_CARD_ISSUE");
+        }).toList();
+        audit.record(new AuditEntry(AuditEventType.EXPORT,"ID_CARD_ISSUE","ID_CARD_ISSUANCE",
+            issued.getFirst().issuanceId(),institutionId,null,Map.of("batchCount",issued.size(),"scopeType",scopeType),issued.size(),"P","SUCCESS"));
+        return issued;
+    }
+
     @Transactional
     public List<Card> cards(TenantPrincipal principal, UUID institutionId) {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
@@ -202,6 +271,31 @@ public class IdCardService {
                 "ID_CARD_REPLACEMENT", id, original.institutionId(), null,
                 Map.of("originalIssuanceId", issuanceId.toString()), 1, "P", "SUCCESS"));
         return new Replacement(id, issuanceId, reason.trim(), "REQUESTED", null);
+    }
+
+    @Transactional
+    public Replacement requestReplacementByReceiptNumber(TenantPrincipal principal,UUID issuanceId,
+            String reason,String receiptNumber) {
+        Card original=card(principal.tenantId(),issuanceId);
+        if(receiptNumber==null||receiptNumber.isBlank()||receiptNumber.length()>80)
+            throw new BusinessRuleViolationException("REPLACEMENT_FEE_RECEIPT_REQUIRED","Enter the receipt number shown on the paid replacement receipt.");
+        UUID receiptId=jdbc.query("""
+            SELECT r.receipt_id
+              FROM app.receipt r
+              JOIN app.payment p ON p.tenant_id=r.tenant_id AND p.payment_id=r.payment_id
+              JOIN app.payment_allocation pa ON pa.tenant_id=p.tenant_id AND pa.payment_id=p.payment_id
+              JOIN app.student_installment si ON si.tenant_id=pa.tenant_id AND si.student_installment_id=pa.student_installment_id
+              JOIN app.student_fee_account sfa ON sfa.tenant_id=si.tenant_id AND sfa.student_fee_account_id=si.student_fee_account_id
+              JOIN app.student_profile sp ON sp.tenant_id=sfa.tenant_id AND sp.student_profile_id=sfa.student_profile_id
+             WHERE r.tenant_id=? AND r.institution_id=? AND r.receipt_number=? AND r.status='ISSUED'
+               AND p.status='PAID' AND (?::uuid IS NULL OR sp.student_profile_id=?)
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,
+            principal.tenantId(),original.institutionId(),receiptNumber.trim(),
+            "STUDENT".equals(original.subjectType())?original.profileId():null,
+            "STUDENT".equals(original.subjectType())?original.profileId():null);
+        if(receiptId==null) throw new BusinessRuleViolationException("REPLACEMENT_FEE_RECEIPT_INVALID",
+            "No paid, issued receipt matching that number belongs to this cardholder. Check the printed receipt or contact your Admin.");
+        return requestReplacement(principal,issuanceId,reason,receiptId);
     }
 
     @Transactional(readOnly = true)
@@ -328,13 +422,19 @@ public class IdCardService {
                 canExport ? "ID_CARD_EXPORT" : "ID_CARD_REPLACEMENT_REQUEST",
                 "ID_CARD_ISSUANCE", issuanceId, card.institutionId(), null,
                 Map.of("cardNumber", card.cardNumber()), 1, "P", "SUCCESS"));
-        return renderer.toSvg(cardData(card), card.qrToken());
+        return renderer.toSvg(cardData(principal.tenantId(),card), publicVerificationUrl(card.qrToken()));
+    }
+
+    @Transactional
+    public byte[] singlePdf(TenantPrincipal principal,UUID issuanceId) {
+        Card card=card(principal.tenantId(),issuanceId);
+        return batchPdf(principal,card.institutionId(),List.of(issuanceId));
     }
 
     @Transactional
     public byte[] batchPdf(TenantPrincipal principal, UUID institutionId, List<UUID> issuanceIds) {
-        if (issuanceIds == null || issuanceIds.isEmpty() || issuanceIds.size() > 50) {
-            throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT", "Select between 1 and 50 cards for a PDF batch.");
+        if (issuanceIds == null || issuanceIds.isEmpty() || issuanceIds.size() > 500) {
+            throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT", "Select between 1 and 500 cards for a PDF batch.");
         }
         authorize(principal, institutionId, "ID_CARD_EXPORT", RbacTarget.NONE);
         List<Card> cards = issuanceIds.stream().map(id -> card(principal.tenantId(), id)).toList();
@@ -349,8 +449,34 @@ public class IdCardService {
         audit.record(new AuditEntry(AuditEventType.EXPORT, "ID_CARD_EXPORT",
                 "ID_CARD_ISSUANCE", cards.getFirst().issuanceId(), institutionId, null,
                 Map.of("recordCount", cards.size()), cards.size(), "P", "SUCCESS"));
-        return renderer.toPdf(cards.stream().map(this::cardData).toList(),
-                cards.stream().map(Card::qrToken).toList());
+        return renderer.toPdf(cards.stream().map(card -> cardData(principal.tenantId(),card)).toList(),
+                cards.stream().map(card -> publicVerificationUrl(card.qrToken())).toList());
+    }
+
+    @Transactional(readOnly=true)
+    public PublicVerification verifyPublic(String token) {
+        if(token==null||token.length()<40||token.length()>512||!token.matches("[A-Za-z0-9_.-]+")
+                ||signingSecret==null||signingSecret.length()<32) return null;
+        try {
+            String[] parts=token.split("\\.",-1);
+            if(parts.length!=2) return null;
+            byte[] payloadBytes=Base64.getUrlDecoder().decode(parts[0]);
+            byte[] supplied=Base64.getUrlDecoder().decode(parts[1]);
+            Mac mac=Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(signingSecret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+            if(!MessageDigest.isEqual(mac.doFinal(payloadBytes),supplied)) return null;
+            String[] payload=new String(payloadBytes,StandardCharsets.UTF_8).split("\\|",-1);
+            if(payload.length!=8) return null;
+            UUID.fromString(payload[0]); UUID.fromString(payload[1]); UUID.fromString(payload[3]); UUID.fromString(payload[4]);
+            return jdbc.query("""
+                SELECT is_valid,verification_status,cardholder_name,institution_name,card_number,issue_date,expiry_date
+                  FROM app.fn_public_id_card_verify(?::char(64))
+                """,rs->rs.next()?new PublicVerification(rs.getBoolean(1),rs.getString(2),rs.getString(3),
+                    rs.getString(4),rs.getString(5),rs.getObject(6,LocalDate.class),rs.getObject(7,LocalDate.class)):null,
+                sha256(token));
+        } catch(Exception ignored) {
+            return null;
+        }
     }
 
     private void verifyReplacementFeeReceipt(UUID tenantId, UUID institutionId,
@@ -499,16 +625,44 @@ public class IdCardService {
                 rs -> rs.next() ? rs.getString(1) : "", tenantId, institutionId);
     }
 
-    private IdCardRenderer.CardData cardData(Card card) {
+    private IdCardRenderer.CardData cardData(UUID tenantId,Card card) {
         return new IdCardRenderer.CardData(card.cardNumber(), card.fullName(), card.profileCode(),
                 card.institutionName(), card.issueDate().toString(),
-                card.expiryDate() == null ? null : card.expiryDate().toString(), card.layout(), card.fieldsConfigJson());
+                card.expiryDate() == null ? null : card.expiryDate().toString(), card.layout(),
+                card.fieldsConfigJson(),photoDataUri(tenantId,card));
+    }
+
+    private String photoDataUri(UUID tenantId,Card card) {
+        UUID photoFileId=jdbc.query("""
+            SELECT photo_file_id FROM app.student_profile
+             WHERE ?='STUDENT' AND tenant_id=? AND institution_id=? AND student_profile_id=?
+            UNION ALL
+            SELECT photo_file_id FROM app.staff_profile
+             WHERE ?='STAFF' AND tenant_id=? AND staff_profile_id=?
+            LIMIT 1
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,
+            card.subjectType(),tenantId,card.institutionId(),card.profileId(),
+            card.subjectType(),tenantId,card.profileId());
+        FileObject photo=null;
+        if(photoFileId!=null) photo=fileObjects.findById(new FileObjectId(tenantId,photoFileId)).orElse(null);
+        if(photo==null) photo=fileObjects.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+                tenantId,card.userId(),"PROFILE_PHOTO","ACTIVE","CLEAN").orElse(null);
+        if(photo==null||!"ACTIVE".equals(photo.getStatus())||!"CLEAN".equals(photo.getScanStatus())
+                || !"PROFILE_PHOTO".equals(photo.getPurpose())
+                || (photo.getInstitutionId()!=null&&!card.institutionId().equals(photo.getInstitutionId()))
+                || !java.util.Set.of("image/jpeg","image/png").contains(photo.getContentType())) return null;
+        byte[] bytes=fileStorage.read(photo.getStorageKey());
+        return "data:"+photo.getContentType()+";base64,"+Base64.getEncoder().encodeToString(bytes);
     }
 
     private void authorize(TenantPrincipal principal, UUID institutionId, String action, RbacTarget target) {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
         RbacScope scope = permissions.targetScope(caller, institutionId, null);
         permissions.authorize(caller, action, scope, target);
+    }
+
+    private String publicVerificationUrl(String token) {
+        return "/api/public/id-cards/verify/" + token;
     }
 
     private String qrToken(UUID tenantId, UUID institutionId, UUID profileId, String subjectType,

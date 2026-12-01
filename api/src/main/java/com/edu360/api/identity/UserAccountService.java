@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -17,6 +18,7 @@ import com.edu360.api.config.keycloak.KeycloakProvisioningException;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.DuplicateResourceException;
 import com.edu360.api.platform.PlanRepository;
+import com.edu360.api.notifications.email.NotificationEmailPort;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
@@ -59,11 +61,31 @@ public class UserAccountService {
     private final RoleAssignmentService roleAssignmentService;
     private final AuditLogService auditLogService;
 
+    @Autowired(required = false)
+    private NotificationEmailPort notificationEmailPort;
+
+
     /**
      * Creates a new user account with Keycloak credentials and optional initial role (USER_CREATE).
      */
     @Transactional
     public CreateUserResponse createUser(RbacPrincipal principal, CreateUserRequest request) {
+        return createUserInternal(principal, request, false, "USER_CREATE");
+    }
+
+    @Transactional
+    public CreateUserResponse createUserWithWelcomeEmail(RbacPrincipal principal, CreateUserRequest request) {
+        return createUserInternal(principal, request, true, "USER_CREATE");
+    }
+
+    /** Creates a guardian account within a validated student-family bulk import. */
+    @Transactional
+    public CreateUserResponse createUserForBulkImport(RbacPrincipal principal, CreateUserRequest request) {
+        return createUserInternal(principal, request, false, "USER_BULK_UPLOAD");
+    }
+
+    private CreateUserResponse createUserInternal(RbacPrincipal principal, CreateUserRequest request,
+            boolean queueWelcomeEmail, String actionCode) {
         Objects.requireNonNull(principal, "principal is required");
         Objects.requireNonNull(request, "request is required");
 
@@ -73,7 +95,7 @@ public class UserAccountService {
         RbacScope actingScope = resolveActingScope(request);
         permissionEvaluatorService.authorize(
                 principal,
-                "USER_CREATE",
+                actionCode,
                 actingScope,
                 RbacTarget.NONE
         );
@@ -202,7 +224,43 @@ public class UserAccountService {
                         + (normalizedEmail != null ? normalizedEmail : userAccountId) + ") in tenant " + tenantId
         );
 
-        return CreateUserResponse.from(savedAccount, tempPassword, assignedRole);
+        if (!queueWelcomeEmail) {
+            return CreateUserResponse.from(savedAccount, tempPassword, assignedRole);
+        }
+
+        boolean emailConfigured = false;
+        try {
+            emailConfigured = notificationEmailPort != null && notificationEmailPort.isConfigured();
+        } catch (RuntimeException providerCheckFailure) {
+            log.warn("Email provider status could not be checked for tenant {}", tenantId);
+        }
+        if (notificationEmailPort != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+            final String welcomeEmail = normalizedEmail;
+            final String welcomeName = savedAccount.getDisplayName();
+            final String welcomeSignInName = normalizedEmail;
+            final UUID welcomeActorId = principal.userAccountId();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() {
+                    String welcomeInstitutionName = "EDU 360";
+                    try {
+                        welcomeInstitutionName = tenantRepository.findById(tenantId)
+                                .map(Tenant::getTenantName).orElse("EDU 360");
+                    } catch (RuntimeException tenantDetailsFailure) {
+                        log.warn("Welcome email tenant name could not be loaded for tenant {}", tenantId);
+                    }
+                    try {
+                        notificationEmailPort.enqueueWelcome(tenantId, welcomeActorId, welcomeEmail,
+                                welcomeName, welcomeInstitutionName, welcomeSignInName);
+                    } catch (RuntimeException emailQueueFailure) {
+                        log.warn("Welcome email could not be queued for user {} in tenant {}", userAccountId, tenantId);
+                    }
+                }
+            });
+        }
+        String emailMessage = emailConfigured
+                ? "Your account was created. A welcome email will be attempted; your Admin will share sign-in details if it does not arrive. Contact EDU 360 support if you need help."
+                : "Email is not set up yet. The person was created. Give them the password shown here, or ask EDU 360 support to switch email on.";
+        return CreateUserResponse.from(savedAccount, tempPassword, assignedRole, emailMessage);
     }
 
     /**

@@ -706,6 +706,7 @@ public class StructureService {
                 .subjectName(request.subjectName().trim())
                 .credits(request.credits())
                 .isElective(request.effectiveIsElective())
+                .category(request.effectiveCategory())
                 .status("ACTIVE")
                 .createdBy(principal.userAccountId())
                 .updatedBy(principal.userAccountId())
@@ -722,7 +723,7 @@ public class StructureService {
                 "0.0.0.0",
                 "Subject '" + code + "' (" + subjId + ") created in institution " + institutionId);
 
-        return new SubjectResponse(subj.getSubjectId(), subj.getInstitutionId(), subj.getSubjectCode(), subj.getSubjectName(), subj.getCredits(), subj.isElective(), subj.getStatus());
+        return new SubjectResponse(subj.getSubjectId(), subj.getInstitutionId(), subj.getSubjectCode(), subj.getSubjectName(), subj.getCredits(), subj.isElective(), subj.getCategory(), subj.getStatus());
     }
 
     @Transactional(readOnly = true)
@@ -731,7 +732,7 @@ public class StructureService {
         if (subjectRepository == null) return List.of();
         return subjectRepository.findByTenantIdAndInstitutionId(principal.tenantId(), institutionId)
                 .stream()
-                .map(s -> new SubjectResponse(s.getSubjectId(), s.getInstitutionId(), s.getSubjectCode(), s.getSubjectName(), s.getCredits(), s.isElective(), s.getStatus()))
+                .map(s -> new SubjectResponse(s.getSubjectId(), s.getInstitutionId(), s.getSubjectCode(), s.getSubjectName(), s.getCredits(), s.isElective(), s.getCategory(), s.getStatus()))
                 .toList();
     }
 

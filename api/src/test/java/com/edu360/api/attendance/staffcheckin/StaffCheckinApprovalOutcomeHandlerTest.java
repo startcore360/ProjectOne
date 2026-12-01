@@ -37,6 +37,7 @@ class StaffCheckinApprovalOutcomeHandlerTest {
     private StaffAttendanceCheckinRepository checkins;
     private ApprovalStepRepository steps;
     private AuditLogService audit;
+    private com.edu360.api.attendance.StaffDailyAttendanceService dailyAttendance;
     private StaffCheckinApprovalOutcomeHandler handler;
     private ApprovalRequest request;
 
@@ -45,7 +46,8 @@ class StaffCheckinApprovalOutcomeHandlerTest {
         checkins = mock(StaffAttendanceCheckinRepository.class);
         steps = mock(ApprovalStepRepository.class);
         audit = mock(AuditLogService.class);
-        handler = new StaffCheckinApprovalOutcomeHandler(checkins, steps, audit);
+        dailyAttendance = mock(com.edu360.api.attendance.StaffDailyAttendanceService.class);
+        handler = new StaffCheckinApprovalOutcomeHandler(checkins, steps, audit, dailyAttendance);
         request = ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, approvalId))
                 .processCode("STAFF_ATTENDANCE_REVIEW").subjectType("STAFF_ATTENDANCE_CHECKIN")
                 .subjectId(checkinId).currentStepNo((short) 1).build();
@@ -84,6 +86,8 @@ class StaffCheckinApprovalOutcomeHandlerTest {
         assertThat(row.getStatus()).isEqualTo("PRESENT");
         assertThat(row.getReviewedBy()).isEqualTo(reviewer);
         assertThat(row.getReviewedAt()).isNotNull();
+        verify(dailyAttendance).recordCheckIn(tenantId,row.getInstitutionId(),row.getStaffUserId(),
+                checkinId,row.getCapturedAt(),reviewer);
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
         verify(audit).record(entry.capture());
         assertThat(entry.getValue().eventType()).isEqualTo(AuditEventType.STAFF_ATTENDANCE_CHECKIN_APPROVED);

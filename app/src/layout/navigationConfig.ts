@@ -36,6 +36,7 @@ export const GROUP = {
   academics: "Academics",
   admissions: "Admissions",
   finance: "Fees & documents",
+  payroll: "Payroll",
   communication: "Communication",
   setup: "Setup",
   governance: "Governance",
@@ -59,6 +60,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   // People
   T({ label: "Students", to: "/tenants/students", icon: "users", important: true, group: GROUP.people, anyOf: ["STUDENT_SEARCH"] }),
   T({ label: "Staff", to: "/university/staff", icon: "users", important: false, group: GROUP.people, anyOf: A.staffRecords }),
+  T({ label: "Salary & payroll", to: "/university/payroll", icon: "wallet", important: false, group: GROUP.payroll, anyOf: A.payroll }),
   T({ label: "Users & roles", to: "/university/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users }),
   T({ label: "Roles & permissions", to: "/university/roles", icon: "shield", important: false, group: GROUP.people, anyOf: A.roles }),
   T({ label: "Missing roles", to: "/university/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
@@ -76,6 +78,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Marks entry", to: "/academic/marks", icon: "edit", important: false, group: GROUP.academics, anyOf: A.marks }),
   T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.academics, anyOf: A.reportCards }),
   T({ label: "Academic governance", to: "/university/setup/academic-governance", icon: "book", important: false, group: GROUP.academics, anyOf: A.academicGovernance, levels: ["university", "college"] }),
+  T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.academics, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),
 
   // Admissions
   T({ label: "Applicant portal", to: "/admissions/apply", icon: "file-text", important: true, group: GROUP.admissions, anyOf: A.applicantPortal }),
@@ -122,6 +125,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
 /** Self-service and sessions: personal, always shown to a tenant user, never permission-gated. */
 export const personalNavigation: NavItem[] = [
   { label: "Self-service", to: "/self-service", icon: "user", important: false, group: GROUP.mySpace },
+  { label: "My payslips", to: "/self-service/payslips", icon: "file-text", important: false, group: GROUP.mySpace, anyOf: ["SELF_SERVICE_VIEW"] },
   { label: "My sessions", to: "/sessions", icon: "clock", important: false, group: GROUP.mySpace },
 ];
 

@@ -40,6 +40,15 @@ public class StaffCheckInController {
         return ResponseEntity.status(201).body(service.submit(tenantId, principal, request));
     }
 
+    @PostMapping({"/v1/tenants/{tenantId}/me/attendance-checkouts",
+            "/api/tenants/{tenantId}/me/attendance-checkouts"})
+    @Operation(summary = "Check out for the current School day")
+    public ResponseEntity<com.edu360.api.attendance.StaffDailyAttendanceService.CheckOutResult> checkOut(
+            @PathVariable UUID tenantId, Authentication authentication) {
+        TenantPrincipal principal = extractPrincipal(authentication, tenantId);
+        return ResponseEntity.ok(service.checkOut(tenantId, principal));
+    }
+
     @GetMapping({"/v1/tenants/{tenantId}/me/attendance-checkins", "/api/tenants/{tenantId}/me/attendance-checkins"})
     @Operation(summary = "List the current user's own check-in history")
     public ResponseEntity<List<CheckInStatusResponse>> ownHistory(

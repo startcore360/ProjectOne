@@ -97,7 +97,7 @@ public class DispatchWorker {
     private void markSent(DispatchMessage message,String providerId) {
         transaction.executeWithoutResult(status -> {
             jdbc.update("""
-                UPDATE app.message_dispatch SET status='SENT',sent_at=now(),claimed_at=NULL,carrier_message_id=?
+                UPDATE app.message_dispatch SET status='SENT',provider_state='ACCEPTED',sent_at=now(),claimed_at=NULL,carrier_message_id=?
                  WHERE id=? AND tenant_id=? AND status='PROCESSING'
                 """,providerId,message.dispatchId(),message.tenantId());
             jdbc.update("UPDATE app.message_dispatch SET status='CANCELLED' WHERE tenant_id=? AND campaign_id=? AND status='WAITING'",
@@ -109,7 +109,7 @@ public class DispatchWorker {
     private void markFailed(DispatchMessage message,String reason) {
         transaction.executeWithoutResult(status -> {
             jdbc.update("""
-                UPDATE app.message_dispatch SET status='FAILED',failure_reason=?,claimed_at=NULL
+                UPDATE app.message_dispatch SET status='FAILED',provider_state='FAILED',failure_reason=?,claimed_at=NULL
                  WHERE id=? AND tenant_id=? AND status='PROCESSING'
                 """,reason,message.dispatchId(),message.tenantId());
             List<Map<String,Object>> next=jdbc.queryForList("""

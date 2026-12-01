@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import com.edu360.api.approval.ApprovalInboxService;
 import com.edu360.api.approval.ApprovalRequest;
 import com.edu360.api.approval.ApprovalRequestRepository;
 import com.edu360.api.approval.ApprovalRouting;
@@ -20,6 +21,8 @@ import com.edu360.api.rbac.RbacTarget;
 import org.springframework.stereotype.Component;
 
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.community.CommunityAudienceResolver;
+import com.edu360.api.payroll.PayrollOwnerAccessGuard;
 
 /**
  * Resolves the owning domain row before FileService performs the matching action/scope check.
@@ -186,6 +189,9 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
     @Autowired(required = false)
     private PermissionEvaluatorService permissions;
 
+    @Autowired(required = false)
+    private PayrollOwnerAccessGuard payrollOwnerAccess;
+
     // Optional like `permissions`: used only to recognise the routed approver of a check-in selfie.
     @Autowired(required = false)
     private ApprovalRouting approvalRouting;
@@ -216,6 +222,8 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
             case ASSIGNMENT_SUBMISSION -> exists(ASSIGNMENT_SUBMISSION, tenantId, fileId, userId, userId, userId);
             case SYLLABUS -> exists(SYLLABUS, tenantId, fileId);
             case STAFF_DOCUMENT -> exists(STAFF_DOCUMENT, tenantId, fileId);
+            case PAYSLIP -> canViewPayslip(file, principal);
+            case LEAVE_DOCUMENT -> canViewLeaveDocument(file, principal);
             case ATTENDANCE_UPLOAD -> exists(ATTENDANCE_UPLOAD, tenantId, fileId);
             case ATTENDANCE_MEDICAL_EXEMPTION -> exists(MEDICAL_EXEMPTION, tenantId, fileId, userId, userId)
                     || canViewMedicalExemption(file, principal);
@@ -239,6 +247,7 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
                     )
                     """, tenantId, fileId, file.getInstitutionId());
             case STAFF_ATTENDANCE_SELFIE -> canViewAttendanceSelfie(file, principal);
+            case COMMUNITY_MEDIA -> canAccessCommunityMedia(file, principal);
         };
     }
 
@@ -254,6 +263,142 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
      * check-in (including one whose link the retention purge cleared) is the owner's alone.
      * Everything else, including the requester's peers, is denied.
      */
+    private boolean canAccessCommunityMedia(FileObject file,TenantPrincipal principal) {
+        if (communityAudiences==null || file.getInstitutionId()==null) return false;
+        java.util.List<CommunityFileLink> links;
+        try {
+            links=jdbc.query("""
+                SELECT p.institution_id,p.author_user_id AS owner_user_id,p.status,p.audience_kind,p.audience_target_id
+                  FROM app.community_post_attachment a
+                  JOIN app.community_post p ON p.tenant_id=a.tenant_id AND p.community_post_id=a.community_post_id
+                 WHERE a.tenant_id=? AND a.file_id=? AND p.institution_id=?
+                   AND NOT EXISTS(SELECT 1 FROM app.community_post_student_tag t
+                     WHERE t.tenant_id=p.tenant_id AND t.community_post_id=p.community_post_id
+                       AND NOT app.fn_community_has_photo_consent(t.tenant_id,p.institution_id,t.student_profile_id,'COMMUNITY'))
+                UNION ALL
+                SELECT e.institution_id,e.proposed_by_user_id AS owner_user_id,e.status,e.audience_kind,e.audience_target_id
+                  FROM app.community_event_gallery_item g
+                  JOIN app.event e ON e.tenant_id=g.tenant_id AND e.community_event_id=g.community_event_id
+                 WHERE g.tenant_id=? AND g.file_id=? AND e.institution_id=?
+                   AND NOT EXISTS(SELECT 1 FROM app.community_event_gallery_student_tag t
+                     WHERE t.tenant_id=e.tenant_id AND t.gallery_item_id=g.gallery_item_id
+                       AND NOT app.fn_community_has_photo_consent(t.tenant_id,e.institution_id,t.student_profile_id,'EVENT_GALLERY'))
+                """,rs->{
+                    java.util.List<CommunityFileLink> rows=new java.util.ArrayList<>();
+                    while(rs.next()) rows.add(new CommunityFileLink(rs.getObject("institution_id",UUID.class),
+                            rs.getObject("owner_user_id",UUID.class),rs.getString("status"),rs.getString("audience_kind"),
+                            rs.getObject("audience_target_id",UUID.class)));
+                    return rows;
+                },principal.tenantId(),file.getId().getFileId(),file.getInstitutionId(),
+                        principal.tenantId(),file.getId().getFileId(),file.getInstitutionId());
+        } catch(org.springframework.dao.DataAccessException ex) { return false; }
+        for(CommunityFileLink link:links) {
+            if(principal.userAccountId().equals(link.ownerUserId())
+                    && java.util.Set.of("DRAFT","PENDING_APPROVAL","PUBLISHED","APPROVED","COMPLETED").contains(link.status())) return true;
+            boolean visible=("PUBLISHED".equals(link.status())||"COMPLETED".equals(link.status()))
+                    && communityAudiences.canSee(new RbacPrincipal(principal.tenantId(),principal.userAccountId()),
+                        link.institutionId(),link.audienceKind(),link.audienceTargetId());
+            if(visible) return true;
+        }
+        return false;
+    }
+
+    private record CommunityFileLink(UUID institutionId,UUID ownerUserId,String status,String audienceKind,UUID audienceTargetId) {}
+
+    private boolean canViewPayslip(FileObject file, TenantPrincipal principal) {
+        PayslipOwner owner;
+        try {
+            owner = jdbc.query("""
+                    SELECT p.institution_id,p.staff_profile_id,sp.user_account_id
+                      FROM app.payroll_payslip p
+                      JOIN app.staff_profile sp ON sp.tenant_id=p.tenant_id
+                       AND sp.staff_profile_id=p.staff_profile_id
+                     WHERE p.tenant_id=? AND p.file_object_id=?
+                    """, rs -> rs.next() ? new PayslipOwner(
+                        rs.getObject("institution_id",UUID.class),
+                        rs.getObject("staff_profile_id",UUID.class),
+                        rs.getObject("user_account_id",UUID.class)) : null,
+                    principal.tenantId(),file.getId().getFileId());
+        } catch (org.springframework.dao.DataAccessException ex) {
+            return false;
+        }
+        if (owner==null || owner.institutionId()==null || owner.staffProfileId()==null) return false;
+        RbacPrincipal caller=new RbacPrincipal(principal.tenantId(),principal.userAccountId());
+        if (principal.userAccountId().equals(owner.staffUserId())) {
+            return permissions != null && permissions.can(caller,"SELF_SERVICE_VIEW",
+                    permissions.targetScope(caller,owner.institutionId(),null),
+                    RbacTarget.of(principal.userAccountId())).allowed();
+        }
+        if (permissions==null) return false;
+        if (permissions.isOwnerPost(caller)) {
+            if (payrollOwnerAccess==null) return false;
+            try {
+                payrollOwnerAccess.authorizeSalaryView(caller,owner.institutionId(),owner.staffProfileId());
+                return true;
+            } catch (RuntimeException denied) {
+                return false;
+            }
+        }
+        return permissions.can(caller,"SALARY_INDIVIDUAL_VIEW",
+                permissions.targetScope(caller,owner.institutionId(),null),
+                RbacTarget.of(owner.staffProfileId())).allowed();
+    }
+
+    private record PayslipOwner(UUID institutionId,UUID staffProfileId,UUID staffUserId) {}
+
+    private boolean canViewLeaveDocument(FileObject file, TenantPrincipal principal) {
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userAccountId();
+        LeaveDocumentLink link;
+        try {
+            link = jdbc.query("""
+                    SELECT requested_by_user_id,institution_id,approval_request_id
+                      FROM app.leave_request
+                     WHERE tenant_id=? AND document_file_id=?
+                     ORDER BY created_at DESC
+                     LIMIT 1
+                    """, rs -> rs.next() ? new LeaveDocumentLink(
+                    rs.getObject("requested_by_user_id", UUID.class),
+                    rs.getObject("institution_id", UUID.class),
+                    rs.getObject("approval_request_id", UUID.class)) : null, tenantId, file.getId().getFileId());
+        } catch (org.springframework.dao.DataAccessException ex) {
+            return false;
+        }
+        if (link == null || userId == null) return false;
+        if (userId.equals(link.requestedByUserId())) return true;
+        if (permissions == null || link.institutionId() == null) return false;
+
+        RbacPrincipal caller = new RbacPrincipal(tenantId, userId);
+        RbacScope institutionScope = permissions.targetScope(caller, link.institutionId(), null);
+        RbacTarget requester = RbacTarget.of(link.requestedByUserId());
+        if (permissions.can(caller, "STAFF_RECORD_VIEW", institutionScope, requester).allowed()
+                || permissions.can(caller, "STAFF_RECORD_MANAGE", institutionScope, requester).allowed()) {
+            return true;
+        }
+        if (link.approvalRequestId() == null || approvalRouting == null || approvalRequests == null
+                || approvalSteps == null || approvalScopeResolver == null) return false;
+        ApprovalRequest request = approvalRequests
+                .findByIdTenantIdAndIdApprovalRequestId(tenantId, link.approvalRequestId()).orElse(null);
+        if (request == null || !"PENDING".equals(request.getStatus())
+                || userId.equals(request.getRequestedByUserId())) return false;
+        ApprovalStep step = approvalSteps
+                .findByIdTenantIdAndApprovalRequestIdAndStepNo(tenantId, link.approvalRequestId(), request.getCurrentStepNo())
+                .filter(current -> "PENDING".equals(current.getDecision())).orElse(null);
+        if (step == null) return false;
+        String activeRole = TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null;
+        ApprovalRouting.Route route = approvalRouting.route(tenantId, userId, activeRole, request, step).orElse(null);
+        if (route == null) return false;
+        UUID checkedUserId = route.via() == ApprovalRouting.Via.DELEGATION ? route.delegatorUserId() : userId;
+        if (checkedUserId == null) return false;
+        RbacPrincipal checked = new RbacPrincipal(tenantId, checkedUserId);
+        String action = ApprovalInboxService.resolveApprovalAction(request, step);
+        return action != null && permissions.can(checked, action,
+                approvalScopeResolver.scopeFor(checked, request), requester).allowed();
+    }
+
+    private record LeaveDocumentLink(UUID requestedByUserId, UUID institutionId, UUID approvalRequestId) {
+    }
+
     private boolean canViewAttendanceSelfie(FileObject file, TenantPrincipal principal) {
         UUID tenantId = principal.tenantId();
         UUID userId = principal.userAccountId();

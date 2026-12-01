@@ -11,6 +11,7 @@ import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,21 +42,28 @@ public class TimetableService {
     @Transactional
     public Map<String,Object> createRoom(UUID tenantId,TenantPrincipal actor,UUID institutionId,String roomNumber,
             String building,int capacity,String roomType) {
-        authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,activeDepartmentScope(tenantId,actor));
+        authorize(tenantId,actor,"STRUCTURE_MANAGE",institutionId,activeDepartmentScope(tenantId,actor));
+        String name = building == null || building.isBlank() ? roomNumber.trim() : roomNumber.trim() + " (" + building.trim() + ")";
+        String kind = switch (roomType) {
+            case "LAB" -> "LAB";
+            case "AUDITORIUM", "LECTURE_HALL" -> "HALL";
+            default -> "CLASSROOM";
+        };
         UUID id=UUID.randomUUID();
         jdbc.update("""
-            INSERT INTO app.room(tenant_id,room_id,institution_id,room_number,building,capacity,room_type,created_by,updated_by)
-            VALUES (?,?,?,?,?,?,?,?,?)
-            """,tenantId,id,institutionId,roomNumber,building,capacity,roomType,actor.userAccountId(),actor.userAccountId());
-        return jdbc.queryForMap("SELECT * FROM app.room WHERE tenant_id=? AND room_id=?",tenantId,id);
+            INSERT INTO app.room(tenant_id,room_id,institution_id,name,kind,capacity,created_by,updated_by)
+            VALUES (?,?,?,?,?,?,?,?)
+            """,tenantId,id,institutionId,name,kind,capacity,actor.userAccountId(),actor.userAccountId());
+        return jdbc.queryForMap("SELECT room_id,name AS room_number,NULL::text AS building,capacity,kind AS room_type,status FROM app.room WHERE tenant_id=? AND room_id=?",tenantId,id);
     }
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> listRooms(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
         authorize(tenantId,actor,"TIMETABLE_VIEW",institutionId,activeDepartmentScope(tenantId,actor));
         return jdbc.queryForList("""
-            SELECT * FROM app.room WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'
-             ORDER BY building,room_number
+            SELECT room_id,name AS room_number,NULL::text AS building,capacity,kind AS room_type,status
+              FROM app.room WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'
+             ORDER BY name
             """,tenantId,institutionId);
     }
 
@@ -73,6 +81,7 @@ public class TimetableService {
         UUID departmentId=sectionId!=null?departmentForSection(tenantId,institutionId,sectionId)
             :departmentForAllocation(tenantId,institutionId,subjectAllocationId);
         authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,departmentId);
+        ensureActiveRoom(tenantId,institutionId,roomId);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.timetable_slot(tenant_id,timetable_slot_id,institution_id,academic_session_id,
@@ -99,6 +108,7 @@ public class TimetableService {
         UUID departmentId=sectionId!=null?departmentForSection(tenantId,institutionId,sectionId)
             :departmentForAllocation(tenantId,institutionId,allocationId);
         authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,departmentId);
+        ensureActiveRoom(tenantId,institutionId,roomId);
         if(!"DRAFT".equals(existing.get("status")))throw new BusinessRuleViolationException("PUBLISHED_SLOT_IMMUTABLE","Only draft timetable slots can be moved. Supersede and republish a published slot.");
         int updated=jdbc.update("""
             UPDATE app.timetable_slot SET day_of_week=?,period_no=?,start_time=?,end_time=?,room_id=?,updated_by=?
@@ -201,16 +211,14 @@ public class TimetableService {
             case "PROFESSOR","ASSOCIATE_PROFESSOR","ASSISTANT_PROFESSOR","SUBJECT_TEACHER" -> {
                 
                 visibilitySql="""
-                  AND EXISTS (SELECT 1 FROM app.staff_profile p WHERE p.tenant_id=ts.tenant_id
-                   AND p.user_account_id=? AND p.staff_profile_id=ts.teacher_id AND p.employment_status='ACTIVE')
+                  AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                 """;
                 params.add(actor.userAccountId());
             }
             case "CLASS_TEACHER" -> {
                 
                 visibilitySql="""
-                  AND (EXISTS (SELECT 1 FROM app.staff_profile p WHERE p.tenant_id=ts.tenant_id
-                    AND p.user_account_id=? AND p.staff_profile_id=ts.teacher_id AND p.employment_status='ACTIVE')
+                  AND ((sp.user_account_id=? AND sp.employment_status='ACTIVE')
                    OR EXISTS (SELECT 1 FROM app.section s WHERE s.tenant_id=ts.tenant_id
                     AND s.institution_id=ts.institution_id AND s.section_id=ts.section_id
                     AND s.class_teacher_user_id=?))
@@ -222,14 +230,17 @@ public class TimetableService {
         String statusFilter=buildView?"AND ts.status IN ('DRAFT','PUBLISHED')":"AND ts.status='PUBLISHED'";
         String sql="""
             SELECT ts.timetable_slot_id,ts.institution_id,ts.academic_session_id,ts.section_id,ts.subject_group_id,
-                   ts.subject_allocation_id,ts.period_no,ts.teacher_id,sp.full_name AS teacher_name,
-                   sa.course_offering_id,ts.room_id,r.room_number,r.building,ts.day_of_week,ts.start_time,ts.end_time,
+                   ts.subject_allocation_id,ts.period_no,staff_sa.staff_profile_id AS teacher_id,sp.full_name AS teacher_name,
+                   sa.course_offering_id,ts.room_id,COALESCE(r.name,ts.room_label) AS room_number,NULL::text AS building,ts.day_of_week,ts.start_time,ts.end_time,
                    ts.is_online,ts.valid_from,ts.valid_to,ts.status,ts.row_version,
                    ml.meeting_link_id,ml.provider,ml.occurrence_date,ml.status AS meeting_status
               FROM app.timetable_slot ts
               JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
                AND sa.subject_allocation_id=ts.subject_allocation_id
-              LEFT JOIN app.staff_profile sp ON sp.tenant_id=ts.tenant_id AND sp.staff_profile_id=ts.teacher_id
+              JOIN app.staff_assignment staff_sa ON staff_sa.tenant_id=sa.tenant_id AND staff_sa.institution_id=sa.institution_id
+               AND staff_sa.staff_assignment_id=sa.staff_assignment_id AND staff_sa.status='ACTIVE'
+               AND CURRENT_DATE BETWEEN staff_sa.effective_from AND COALESCE(staff_sa.effective_to,DATE '9999-12-31')
+              LEFT JOIN app.staff_profile sp ON sp.tenant_id=staff_sa.tenant_id AND sp.staff_profile_id=staff_sa.staff_profile_id
               LEFT JOIN app.room r ON r.tenant_id=ts.tenant_id AND r.institution_id=ts.institution_id AND r.room_id=ts.room_id
               LEFT JOIN LATERAL (
                 SELECT m.meeting_link_id,m.provider,m.occurrence_date,m.status
@@ -247,13 +258,30 @@ public class TimetableService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> listFiltered(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID sectionId,
             UUID subjectGroupId,UUID academicSessionId,UUID teacherId,UUID roomId,LocalDate date,Integer dayOfWeek) {
+        // For teaching roles, discard the browser's teacherId completely. list(...) applies
+        // the authoritative staff_profile.user_account_id predicate using actor.userAccountId().
+        // A client-supplied staff/profile UUID must never select or impersonate another teacher.
+        UUID effectiveTeacherFilter = teacherId;
+        UserRoleAssignment active = permissions.activeAssignment(rbac(tenantId, actor))
+                .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable access."));
+        String roleCode = jdbc.queryForObject(
+                "SELECT role_code FROM app.role_definition WHERE tenant_id=? AND role_definition_id=?",
+                String.class, tenantId, active.getRoleDefinitionId());
+        effectiveTeacherFilter = teacherFilterForRole(roleCode, teacherId);
+        final UUID teacherFilter = effectiveTeacherFilter;
         return list(tenantId,actor,institutionId,sectionId,subjectGroupId,academicSessionId).stream()
-            .filter(row -> teacherId==null || teacherId.equals(row.get("teacher_id")))
+            .filter(row -> teacherFilter==null || teacherFilter.equals(row.get("teacher_id")))
             .filter(row -> roomId==null || roomId.equals(row.get("room_id")))
             .filter(row -> dayOfWeek==null || dayOfWeek.equals(((Number)row.get("day_of_week")).intValue()))
             .filter(row -> date==null || (!date.isBefore(asLocalDate(row.get("valid_from")))
                 && (row.get("valid_to")==null || !date.isAfter(asLocalDate(row.get("valid_to"))))))
             .toList();
+    }
+
+    static UUID teacherFilterForRole(String roleCode, UUID requestedTeacherId) {
+        return Set.of("CLASS_TEACHER", "SUBJECT_TEACHER", "PROFESSOR",
+                "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR").contains(roleCode)
+                ? null : requestedTeacherId;
     }
 
     @Transactional
@@ -341,13 +369,28 @@ public class TimetableService {
 
     private Map<String,Object> slot(UUID tenantId,UUID slotId){
         try{return jdbc.queryForMap("""
-            SELECT ts.*,sp.full_name AS teacher_name,r.room_number,r.building
+            SELECT ts.*,staff_sa.staff_profile_id AS teacher_id,sp.full_name AS teacher_name,COALESCE(r.name,ts.room_label) AS room_number,NULL::text AS building
               FROM app.timetable_slot ts
-              LEFT JOIN app.staff_profile sp ON sp.tenant_id=ts.tenant_id AND sp.staff_profile_id=ts.teacher_id
+              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
+               AND sa.subject_allocation_id=ts.subject_allocation_id
+              LEFT JOIN app.staff_assignment staff_sa ON staff_sa.tenant_id=sa.tenant_id AND staff_sa.institution_id=sa.institution_id
+               AND staff_sa.staff_assignment_id=sa.staff_assignment_id
+              LEFT JOIN app.staff_profile sp ON sp.tenant_id=staff_sa.tenant_id AND sp.staff_profile_id=staff_sa.staff_profile_id
               LEFT JOIN app.room r ON r.tenant_id=ts.tenant_id AND r.institution_id=ts.institution_id AND r.room_id=ts.room_id
              WHERE ts.tenant_id=? AND ts.timetable_slot_id=?
             """,tenantId,slotId);}
         catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Timetable slot not found.");}
+    }
+
+    private void ensureActiveRoom(UUID tenantId, UUID institutionId, UUID roomId) {
+        if (roomId == null) return;
+        Integer count = jdbc.queryForObject(
+            "SELECT count(*) FROM app.room WHERE tenant_id=? AND institution_id=? AND room_id=? AND status='ACTIVE'",
+            Integer.class, tenantId, institutionId, roomId);
+        if (count == null || count != 1) {
+            throw new BusinessRuleViolationException("ROOM_NOT_ACTIVE",
+                "The selected room is inactive or belongs to another institution. Choose an active room in this institution and contact your institution Admin if it should be available.");
+        }
     }
 
     private UUID activeDepartmentScope(UUID tenantId,TenantPrincipal actor){

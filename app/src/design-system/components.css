@@ -4141,3 +4141,224 @@ label.eds-field {
   font-weight: 600;
 }
 label.eds-field > span:first-child { color: var(--color-text); font-size: var(--fs-label); font-weight: 600; }
+/* C17 role portal feeds use only existing design-system colour, spacing and border tokens. */
+.app-dashboard__feed-list{display:grid;gap:0;margin:12px 0 0;padding:0;list-style:none}
+.app-dashboard__feed-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 14px;padding:12px 0;border-top:1px solid var(--color-border-divider);min-width:0}
+.app-dashboard__feed-list li>strong{min-width:0;color:var(--color-text);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);overflow-wrap:anywhere}
+.app-dashboard__feed-list li>span{grid-column:1/-1;color:var(--color-text-muted);font-size:var(--fs-caption);line-height:1.5;overflow-wrap:anywhere}
+.app-dashboard__feed-list .app-action-tile{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:6px 11px;border:1px solid var(--color-border-control);border-radius:var(--radius-md);color:var(--color-text-brand);font-size:var(--fs-caption);font-weight:var(--fw-semibold);text-decoration:none;white-space:nowrap}
+.app-dashboard__feed-list .app-action-tile:hover{border-color:var(--color-text-brand);background:var(--color-bg-subtle)}
+.app-dashboard__extension-slot{min-height:8px}
+@media(max-width:620px){.app-content-grid{grid-template-columns:minmax(0,1fr)}.app-dashboard__feed-list li{grid-template-columns:minmax(0,1fr)}.app-dashboard__feed-list .app-action-tile{justify-self:start}}
+
+
+/* C19 engagement: additive dashboard styling, using existing design-system tokens only. */
+.app-engagement__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+.app-engagement__grid--leadership {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.app-engagement__stat {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.app-engagement__stat > span {
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+  line-height: 1.35;
+}
+.app-engagement__stat > strong {
+  color: var(--color-text);
+  font-size: var(--fs-h2);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.app-engagement__stat > small,
+.app-engagement__muted {
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+}
+.app-engagement__lower {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.app-engagement__lower h3,
+.app-engagement__badge-section h3 {
+  margin-bottom: var(--space-1);
+  font-size: var(--fs-body);
+}
+.app-engagement__ring-wrap {
+  position: relative;
+  width: 8.5rem;
+  max-width: 100%;
+  aspect-ratio: 1;
+  margin: var(--space-2) auto 0;
+}
+.app-engagement__ring {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.app-engagement__ring-track,
+.app-engagement__ring-value {
+  fill: none;
+  stroke-width: 8;
+}
+.app-engagement__ring-track {
+  stroke: var(--color-border);
+}
+.app-engagement__ring-value {
+  stroke: var(--color-text-brand);
+  stroke-linecap: round;
+}
+.app-engagement__ring-copy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+}
+.app-engagement__ring-copy strong {
+  font-size: var(--fs-h2);
+  font-variant-numeric: tabular-nums;
+}
+.app-engagement__ring-copy span {
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+}
+.app-engagement__progress {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.app-engagement__progress-label,
+.app-engagement__class-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-body-xs);
+}
+.app-engagement__track {
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle-strong);
+}
+.app-engagement__track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-text-brand);
+}
+.app-engagement__badge-section {
+  margin-top: var(--space-4);
+}
+.app-engagement__badges {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.app-engagement__badges li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.app-engagement__badge-mark {
+  display: inline-flex;
+  flex: 0 0 1.8rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-brand-soft);
+  color: var(--color-text-brand);
+}
+.app-engagement__badges li span:last-child {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.app-engagement__badges small {
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+}
+.app-engagement__teacher-note {
+  margin-top: var(--space-3);
+  color: var(--color-text-brand);
+}
+.app-engagement__goal-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.app-engagement__goal-editor label {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+}
+.app-engagement__goal-editor input {
+  width: 8rem;
+  min-height: var(--button-height);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-input);
+  color: var(--color-text);
+  font: inherit;
+}
+.app-engagement__goal-editor [role="status"],
+.app-engagement__goal-editor [role="alert"] {
+  flex-basis: 100%;
+  font-size: var(--fs-body-xs);
+}
+.app-engagement__class-list {
+  display: grid;
+  gap: var(--space-3);
+}
+.app-engagement__class-list article {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border-divider);
+}
+.app-engagement__class-heading strong {
+  overflow-wrap: anywhere;
+}
+.app-engagement__class-heading small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+  font-weight: 400;
+}
+.app-engagement__switch-state {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-xs);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-engagement__ring-value,
+  .app-engagement__track > span {
+    transition: stroke-dashoffset 420ms ease, width 420ms ease;
+  }
+}

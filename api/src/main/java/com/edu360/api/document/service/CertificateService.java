@@ -196,6 +196,9 @@ public class CertificateService {
     @Transactional
     public Request approve(TenantPrincipal principal, UUID requestId) {
         RequestRow row = requestRow(principal.tenantId(), requestId);
+        if(principal.userAccountId().equals(row.createdByUserId()))
+            throw new BusinessRuleViolationException("CERTIFICATE_SELF_APPROVAL_FORBIDDEN",
+                    "The person who requested this certificate cannot approve it. Ask another authorised approver.");
         UUID targetUser = studentUser(principal.tenantId(), row.studentId());
         authorize(principal, row.institutionId(), "CERTIFICATE_APPROVE",
                 targetUser == null ? RbacTarget.NONE : RbacTarget.of(targetUser));
@@ -310,8 +313,13 @@ public class CertificateService {
     public String renderIssuance(TenantPrincipal principal, UUID issuanceId) {
         Map<String, Object> row = jdbc.query("""
                 SELECT ci.institution_id,ci.certificate_number,ci.issued_at,ci.revoked_at,
-                       cr.student_id,ct.template_html,ct.type,sp.full_name,sp.program_id,
-                       COALESCE(p.program_name,'Not recorded'),inst.institution_name
+                       cr.student_id,ct.template_html,ct.type,sp.full_name,
+                       inst.institution_name,inst.institution_type,
+                       CASE WHEN inst.institution_type='SCHOOL'
+                            THEN COALESCE(NULLIF(concat_ws(' / ',sc.class_name,sec.section_name),''),'Not recorded')
+                            ELSE COALESCE(NULLIF(concat_ws(' / ',p.program_name,sem.label),''),'Not recorded') END AS academic_group,
+                       CASE WHEN inst.institution_type='SCHOOL' THEN 'Class / Section'
+                            ELSE 'Program / Semester' END AS academic_group_label
                   FROM app.certificate_issuance ci
                   JOIN app.certificate_request cr ON cr.tenant_id=ci.tenant_id
                    AND cr.certificate_request_id=ci.certificate_request_id
@@ -319,20 +327,35 @@ public class CertificateService {
                    AND ct.certificate_template_id=cr.template_id
                   JOIN app.student_profile sp ON sp.tenant_id=cr.tenant_id
                    AND sp.student_profile_id=cr.student_id
-                  LEFT JOIN app.program p ON p.tenant_id=sp.tenant_id AND p.program_id=sp.program_id
                   JOIN app.institution inst ON inst.tenant_id=ci.tenant_id AND inst.institution_id=ci.institution_id
+                  LEFT JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id
+                   AND se.institution_id=sp.institution_id AND se.student_profile_id=sp.student_profile_id
+                   AND se.outcome='IN_PROGRESS'
+                  LEFT JOIN app.section sec ON sec.tenant_id=se.tenant_id
+                   AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id
+                   AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id
+                   AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id
+                   AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
+                  LEFT JOIN app.program p ON p.tenant_id=sp.tenant_id AND p.institution_id=sp.institution_id
+                   AND p.program_id=COALESCE(sp.program_id,py.program_id)
                  WHERE ci.tenant_id=? AND ci.certificate_issuance_id=?
-                """, rs -> rs.next() ? Map.of(
-                "institutionId", rs.getObject(1, UUID.class),
-                "certificateNumber", rs.getString(2),
-                "issuedAt", rs.getObject(3, OffsetDateTime.class),
-                "revoked", rs.getObject(4) != null,
-                "studentId", rs.getObject(5, UUID.class),
-                "templateHtml", rs.getString(6),
-                "type", rs.getString(7),
-                "studentName", rs.getString(8),
-                "programName", rs.getString(10),
-                "institutionName", rs.getString(11)) : null,
+                """, rs -> rs.next() ? Map.ofEntries(
+                Map.entry("institutionId", rs.getObject(1, UUID.class)),
+                Map.entry("certificateNumber", rs.getString(2)),
+                Map.entry("issuedAt", rs.getObject(3, OffsetDateTime.class)),
+                Map.entry("revoked", rs.getObject(4) != null),
+                Map.entry("studentId", rs.getObject(5, UUID.class)),
+                Map.entry("templateHtml", rs.getString(6)),
+                Map.entry("type", rs.getString(7)),
+                Map.entry("studentName", rs.getString(8)),
+                Map.entry("institutionName", rs.getString(9)),
+                Map.entry("institutionType", rs.getString(10)),
+                Map.entry("programName", rs.getString(11)),
+                Map.entry("academicGroup", rs.getString(11)),
+                Map.entry("academicGroupLabel", rs.getString(12))) : null,
                 principal.tenantId(), issuanceId);
         if (row == null) throw new ResourceNotFoundException("Certificate issuance not found.");
         authorize(principal, (UUID) row.get("institutionId"), "CERTIFICATE_PREPARE", RbacTarget.NONE);
@@ -340,6 +363,8 @@ public class CertificateService {
         String html = (String) row.get("templateHtml");
         html = html.replace("{{studentName}}", html((String) row.get("studentName")))
                 .replace("{{programName}}", html((String) row.get("programName")))
+                .replace("{{academicGroup}}", html((String) row.get("academicGroup")))
+                .replace("{{academicGroupLabel}}", html((String) row.get("academicGroupLabel")))
                 .replace("{{certificateNumber}}", html((String) row.get("certificateNumber")))
                 .replace("{{certificateType}}", html((String) row.get("type")))
                 .replace("{{institutionName}}", html((String) row.get("institutionName")))
@@ -362,6 +387,9 @@ public class CertificateService {
     @Transactional
     public void overrideNoDues(TenantPrincipal principal, UUID requestId, String reason) {
         RequestRow row = requestRow(principal.tenantId(), requestId);
+        if(principal.userAccountId().equals(row.createdByUserId()))
+            throw new BusinessRuleViolationException("CERTIFICATE_SELF_OVERRIDE_FORBIDDEN",
+                    "The person who requested this certificate cannot override its No-Dues blocker. Ask another authorised Principal.");
         UUID studentUser = studentUser(principal.tenantId(), row.studentId());
         if (studentUser != null && studentUser.equals(principal.userAccountId())) {
             throw new BusinessRuleViolationException("SELF_OVERRIDE_FORBIDDEN",
@@ -436,18 +464,19 @@ public class CertificateService {
     }
 
     private record RequestRow(UUID institutionId, UUID studentId, UUID templateId, String type,
-            String reason, String status, OffsetDateTime noDuesOverrideAt) { }
+            String reason, String status, OffsetDateTime noDuesOverrideAt,UUID createdByUserId) { }
 
     private RequestRow requestRow(UUID tenantId, UUID requestId) {
         RequestRow row = jdbc.query("""
-                SELECT cr.institution_id,cr.student_id,cr.template_id,ct.type,cr.reason,cr.status,cr.no_dues_override_at
+                SELECT cr.institution_id,cr.student_id,cr.template_id,ct.type,cr.reason,cr.status,cr.no_dues_override_at,cr.created_by
                   FROM app.certificate_request cr
                   JOIN app.certificate_template ct ON ct.tenant_id=cr.tenant_id
                    AND ct.certificate_template_id=cr.template_id
                  WHERE cr.tenant_id=? AND cr.certificate_request_id=?
                 """, rs -> rs.next() ? new RequestRow(rs.getObject(1, UUID.class),
                 rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4),
-                rs.getString(5), rs.getString(6), rs.getObject(7, OffsetDateTime.class)) : null, tenantId, requestId);
+                rs.getString(5), rs.getString(6), rs.getObject(7, OffsetDateTime.class),
+                rs.getObject(8,UUID.class)) : null, tenantId, requestId);
         if (row == null) {
             throw new ResourceNotFoundException("Certificate request " + requestId + " was not found.");
         }

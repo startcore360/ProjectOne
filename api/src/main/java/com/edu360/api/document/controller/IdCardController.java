@@ -33,10 +33,12 @@ public class IdCardController {
             @NotBlank String layout, String backgroundImageRef, String fieldsConfigJson) { }
     public record IssueRequest(@NotNull UUID institutionId, @NotBlank String subjectType,
             @NotNull UUID profileId, @NotNull UUID templateId, LocalDate expiryDate) { }
-    public record ReplacementRequest(@NotBlank @Size(max=1000) String reason, @NotNull UUID feeReceiptId) { }
+    public record ReplacementRequest(@NotBlank @Size(max=1000) String reason, @NotBlank @Size(max=80) String feeReceiptNumber) { }
     public record ReplacementDecision(@NotNull Boolean approve, @NotBlank @Size(max=1000) String note) { }
     public record RevokeRequest(@NotBlank @Size(max=1000) String reason) { }
     public record BatchPrintRequest(@NotNull UUID institutionId, @NotNull List<UUID> issuanceIds) { }
+    public record BatchIssueRequest(@NotNull UUID institutionId, @NotBlank String scopeType,
+            @NotNull UUID scopeId, @NotNull UUID templateId, LocalDate expiryDate) { }
 
     @GetMapping("/templates")
     public List<IdCardService.Template> templates(@PathVariable UUID tenantId,
@@ -68,7 +70,18 @@ public class IdCardController {
         return cards.issue(principal(auth, tenantId), body.institutionId(), body.subjectType(),
                 body.profileId(), body.templateId(), body.expiryDate());
     }
-
+    @GetMapping("/scope-options")
+    public List<java.util.Map<String,Object>> scopeOptions(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId,@RequestParam String scopeType,Authentication auth) {
+        return cards.scopeOptions(principal(auth,tenantId),institutionId,scopeType);
+    }
+    @PostMapping("/issuances/batch")
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    public List<IdCardService.Card> issueBatch(@PathVariable UUID tenantId,
+            @Valid @RequestBody BatchIssueRequest body,Authentication auth) {
+        return cards.issueBatch(principal(auth,tenantId),body.institutionId(),body.scopeType(),
+                body.scopeId(),body.templateId(),body.expiryDate());
+    }
     @GetMapping("/issuances")
     public List<IdCardService.Card> list(@PathVariable UUID tenantId,
             @RequestParam UUID institutionId, Authentication auth) {
@@ -79,7 +92,7 @@ public class IdCardController {
     @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     public IdCardService.Replacement requestReplacement(@PathVariable UUID tenantId,
             @PathVariable UUID issuanceId, @Valid @RequestBody ReplacementRequest body, Authentication auth) {
-        return cards.requestReplacement(principal(auth, tenantId), issuanceId, body.reason(), body.feeReceiptId());
+        return cards.requestReplacementByReceiptNumber(principal(auth, tenantId), issuanceId, body.reason(), body.feeReceiptNumber());
     }
 
     @GetMapping("/replacements")
@@ -108,6 +121,13 @@ public class IdCardController {
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
                 ContentDisposition.inline().filename("identity-card.svg").build().toString())
                 .contentType(MediaType.valueOf("image/svg+xml")).body(svg);
+    }
+    @GetMapping(value = "/issuances/{issuanceId}/print.pdf",produces=MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> singlePdf(@PathVariable UUID tenantId,@PathVariable UUID issuanceId,Authentication auth) {
+        byte[] pdf=cards.singlePdf(principal(auth,tenantId),issuanceId);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename("identity-card.pdf").build().toString())
+            .body(pdf);
     }
 
     @PostMapping(value = "/print/pdf", produces = MediaType.APPLICATION_PDF_VALUE)

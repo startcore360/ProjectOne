@@ -50,7 +50,7 @@ public class StaffAttendanceCheckin {
 
     /**
      * The selfie. Written on insert and never updated through the entity; the only later change is
-     * the retention purge (StaffAttendanceCheckinRepository.purgePhoto, sql/78), which sets it to
+     * the retention purge (StaffAttendanceCheckinRepository.purgePhoto, sql/113), which sets it to
      * NULL together with photoPurgedAt - the one transition app.fn_checkin_capture_guard allows.
      */
     @Column(name = "photo_file_id", updatable = false)

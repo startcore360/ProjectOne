@@ -1,6 +1,17 @@
 package com.edu360.api.student;
 
+import com.edu360.api.audit.AuditEntry;
+import com.edu360.api.audit.AuditEventType;
+import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.approval.ApprovalRequest;
+import com.edu360.api.approval.ApprovalRequestId;
+import com.edu360.api.approval.ApprovalRequestRepository;
+import com.edu360.api.approval.ApprovalStep;
+import com.edu360.api.approval.ApprovalStepId;
+import com.edu360.api.approval.ApprovalStepRepository;
+import com.edu360.api.governance.service.NoDuesVerificationService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
@@ -8,6 +19,7 @@ import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -22,10 +34,19 @@ public class StudentDirectoryService {
     private static final int PAGE_SIZE = 50;
     private final NamedParameterJdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
+    private final ObjectMapper objectMapper;
+    private final NoDuesVerificationService noDues;
+    private final ApprovalRequestRepository approvalRequests;
+    private final ApprovalStepRepository approvalSteps;
+    private final AuditLogService audit;
 
-    public StudentDirectoryService(NamedParameterJdbcTemplate jdbc, PermissionEvaluatorService permissions) {
-        this.jdbc = jdbc;
-        this.permissions = permissions;
+    public StudentDirectoryService(NamedParameterJdbcTemplate jdbc, PermissionEvaluatorService permissions,
+            ObjectMapper objectMapper, NoDuesVerificationService noDues,
+            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps,
+            AuditLogService audit) {
+        this.jdbc = jdbc; this.permissions = permissions; this.objectMapper = objectMapper;
+        this.noDues = noDues; this.approvalRequests = approvalRequests; this.approvalSteps = approvalSteps;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -119,8 +140,9 @@ public class StudentDirectoryService {
         Map<String,Object> student=get(tenantId,actor,studentId);
         authorize(tenantId,actor,"NOTE_ADD",(UUID)student.get("institution_id"));
         String category=r.category().toUpperCase();
-        if (!List.of("ACADEMIC","BEHAVIORAL","MEDICAL","COUNSELING","DISCIPLINE","HEALTH").contains(category))
+        if (!List.of("DISCIPLINE","HEALTH").contains(category))
             throw new BusinessRuleViolationException("INVALID_NOTE_CATEGORY","Unsupported note category.");
+        if (r.correctsNoteId()!=null && !r.correctsNoteId().isBlank()) throw new BusinessRuleViolationException("NOTE_CORRECTION_ROUTE_REQUIRED","Use the append-only correction action to correct an existing note.");
         UUID noteId=UUID.randomUUID();
         jdbc.update("""
           INSERT INTO app.student_note(tenant_id,student_note_id,student_profile_id,institution_id,note_type,body,
@@ -130,35 +152,164 @@ public class StudentDirectoryService {
             .addValue("institutionId",student.get("institution_id")).addValue("category",category).addValue("body",r.body())
             .addValue("actor",actor.userAccountId()).addValue("activeRole",activeRole(tenantId, actor.userAccountId()))
             .addValue("correctsNoteId",uuid(r.correctsNoteId())).addValue("deleteAfter",date(r.deleteAfter())));
+        audit.record(new AuditEntry(AuditEventType.CREATE, "STUDENT_NOTE_CREATE",
+                "STUDENT_NOTE", noteId, (UUID) student.get("institution_id"), null,
+                Map.of("noteType", category), 1, "H", "SUCCESS"));
         return jdbc.queryForMap("SELECT * FROM app.student_note WHERE tenant_id=:tenantId AND student_note_id=:noteId",
           Map.of("tenantId",tenantId,"noteId",noteId));
     }
 
+    @Transactional
+    public Map<String,Object> correctNote(UUID tenantId,TenantPrincipal actor,UUID studentId,UUID oldNoteId,StudentNoteRequest request) {
+        Map<String,Object> old=jdbc.getJdbcTemplate().queryForMap("SELECT student_profile_id,institution_id,note_type,added_by_user_id FROM app.student_note WHERE tenant_id=? AND student_note_id=?",tenantId,oldNoteId);
+        if(!studentId.equals(old.get("student_profile_id"))) throw new BusinessRuleViolationException("NOTE_STUDENT_MISMATCH","The selected note does not belong to this student.");
+        if(!actor.userAccountId().equals(old.get("added_by_user_id"))) throw new com.edu360.api.exception.UnauthorizedException("Only the staff member who added the original note can correct it.");
+        permissions.authorize(new RbacPrincipal(tenantId,actor.userAccountId()),"NOTE_CORRECT",RbacScope.institution((UUID)old.get("institution_id")),RbacTarget.NONE);
+        String category=request.category().toUpperCase();
+        if(!List.of("DISCIPLINE","HEALTH").contains(category)||!category.equals(old.get("note_type")))
+            throw new BusinessRuleViolationException("NOTE_CORRECTION_CATEGORY_MISMATCH","A correction must keep the original note category.");
+        UUID newNoteId=UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO app.student_note(tenant_id,student_note_id,student_profile_id,institution_id,note_type,body,
+                    added_by_user_id,added_active_role,corrects_note_id,delete_after,created_by,updated_by)
+                VALUES(:tenantId,:noteId,:studentId,:institutionId,:category,:body,:actor,:activeRole,:oldNoteId,:deleteAfter,:actor,:actor)
+                """,new MapSqlParameterSource().addValue("tenantId",tenantId).addValue("noteId",newNoteId)
+                .addValue("studentId",studentId).addValue("institutionId",old.get("institution_id"))
+                .addValue("category",category).addValue("body",request.body()).addValue("actor",actor.userAccountId())
+                .addValue("activeRole",activeRole(tenantId,actor.userAccountId())).addValue("oldNoteId",oldNoteId)
+                .addValue("deleteAfter",date(request.deleteAfter())));
+        audit.record(new AuditEntry(AuditEventType.EDIT, "STUDENT_NOTE_CORRECT",
+                "STUDENT_NOTE", newNoteId, (UUID) old.get("institution_id"),
+                Map.of("correctsNoteId", oldNoteId.toString()),
+                Map.of("noteType", category), 1, "H", "SUCCESS"));
+        return jdbc.getJdbcTemplate().queryForMap("SELECT student_note_id,student_profile_id,note_type,body,corrects_note_id,created_at FROM app.student_note WHERE tenant_id=? AND student_note_id=?",tenantId,newNoteId);
+    }
+
+    @Transactional
+    public Map<String,Object> requestRecordCorrection(UUID tenantId,TenantPrincipal actor,UUID studentId,
+            String field,String newValue,String details) {
+        Map<String,Object> student=jdbc.getJdbcTemplate().queryForMap("SELECT institution_id,student_profile_id FROM app.student_profile WHERE tenant_id=? AND student_profile_id=?",tenantId,studentId);
+        UUID institutionId=(UUID)student.get("institution_id");
+        String role=activeRole(tenantId,actor.userAccountId());
+        String requesterKind="STUDENT_COLLEGE".equals(role)?"STUDENT_SELF":"PARENT_SCHOOL".equals(role)?"SCHOOL_PARENT":null;
+        if(requesterKind==null) throw new com.edu360.api.exception.UnauthorizedException("Only a college student or the linked school parent can request a record correction.");
+        permissions.authorize(new RbacPrincipal(tenantId,actor.userAccountId()),"CERTIFICATE_REQUEST",RbacScope.institution(institutionId),RbacTarget.of(studentId));
+        if(field==null||!List.of("full_name","admission_id","date_of_birth","admission_date","gender","preferred_name","email","mobile","address_line1","address_line2","city","state_region","postal_code","country_code").contains(field))
+            throw new BusinessRuleViolationException("RECORD_CORRECTION_FIELD_INVALID","Choose a supported student record field.");
+        if(newValue==null||newValue.isBlank()||newValue.length()>500) throw new BusinessRuleViolationException("RECORD_CORRECTION_VALUE_REQUIRED","Enter a valid new value of up to 500 characters.");
+        if(details==null||details.isBlank()||details.length()>2000) throw new BusinessRuleViolationException("RECORD_CORRECTION_DETAILS_REQUIRED","Explain why the student record needs correction.");
+        NoDuesVerificationService.ClearanceResult clearance=noDues.verifyClearance(studentId);
+        String noDuesResult=clearance.clear()?"CLEAR":"DUES_PENDING";
+        String payload;
+        try { payload=objectMapper.writeValueAsString(Map.of("field",field,"newValue",newValue.trim())); }
+        catch(Exception ex) { throw new IllegalStateException("The record correction request could not be prepared.",ex); }
+        UUID requestId=UUID.randomUUID(),approvalId=UUID.randomUUID();
+        Instant now=Instant.now();
+        approvalRequests.save(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
+                .processCode("CERTIFICATE_REQUEST").subjectType("CERTIFICATE_REQUEST").subjectId(requestId)
+                .requestedByUserId(actor.userAccountId()).requesterActiveRole(role).status("PENDING").currentStepNo((short)1)
+                .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+        approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
+                .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode("Principal").decision("PENDING")
+                .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+        jdbc.getJdbcTemplate().update("""
+                INSERT INTO app.certificate_request(tenant_id,certificate_request_id,student_profile_id,institution_id,
+                    requested_by_user_id,requester_kind,request_type,details,correction_payload,no_dues_result,
+                    approval_request_id,status,created_by,updated_by)
+                VALUES(?,?,?,?,?,?,'RECORD_CORRECTION',?,?::jsonb,?,?,'REQUESTED',?,?)
+                """,tenantId,requestId,studentId,institutionId,actor.userAccountId(),requesterKind,details.trim(),payload,
+                noDuesResult,approvalId,actor.userAccountId(),actor.userAccountId());
+        return jdbc.getJdbcTemplate().queryForMap("SELECT certificate_request_id,request_type,status,details,created_at FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,requestId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String,Object>> approvedRecordCorrections(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
+        authorize(tenantId,actor,"RECORD_CORRECTION_APPLY",institutionId);
+        return jdbc.getJdbcTemplate().queryForList("""
+                SELECT cr.certificate_request_id,cr.details,cr.correction_payload,cr.created_at,
+                       p.full_name,p.admission_id,p.student_code
+                  FROM app.certificate_request cr JOIN app.student_profile p
+                    ON p.tenant_id=cr.tenant_id AND p.student_profile_id=cr.student_profile_id
+                 WHERE cr.tenant_id=? AND cr.institution_id=? AND cr.request_type='RECORD_CORRECTION'
+                   AND cr.status='APPROVED'
+                 ORDER BY cr.created_at
+                """,tenantId,institutionId);
+    }
+
+    @Transactional
+    public Map<String,Object> applyRecordCorrection(UUID tenantId,TenantPrincipal actor,UUID requestId) {
+        Map<String,Object> request;
+        try { request=jdbc.getJdbcTemplate().queryForMap("SELECT student_profile_id,institution_id,request_type,status,correction_payload,no_dues_result,no_dues_override_by FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,requestId); }
+        catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new BusinessRuleViolationException("RECORD_CORRECTION_NOT_FOUND","The approved record correction request was not found.");}
+        UUID institutionId=(UUID)request.get("institution_id");
+        authorize(tenantId,actor,"RECORD_CORRECTION_APPLY",institutionId);
+        if(!"RECORD_CORRECTION".equals(request.get("request_type"))||!"APPROVED".equals(request.get("status")))
+            throw new BusinessRuleViolationException("RECORD_CORRECTION_NOT_APPROVED","Only an approved record correction can be applied. Check the Principal's approval decision.");
+        if(!"CLEAR".equals(request.get("no_dues_result"))&&request.get("no_dues_override_by")==null)
+            throw new BusinessRuleViolationException("NO_DUES_PENDING","The record correction cannot be applied until outstanding dues are cleared or the Principal records the no-dues override.");
+        try {
+            com.fasterxml.jackson.databind.JsonNode payload=objectMapper.readTree(String.valueOf(request.get("correction_payload")));
+            String field=payload.path("field").asText();
+            String value=payload.path("newValue").asText();
+            String column=switch(field) {
+                case "full_name","admission_id","date_of_birth","admission_date","gender","preferred_name","email","mobile",
+                     "address_line1","address_line2","city","state_region","postal_code","country_code" -> field;
+                default -> throw new BusinessRuleViolationException("RECORD_CORRECTION_FIELD_INVALID","The requested field is not in the approved correction allow-list.");
+            };
+            if(value==null||value.isBlank()) throw new BusinessRuleViolationException("RECORD_CORRECTION_VALUE_REQUIRED","The approved correction has no new value.");
+            Object typed=("date_of_birth".equals(column)||"admission_date".equals(column))?LocalDate.parse(value):value;
+            int updated=jdbc.getJdbcTemplate().update("UPDATE app.student_profile SET "+column+"=?,updated_by=? WHERE tenant_id=? AND student_profile_id=?",
+                    typed,actor.userAccountId(),tenantId,request.get("student_profile_id"));
+            if(updated!=1) throw new BusinessRuleViolationException("RECORD_CORRECTION_STALE","The student record could not be updated. Refresh the request and contact the records office.");
+        } catch(java.time.format.DateTimeParseException ex) {
+            throw new BusinessRuleViolationException("RECORD_CORRECTION_DATE_INVALID","Enter the approved date in YYYY-MM-DD format.");
+        } catch(com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new BusinessRuleViolationException("RECORD_CORRECTION_PAYLOAD_INVALID","The approved correction details could not be read. Contact the student records office.");
+        }
+        int applied=jdbc.getJdbcTemplate().update("UPDATE app.certificate_request SET status='APPLIED',applied_by_user_id=?,applied_at=now(),updated_by=? WHERE tenant_id=? AND certificate_request_id=? AND status='APPROVED'",
+                actor.userAccountId(),actor.userAccountId(),tenantId,requestId);
+        if(applied!=1) throw new BusinessRuleViolationException("RECORD_CORRECTION_STALE","This record correction was already applied or its approval status changed. Refresh the queue.");
+        return jdbc.getJdbcTemplate().queryForMap("SELECT certificate_request_id,status,applied_at FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,requestId);
+    }
+
     @Transactional(readOnly = true)
     public List<Map<String,Object>> notes(UUID tenantId,TenantPrincipal actor,UUID studentId) {
-        Map<String,Object> student=get(tenantId,actor,studentId);
+        Map<String,Object> student;
+        try { student=jdbc.getJdbcTemplate().queryForMap("SELECT institution_id FROM app.student_profile WHERE tenant_id=? AND student_profile_id=?",tenantId,studentId); }
+        catch(org.springframework.dao.EmptyResultDataAccessException ex) { throw new ResourceNotFoundException("Student record not found."); }
         RbacScope scope = scope((UUID) student.get("institution_id"));
-        boolean discipline = permissions.can(new RbacPrincipal(tenantId,actor.userAccountId()),"NOTE_VIEW_DISCIPLINE",scope,RbacTarget.NONE).allowed();
-        boolean health = permissions.can(new RbacPrincipal(tenantId,actor.userAccountId()),"NOTE_VIEW_HEALTH",scope,RbacTarget.NONE).allowed();
-        if (!discipline && !health) throw new com.edu360.api.exception.UnauthorizedException("Student note view permission required.");
+        RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
+        boolean discipline = permissions.can(principal,"NOTE_VIEW_DISCIPLINE",scope,RbacTarget.NONE).allowed();
+        boolean health = permissions.can(principal,"NOTE_VIEW_HEALTH",scope,RbacTarget.NONE).allowed();
+        boolean correction = permissions.can(principal,"NOTE_CORRECT",scope,RbacTarget.NONE).allowed();
+        if (!discipline && !health && !correction) throw new com.edu360.api.exception.UnauthorizedException("Student note view permission required.");
         List<Map<String,Object>> all = jdbc.queryForList("SELECT * FROM app.student_note WHERE tenant_id=:tenantId AND student_profile_id=:studentId ORDER BY created_at DESC, student_note_id DESC",
           Map.of("tenantId",tenantId,"studentId",studentId));
-        return all.stream().filter(n -> {
+        List<Map<String,Object>> visible = all.stream().filter(n -> {
           String t=String.valueOf(n.get("note_type"));
           boolean sensitive=List.of("HEALTH","MEDICAL","COUNSELING").contains(t);
-          return sensitive ? health : discipline;
+          boolean ownCorrection=correction && actor.userAccountId().equals(n.get("added_by_user_id"));
+          return sensitive ? health || ownCorrection : discipline || ownCorrection;
         }).toList();
+        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_NOTE_VIEW",
+                "STUDENT_NOTE", studentId, (UUID) student.get("institution_id"), null,
+                Map.of("recordCount", visible.size()), visible.size(), "H", "SUCCESS"));
+        return visible;
     }
 
     @Transactional(readOnly = true)
     public List<Map<String,Object>> legalHolds(UUID tenantId,TenantPrincipal actor,UUID studentId) {
         Map<String,Object> student=get(tenantId,actor,studentId);
-        return jdbc.queryForList("""
+        List<Map<String,Object>> holds = jdbc.queryForList("""
           SELECT legal_hold_id AS "legalHoldId",reason,placed_at AS "placedAt",released_at AS "releasedAt",
                  (released_at IS NULL) AS active FROM app.legal_hold
            WHERE tenant_id=:tenantId AND subject_kind='STUDENT' AND subject_id=:studentId
            ORDER BY placed_at DESC
           """,Map.of("tenantId",tenantId,"studentId",studentId));
+        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_LEGAL_HOLD_VIEW",
+                "STUDENT_LEGAL_HOLD", studentId, (UUID) student.get("institution_id"), null,
+                Map.of("recordCount", holds.size()), holds.size(), "H", "SUCCESS"));
+        return holds;
     }
 
     private void authorize(UUID tenantId,TenantPrincipal actor,String action,UUID institutionId) {

@@ -96,6 +96,8 @@ final class ApprovalTestWorld {
     ApprovalTestWorld() {
         DelegationRepository delegationRepository = mock(DelegationRepository.class);
         InstitutionRepository institutionRepository = mock(InstitutionRepository.class);
+        lenient().when(institutionRepository.findByIdTenantIdAndIdInstitutionId(any(), any()))
+                .thenAnswer(inv -> Optional.ofNullable(institutions.get((UUID) inv.getArgument(1))));
         StudentProfileRepository studentRepository = mock(StudentProfileRepository.class);
         StudentGuardianLinkRepository linkRepository = mock(StudentGuardianLinkRepository.class);
         GuardianProfileRepository profileRepository = mock(GuardianProfileRepository.class);

@@ -78,6 +78,11 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
           application_fee,total_seats,quota_capacity,status,created_by,updated_by)
           values(?,?,?,?,?,?,?,?,?,?,?::jsonb,'DRAFT',?,?)
           """,actor.tenantId(),id,institution,session,program,name,start,end,fee,seats,quota,actor.userAccountId(),actor.userAccountId());
+        for(String type:List.of("PHOTO","IDENTITY","QUALIFICATION")) {
+            String label=switch(type){case "PHOTO"->"Applicant photo";case "IDENTITY"->"Identity proof";default->"Previous qualification proof";};
+            jdbc.update("insert into app.admission_document_checklist(tenant_id,checklist_item_id,institution_id,cycle_id,document_type,display_name,is_required,is_active,display_order,created_by,updated_by) values(?,?,?,?,?,?,true,true,?,?,?)",
+                    actor.tenantId(),UUID.randomUUID(),institution,id,type,label,type.equals("PHOTO")?1:type.equals("IDENTITY")?2:3,actor.userAccountId(),actor.userAccountId());
+        }
         return one("select * from app.admission_cycle where tenant_id=? and id=?",actor.tenantId(),id);
     }
 
@@ -121,14 +126,22 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
             throw new BusinessRuleViolationException("APPLICATION_WINDOW_CLOSED","Applications are outside the published date window.");
         authorize(actor,"APPLICATION_SUBMIT",(UUID)cycle.get("institution_id"));
         String number="ADM-"+LocalDate.now().getYear()+"-"+UUID.randomUUID().toString().substring(0,8).toUpperCase(Locale.ROOT);
+        UUID enquiryId=in.get("enquiryId")==null?null:UUID.fromString(String.valueOf(in.get("enquiryId")));
+        if(enquiryId!=null){
+            Integer matches=jdbc.queryForObject("select count(*) from app.admission_enquiry where tenant_id=? and enquiry_id=? and institution_id=? and (cycle_id is null or cycle_id=?) and created_by=? and status in('NEW','CONTACTED')",
+                    Integer.class,actor.tenantId(),enquiryId,cycle.get("institution_id"),cycleId,actor.userAccountId());
+            if(matches==null||matches!=1) throw new BusinessRuleViolationException("ADMISSION_ENQUIRY_NOT_AVAILABLE","The enquiry cannot be linked to this application. Refresh the enquiry list or contact the admissions office.");
+        }
         UUID id=UUID.randomUUID();
         jdbc.update("""
-          insert into app.admission_application(tenant_id,id,institution_id,cycle_id,application_number,applicant_name,email,phone,
+          insert into app.admission_application(tenant_id,id,institution_id,cycle_id,enquiry_id,application_number,applicant_name,email,phone,
           date_of_birth,qualifying_marks_percent,category,created_by,updated_by)
-          values(?,?,?,?,?,?,?,?,?,?,?,?,?)
-          """,actor.tenantId(),id,cycle.get("institution_id"),cycleId,number,required(in,"applicantName"),
+          values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          """,actor.tenantId(),id,cycle.get("institution_id"),cycleId,enquiryId,number,required(in,"applicantName"),
                 required(in,"email"),required(in,"phone"),date(in.get("dateOfBirth")),decimal(in.get("qualifyingMarksPercent")),
                 String.valueOf(in.getOrDefault("category","GENERAL")).toUpperCase(Locale.ROOT),actor.userAccountId(),actor.userAccountId());
+        if(enquiryId!=null) jdbc.update("update app.admission_enquiry set status='APPLICATION_STARTED',updated_by=? where tenant_id=? and enquiry_id=?",
+                actor.userAccountId(),actor.tenantId(),enquiryId);
         return one("select * from app.admission_application where tenant_id=? and id=?",actor.tenantId(),id);
     }
 
@@ -198,6 +211,15 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
         authorize(actor,"APPLICATION_VERIFY",(UUID)app.get("institution_id"));
         if(!Set.of("VERIFIED","DEFECTIVE","REJECTED").contains(decision)) throw new BusinessRuleViolationException("VALIDATION_FAILED","Unsupported scrutiny decision.");
         if("VERIFIED".equals(decision)) {
+            Integer missingRequired=jdbc.queryForObject("""
+              select count(*) from app.admission_document_checklist required
+               join app.admission_application a on a.tenant_id=required.tenant_id and a.cycle_id=required.cycle_id
+               where a.tenant_id=? and a.id=? and required.is_active and required.is_required
+                 and not exists(select 1 from jsonb_array_elements(a.documents_json) doc
+                                 where doc->>'documentType'=required.document_type)
+              """,Integer.class,actor.tenantId(),applicationId);
+            if(missingRequired!=null&&missingRequired>0)
+                throw new BusinessRuleViolationException("ADMISSION_DOCUMENT_CHECKLIST_INCOMPLETE","Required application documents are missing. Upload every item in the application checklist, then resubmit for verification.");
             Integer notClean=jdbc.queryForObject("select count(*) from jsonb_array_elements(?::jsonb) d join app.file_object f on f.tenant_id=? and f.file_id=(d->>'fileId')::uuid where f.purpose='ADMISSION_DOCUMENT' and (f.status<>'ACTIVE' or f.scan_status<>'CLEAN')",
                     Integer.class,String.valueOf(app.get("documents_json")),actor.tenantId());
             if(notClean!=null&&notClean>0) throw new BusinessRuleViolationException("ADMISSION_DOCUMENT_NOT_CLEAN","Every attached document must pass virus scanning before verification.");
@@ -443,6 +465,67 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
                 profile.id(),actor.userAccountId(),actor.tenantId(),applicationId);
         if(linked!=1) throw new BusinessRuleViolationException("ALREADY_CONVERTED","Application already has a student profile.");
         return profile;
+    }
+
+
+    @Transactional
+    public Map<String,Object> createEnquiry(TenantPrincipal actor,Map<String,Object> in) {
+        UUID institution=uuid(in,"institutionId");
+        authorizeAny(actor,institution,"APPLICATION_SUBMIT","ADMISSION_FORM_CREATE");
+        UUID cycle=in.get("cycleId")==null?null:UUID.fromString(String.valueOf(in.get("cycleId")));
+        if(cycle!=null){
+            Integer valid=jdbc.queryForObject("select count(*) from app.admission_cycle where tenant_id=? and id=? and institution_id=?",
+                    Integer.class,actor.tenantId(),cycle,institution);
+            if(valid==null||valid!=1) throw new BusinessRuleViolationException("ADMISSION_CYCLE_SCOPE_MISMATCH","Choose an admission cycle belonging to this institution.");
+        }
+        UUID id=UUID.randomUUID();
+        jdbc.update("insert into app.admission_enquiry(tenant_id,enquiry_id,institution_id,cycle_id,contact_name,email,phone,interested_program,enquiry_notes,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?)",
+                actor.tenantId(),id,institution,cycle,required(in,"contactName"),in.get("email"),required(in,"phone"),
+                in.get("interestedProgram"),in.get("notes"),actor.userAccountId(),actor.userAccountId());
+        return one("select * from app.admission_enquiry where tenant_id=? and enquiry_id=?",actor.tenantId(),id);
+    }
+
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> enquiries(TenantPrincipal actor,UUID institutionId) {
+        authorize(actor,"ADMISSION_FORM_CREATE",institutionId);
+        return jdbc.queryForList("select enquiry_id,contact_name,email,phone,interested_program,status,created_at from app.admission_enquiry where tenant_id=? and institution_id=? order by created_at desc",
+                actor.tenantId(),institutionId);
+    }
+
+    @Transactional
+    public Map<String,Object> updateEnquiryStatus(TenantPrincipal actor,UUID enquiryId,String status) {
+        Map<String,Object> enquiry=one("select * from app.admission_enquiry where tenant_id=? and enquiry_id=?",actor.tenantId(),enquiryId);
+        authorize(actor,"ADMISSION_FORM_CREATE",(UUID)enquiry.get("institution_id"));
+        if(!Set.of("NEW","CONTACTED","APPLICATION_STARTED","CLOSED").contains(status))
+            throw new BusinessRuleViolationException("ADMISSION_ENQUIRY_STATUS_INVALID","Choose a valid enquiry status.");
+        jdbc.update("update app.admission_enquiry set status=?,updated_by=? where tenant_id=? and enquiry_id=?",
+                status,actor.userAccountId(),actor.tenantId(),enquiryId);
+        return one("select * from app.admission_enquiry where tenant_id=? and enquiry_id=?",actor.tenantId(),enquiryId);
+    }
+
+    @Transactional(readOnly=true)
+    public List<String> documentChecklist(TenantPrincipal actor,UUID cycleId) {
+        Map<String,Object> cycle=one("select * from app.admission_cycle where tenant_id=? and id=?",actor.tenantId(),cycleId);
+        authorizeAny(actor,(UUID)cycle.get("institution_id"),"ADMISSION_FORM_CREATE","APPLICATION_SUBMIT","APPLICATION_VERIFY");
+        return jdbc.queryForList("select document_type from app.admission_document_checklist where tenant_id=? and cycle_id=? and is_active order by display_order,document_type",String.class,actor.tenantId(),cycleId);
+    }
+
+    @Transactional
+    public List<String> updateDocumentChecklist(TenantPrincipal actor,UUID cycleId,List<String> documentTypes) {
+        Map<String,Object> cycle=one("select * from app.admission_cycle where tenant_id=? and id=?",actor.tenantId(),cycleId);
+        authorize(actor,"ADMISSION_FORM_CREATE",(UUID)cycle.get("institution_id"));
+        Set<String> allowed=Set.of("PHOTO","IDENTITY","QUALIFICATION","SUPPORTING_DOCUMENT");
+        List<String> normalized=documentTypes==null?List.of():documentTypes.stream().map(x->x==null?"":x.trim().toUpperCase(Locale.ROOT)).toList();
+        if(normalized.stream().anyMatch(x->!allowed.contains(x))||new HashSet<>(normalized).size()!=normalized.size())
+            throw new BusinessRuleViolationException("ADMISSION_CHECKLIST_INVALID","Use unique supported document types: photo, identity, qualification or supporting document.");
+        jdbc.update("delete from app.admission_document_checklist where tenant_id=? and cycle_id=?",actor.tenantId(),cycleId);
+        for(int index=0;index<normalized.size();index++) {
+            String type=normalized.get(index);
+            String label=switch(type){case "PHOTO"->"Applicant photo";case "IDENTITY"->"Identity proof";case "QUALIFICATION"->"Previous qualification proof";default->"Supporting document";};
+            jdbc.update("insert into app.admission_document_checklist(tenant_id,checklist_item_id,institution_id,cycle_id,document_type,display_name,is_required,is_active,display_order,created_by,updated_by) values(?,?,?,?,?,?,true,true,?,?,?)",
+                    actor.tenantId(),UUID.randomUUID(),cycle.get("institution_id"),cycleId,type,label,index+1,actor.userAccountId(),actor.userAccountId());
+        }
+        return normalized;
     }
 
     public UUID institutionForApplicant(TenantPrincipal actor,UUID applicationId) { return (UUID)ownedApplication(actor,applicationId).get("institution_id"); }

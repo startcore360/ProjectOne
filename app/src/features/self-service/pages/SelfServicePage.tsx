@@ -16,6 +16,7 @@ import {
 import { ErrorState } from "../../../components/feedback/ErrorState";
 import { useAppSelector } from "../../../store/hooks";
 import { useNotifications } from "../../notifications/hooks/useNotifications";
+import StaffLeaveApplicationPanel from "../components/StaffLeaveApplicationPanel";
 import {
   selfServiceApi,
   type LeaveBalanceItem,
@@ -25,6 +26,7 @@ import {
 
 export default function SelfServicePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
+  const userType = useAppSelector((state) => state.auth.user?.userType);
 
   const [activeTab, setActiveTab] = useState<"notices" | "leaves" | "notifications">("notices");
   const [loadedTabs, setLoadedTabs] = useState<Set<string>>(new Set(["notices"]));
@@ -195,6 +197,9 @@ export default function SelfServicePage() {
         )}
         {(!leavesLoading || balances.length > 0 || requests.length > 0) && !leavesError && (
           <>
+            {userType === "STAFF" && (
+              <StaffLeaveApplicationPanel tenantId={tenantId} onSubmitted={() => void loadLeaves()} />
+            )}
             <div>
               <h3 className="app-section-title">Leave Balances</h3>
               <div className="kpi-grid">

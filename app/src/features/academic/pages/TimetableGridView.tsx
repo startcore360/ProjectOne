@@ -9,6 +9,7 @@ import { staffService } from "../../institution-admin/api/staffService";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { institutionService, type InstitutionItem, type AcademicSessionItem, type SectionItem } from "../../institution-admin/api/institutionService";
 import { academicService, type SubjectAllocationItem } from "../../institution-admin/api/academicService";
+import { TimetableGenerationPanel } from "../components/TimetableGenerationPanel";
 
 type Slot={timetable_slot_id:string;section_id:string|null;subject_group_id:string|null;subject_allocation_id:string;
  course_offering_id:string;teacher_id:string|null;teacher_name?:string;room_id:string|null;room_number?:string;
@@ -76,7 +77,9 @@ export default function TimetableGridView(){
   let active=true;
   setOptionsLoading(true);setOptionsError("");
   Promise.all([
-   canManageStructure?institutionService.listAcademicSessions(tenantId,institutionId):Promise.resolve([] as AcademicSessionItem[]),
+   canManageStructure?institutionService.listAcademicSessions(tenantId,institutionId)
+     :canBuild?api.get<AcademicSessionItem[]>("/api/tenants/"+tenantId+"/academic/timetable/generation/sessions",{params:{institutionId}}).then(res=>res.data)
+     :Promise.resolve([] as AcademicSessionItem[]),
    canManageStructure?institutionService.listSections(tenantId,institutionId):Promise.resolve([] as SectionItem[]),
    api.get<typeof rooms>("/api/tenants/"+tenantId+"/timetable/rooms",{params:{institutionId}}).then(res=>res.data),
    canListAllocations?academicService.listSubjectAllocations(tenantId,institutionId):Promise.resolve([] as SubjectAllocationItem[]),
@@ -88,7 +91,7 @@ export default function TimetableGridView(){
   }).catch(error=>{if(active)setOptionsError(error instanceof Error?error.message:"Unable to load timetable setup options.");})
    .finally(()=>{if(active)setOptionsLoading(false);});
   return ()=>{active=false;};
- },[tenantId,institutionId,canListAllocations,canManageStructure]);
+ },[tenantId,institutionId,canListAllocations,canManageStructure,canBuild]);
  useEffect(()=>{
   if(!tenantId||!institutionId){setConflictSlots([]);return;}
   let active=true;
@@ -152,8 +155,8 @@ export default function TimetableGridView(){
  async function createRoom(event:FormEvent){
   event.preventDefault();if(!tenantId)return;setBusy(true);setFeedback("");
   try{const res=await api.post("/api/tenants/"+tenantId+"/timetable/rooms",{institutionId,roomNumber,capacity:Number(roomCapacity),roomType});
-   setRoomId(res.data.room_id??res.data.roomId);setFeedback("Room created.");
-  }catch(e){setFeedback(e instanceof Error?e.message:"Unable to create room.");}finally{setBusy(false);}
+   setRoomId(res.data.room_id??res.data.roomId);setFeedback("The room was added to this institution and is available for timetable selection. Review the room name and capacity before assigning it; contact your institution Admin or EDU 360 support if details need correction.");
+  }catch(e){setFeedback((e instanceof Error?e.message:"Unable to create room.")+" Next, check that you have structure-management access and try again. Contact your institution Admin or EDU 360 support if access is missing.");}finally{setBusy(false);}
  }
  function dropOn(dayOfWeek:number,time:string,event:DragEvent<HTMLElement>){
   event.preventDefault();if(!dragged||!tenantId||dragged.status!=="DRAFT")return;
@@ -332,6 +335,11 @@ export default function TimetableGridView(){
     )}
     {!institutionId&&<EmptyState title="Choose an institution" icon="building" description="Pick the institution above to see its timetable."/>}
    </Panel>
+  {canBuild&&tenantId&&sessionId&&institutionId&&(
+   <TimetableGenerationPanel tenantId={tenantId} institutionId={institutionId} academicSessionId={sessionId}
+    allocations={allocations.map(item=>({...item,label:allocationLabel(item)}))} sections={sections}
+    onRefresh={()=>{void load();}}/>
+  )}
   </div>
 
   {canBuild&&(
@@ -343,6 +351,7 @@ export default function TimetableGridView(){
       ))}
      </DataTable>
     </Panel>
+    {canManageStructure && (
     <Panel title="Add a room">
      <form onSubmit={createRoom} className="app-form">
       <div className="app-form-grid">
@@ -357,6 +366,7 @@ export default function TimetableGridView(){
       <div style={{display:"flex",justifyContent:"flex-end"}}><Button type="submit" busy={busy} disabled={busy||!institutionId}>Add room</Button></div>
      </form>
     </Panel>
+    )}
    </div>
   )}
 

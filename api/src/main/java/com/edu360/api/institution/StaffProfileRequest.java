@@ -19,6 +19,7 @@ public record StaffProfileRequest(
         @Pattern(regexp = "^[0-9A-Za-z]{4}$") String nationalIdLast4,
         UUID photoFileId,
         String employmentStatus,
+        String staffCategory,
         LocalDate joinedOn,
         LocalDate leftOn
 ) {}
