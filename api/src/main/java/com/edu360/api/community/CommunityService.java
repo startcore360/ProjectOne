@@ -155,9 +155,21 @@ public class CommunityService {
              LIMIT 500
             """;
         List<Object> params=new ArrayList<>();
-        params.add(p.tenantId());params.add(institution);
+        params.add(consentScope);params.add(p.tenantId());params.add(institution);
         if(Set.of("CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER").contains(audienceKind))
             params.add(audienceTargetId);
+        String activeRole=TenantContext.currentActiveRoleCode();
+        if(Set.of("PARENT_SCHOOL","PARENT_COLLEGE").contains(activeRole==null?"":activeRole)) {
+            sql=sql.replace("ORDER BY first_name,class_name", """
+                AND EXISTS(SELECT 1 FROM app.student_guardian_link own_link
+                  JOIN app.guardian_profile own_guardian ON own_guardian.tenant_id=own_link.tenant_id
+                    AND own_guardian.guardian_profile_id=own_link.guardian_profile_id
+                 WHERE own_link.tenant_id=sp.tenant_id AND own_link.student_profile_id=sp.student_profile_id
+                   AND own_link.status='ACTIVE' AND own_guardian.user_account_id=?)
+                ORDER BY first_name,class_name
+                """);
+            params.add(p.userAccountId());
+        }
         return jdbc.queryForList(sql,params.toArray());
     }
 
