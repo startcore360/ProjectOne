@@ -1257,7 +1257,7 @@ final class LifecycleApiScenario {
         if (archive.statusCode() != 200)
             return Outcome.fail(archive.statusCode(), "READY export could not be downloaded through PlatformExportController.",
                     "Check the 24-hour export download window and file-storage reference.", "C1 Data Protection owner");
-        String verification = verifyTenantExportArchive(archive.body(), tenantId);
+        String verification = verifyTenantExportArchive(archive.body(), tenantId, institutionId);
         if (verification.startsWith("FAIL:"))
             return Outcome.fail(archive.statusCode(), verification.substring(5),
                     "Correct the A5 archive builder so every app-table row and document belongs only to the requested tenant.",
@@ -1923,7 +1923,7 @@ final class LifecycleApiScenario {
         return HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
     }
 
-    private String verifyTenantExportArchive(byte[] archiveBytes, String expectedTenantId) throws Exception {
+    private String verifyTenantExportArchive(byte[] archiveBytes, String expectedTenantId, String expectedInstitutionId) throws Exception {
         Set<String> entryNames = new HashSet<>();
         List<String> manifestDocumentPaths = new ArrayList<>();
         int tenantScopedTables = 0;
@@ -1950,12 +1950,18 @@ final class LifecycleApiScenario {
                     List<List<String>> records = parseCsvRecords(new String(bytes, StandardCharsets.UTF_8));
                     if (!records.isEmpty()) {
                         int pathColumn = records.get(0).indexOf("archive_path");
-                        if (pathColumn < 0) return "FAIL:documents_manifest.csv omitted archive_path.";
+                        int institutionColumn = records.get(0).indexOf("institution_id");
+                        if (pathColumn < 0 || institutionColumn < 0)
+                            return "FAIL:documents_manifest.csv omitted archive_path or institution_id.";
                         for (int row = 1; row < records.size(); row++) {
-                            if (pathColumn >= records.get(row).size()) return "FAIL:Document manifest row omitted archive_path.";
+                            if (pathColumn >= records.get(row).size() || institutionColumn >= records.get(row).size())
+                                return "FAIL:Document manifest row omitted archive_path or institution_id.";
                             String documentPath = records.get(row).get(pathColumn);
+                            String documentInstitutionId = records.get(row).get(institutionColumn);
                             if (!documentPath.startsWith("documents/"))
                                 return "FAIL:Document manifest contains an archive path outside documents/.";
+                            if (!documentInstitutionId.isBlank() && !expectedInstitutionId.equals(documentInstitutionId))
+                                return "FAIL:Document manifest contains a document from another institution in this standalone tenant.";
                             manifestDocumentPaths.add(documentPath);
                         }
                     }
