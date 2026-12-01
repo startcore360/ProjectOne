@@ -151,7 +151,7 @@ public class EngagementDailyJob {
                    SELECT 1 FROM app.attendance_medical_exemption m
                     WHERE m.tenant_id=? AND m.institution_id=? AND m.student_profile_id=e.student_profile_id
                       AND m.status='APPROVED' AND m.start_date<=? AND m.end_date>=?)
-            ), values AS (
+            ), calculated AS (
               SELECT d.student_profile_id,d.expected_count,d.present_count,
                      (d.expected_count>0 AND d.present_count=d.expected_count) AS qualifies,
                      COALESCE(prev.current_streak,0) AS previous_streak,
@@ -172,7 +172,7 @@ public class EngagementDailyJob {
                    expected_count,present_count,
                    CASE WHEN qualifies THEN previous_streak+1 ELSE 0 END,
                    greatest(previous_best,CASE WHEN qualifies THEN previous_streak+1 ELSE 0 END)
-              FROM values
+              FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
             """,tenant,institution,day,tenant,institution,day,day,tenant,institution,day,
                 tenant,institution,day);
@@ -205,7 +205,7 @@ public class EngagementDailyJob {
                         OR (w.occurrence='ODD' AND mod(extract(week FROM ?::date)::integer,2)=1)
                         OR (w.occurrence='EVEN' AND mod(extract(week FROM ?::date)::integer,2)=0)))
                GROUP BY e.student_profile_id
-            ), values AS (
+            ), calculated AS (
               SELECT d.*,COALESCE(prev.current_streak,0) AS previous_streak,
                      COALESCE(prev.best_streak,0) AS previous_best
                 FROM due d LEFT JOIN LATERAL (
@@ -223,7 +223,7 @@ public class EngagementDailyJob {
                    due_count=on_time_count,due_count,on_time_count,
                    CASE WHEN due_count=on_time_count THEN previous_streak+1 ELSE 0 END,
                    greatest(previous_best,CASE WHEN due_count=on_time_count THEN previous_streak+1 ELSE 0 END)
-              FROM values
+              FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
             """,day,tenant,institution,timezone,day,day,day,day,day,day,day,day,
                 tenant,institution,day,tenant,institution,day);
@@ -248,7 +248,7 @@ public class EngagementDailyJob {
                       AND w.day_of_week=extract(isodow FROM ?::date)
                       AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date))
                GROUP BY p.student_profile_id
-            ), values AS (
+            ), calculated AS (
               SELECT r.*,COALESCE(prev.current_streak,0) AS previous_streak,
                      COALESCE(prev.best_streak,0) AS previous_best
                 FROM returns r LEFT JOIN LATERAL (
@@ -266,7 +266,7 @@ public class EngagementDailyJob {
                    return_count=on_time_count,return_count,on_time_count,
                    CASE WHEN return_count=on_time_count THEN previous_streak+1 ELSE 0 END,
                    greatest(previous_best,CASE WHEN return_count=on_time_count THEN previous_streak+1 ELSE 0 END)
-              FROM values
+              FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
             """,timezone,tenant,institution,timezone,day,day,day,day,day,day,tenant,institution,day,
                 tenant,institution,day);
@@ -294,7 +294,7 @@ public class EngagementDailyJob {
                       AND d.staff_user_id=s.marked_by_user_id AND d.attendance_date=s.attendance_date
                       AND d.status='ON_LEAVE')
                GROUP BY s.marked_by_user_id
-            ), values AS (
+            ), calculated AS (
               SELECT m.*,COALESCE(prev.current_streak,0) AS previous_streak,
                      COALESCE(prev.best_streak,0) AS previous_best
                 FROM marked m LEFT JOIN LATERAL (
@@ -312,7 +312,7 @@ public class EngagementDailyJob {
                    class_count=on_time_count,class_count,on_time_count,
                    CASE WHEN class_count=on_time_count THEN previous_streak+1 ELSE 0 END,
                    greatest(previous_best,CASE WHEN class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
-              FROM values
+              FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
             """,timezone,tenant,institution,day,tenant,institution,day,tenant,institution,day);
     }
