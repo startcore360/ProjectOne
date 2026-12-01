@@ -7,7 +7,7 @@
 | Store | Evidence on this branch | Review |
 |---|---|---|
 | Tenant audit outbox | `sql/03_bindings.sql` installs `app.fn_audit_guard()` on `app.audit_outbox`; tenant RLS is enabled. The shipper has column-limited status updates. | Append-only payload with controlled shipping metadata updates |
-| Platform audit outbox | `sql/03_bindings.sql` installs `platform.fn_audit_guard()` on `platform.audit_outbox`. | Append-only |
+| Platform audit outbox | `sql/03_bindings.sql` installs `platform.fn_audit_guard()` on `platform.audit_outbox`; `edu_platform` has an UPDATE grant. | Payload append-only only if the guard rejects payload edits; runtime verification remains OPEN |
 | Legacy audit sink | `sql/14_v41_audit_foundation.sql` installs `public.fn_audit_logs_guard()` for UPDATE/DELETE. | Append-only |
 | Payroll sensitive-view audit | `sql/89_v41_payroll_approval_lock_payslips.sql` installs an UPDATE/DELETE guard on `app.payroll_salary_view_audit`. | Append-only |
 | Staff payout bank access audit | `sql/102_v41_staff_payout_bank_access_audit.sql` installs an UPDATE/DELETE guard and tenant/institution RLS. | Append-only |
@@ -34,7 +34,7 @@
 1. Add an integration test that exercises student note create, correction, read, and legal-hold read through `StudentDirectoryService`, then asserts the corresponding audit outbox events. The code changes are written; this coverage test has not been written or run.
 2. Confirm whether each action executed under a platform step-in emits an audit event that links the step-in session, acting Product Owner, tenant, action, reason, and outcome. The inspected code confirms step-in creation audit only; do not assume every delegated action is linked.
 3. Legal-hold placement/release is deliberately not exposed to `edu_app` by migration 62. Confirm the separate DPO workflow and its audit evidence before claiming full legal-hold lifecycle coverage.
-4. Verify the audit outbox shipper's permitted metadata updates cannot alter payload fields; the existing column grants and guard need an integration test in the target database.
+4. Verify the audit outbox shipper's permitted metadata updates cannot alter payload fields, and verify the `edu_platform` UPDATE grant cannot alter platform audit payloads; the existing guards need integration tests in the target database.
 5. No permission evaluator or action catalog changes were made. `STUDENT_NOTE_CREATE`, `STUDENT_NOTE_CORRECT`, `STUDENT_NOTE_VIEW`, and `STUDENT_LEGAL_HOLD_VIEW` above are audit event action labels, not newly registered permission actions. Any missing permission/action-catalog codes found by the reviewer remain OPEN and are not changed by C12.
 
 ## Test evidence status
