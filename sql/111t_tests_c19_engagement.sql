@@ -1,6 +1,6 @@
 -- C19 SQL contract tests. Authored for the reviewer; not run by this agent.
 DO $c19_test$
-DECLARE v_count integer;
+DECLARE v_count integer; t text;
 BEGIN
     IF to_regclass('app.engagement_daily_activity') IS NULL
        OR to_regclass('app.engagement_badge_award') IS NULL
