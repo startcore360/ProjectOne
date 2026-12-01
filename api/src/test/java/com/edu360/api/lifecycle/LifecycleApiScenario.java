@@ -50,7 +50,7 @@ final class LifecycleApiScenario {
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
-    private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId, renewalInvoiceId;
+    private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId, renewalInvoiceId, secondApproverStaffId;
     private String principalToken, principalStaffId, parentEmail, parentMobile, forgedStudentId, libraryBookId, libraryCopyId, libraryCirculationId;
     private Integer tenantRowVersion, tenantStudentLimit;
     private boolean tenantReactivated;
@@ -836,11 +836,17 @@ final class LifecycleApiScenario {
                 JSON.writeValueAsString(approver), Map.of());
         if (manager.statusCode() != 201) return httpOutcome(manager, "C3", "Independent Management approver creation failed.");
         JsonNode managerBody = JSON.readTree(manager.body());
+        secondApproverStaffId = text(managerBody.path("staff"), "id");
         secondApproverUserId = text(managerBody.path("login"), "userAccountId");
         String managerTemporary = text(managerBody.path("login"), "temporaryPassword");
-        if (blank(secondApproverUserId) || blank(managerTemporary))
-            return Outcome.fail(manager.statusCode(), "Independent approver onboarding omitted user ID or temporary password.",
+        if (blank(secondApproverStaffId) || blank(secondApproverUserId) || blank(managerTemporary))
+            return Outcome.fail(manager.statusCode(), "Independent approver onboarding omitted staff ID, user ID or temporary password.",
                     "Check StaffOnboardingResponse.", "C3 owner");
+        HttpResponse<String> managerAssignment = request("POST", base + "/staff/" + secondApproverStaffId + "/assignments",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "designation", "Management Approver", "effectiveFrom", LocalDate.now().toString())), Map.of());
+        if (managerAssignment.statusCode() != 201)
+            return httpOutcome(managerAssignment, "C3", "Independent Management approver institution assignment failed.");
         secondApproverToken = changePasswordAndGetToken(realm, "c11-manager-" + suffix + "@example.test", managerTemporary);
         if (blank(secondApproverToken)) return Outcome.fail(manager.statusCode(), "Second approver could not sign in with a fresh token.",
                 "Verify Keycloak user provisioning and password change.", "C1/C3 owners");
@@ -864,7 +870,7 @@ final class LifecycleApiScenario {
                         "remark", "Independent C11 fee approval")), Map.of());
         if (decision.statusCode() != 200) return httpOutcome(decision, "C8", "Independent second-person fee approval failed.");
         return Outcome.pass(decision.statusCode(), "feeStructureId=" + feeStructureId + "; approvalRequestId="
-                + feeApprovalRequestId + "; selfApprovalRefused=true; secondApproverUserId=" + secondApproverUserId
+                + feeApprovalRequestId + "; selfApprovalRefused=true; secondApproverStaffId=" + secondApproverStaffId + "; secondApproverUserId=" + secondApproverUserId
                 + "; decision=" + text(JSON.readTree(decision.body()), "subjectNewStatus"));
     }
 
