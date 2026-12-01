@@ -13,12 +13,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.servlet.http.HttpServletRequest;
+import com.edu360.api.security.RateLimitService;
 
 @RestController
 @RequestMapping({"/api/tenants/{tenantId}/academic/attendance/uploads",
         "/v1/tenants/{tenantId}/academic/attendance/uploads"})
 public class AttendanceBulkUploadController {
     private final AttendanceBulkUploadService service;
+    @Autowired(required = false)
+    private RateLimitService rateLimits;
 
     public AttendanceBulkUploadController(AttendanceBulkUploadService service) {
         this.service = service;
@@ -31,9 +36,11 @@ public class AttendanceBulkUploadController {
 
     @PostMapping("/validate")
     public ResponseEntity<Map<String,Object>> validate(@PathVariable UUID tenantId,
-            @Valid @RequestBody UploadRequest body, Authentication auth) {
+            @Valid @RequestBody UploadRequest body, Authentication auth, HttpServletRequest httpRequest) {
+        TenantPrincipal actor = principal(auth, tenantId);
+        if (rateLimits != null) rateLimits.checkBulkImport(tenantId, actor.userAccountId(), httpRequest.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED).body(service.validate(tenantId,
-                principal(auth, tenantId), body.institutionId(), body.csvContent()));
+                actor, body.institutionId(), body.csvContent()));
     }
 
     @PostMapping("/{uploadId}/apply")
