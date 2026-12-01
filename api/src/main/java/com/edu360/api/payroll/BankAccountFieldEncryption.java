@@ -37,6 +37,10 @@ public class BankAccountFieldEncryption {
         this.keys = parseKeyRing(keyRing);
     }
 
+    public String activeKeyId() {
+        return activeKeyId;
+    }
+
     public EncryptedValue encrypt(String accountNumber) {
         String normalized = normalize(accountNumber);
         SecretKeySpec key = keys.get(activeKeyId);
