@@ -21,6 +21,9 @@ import com.edu360.api.imports.dto.ImportTemplateResponse;
 import com.edu360.api.imports.dto.StartImportRequest;
 import com.edu360.api.imports.dto.UserImportRequest;
 import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.security.RateLimitService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +43,8 @@ import lombok.RequiredArgsConstructor;
 public class UserBulkUploadController {
 
     private final UserBulkUploadService userBulkUploadService;
+    @Autowired(required = false)
+    private RateLimitService rateLimits;
 
     @GetMapping("/import-templates/{kind}")
     @Operation(summary = "Download standard CSV template for bulk uploads (Rule MD-26)")
@@ -62,9 +67,11 @@ public class UserBulkUploadController {
     public ResponseEntity<ImportJobResponse> createUserImport(
             @PathVariable UUID tenantId,
             @Valid @RequestBody UserImportRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
 
         RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
+        if (rateLimits != null) rateLimits.checkBulkImport(tenantId, principal.userAccountId(), httpRequest.getRemoteAddr());
         ImportJobResponse response = userBulkUploadService.createUserImport(principal, tenantId, request);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
     }
