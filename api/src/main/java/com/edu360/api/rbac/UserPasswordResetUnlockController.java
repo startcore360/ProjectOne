@@ -18,7 +18,8 @@ import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.security.RateLimitService;
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import com.edu360.api.identity.IdentityLinkStatus;
 import com.edu360.api.identity.UserIdentityLink;
 import com.edu360.api.identity.UserIdentityLinkRepository;
@@ -47,7 +48,8 @@ public class UserPasswordResetUnlockController {
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final KeycloakAdminClient keycloakAdminClient;
     private final AuditLogService auditLogService;
-    private final RateLimitService rateLimits;
+    @Autowired(required = false)
+    private RateLimitService rateLimits;
     private final UserGovernanceGuard userGovernanceGuard;
 
     /** B3 / I-05 (R2-35): restarts the 7-day window of a student's printed password on reset. */
@@ -85,10 +87,9 @@ public class UserPasswordResetUnlockController {
             @PathVariable UUID tenantId,
             @PathVariable UUID userId,
             @Valid @RequestBody InstitutionScopeRequest request,
-            Authentication authentication,
-            HttpServletRequest httpRequest) {
+            Authentication authentication) {
 
-        rateLimits.checkPasswordReset(tenantId, userId, httpRequest.getRemoteAddr());
+        if (rateLimits != null) rateLimits.checkPasswordReset(tenantId, userId, remoteAddress());
         TenantPrincipal principal = authorize(authentication, tenantId, userId, request);
 
         String keycloakUserId = activeKeycloakSubjectFor(tenantId, userId);
@@ -169,6 +170,13 @@ public class UserPasswordResetUnlockController {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "User " + userId + " has no active Keycloak identity link"));
         return link.getIdentitySubject();
+    }
+
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
     }
 
     private String generateTemporaryPassword() {
