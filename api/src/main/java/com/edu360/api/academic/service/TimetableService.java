@@ -258,9 +258,9 @@ public class TimetableService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> listFiltered(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID sectionId,
             UUID subjectGroupId,UUID academicSessionId,UUID teacherId,UUID roomId,LocalDate date,Integer dayOfWeek) {
-        // Staff portal ownership is resolved from the authenticated user in list(...). A teacherId
-        // query parameter is only a presentation filter for administrative timetable views; it
-        // must never narrow or impersonate the signed-in teacher's own portal read.
+        // For teaching roles, discard the browser's teacherId completely. list(...) applies
+        // the authoritative staff_profile.user_account_id predicate using actor.userAccountId().
+        // A client-supplied staff/profile UUID must never select or impersonate another teacher.
         UUID effectiveTeacherFilter = teacherId;
         UserRoleAssignment active = permissions.activeAssignment(rbac(tenantId, actor))
                 .orElseThrow(() -> new UnauthorizedException("An active role is required for timetable access."));
