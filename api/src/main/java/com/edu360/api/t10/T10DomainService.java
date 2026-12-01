@@ -1158,12 +1158,16 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
             if(balance.signum()<=0) throw new BusinessRuleViolationException("LIBRARY_FINE_NOT_OUTSTANDING","The library fine no longer has an outstanding balance.");
             String borrowerRole=String.valueOf(fine.get("borrowerRole"));
             if("STUDENT".equalsIgnoreCase(borrowerRole)) {
+                if(((BigDecimal)fine.get("paid")).signum()>0) {
+                    throw new BusinessRuleViolationException("LIBRARY_FINE_PAID_AMOUNT",
+                            "The library fine waiver was not approved because a payment has already been applied and the current C8 reversal path only cancels unpaid source installments. Next: ask Finance to approve the refund or account-credit treatment, then retry. Contact the institution Accounts office.");
+                }
                 if(feeAccountExtraChargePort==null || !feeAccountExtraChargePort.postReversalCredit(
                         tenant,"LIBRARY_FINE",fineId,waiverId,actor)) {
                     throw new BusinessRuleViolationException("LIBRARY_FINE_CREDIT_NOT_POSTED",
                             "The library fine waiver was not approved because its fee reversal credit could not be posted. Next: reconcile the original fee charge and fee-account service, then retry approval. Contact the institution Accounts office.");
                 }
-                creditOutcome="The linked student fee reversal credit was posted. Next: review the student fee account. Contact the institution Accounts office if the balance is unexpected.";
+                creditOutcome="The linked student C8 reversal credit was posted. Why: the approved waiver reversed the original unpaid fee charge. Next: review the student fee account and confirm the invoice is cancelled. Contact the institution Accounts office if the balance is unexpected.";
             } else if("STAFF".equalsIgnoreCase(borrowerRole)) {
                 creditOutcome="No student fee credit was required because the borrower is staff. Next: review the waiver decision. Contact the institution Accounts office if the account should be linked.";
             } else {
