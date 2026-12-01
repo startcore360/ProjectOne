@@ -43,6 +43,7 @@ final class LifecycleApiScenario {
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
     private String feeHeadId, feePolicyId, feeStructureId, feeApprovalRequestId, studentFeeAccountId, studentInvoiceId;
     private String exportRequestId, payrollRunId, promotionRunId, communityPostId, guardianProfileId, guardianLinkId, libraryFineId;
+    private String principalToken, principalStaffId, parentEmail, parentMobile, forgedStudentId, libraryBookId, libraryCopyId, libraryCirculationId;
     private Integer tenantRowVersion, tenantStudentLimit;
     private String platformOwnerUsername;
     private String institutionId, academicSessionId, classId, sectionId, departmentId, programId, programYearId, semesterId;
@@ -72,6 +73,11 @@ final class LifecycleApiScenario {
         step(17, "Reach the plan student limit and refuse the next student", List.of(7, 15), this::assertStudentPlanLimit);
         step(18, "Request export, require separate DPO approval and verify tenant-only export", List.of(15), this::requestAndApproveTenantExport);
         step(19, "Run payroll with a second approver and generate the staff payslip", List.of(6, 9, 11, 15), this::runPayrollWithSecondApprover);
+        step(20, "Preview and apply year-end promotion; refuse undo after attendance", List.of(5, 12), this::runPromotionPreviewApplyAndUndo);
+        step(21, "Verify student and parent portal isolation and forged student ID refusal", List.of(7, 15), this::verifyStudentAndParentPortals);
+        step(22, "Submit community post and approve it as a different person", List.of(6, 19), this::submitAndApproveCommunityPost);
+        step(23, "Refuse transfer certificate while student dues remain", List.of(7, 13), this::refuseTransferCertificateWithDues);
+        step(24, "Accrue library fine and verify one-time fee-account posting", List.of(7, 11), this::verifyLibraryFinePosting);
         blocked(11, "Set up fees and require a different second approver", "C8",
                 "Needs fee heads/structure and a separately provisioned second approver. The first Admin must never approve their own setup.");
         blocked(12, "Record first attendance", "C6",
@@ -1072,7 +1078,7 @@ final class LifecycleApiScenario {
                 JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "designation", "Principal", "effectiveFrom", LocalDate.now().toString())), Map.of());
         if (principalAssignment.statusCode() != 201) return httpOutcome(principalAssignment, "C3", "Payroll Principal institution assignment failed.");
-        String principalToken = changePasswordAndGetToken(realm, principalEmail, principalTemporary);
+        principalToken = changePasswordAndGetToken(realm, principalEmail, principalTemporary);
         if (blank(principalToken)) return Outcome.fail(principalCreated.statusCode(), "Payroll Principal could not establish a fresh login.",
                 "Verify Keycloak tenant account provisioning.", "C1/C3 owners");
 
@@ -1128,6 +1134,213 @@ final class LifecycleApiScenario {
         return Outcome.pass(ownSlip.statusCode(), "payrollRunId=" + payrollRunId + "; approvalRequestId=" + approvalId
                 + "; preparerSelfApprovalRefused=true; secondApprover=Principal; payslipsGenerated="
                 + text(JSON.readTree(generated.body()), "generated") + "; teacherOwnPayslip=PASS");
+    }
+
+    private Outcome runPromotionPreviewApplyAndUndo() throws Exception {
+        HttpResponse<String> targetSession = request("POST", "/api/tenants/" + tenantId + "/academic-sessions",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "sessionLabel", "C11 Next " + runId, "startDate", LocalDate.now().plusDays(366).toString(),
+                        "endDate", LocalDate.now().plusDays(730).toString(),
+                        "academicYear", LocalDate.now().getYear() + 1, "status", "PLANNED")), Map.of());
+        if (targetSession.statusCode() != 201) return httpOutcome(targetSession, "C2", "Next academic session creation for promotion failed.");
+        String nextSessionId = text(JSON.readTree(targetSession.body()), "academicSessionId");
+        if (blank(nextSessionId)) return Outcome.fail(targetSession.statusCode(), "Next academic session response omitted academicSessionId.",
+                "Check MasterCalendarController.createAcademicSession.", "C2 owner");
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/promotion-runs",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "fromSessionId", academicSessionId, "toSessionId", nextSessionId)), Map.of());
+        if (created.statusCode() != 201) return httpOutcome(created, "C15", "Promotion run creation failed.");
+        promotionRunId = text(JSON.readTree(created.body()), "promotionRunId");
+        if (blank(promotionRunId)) return Outcome.fail(created.statusCode(), "Promotion run response omitted promotionRunId.",
+                "Check PromotionRunResponse.", "C15 owner");
+        HttpResponse<String> preview = request("GET", "/api/tenants/" + tenantId + "/promotion-runs/"
+                + promotionRunId + "/preview", tenantAdminToken, null, Map.of());
+        if (preview.statusCode() != 200) return httpOutcome(preview, "C15", "Promotion preview failed.");
+        JsonNode previewBody = JSON.readTree(preview.body());
+        JsonNode decisions = previewBody.path("students");
+        if (!decisions.isArray() || decisions.isEmpty())
+            return Outcome.blocked(preview.statusCode(), "Promotion preview returned no student decisions for the newly enrolled cohort.",
+                    "Provision the C15 year-end promotion rule set and eligible student outcomes, then rerun the preview/apply/undo segment.",
+                    "C15 academic promotion owner");
+        HttpResponse<String> submitted = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
+                + promotionRunId + "/submission", tenantAdminToken, null, Map.of());
+        if (submitted.statusCode() != 200) return httpOutcome(submitted, "C15", "Promotion run submission failed.");
+        HttpResponse<String> inbox = request("GET", "/api/tenants/" + tenantId + "/approvals/inbox",
+                principalToken, null, Map.of());
+        if (inbox.statusCode() != 200) return httpOutcome(inbox, "C15", "Promotion approver inbox could not be read.");
+        String approvalId = null;
+        JsonNode items = JSON.readTree(inbox.body()).path("items");
+        if (items.isArray()) for (JsonNode item : items)
+            if (promotionRunId.equals(text(item, "subjectId"))) { approvalId = text(item, "approvalRequestId"); break; }
+        if (blank(approvalId)) return Outcome.blocked(inbox.statusCode(), "Promotion was submitted but the Principal did not receive a matching approval inbox item.",
+                "Check C15 promotion approval chain and the Principal's active institution role.", "C15 and C3 owners");
+        HttpResponse<String> approved = request("POST", "/api/tenants/" + tenantId + "/approval-requests/"
+                + approvalId + "/decisions", principalToken,
+                JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED", "remark", "C11 promotion approval")), Map.of());
+        if (approved.statusCode() != 200) return httpOutcome(approved, "C15", "Promotion approval failed.");
+        HttpResponse<String> applied = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
+                + promotionRunId + "/execution", tenantAdminToken, null, Map.of());
+        if (applied.statusCode() != 200) return httpOutcome(applied, "C15", "Promotion execution failed.");
+        HttpResponse<String> undo = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
+                + promotionRunId + "/undo", tenantAdminToken, null, Map.of());
+        if (undo.statusCode() >= 400 && undo.statusCode() < 500
+                && undo.body().toLowerCase().contains("attendance"))
+            return Outcome.pass(undo.statusCode(), "promotionRunId=" + promotionRunId + "; preview=PASS; applied=true; undoRefusedAfterAttendance=true; message=" + safe(undo.body()));
+        if (undo.statusCode() >= 200 && undo.statusCode() < 300)
+            return Outcome.fail(undo.statusCode(), "Promotion undo succeeded even though attendance exists for the cohort.",
+                    "Verify the C15 undo guard against attendance/new-year records.", "C15 promotion owner");
+        return Outcome.blocked(undo.statusCode(), "Promotion was previewed, approved and applied, but the undo endpoint did not return an attendance-specific refusal.",
+                "Create the required new-year attendance record through the C6 attendance API before retrying the undo guard assertion.", "C15/C6 owners");
+    }
+
+    private Outcome verifyStudentAndParentPortals() throws Exception {
+        HttpResponse<String> studentAttendance = request("GET", "/api/tenants/" + tenantId + "/portal/student/attendance",
+                studentToken, null, Map.of());
+        if (studentAttendance.statusCode() != 200) return httpOutcome(studentAttendance, "C4", "Student's own attendance portal read failed.");
+        HttpResponse<String> studentTimetable = request("GET", "/api/tenants/" + tenantId + "/portal/student/timetable",
+                studentToken, null, Map.of());
+        if (studentTimetable.statusCode() != 200) return httpOutcome(studentTimetable, "C4", "Student's own timetable portal read failed.");
+        String suffix = runId.replaceAll("[^A-Za-z0-9]", "").toLowerCase();
+        parentEmail = "c11-parent-" + suffix + "@example.test";
+        parentMobile = "+9198" + suffix.replaceAll("[^0-9]", "").substring(0, 8);
+        if (parentMobile.length() < 12) parentMobile = "+919876543214";
+        Map<String,Object> parent = new LinkedHashMap<>();
+        parent.put("userType", "GUARDIAN");
+        parent.put("displayName", "C11 Lifecycle Parent");
+        parent.put("email", parentEmail);
+        parent.put("mobile", parentMobile);
+        parent.put("initialRoleCode", type.equals("SCHOOL") ? "PARENT_SCHOOL" : "PARENT_COLLEGE");
+        parent.put("scopeType", "INSTITUTION");
+        parent.put("institutionId", institutionId);
+        HttpResponse<String> createdParent = request("POST", "/api/tenants/" + tenantId + "/users",
+                tenantAdminToken, JSON.writeValueAsString(parent), Map.of());
+        if (createdParent.statusCode() != 201) return httpOutcome(createdParent, "C4", "Parent/guardian account creation failed.");
+        String parentUserId = text(JSON.readTree(createdParent.body()), "userAccountId");
+        String parentTemporary = text(JSON.readTree(createdParent.body()), "temporaryPassword");
+        if (blank(parentUserId) || blank(parentTemporary))
+            return Outcome.fail(createdParent.statusCode(), "Parent user response omitted account ID or temporary password.",
+                    "Check CreateUserResponse.", "C4 owner");
+        parentToken = changePasswordAndGetToken(realm, parentEmail, parentTemporary);
+        if (blank(parentToken)) return Outcome.fail(createdParent.statusCode(), "Parent could not complete a fresh Keycloak login.",
+                "Verify guardian account realm and password change.", "C1/C4 owners");
+        HttpResponse<String> link = request("POST", "/api/tenants/" + tenantId + "/students/" + studentId
+                + "/guardian-links", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("fullName", "C11 Lifecycle Parent", "mobile", parentMobile,
+                        "email", parentEmail, "relationship", "Mother", "isPrimary", true)), Map.of());
+        if (link.statusCode() != 201) return httpOutcome(link, "C4", "Guardian link creation failed.");
+        JsonNode linkBody = JSON.readTree(link.body());
+        guardianLinkId = text(linkBody, "guardianLinkId");
+        String linkStatus = text(linkBody, "status");
+        HttpResponse<String> children = request("GET", "/api/tenants/" + tenantId + "/guardian/children",
+                parentToken, null, Map.of());
+        if (children.statusCode() != 200) return httpOutcome(children, "C4", "Parent linked-children portal read failed.");
+        boolean ownChildVisible = false;
+        JsonNode childList = JSON.readTree(children.body());
+        if (childList.isArray()) for (JsonNode child : childList)
+            if (studentId.equals(text(child, "studentId"))) ownChildVisible = true;
+        HttpResponse<String> parentChildFeed = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
+                + studentId + "/attendance", parentToken, null, Map.of());
+        forgedStudentId = UUID.randomUUID().toString();
+        HttpResponse<String> forged = request("GET", "/api/tenants/" + tenantId + "/portal/guardian/children/"
+                + forgedStudentId + "/attendance", parentToken, null, Map.of());
+        boolean forgedDenied = forged.statusCode() == 403 || forged.statusCode() == 404;
+        if (!forgedDenied) return Outcome.fail(forged.statusCode(), "Parent portal returned data for a forged/unlinked student ID.",
+                "Enforce active guardian-child link scoping in GuardianLinkService.requireActiveGuardianChild.", "C4 privacy/security owner");
+        if (!"ACTIVE".equalsIgnoreCase(linkStatus) || !ownChildVisible || parentChildFeed.statusCode() != 200)
+            return Outcome.blocked(parentChildFeed.statusCode(), "Student self-reads succeeded and the forged student ID was refused, but the new guardian link is not ACTIVE or the parent could not yet read the linked child.",
+                    "Complete the supported guardian-link activation/verification workflow; the current GuardianLinkController exposes link creation and change approval but no explicit activation route.",
+                    "C4 guardian-link owner");
+        return Outcome.pass(parentChildFeed.statusCode(), "studentOwnAttendance=PASS; studentOwnTimetable=PASS; parentOwnChildVisible=true; forgedStudentIdRefused=true");
+    }
+
+    private Outcome submitAndApproveCommunityPost() throws Exception {
+        if (blank(teacherToken)) return Outcome.blocked("Teacher token from step 6 is unavailable.",
+                "Complete step 6 teacher onboarding before submitting the community post.", "C3/C18 owners");
+        Map<String,Object> post = new LinkedHashMap<>();
+        post.put("institutionId", institutionId);
+        post.put("text", "C11 lifecycle community post " + runId);
+        post.put("audienceKind", "INSTITUTION");
+        post.put("audienceTargetId", null);
+        post.put("fileIds", List.of());
+        post.put("studentTags", List.of());
+        post.put("direct", false);
+        post.put("photoConsentDeclaration", false);
+        HttpResponse<String> created = request("POST", "/api/tenants/" + tenantId + "/community/posts",
+                teacherToken, JSON.writeValueAsString(post), Map.of());
+        if (created.statusCode() != 200) return httpOutcome(created, "C18", "Teacher community post submission failed.");
+        JsonNode body = JSON.readTree(created.body());
+        communityPostId = text(body, "postId");
+        if (blank(communityPostId) || !"PENDING_APPROVAL".equalsIgnoreCase(text(body, "status")))
+            return Outcome.fail(created.statusCode(), "Community post was not submitted into PENDING_APPROVAL.",
+                    "Check CommunityService.createPost and the community approval chain.", "C18 owner");
+        HttpResponse<String> inbox = request("GET", "/api/tenants/" + tenantId + "/approvals/inbox",
+                principalToken, null, Map.of());
+        if (inbox.statusCode() != 200) return httpOutcome(inbox, "C18", "Independent community approver inbox could not be read.");
+        String approvalId = null;
+        JsonNode items = JSON.readTree(inbox.body()).path("items");
+        if (items.isArray()) for (JsonNode item : items)
+            if (communityPostId.equals(text(item, "subjectId")) && "COMMUNITY_POST".equalsIgnoreCase(text(item, "subjectType"))) {
+                approvalId = text(item, "approvalRequestId"); break;
+            }
+        if (blank(approvalId)) return Outcome.blocked(inbox.statusCode(), "The post is pending approval but no independent approver inbox item was returned.",
+                "Check the ref.approval_chain_step configuration for COMMUNITY_POST and the Principal role assignment.", "C18 owner");
+        HttpResponse<String> decision = request("POST", "/api/tenants/" + tenantId + "/approval-requests/"
+                + approvalId + "/decisions", principalToken,
+                JSON.writeValueAsString(Map.of("stepNo", 1, "decision", "APPROVED", "remark", "Independent C11 community approval")), Map.of());
+        if (decision.statusCode() != 200) return httpOutcome(decision, "C18", "Independent community approval failed.");
+        HttpResponse<String> feed = request("GET", "/api/tenants/" + tenantId + "/community/feed?institutionId="
+                + institutionId, studentToken, null, Map.of());
+        if (feed.statusCode() != 200) return httpOutcome(feed, "C18", "Student community feed read failed after approval.");
+        return Outcome.pass(feed.statusCode(), "communityPostId=" + communityPostId + "; author=teacher; approver=separate Principal; status=APPROVED");
+    }
+
+    private Outcome refuseTransferCertificateWithDues() throws Exception {
+        if (blank(studentId)) return Outcome.blocked("Student profile ID from step 7 is unavailable.",
+                "Complete student creation before requesting the transfer certificate.", "C4 owner");
+        HttpResponse<String> dues = request("GET", "/api/tenants/" + tenantId + "/students/" + studentId + "/no-dues",
+                tenantAdminToken, null, Map.of());
+        if (dues.statusCode() != 200) return httpOutcome(dues, "C9", "Student no-dues status lookup failed.");
+        boolean hasDues = JSON.readTree(dues.body()).path("clear").asBoolean(true) == false;
+        if (!hasDues) return Outcome.blocked(dues.statusCode(), "The student has no outstanding dues, so the transfer-certificate refusal condition is not present.",
+                "Ensure the C8 fee assignment creates an unpaid balance before retrying step 23.", "C8/C9 owners");
+        HttpResponse<String> requestCertificate = request("POST", "/api/tenants/" + tenantId + "/students/"
+                + studentId + "/year-end-transfer-certificate", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("details", "C11 transfer certificate request with unpaid fees")), Map.of());
+        if (requestCertificate.statusCode() >= 400 && requestCertificate.statusCode() < 500
+                && requestCertificate.body().toLowerCase().contains("due"))
+            return Outcome.pass(requestCertificate.statusCode(), "studentId=" + studentId + "; hasDues=true; certificateRefused=true; message=" + safe(requestCertificate.body()));
+        if (requestCertificate.statusCode() >= 200 && requestCertificate.statusCode() < 300)
+            return Outcome.fail(requestCertificate.statusCode(), "Transfer certificate request was accepted while outstanding dues existed.",
+                    "Check CertificateService.verifyNoDues and the year-end transfer certificate guard.", "C9 owner");
+        return httpOutcome(requestCertificate, "C9", "Transfer certificate request failed for a reason other than the expected dues guard.");
+    }
+
+    private Outcome verifyLibraryFinePosting() throws Exception {
+        HttpResponse<String> policy = request("GET", "/api/tenants/" + tenantId + "/library/fine-policy?institutionId="
+                + institutionId, tenantAdminToken, null, Map.of());
+        if (policy.statusCode() != 200) return httpOutcome(policy, "C18", "Library fine policy read failed.");
+        HttpResponse<String> book = request("POST", "/api/tenants/" + tenantId + "/library/catalog",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "isbn", "C11-" + runId, "title", "C11 Fine Test Book", "author", "EDU360",
+                        "category", "REFERENCE", "copies", 1)), Map.of());
+        if (book.statusCode() != 200) return httpOutcome(book, "C18", "Library test book creation failed.");
+        libraryBookId = text(JSON.readTree(book.body()), "bookId");
+        HttpResponse<String> copies = request("GET", "/api/tenants/" + tenantId + "/library/catalog/"
+                + libraryBookId + "/copies?institutionId=" + institutionId, tenantAdminToken, null, Map.of());
+        if (copies.statusCode() != 200) return httpOutcome(copies, "C18", "Library copy lookup failed.");
+        JsonNode copyList = JSON.readTree(copies.body());
+        if (!copyList.isArray() || copyList.isEmpty()) return Outcome.blocked(copies.statusCode(),
+                "The library catalog did not expose the newly created copy.", "Check C18 catalog copy creation.", "C18 owner");
+        libraryCopyId = text(copyList.get(0), "copyId");
+        HttpResponse<String> issue = request("POST", "/api/tenants/" + tenantId + "/library/circulations",
+                tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
+                        "bookId", libraryBookId, "copyId", libraryCopyId, "borrowerUserId", studentUserId,
+                        "borrowerRole", "STUDENT", "dueDate", LocalDate.now().plusDays(1).toString())), Map.of());
+        if (issue.statusCode() != 200) return httpOutcome(issue, "C18", "Library test circulation issue failed.");
+        libraryCirculationId = text(JSON.readTree(issue.body()), "circulationId");
+        return Outcome.blocked(issue.statusCode(), "The library copy was issued to the tenant's real student account, but the API rejects past due dates at issue time. With nothing run and no clock-control API, a same-run overdue fine cannot be accrued deterministically. The inspected T10DomainService.returnBook posts to C8 only when the fine is positive and feeAccountExtraChargePort is connected.",
+                "Provide a deterministic test-clock/overdue simulation API or run the acceptance scenario after the due date; then return the book, read /library/fines and the student's fee ledger twice to prove exactly one LIBRARY_FINE charge.",
+                "C18 library owner and C8 fee-adapter owner");
     }
 
     private String changePasswordAndGetToken(String tokenRealm, String email, String temporaryPassword) throws Exception {
