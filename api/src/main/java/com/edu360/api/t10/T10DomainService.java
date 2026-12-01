@@ -975,7 +975,7 @@ public class T10DomainService {
         if(linkedStudent!=null) {
             if(feeAccountExtraChargePort==null)
                 throw new BusinessRuleViolationException("TRANSPORT_CREDIT_ADAPTER_MISSING",
-                        "The transport allocation was not cancelled because its fee reversal credit could not be posted. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
+                        "The transport allocation was not cancelled because its fee reversal credit could not be posted. Next: restore fee-account posting and retry. Contact the institution Accounts office.");
             creditPosted=feeAccountExtraChargePort.postReversalCredit(tenant,"TRANSPORT_STOP",allocationId,allocationId,p.userAccountId());
             if(!creditPosted)
                 throw new BusinessRuleViolationException("TRANSPORT_CREDIT_NOT_POSTED",
@@ -998,7 +998,7 @@ public class T10DomainService {
                 (rs,n)->rs.getObject(1,UUID.class),tenant,institution,routeId);
         if(!linkedAllocations.isEmpty()&&feeAccountExtraChargePort==null)
             throw new BusinessRuleViolationException("TRANSPORT_CREDIT_ADAPTER_MISSING",
-                    "The transport route was not cancelled because fee reversal credits could not be posted for its linked student charges. Next: restore the C8 fee adapter and retry. Contact the institution Accounts office.");
+                    "The transport route was not cancelled because fee reversal credits could not be posted for its linked student charges. Next: restore fee-account posting and retry. Contact the institution Accounts office.");
         for(UUID allocation:linkedAllocations) {
             boolean posted=feeAccountExtraChargePort.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,p.userAccountId());
             if(!posted) throw new BusinessRuleViolationException("TRANSPORT_CREDIT_NOT_POSTED",
