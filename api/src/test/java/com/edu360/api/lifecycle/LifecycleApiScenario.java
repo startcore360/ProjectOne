@@ -61,24 +61,24 @@ final class LifecycleApiScenario {
         step(4, "First Admin creates the first staff member and sets Principal's-leave approver", List.of(3), this::createFirstStaffAndSetPrincipalApprover);
         step(5, "Activate tenant, create academic session and institution structure", List.of(1, 2, 3, 4), this::activateTenantAndCreateStructure);
         step(6, "Create teacher and complete staff import plus sign-in sheet", List.of(5), this::createTeacherAndStaffImport);
-        step(7, "Import and create first student; verify student login and sign-in sheet", List.of(5, 6), this::createStudentAndImportFamilies);
-        step(8, "Configure the staff leave policy", List.of(4, 6), this::configureLeavePolicy);
-        step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(6), this::createSalaryStructureAndCheckIsolation);
-        step(10, "Create timetable draft and publish it", List.of(6), this::createAndPublishTimetable);
-        step(11, "Create fee setup and approve it as a different person", List.of(5, 7), this::createAndApproveFeeStructure);
-        step(12, "Take the first attendance register", List.of(7, 10), this::recordFirstAttendance);
-        step(13, "Assign first student invoice and record payment checkout", List.of(7, 11), this::createFirstStudentInvoiceAndPayment);
+        step(7, "Import and create first student; verify student login and sign-in sheet", List.of(5), this::createStudentAndImportFamilies);
+        step(8, "Configure the staff leave policy", List.of(4, 5), this::configureLeavePolicy);
+        step(9, "Create salary structure and deny platform staff access to tenant salary data", List.of(5), this::createSalaryStructureAndCheckIsolation);
+        step(10, "Create timetable draft and publish it", List.of(5), this::createAndPublishTimetable);
+        step(11, "Create fee setup and approve it as a different person", List.of(5), this::createAndApproveFeeStructure);
+        step(12, "Take the first attendance register", List.of(5, 10), this::recordFirstAttendance);
+        step(13, "Assign first student invoice and record payment checkout", List.of(11, 12), this::createFirstStudentInvoiceAndPayment);
         step(14, "Create, approve and publish the first notice", List.of(5, 11), this::publishFirstNotice);
         step(15, "Suspend tenant and prove tenant users receive a plain refusal", List.of(14), this::suspendTenantAndAssertRefusal);
         step(16, "Renew tenant subscription", List.of(14), this::renewTenant);
         step(17, "Reach the plan student limit and refuse the next student", List.of(7, 15), this::assertStudentPlanLimit);
         step(18, "Request export, require separate DPO approval and verify tenant-only export", List.of(15), this::requestAndApproveTenantExport);
-        step(19, "Run payroll with a second approver and generate the staff payslip", List.of(6, 9, 11, 15), this::runPayrollWithSecondApprover);
+        step(19, "Run payroll with a second approver and generate the staff payslip", List.of(5, 15), this::runPayrollWithSecondApprover);
         step(20, "Preview and apply year-end promotion; refuse undo after attendance", List.of(5, 12), this::runPromotionPreviewApplyAndUndo);
         step(21, "Verify student and parent portal isolation and forged student ID refusal", List.of(7, 15), this::verifyStudentAndParentPortals);
-        step(22, "Submit community post and approve it as a different person", List.of(6, 19), this::submitAndApproveCommunityPost);
-        step(23, "Refuse transfer certificate while student dues remain", List.of(7, 13), this::refuseTransferCertificateWithDues);
-        step(24, "Accrue library fine and verify one-time fee-account posting", List.of(7, 11), this::verifyLibraryFinePosting);
+        step(22, "Submit community post and approve it as a different person", List.of(5), this::submitAndApproveCommunityPost);
+        step(23, "Refuse transfer certificate while student dues remain", List.of(5, 12), this::refuseTransferCertificateWithDues);
+        step(24, "Accrue library fine and verify one-time fee-account posting", List.of(5, 11), this::verifyLibraryFinePosting);
         writeFooter();
         assertTrue(results.stream().allMatch(r -> r.status.equals("PASS")),
                 "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/agent-progress/C11.md");
@@ -209,8 +209,8 @@ final class LifecycleApiScenario {
         if (blockers != null && blockers.isArray()) for (JsonNode blocker : blockers) {
             if ("PRINCIPAL_LEAVE_APPROVER_MISSING".equals(text(blocker, "code"))) {
                 principalMissing = true;
-                ownerAndActionPresent = !blank(text(blocker, "owner")) && !blank(text(blocker, "nextAction"))
-                        && !blank(text(blocker, "description"));
+                ownerAndActionPresent = !blank(text(blocker, "requiredRole")) && !blank(text(blocker, "resolutionPath"))
+                        && !blank(text(blocker, "resolutionLabel")) && !blank(text(blocker, "description"));
             }
         }
         HttpResponse<String> probe = request("POST", "/api/platform/tenants/" + tenantId + "/activation",
@@ -225,7 +225,7 @@ final class LifecycleApiScenario {
         String finding = refused && plainMessage && principalMissing && ownerAndActionPresent ? "PASS" : "FAIL";
         String fields = "invoiceId=" + invoiceId + "; preAdminActivationHttp=" + probe.statusCode()
                 + "; productFinding=" + finding + "; plainMessage=" + plainMessage
-                + "; principalApproverBlocker=" + principalMissing + "; readinessOwnerAndNextAction=" + ownerAndActionPresent
+                + "; principalApproverBlocker=" + principalMissing + "; readinessRequiredRoleAndResolution=" + ownerAndActionPresent
                 + "; findingMessage=" + safe(probe.body());
         return Outcome.pass(payment.statusCode(), fields);
     }
@@ -299,7 +299,9 @@ final class LifecycleApiScenario {
         if (changed.statusCode() < 200 || changed.statusCode() >= 300)
             return httpOutcome(changed, "C1", "First Admin password change failed.");
         tenantAdminToken = token(realm, firstAdminEmail, replacement);
-        return Outcome.pass(changed.statusCode(), "temporaryTokenDashboard=403/PASSWORD_CHANGE_REQUIRED; passwordChanged=true; freshLogin=PASS; credentials redacted");
+        Outcome guide = readSetupGuide();
+        if (!"PASS".equals(guide.status)) return guide;
+        return Outcome.pass(changed.statusCode(), "temporaryTokenDashboard=403/PASSWORD_CHANGE_REQUIRED; passwordChanged=true; freshLogin=PASS; setupGuide=PASS; " + guide.fields + "; credentials redacted");
     }
 
     private Outcome readSetupGuide() throws Exception {
@@ -472,7 +474,7 @@ final class LifecycleApiScenario {
         String base = "/api/tenants/" + tenantId + "/institutions/" + institutionId;
         HttpResponse<String> session = request("POST", "/api/tenants/" + tenantId + "/academic-sessions",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
-                        "sessionLabel", "C11 " + runId, "startDate", LocalDate.now().toString(),
+                        "sessionLabel", "C11 " + runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 8), "startDate", LocalDate.now().toString(),
                         "endDate", LocalDate.now().plusDays(365).toString(),
                         "academicYear", LocalDate.now().getYear(), "status", "ACTIVE")), Map.of());
         if (session.statusCode() != 201) return httpOutcome(session, "C2", "Academic session creation failed.");
@@ -561,7 +563,7 @@ final class LifecycleApiScenario {
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
                         "designation", "Teacher", "effectiveFrom", LocalDate.now().toString())), Map.of());
         if (assigned.statusCode() != 201) return httpOutcome(assigned, "C3", "Teacher institution assignment failed.");
-        teacherAssignmentId = text(JSON.readTree(assigned.body()), "staffAssignmentId");
+        teacherAssignmentId = text(JSON.readTree(assigned.body()), "id");
         teacherToken = changePasswordAndGetToken(realm, teacherEmail, temporary);
         if (blank(teacherToken)) return Outcome.fail(201, "Teacher could not complete first sign-in and password change.",
                 "Verify the real Keycloak account and temporary-password flow.", "C1/C3 owners");
@@ -722,13 +724,13 @@ final class LifecycleApiScenario {
         HttpResponse<String> head = request("POST", base + "/fee-heads", tenantAdminToken,
                 JSON.writeValueAsString(Map.of("institutionId", institutionId, "name", "C11 Tuition", "category", "ACADEMIC")), Map.of());
         if (head.statusCode() != 200 && head.statusCode() != 201) return httpOutcome(head, "C8", "Fee head creation failed.");
-        feeHeadId = text(JSON.readTree(head.body()), "feeHeadId");
+        feeHeadId = text(JSON.readTree(head.body()), "id");
         if (blank(feeHeadId)) return Outcome.fail(head.statusCode(), "Fee head response omitted feeHeadId.",
                 "Check FeeSetupService.createHead response.", "C8 owner");
         HttpResponse<String> policy = request("POST", base + "/fee-policies/standard", tenantAdminToken,
                 JSON.writeValueAsString(Map.of("institutionId", institutionId, "effectiveFrom", LocalDate.now().toString())), Map.of());
         if (policy.statusCode() != 200 && policy.statusCode() != 201) return httpOutcome(policy, "C8", "Standard fee policy creation failed.");
-        feePolicyId = text(JSON.readTree(policy.body()), "feePolicyId");
+        feePolicyId = text(JSON.readTree(policy.body()), "id");
         if (blank(feePolicyId)) return Outcome.fail(policy.statusCode(), "Fee policy response omitted feePolicyId.",
                 "Check FeeSetupService.createStandardPolicy response.", "C8 owner");
         Map<String,Object> structure = new LinkedHashMap<>();
@@ -1122,7 +1124,7 @@ final class LifecycleApiScenario {
     private Outcome runPromotionPreviewApplyAndUndo() throws Exception {
         HttpResponse<String> targetSession = request("POST", "/api/tenants/" + tenantId + "/academic-sessions",
                 tenantAdminToken, JSON.writeValueAsString(Map.of("institutionId", institutionId,
-                        "sessionLabel", "C11 Next " + runId, "startDate", LocalDate.now().plusDays(366).toString(),
+                        "sessionLabel", "C11N" + runId.replaceAll("[^A-Za-z0-9]", "").substring(0, 8), "startDate", LocalDate.now().plusDays(366).toString(),
                         "endDate", LocalDate.now().plusDays(730).toString(),
                         "academicYear", LocalDate.now().getYear() + 1, "status", "PLANNED")), Map.of());
         if (targetSession.statusCode() != 201) return httpOutcome(targetSession, "C2", "Next academic session creation for promotion failed.");
@@ -1140,9 +1142,9 @@ final class LifecycleApiScenario {
                 + promotionRunId + "/preview", tenantAdminToken, null, Map.of());
         if (preview.statusCode() != 200) return httpOutcome(preview, "C15", "Promotion preview failed.");
         JsonNode previewBody = JSON.readTree(preview.body());
-        JsonNode decisions = previewBody.path("students");
+        JsonNode decisions = previewBody.path("sections");
         if (!decisions.isArray() || decisions.isEmpty())
-            return Outcome.blocked(preview.statusCode(), "Promotion preview returned no student decisions for the newly enrolled cohort.",
+            return Outcome.blocked(preview.statusCode(), "Promotion preview returned no section/student decisions for the newly enrolled cohort.",
                     "Provision the C15 year-end promotion rule set and eligible student outcomes, then rerun the preview/apply/undo segment.",
                     "C15 academic promotion owner");
         HttpResponse<String> submitted = request("POST", "/api/tenants/" + tenantId + "/promotion-runs/"
@@ -1212,7 +1214,7 @@ final class LifecycleApiScenario {
                         "email", parentEmail, "relationship", "Mother", "isPrimary", true)), Map.of());
         if (link.statusCode() != 201) return httpOutcome(link, "C4", "Guardian link creation failed.");
         JsonNode linkBody = JSON.readTree(link.body());
-        guardianLinkId = text(linkBody, "guardianLinkId");
+        guardianLinkId = text(linkBody, "studentGuardianLinkId");
         String linkStatus = text(linkBody, "status");
         HttpResponse<String> children = request("GET", "/api/tenants/" + tenantId + "/guardian/children",
                 parentToken, null, Map.of());
