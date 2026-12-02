@@ -2,11 +2,14 @@ package com.edu360.api.academic.service;
 import java.math.BigDecimal;import java.time.LocalDate;import java.util.List;import java.util.Map;import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
 import com.edu360.api.academic.calculator.AttendancePercentageCalculator;import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac.RbacPrincipal;import com.edu360.api.rbac.RbacScope;import com.edu360.api.rbac.RbacTarget;import com.edu360.api.rbac.UserRoleAssignment;
 @Service public class AttendanceService{
  private final JdbcTemplate jdbc;private final PermissionEvaluatorService permissions;private final AttendancePercentageCalculator calculator;
  private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
+ private com.edu360.api.student.TeacherSectionAccess teacherAccess;
+ @Autowired(required=false) public void setTeacherAccess(com.edu360.api.student.TeacherSectionAccess access){this.teacherAccess=access;}
  @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
  public AttendanceService(JdbcTemplate jdbc,PermissionEvaluatorService permissions,AttendancePercentageCalculator calculator){this.jdbc=jdbc;this.permissions=permissions;this.calculator=calculator;}
  @Transactional public Map<String,Object> createSession(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,UUID group,UUID slot,UUID allocation,LocalDate date,String kind,boolean notHeld,List<AttendanceItem> entries){
@@ -74,7 +77,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   return roster(tenant,actor,institution,section,LocalDate.now());
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> roster(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,LocalDate attendanceDate){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section));
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section)); if(teacherAccess!=null)teacherAccess.requireSection(tenant,actor.userAccountId(),section);
   return jdbc.queryForList("""
    SELECT e.enrollment_id,p.student_profile_id,p.student_code,p.full_name,
     EXISTS(SELECT 1 FROM app.attendance_medical_exemption mx WHERE mx.tenant_id=e.tenant_id AND mx.institution_id=e.institution_id
@@ -86,7 +89,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    """,attendanceDate,tenant,institution,section);
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> rosterForGroup(UUID tenant,TenantPrincipal actor,UUID institution,UUID group){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group));
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group)); if(teacherAccess!=null)teacherAccess.requireGroup(tenant,actor.userAccountId(),group);
   return jdbc.queryForList("""
    SELECT e.enrollment_id,p.student_profile_id,p.student_code,p.full_name FROM app.subject_group_member gm
    JOIN app.student_enrollment e ON e.tenant_id=gm.tenant_id AND e.institution_id=gm.institution_id AND e.enrollment_id=gm.enrollment_id
@@ -113,7 +116,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   }).toList();
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> registerForGroup(UUID tenant,TenantPrincipal actor,UUID institution,UUID group,LocalDate date){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group));
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group)); if(teacherAccess!=null)teacherAccess.requireGroup(tenant,actor.userAccountId(),group);
   return jdbc.queryForList("""
    SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,
     CASE WHEN ts.period_no IS NOT NULL THEN 'Period '||ts.period_no||' · '||to_char(ts.start_time,'HH24:MI') ELSE s.session_kind END AS session_label,
@@ -137,7 +140,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    """,tenant,institution,group,date);
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> register(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,LocalDate date){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section));
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section)); if(teacherAccess!=null)teacherAccess.requireSection(tenant,actor.userAccountId(),section);
   return jdbc.queryForList("""
    SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,a.attendance_entry_id,e.enrollment_id,p.student_profile_id,
     p.student_code,p.full_name,COALESCE(correction.new_status,a.status) AS attendance_status
@@ -157,16 +160,17 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    """,tenant,institution,section,date);
  }
  @Transactional(readOnly=true) public Map<String,Object> percentage(UUID tenant,TenantPrincipal actor,UUID institution,UUID enrollment){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForEnrollment(tenant,institution,enrollment));
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForEnrollment(tenant,institution,enrollment)); if(teacherAccess!=null)teacherAccess.requireEnrollment(tenant,actor.userAccountId(),institution,enrollment);
   try{return calculator.calculate(tenant,institution,enrollment);}catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Attendance percentage not found.");}
  }
  @Transactional(readOnly=true) public Map<String,Object> eligibility(UUID tenant,TenantPrincipal actor,UUID institution,UUID enrollment){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForEnrollment(tenant,institution,enrollment));
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForEnrollment(tenant,institution,enrollment)); if(teacherAccess!=null)teacherAccess.requireEnrollment(tenant,actor.userAccountId(),institution,enrollment);
   try{return calculator.eligibility(tenant,institution,enrollment);}catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Exam eligibility could not be calculated; verify an active threshold policy.");}
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> shortage(UUID tenant,TenantPrincipal actor,UUID institution,UUID classId,UUID programId){
   UUID department=programId==null?null:jdbc.query("SELECT department_id FROM app.program WHERE tenant_id=? AND institution_id=? AND program_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,programId);
   authorize(tenant,actor,"ATTENDANCE_VIEW",institution,department);
+  if(teacherAccess!=null&&teacherAccess.isRestricted())throw new UnauthorizedException("The institution-wide attendance shortage list is not available to teachers.");
   if(classId!=null&&programId!=null)throw new BusinessRuleViolationException("ATTENDANCE_SHORTAGE_SCOPE_INVALID","Choose either a school class or a college program, not both.");
   return jdbc.queryForList("""
    SELECT p.full_name,p.student_code,p.admission_id,sec.section_name,

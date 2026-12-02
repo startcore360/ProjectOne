@@ -314,7 +314,7 @@ public class GuardianLinkController {
               JOIN app.receipt r ON r.tenant_id=p.tenant_id AND r.payment_id=p.payment_id
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND fa.status='ACTIVE'
                AND p.institution_id=? AND p.status='PAID' AND r.status='ISSUED' ORDER BY r.issued_at DESC
-            """,tenantId,studentId,child.getInstitutionId());
+            """,tenantId,studentId,child.getInstitutionId()));
     }
 
     private void authorizePortal(UUID tenantId,TenantPrincipal actor,String action,UUID institutionId) {

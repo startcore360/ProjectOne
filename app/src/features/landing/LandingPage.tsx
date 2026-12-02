@@ -29,6 +29,8 @@ import {
 import {
   landingApi,
   publicMediaUrl,
+  toEmbeddableVideoUrl,
+  videoCoverUrl,
   type LandingTestimonialItem,
   type PublicCatalogModuleItem,
   type PublicLandingData,
@@ -190,6 +192,16 @@ const FALLBACK_MODULES: PublicCatalogModuleItem[] = [
   { moduleCode: "HR_LEAVE", itemName: "HR & leave workflows", description: null },
   { moduleCode: "GOVERNANCE", itemName: "Reports & governance", description: null },
 ];
+
+// Capability card code -> how to find the matching catalog module by its name.
+const CAPABILITY_MODULE_HINTS: Record<string, RegExp> = {
+  ACADEMICS: /academic/i,
+  ATTENDANCE_EXAMS: /attendance|exam/i,
+  FEES_FINANCE: /fee|finance/i,
+  PARENT_COMMS: /parent|communication/i,
+  HR_LEAVE: /\bhr\b|leave|staff/i,
+  GOVERNANCE: /report|governance/i,
+};
 
 const FALLBACK_TESTIMONIALS: LandingTestimonialItem[] = [
   { testimonialId: "workflow-academics", kind: "TEXT", authorName: "Academic operations", authorRole: "Workflow spotlight", institutionName: "EDU 360 capability", quoteText: "Bring academic administration, attendance, examinations and schedules into a coordinated institutional workflow.", videoUrl: null, videoMediaId: null, posterMediaId: null, displayOrder: 0, published: true, rowVersion: 1 },
@@ -353,10 +365,12 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
     landingData?.catalogModules && landingData.catalogModules.length > 0
       ? landingData.catalogModules
       : FALLBACK_MODULES;
-  const testimonials =
+  // Drop repeated testimonial IDs so the same story never shows twice.
+  const testimonials = (
     landingData?.testimonials && landingData.testimonials.length > 0
       ? landingData.testimonials
-      : FALLBACK_TESTIMONIALS;
+      : FALLBACK_TESTIMONIALS
+  ).filter((item, index, all) => all.findIndex((other) => other.testimonialId === item.testimonialId) === index);
 
   const activeRole =
     roleBenefits.find((r) => r.roleKey === activeRoleKey) ?? roleBenefits[0];
@@ -383,6 +397,18 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
     setSelectedModules((prev) =>
       prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code],
     );
+  };
+
+  // "Include in my estimate" on a capability card ticks the matching module in the quotation form.
+  // The live catalog may use different codes, so fall back to matching the module name.
+  const pickModule = (code: string) => {
+    const hint = CAPABILITY_MODULE_HINTS[code];
+    const target =
+      modules.find((mod) => mod.moduleCode === code) ??
+      (hint ? modules.find((mod) => hint.test(mod.itemName)) : undefined);
+    if (!target) return;
+    const targetCode = target.moduleCode;
+    setSelectedModules((prev) => (prev.includes(targetCode) ? prev : [...prev, targetCode]));
   };
 
   const handleQuotationSubmit = async (e: FormEvent) => {
@@ -480,8 +506,9 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
         institutionName: demoInstitution.trim(),
         notes: demoNotes.trim() || undefined,
       });
+      // The demo form lives in a modal, so the inline success message is the only feedback.
+      // A toast here would sit over the modal's close button.
       setDemoSuccess(receipt.message);
-      toast.success(receipt.message);
       setDemoName("");
       setDemoEmail("");
       setDemoPhone("");
@@ -518,7 +545,9 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   const footerTagline =
     landingData?.footerTagline || "One Platform. Every Institution. One Connected Ecosystem.";
 
-  const marqueeItems = [...testimonials, ...testimonials];
+  // A short list shows once as a wrapping row. Only a longer list loops, with a hidden copy.
+  const isLooping = testimonials.length > 4;
+  const marqueeItems = isLooping ? [...testimonials, ...testimonials] : testimonials;
   const quoteProgress = [
     Boolean(instType),
     Boolean(studentRange),
@@ -714,12 +743,12 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               </p>
             </div>
             <div className="landing-capabilities-grid">
-              <article className="landing-capability-card"><span>01 / ACADEMICS</span><h3>Academic management</h3><p>Organise the academic administration behind programmes, classes, schedules and day-to-day institutional delivery.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
-              <article className="landing-capability-card"><span>02 / STUDENT LIFE</span><h3>Attendance &amp; examinations</h3><p>Bring attendance activity and examination workflows into a clearer, more connected view for staff and academic teams.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
-              <article className="landing-capability-card"><span>03 / FINANCE</span><h3>Fees &amp; finance</h3><p>Coordinate fee administration and finance-related processes with the wider operational context of your institution.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
-              <article className="landing-capability-card"><span>04 / COMMUNITY</span><h3>Parent communication</h3><p>Make important institutional updates and communication easier to coordinate with families and guardians.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
-              <article className="landing-capability-card"><span>05 / PEOPLE</span><h3>HR &amp; leave workflows</h3><p>Support staff administration and leave-related workflows with more consistent processes and visibility.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
-              <article className="landing-capability-card"><span>06 / OVERSIGHT</span><h3>Reports &amp; governance</h3><p>Help institutional teams work with structured reporting, role-scoped access and clearer governance processes.</p><a href="#quotation">Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>01 / ACADEMICS</span><h3>Academic management</h3><p>Organise the academic administration behind programmes, classes, schedules and day-to-day institutional delivery.</p><a href="#quotation" onClick={() => pickModule("ACADEMICS")}>Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>02 / STUDENT LIFE</span><h3>Attendance &amp; examinations</h3><p>Bring attendance activity and examination workflows into a clearer, more connected view for staff and academic teams.</p><a href="#quotation" onClick={() => pickModule("ATTENDANCE_EXAMS")}>Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>03 / FINANCE</span><h3>Fees &amp; finance</h3><p>Coordinate fee administration and finance-related processes with the wider operational context of your institution.</p><a href="#quotation" onClick={() => pickModule("FEES_FINANCE")}>Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>04 / COMMUNITY</span><h3>Parent communication</h3><p>Make important institutional updates and communication easier to coordinate with families and guardians.</p><a href="#quotation" onClick={() => pickModule("PARENT_COMMS")}>Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>05 / PEOPLE</span><h3>HR &amp; leave workflows</h3><p>Support staff administration and leave-related workflows with more consistent processes and visibility.</p><a href="#quotation" onClick={() => pickModule("HR_LEAVE")}>Include in my estimate <b>→</b></a></article>
+              <article className="landing-capability-card"><span>06 / OVERSIGHT</span><h3>Reports &amp; governance</h3><p>Help institutional teams work with structured reporting, role-scoped access and clearer governance processes.</p><a href="#quotation" onClick={() => pickModule("GOVERNANCE")}>Include in my estimate <b>→</b></a></article>
             </div>
           </div>
         </section>
@@ -1041,25 +1070,27 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
 
             <div className="landing-marquee-viewport">
               <div
-                className={`landing-marquee-track${marqueePaused ? " landing-marquee-track--paused" : ""}${marqueeReverse ? " landing-marquee-track--reverse" : ""}`}
+                className={`landing-marquee-track${marqueePaused && isLooping ? " landing-marquee-track--paused" : ""}${marqueeReverse && isLooping ? " landing-marquee-track--reverse" : ""}${isLooping ? "" : " landing-marquee-track--static"}`}
               >
                 {marqueeItems.map((item, index) => {
+                  const isCopy = index >= testimonials.length;
                   const initials = item.authorName
                     .split(/\s+/)
                     .filter(Boolean)
                     .slice(0, 2)
                     .map((w) => w[0]?.toUpperCase())
                     .join("");
-                  const posterSrc = publicMediaUrl(item.posterMediaId);
+                  const posterSrc = publicMediaUrl(item.posterMediaId) ?? videoCoverUrl(item.videoUrl);
                   return (
                     <article
                       className={item.kind === "VIDEO" ? "landing-quote-card" : "landing-quote-card landing-quote-card--text"}
                       key={`${item.testimonialId}-${index}`}
+                      aria-hidden={isCopy || undefined}
                     >
                       <div>
                         {item.kind === "VIDEO" && (
                           <div className="landing-video-thumb">
-                            {posterSrc && index < testimonials.length ? (
+                            {posterSrc ? (
                               <img
                                 src={posterSrc}
                                 alt={`Video thumbnail for ${item.authorName}`}
@@ -1069,10 +1100,12 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                             ) : (
                               <span className="landing-video-thumb__fallback" aria-hidden="true">{initials || "EDU"}</span>
                             )}
+                            {(item.videoMediaId || item.videoUrl) && (
                             <button
                               type="button"
                               className="landing-play-btn"
                               aria-label={`Play video testimonial from ${item.authorName}`}
+                              tabIndex={isCopy ? -1 : undefined}
                               onClick={() => {
                                 setMarqueePaused(true);
                                 setActiveVideoTestimonial(item);
@@ -1080,6 +1113,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                             >
                               ▶
                             </button>
+                            )}
                           </div>
                         )}
                         <p className="landing-quote-card__text">{testimonials.length > 0 ? "“" + item.quoteText + "”" : item.quoteText}</p>
@@ -1517,13 +1551,13 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                     autoPlay
                     playsInline
                     preload="metadata"
-                    src={activeVideoTestimonial.videoUrl}
+                    src={toEmbeddableVideoUrl(activeVideoTestimonial.videoUrl)}
                     onError={() => setVideoPlaybackError("This video could not be played. Check the media file and try again.") }
                     onLoadedData={() => setVideoPlaybackError("")}
                   />
                 ) : (
                   <iframe
-                    src={activeVideoTestimonial.videoUrl}
+                    src={toEmbeddableVideoUrl(activeVideoTestimonial.videoUrl)}
                     title={`Video testimonial from ${activeVideoTestimonial.authorName}`}
                     allow="autoplay; fullscreen"
                     allowFullScreen

@@ -78,7 +78,7 @@ public class AcademicYearRolloverService {
     private UUID findOrCreateSession(UUID t,UUID i,OpenAcademicYearRequest r,UUID actor){
         var rows=jdbc.query("SELECT academic_session_id,start_date,end_date,academic_year FROM app.academic_session WHERE tenant_id=? AND institution_id=? AND session_label=?",
                 (rs,n)->new Object[]{rs.getObject(1,UUID.class),rs.getDate(2).toLocalDate(),rs.getDate(3).toLocalDate(),rs.getInt(4)},t,i,r.sessionLabel());
-        if(!rows.isEmpty()){Object[] x=rows.get(0);if(!r.startDate().equals(x[1])||!r.endDate().equals(x[2])||r.academicYear()!=(Integer)x[3])throw new BusinessRuleViolationException("TARGET_YEAR_CONFLICT","An academic year with this label already exists with different dates. Review it or contact the institution administrator.");return (UUID)x[0];}
+        if(!rows.isEmpty()){Object[] x=rows.get(0);if(!r.startDate().equals(x[1])||!r.endDate().equals(x[2])||!java.util.Objects.equals(r.academicYear(),x[3]))throw new BusinessRuleViolationException("TARGET_YEAR_CONFLICT","An academic year with this label already exists with different dates. Review it or contact the institution administrator.");return (UUID)x[0];}
         UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.academic_session(tenant_id,academic_session_id,institution_id,session_label,start_date,end_date,academic_year,status,is_current,created_by,updated_by) VALUES(?,?,?,?,?,?,?,'ACTIVE',true,?,?)",t,id,i,r.sessionLabel(),r.startDate(),r.endDate(),r.academicYear(),actor,actor);return id;
     }
     private Map<String,Integer> counts(UUID t,UUID i,UUID s){

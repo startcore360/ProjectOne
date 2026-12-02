@@ -301,9 +301,58 @@ instructions being carried out. No code was written or modified as part of this 
   - Every view of an individual salary is written to the audit log with who and when.
   - Teachers and other staff see only their own payslip. Platform staff never see tenant salary data.
   - A locked payroll month cannot change without an unlock request.
-- **Implementation:** planned in chunk C6 of `docs/OWNER_LIFECYCLE_PLAN.md`. Change `PermissionEvaluatorService.LOCKED_ACTIONS` and the gained-action list at the same time as the payroll tables, with tests.
+- **Implementation:** planned in chunk C6 of the owner lifecycle plan (deleted 2026-12-02; see `docs/OPEN_ITEMS_AND_DECISIONS.md`). Change `PermissionEvaluatorService.LOCKED_ACTIONS` and the gained-action list at the same time as the payroll tables, with tests.
 - **Status:** Decided. Not implemented yet.
 
+## Decisions in this round — 2026-12-01
+
+**Decided by:** the project owner, in the Claude Code sessions that built this feature (signed off on 2026-12-01).
+
+### SAC-01 — Staff self-attendance check-in (selfie + location), an approved addition beyond V4.0
+
+- **Problem:** V4.0 has no way for staff to record their own arrival. Attendance in V4.0 is marked by a teacher for students (`ATTENDANCE_MARK`). Biometric devices are out of V4.0 scope. Institutions asked for a simple "I am here" check-in from a phone or laptop.
+- **Decision:** add staff self-check-in as a scope addition beyond V4.0. A staff member checks in once a day with a fresh camera photo and their current location. The rules:
+  1. **Fresh selfie, basic liveness only.** The browser takes three quick frames from the live camera. A simple server check scores whether the frames look like a live camera, not one still image. A saved photo cannot be used: the photo must be uploaded in the last 10 minutes and never used before.
+  2. **Liveness is not identity.** There is **no automated face matching**. The score never says who the person is. Screens and the consent notice say this in plain words.
+  3. **Strict geofence, no bypass.** Each institution sets a campus point, a radius and a "worst allowed GPS accuracy". A check-in outside the radius, or with worse accuracy, is refused. It is never sent for approval and nobody can override it. Each refusal is audited.
+  4. **Phone and laptop browsers, same rules.** There is no separate mobile app and no device-based exception. The device type is stored for information only.
+  5. **Consent first, stored on the server, versioned.** Before the first check-in the staff member reads a notice and accepts it. The server stores who accepted, which version, at which institution, and when. A check-in without consent for the current version is refused. Changing the wording means a new version, and everyone is asked again.
+  6. **Configurable retention.** Each institution sets how many days to keep check-in photos. After that, a daily job deletes the photo. The attendance record (date, time, status, distance, review trail) is kept.
+  7. **One check-in per staff member per day.** "Day" means the institution's own local day, from the time zone the institution sets.
+  8. **Doubtful liveness goes to a person.** A low score never rejects the check-in. It is saved as `PROVISIONAL` and sent for approval: Teacher → HOD of their own department; HOD → Principal; Accountant or other staff → the HOD of their department if they have one, else the Principal; Principal → the higher authority the institution sets (for example Management or the Governing Body Approver).
+  9. **Not reviewed by day end → `CHECK_IN_ONLY`.** This is its own status. It is never shown or counted as present or absent. The approval moves up one level (HOD → Principal, Principal → the set higher authority) and can still be approved or rejected later.
+  10. **Everything is audited.** Submit, consent, each hard refusal, approval, rejection, day-end change, start of a blocked review, settings change, each view of someone else's photo, and each photo deletion.
+  11. **Approval routing is configurable.** It uses the shared approval engine, so delegation, roll-down overrides and the self-approval ban all apply. The Principal's reviewer is set per institution.
+- **Explicitly excluded:**
+  - Biometric **hardware** (fingerprint, face terminals, RFID). The V4.0 exclusion is unchanged.
+  - Automated face matching or any face recognition.
+  - Any way to bypass the geofence or the accuracy limit.
+- **Why:** the photo plus a person's review discourages proxy check-ins. The geofence stops check-ins from home. Keeping liveness weak but honest, and sending doubtful cases to a person, avoids wrongly marking a real staff member absent. Not using face matching avoids storing face templates (biometric data) at all.
+- **New action codes (V4.1, `sql/76`, `sql/113`):**
+  - `STAFF_ATTENDANCE_CHECKIN_SUBMIT` — every staff role (`ref.standard_role.is_staff`). Personal action.
+  - `STAFF_ATTENDANCE_CHECKIN_REVIEW` — College and School Principal, HOD, Management, Governing Body Approver. Approval action.
+  - `STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE` — College and School Principal.
+  - `STAFF_ATTENDANCE_CHECKIN_RETENTION_PURGE` — given to no role. Only the system retention job uses it, so the deletion can be audited.
+  - These add four rows to `ref.action_catalog`, beyond the 280 counted under MFA-01.
+- **Related fixes made while building it:**
+  - **HOD department scope in the shared approval engine.** An HOD holds a department-level role. The engine used to check every approver at institution level, so an HOD's approval never matched and was always denied. New `approval/ApprovalScopeResolver` now checks an HOD at the department of the request (from the requester's active staff assignment) and checks everyone else at institution level as before. It covers staff leave and staff check-in requests. **Side effect:** HOD steps on college faculty leave requests now work too; before, they were always denied. If the department cannot be worked out for certain, it fails closed (HOD denied, as before).
+  - **Migration 112 restores the `ADMISSION_DOCUMENT` upload type.** Migration 63 added it to `ck_file_object_purpose`, but 66 and 72 later rewrote the list without it, so admission uploads were refused by the database. `sql/77_v41_file_purpose_reconcile.sql` adds back every value `FilePurpose.java` can write, without restating the list, and records what it added so its rollback removes only that.
+- **Implementation:**
+  - Database: `sql/76_v41_staff_attendance_checkin.sql` (tables `app.institution_attendance_location`, `app.staff_attendance_checkin`, `app.staff_reference_photo`; trigger `fn_checkin_capture_guard`; one-per-day index; approval process `STAFF_ATTENDANCE_REVIEW`), `sql/77_v41_file_purpose_reconcile.sql`, `sql/78_v41_staff_checkin_consent_and_retention.sql` (table `app.staff_checkin_consent`; photo purge columns; the guard's one allowed purge change), each with `r` (rollback) and `t` (tests) files.
+  - Backend: `api/.../attendance/staffcheckin/` (controllers, `StaffCheckInService`, `StaffCheckinApproverResolver`, `BasicLivenessVerifier`, day-end and retention jobs), `approval/ApprovalScopeResolver`, and changes in `ApprovalInboxService`, `files/JdbcFileAccessPolicy`, `files/FileService`.
+  - Frontend: `app/src/features/staff-checkin/` — "My check-in" (`/attendance/check-in`), "Staff check-in review" (`/attendance/check-ins/review`), "Staff check-in location" (`/university/setup/check-in-location`); a link from the approvals inbox.
+  - Walk-through: `docs/E2E_FLOW/staff.md` and `docs/E2E_FLOW/tenant-admin.md`.
+- **Known open items (flagged, not silently resolved):**
+  - **Consent withdrawal is not built.** A staff member can accept but cannot withdraw. Consent rows are append-only, so withdrawal needs its own design.
+  - **Legal-hold subject id is ambiguous.** `app.legal_hold.subject_id` for a STAFF hold could be a user account id or a staff profile id. The purge checks both to be safe. Who places and releases holds is still open (OD-34), so no screen creates one yet.
+  - **HOD step with no HOD does not roll down in practice.** When the department has no HOD, the step is raised for the HOD role with no named person. The resolver's comment expects roll-down to find a stand-in, but this was reported not to happen. Today such a check-in waits until day end and then moves to the Principal.
+  - **The department is read when the decision is made, not when the check-in was made.** If a staff member changes department in between, the new department's HOD decides.
+  - **The Principal's reviewer is only checked to exist and not be a Principal role.** The screen offers Management or Governing Body Approver only. The server does not check that the role is actually above the Principal, so a direct API call could set a lower role.
+  - **Day-end escalation happens once.** A `CHECK_IN_ONLY` record that the next level also leaves alone stays with that level; it is not escalated again.
+  - **`app.staff_reference_photo` is unused.** It was created in 76 for an enrolment photo. This feature does not collect one, because there is no face matching.
+  - **One SQL column comment is out of date.** The 76 comment on `staff_attendance_checkin.status` says outside-geofence check-ins become `PROVISIONAL`. The code hard-blocks them instead. 76 is committed history, so a later migration should correct the comment.
+  - **Not yet verified on a live dev stack or in a real browser.** Backend unit tests, frontend tests and SQL tests (`76t`, `112t`, `113t`) were written and reported passing by the build sessions. The `*IT` tests, real RLS, real camera, real GPS on phone and laptop, and the scheduled jobs against a real database still need a manual pass.
+- **Status:** Approved. Implemented (backend, frontend, SQL). Migration 76 is committed; the rest is not committed yet. Live-stack and browser verification pending.
 
 ## Decisions in this round — 2026-11-29
 

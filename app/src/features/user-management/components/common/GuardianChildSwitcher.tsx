@@ -72,12 +72,8 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
           <SkeletonCard><SkeletonText height="1rem" width="40%" /><SkeletonText height="2.5rem" /></SkeletonCard>
         </div>
       </Panel>
-      <div className="app-dashboard__extension-slot" data-feature-slot="C19">
-        {selected && <EngagementStudentPanel
-          endpoint={`/api/tenants/${tenantId}/engagement/guardian/children/${selected.studentProfileId}`}
-          title="Your child's streaks and badges"
-        />}
-      </div>
+      {/* No child is chosen while the list is loading, so the streaks panel is not shown yet. */}
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19" />
     </div>
   );
   if (error) return (
@@ -149,7 +145,12 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
           </div>
         </Panel>
       )}
-      <div className="app-dashboard__extension-slot" data-feature-slot="C19" aria-hidden="true" />
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+        {selected && <EngagementStudentPanel
+          endpoint={`/api/tenants/${tenantId}/engagement/guardian/children/${selected.studentProfileId}`}
+          title="Your child's streaks and badges"
+        />}
+      </div>
     </div>
   );
 }

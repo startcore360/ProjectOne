@@ -99,10 +99,10 @@ class PayrollSensitiveAccessServiceTest {
         UUID staff=UUID.randomUUID(),run=UUID.randomUUID();
         TenantPrincipal principal=new TenantPrincipal(tenant,user,null,null,false);
         service.setBankDetailsReadPort(bankDetails);
-        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT status")),
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql!=null && sql.contains("SELECT status")),
                 any(org.springframework.jdbc.core.ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
                 .thenReturn("LOCKED");
-        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT payroll_month")),
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql!=null && sql.contains("SELECT payroll_month")),
                 any(org.springframework.jdbc.core.ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
                 .thenReturn(java.time.LocalDate.of(2026,11,1));
         when(jdbc.query(anyString(),any(RowMapper.class),eq(tenant),eq(institution),eq(run)))
@@ -132,10 +132,10 @@ class PayrollSensitiveAccessServiceTest {
         UUID staff=UUID.randomUUID(),run=UUID.randomUUID();
         TenantPrincipal principal=new TenantPrincipal(tenant,user,null,null,false);
         service.setBankDetailsReadPort(bankDetails);
-        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT status")),
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql!=null && sql.contains("SELECT status")),
                 any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
                 .thenReturn("LOCKED");
-        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT payroll_month")),
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql!=null && sql.contains("SELECT payroll_month")),
                 any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(run)))
                 .thenReturn(java.time.LocalDate.of(2026,11,1));
         when(jdbc.query(anyString(),any(RowMapper.class),eq(tenant),eq(institution),eq(run)))

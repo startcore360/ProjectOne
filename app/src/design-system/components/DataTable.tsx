@@ -113,7 +113,8 @@ export function DataTable({
     ? rows.slice((safePage - 1) * selectedPageSize, safePage * selectedPageSize)
     : rows;
   const visibleCards = visibleRows.filter((row) => cardRows.includes(row));
-  const paginated = pagination && rows.length > selectedPageSize;
+  // Keep the bar while the user has picked a non-default size (e.g. 50), so the rows-per-page control never disappears.
+  const paginated = pagination && (rows.length > selectedPageSize || selectedPageSize !== pageSize);
 
   return (
     <div className={`app-table-wrap ${className} ${mobileCards && !empty && cardRows.length > 0 ? "app-table-wrap--mobile-cards" : ""}`.trim()}>

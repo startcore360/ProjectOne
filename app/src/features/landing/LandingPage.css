@@ -1507,6 +1507,9 @@
 @media(prefers-reduced-motion:reduce) {
  .landing-marquee-track { animation:none; }
 }
+/* Short testimonial lists: one wrapping row, no scrolling and no repeated cards. */
+.landing-marquee-track--static { animation:none; width:100%; flex-wrap:wrap; justify-content:center; }
+.landing-marquee-track--static .landing-quote-card { flex:0 1 clamp(260px,30vw,390px); }
 
 
 /* Dark theme contrast pass — override legacy light-only landing declarations. */

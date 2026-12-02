@@ -148,7 +148,7 @@ describe("ProductOwnerDashboard", () => {
 
     renderDashboard();
 
-    expect(await screen.findByText("Tenant suspended")).toBeInTheDocument();
+    expect(await screen.findByText("Suspended school")).toBeInTheDocument();
     expect(await screen.findByText((_, element) => element?.tagName === "SMALL" && (element.textContent ?? "").startsWith("Priya Nair · "))).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Audit log →/ })).toHaveAttribute("href", "/platform/audit");
 
@@ -165,9 +165,23 @@ describe("ProductOwnerDashboard", () => {
     renderDashboard();
 
     const card = await screen.findByRole("region", { name: "Revenue this month" });
-    expect((await within(card).findAllByText("INR 6,40,400"))[0]).toHaveClass("kpi__value");
+    expect((await within(card).findAllByText("₹6,40,400"))[0]).toHaveClass("kpi__value");
     expect(screen.getByText("▲ 28% vs last month")).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Collections per month" });
-    expect(within(table).getByText("INR 5,00,000")).toBeInTheDocument();
+    expect(within(table).getByText("₹5,00,000")).toBeInTheDocument();
+  });
+});
+
+describe("ProductOwnerDashboard refresh", () => {
+  it("asks the server again when Refresh dashboard is pressed", async () => {
+    access.can.mockReturnValue(true);
+    access.canAny.mockReturnValue(true);
+    resolveAllEmpty();
+    renderDashboard();
+    await waitFor(() => expect(ops.listSupportTickets).toHaveBeenCalled());
+    const before = ops.listSupportTickets.mock.calls.length;
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh dashboard" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Refresh dashboard" }));
+    await waitFor(() => expect(ops.listSupportTickets.mock.calls.length).toBeGreaterThan(before));
   });
 });

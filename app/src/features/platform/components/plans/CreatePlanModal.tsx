@@ -334,7 +334,7 @@ export function CreatePlanModal({
             className={`app-modal-nav__tab ${activeTab === "terms" ? "app-modal-nav__tab--active" : ""}`}
             onClick={() => setActiveTab("terms")}
           >
-            {canConfigurePricing ? "Terms &amp; Renewal" : "Features &amp; Terms"}
+            {canConfigurePricing ? "Terms & Renewal" : "Features & Terms"}
           </button>
         </div>
 

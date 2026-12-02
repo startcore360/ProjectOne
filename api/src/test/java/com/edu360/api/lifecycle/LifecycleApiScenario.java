@@ -45,7 +45,7 @@ final class LifecycleApiScenario {
     private final List<StepResult> results = new ArrayList<>();
     private final Map<Integer, StepResult> byNumber = new LinkedHashMap<>();
     private String evidencePath, platformToken, tenantId, tenantName, subdomain, realm, firstAdminEmail, firstAdminTemporaryPassword;
-    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId, teacherEmail;
+    private String tenantAdminToken, invoiceId, firstApproverStaffId, firstApproverUserId, teacherStaffId, teacherAssignmentId, teacherEmail, teacherToken;
     private String studentToken, parentToken, studentId, studentUserId, otherStudentId;
     private String salaryComponentId, salaryTemplateId, salaryApprovalRequestId, secondApproverToken, secondApproverUserId;
     private String subjectId, courseOfferingId, subjectAllocationId, roomId, timetableSlotId, attendanceSessionId, enrollmentId;
@@ -90,7 +90,7 @@ final class LifecycleApiScenario {
         step(24, "Accrue library fine and verify one-time fee-account posting", List.of(5), this::verifyLibraryFinePosting);
         writeFooter();
         assertTrue(results.stream().allMatch(r -> r.status.equals("PASS")),
-                "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/agent-progress/C11.md");
+                "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/OPEN_ITEMS_AND_DECISIONS.md");
     }
 
     private void initialiseEvidence() throws IOException {
@@ -1877,7 +1877,7 @@ final class LifecycleApiScenario {
         if (fineRows.isArray()) for (JsonNode fine : fineRows)
             if (libraryCirculationId.equals(text(fine, "circulation_id"))) libraryFineId = text(fine, "id");
         if (blank(libraryFineId)) return Outcome.fail(fines.statusCode(), "Return response assessed a fine but no fine register row exists for the circulation.",
-                "Check T10DomainService.returnBook fine insert and libraryFines query.", "C18 owner");
+                "Check CampusOperationsService.returnBook fine insert and libraryFines query.", "C18 owner");
         if (!"POSTED".equalsIgnoreCase(feePostingStatus))
             return Outcome.blocked(returned.statusCode(), "The library fine exists but the return response did not report C8 fee posting. feePostingStatus=" + feePostingStatus,
                     "Verify C8FeeAccountExtraChargeAdapter and student fee-account mapping.", "C8/C18 owners");
@@ -2118,8 +2118,8 @@ final class LifecycleApiScenario {
     private static String safeEvidence(String value) {
         if (value == null || value.isBlank()) return "";
         String clean = safe(value);
-        clean = clean.replaceAll("(?i)(\\"(?:email|mobile|phone|fullName|studentName|guardianName)\\"\\s*:\\s*\\")[^\\"]*(\\")", "$1[redacted]$2");
-        clean = clean.replaceAll("(?i)(password|temporaryPassword|access_token|refresh_token|authorization|secret|client_secret)[\\"'=:\\s]+[^,\\s\\"}]+", "$1=[redacted]");
+        clean = clean.replaceAll("(?i)(\"(?:email|mobile|phone|fullName|studentName|guardianName)\"\\s*:\\s*\")[^\"]*(\")", "$1[redacted]$2");
+        clean = clean.replaceAll("(?i)(password|temporaryPassword|access_token|refresh_token|authorization|secret|client_secret)[\"'=:\\s]+[^,\\s\"}]+", "$1=[redacted]");
         clean = clean.replaceAll("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [redacted]");
         clean = clean.replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[email redacted]");
         clean = clean.replaceAll("(?<![A-Za-z0-9])\\+?\\d[\\d .()\\-]{8,}\\d(?![A-Za-z0-9])", "[phone redacted]");

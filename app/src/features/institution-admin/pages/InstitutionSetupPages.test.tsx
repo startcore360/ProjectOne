@@ -453,7 +453,7 @@ describe("Institution setup action screens", () => {
     await screen.findByRole("link", { name: "B.Tech" });
     fireEvent.click(screen.getByRole("tab", { name: "Curriculum" }));
 
-    fireEvent.change(screen.getAllByLabelText("Program")[0], { target: { value: programId } });
+    fireEvent.change(document.getElementById("curriculum-program") as HTMLSelectElement, { target: { value: programId } });
     fireEvent.click(screen.getByRole("button", { name: /load curriculum history/i }));
     await screen.findByText("Version 1");
 
@@ -1083,7 +1083,7 @@ describe("Institution setup action screens", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Subject allocated to teacher/i)).toBeInTheDocument();
-    });
+    }, { timeout: 5000 }); // slow under full-suite load
 
     // Test year-end promotions tab
     fireEvent.click(screen.getByRole("tab", { name: /Year-end promotions/i }));

@@ -22,7 +22,14 @@ public record AuditLogEntryResponse(
         String outcome,
         String correlationId,
         String eventType,
-        JsonNode payload) {
+        Object payload) {
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper PLAIN = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    /** Plain Map/List/value tree so the client always receives the real payload, never JsonNode bean fields. */
+    private static Object toPlain(JsonNode node) {
+        return node == null || node.isNull() ? null : PLAIN.convertValue(node, Object.class);
+    }
 
     public static AuditLogEntryResponse from(PlatformAuditOutboxEvent event) {
         return new AuditLogEntryResponse(
@@ -38,6 +45,6 @@ public record AuditLogEntryResponse(
                 event.getOutcome(),
                 event.getCorrelationId(),
                 event.getEventType(),
-                PlatformAuditPayloadRedactor.redact(event.getPayload()));
+                toPlain(PlatformAuditPayloadRedactor.redact(event.getPayload())));
     }
 }

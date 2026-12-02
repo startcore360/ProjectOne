@@ -495,6 +495,9 @@ public class TenantManagementService {
 
         String temporaryPassword = TemporaryPasswordGenerator.generate();
         keycloakAdminClient.resetPassword(tenant.getKeycloakRealm(), keycloakUserId, temporaryPassword, true);
+        // A locked first admin has no other way back in: clear the lockout (and any stuck
+        // required action) so the new temporary password works straight away.
+        keycloakAdminClient.restoreSignIn(tenant.getKeycloakRealm(), keycloakUserId);
 
         platformAuditWriter.record(principal, tenantId, "FIRST_ADMIN_PASSWORD_RESET", "TENANT_SETTINGS", "TENANT", tenantId);
 

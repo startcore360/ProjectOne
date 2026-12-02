@@ -4,7 +4,7 @@ import { StaffOnboardingChecklistPanel } from "./StaffOnboardingChecklistPanel";
 import { staffService } from "../../api/staffService";
 
 vi.mock("../../api/staffService",()=>({staffService:{getOnboardingChecklist:vi.fn(),updateOnboardingChecklistItem:vi.fn()}}));
-const item={itemId:"item-1",itemCode:"ID_PROOF",label:"Identity proof",owner:"ADMIN",dueDate:null,status:"PENDING",waivedReason:null,completedBy:null,completedAt:null,displayStatus:"PENDING"};
+const item={itemId:"item-1",itemCode:"ID_PROOF",label:"Identity proof",owner:"ADMIN" as const,dueDate:null,status:"PENDING" as const,waivedReason:null,completedBy:null,completedAt:null,displayStatus:"PENDING"};
 
 describe("StaffOnboardingChecklistPanel",()=>{
   beforeEach(()=>vi.clearAllMocks());

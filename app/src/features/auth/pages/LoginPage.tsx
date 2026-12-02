@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { Button, Kicker, LinkButton, PasswordField, TextField } from "../../../design-system/components";
@@ -22,6 +22,9 @@ function homePathFor(user: AuthUser): string {
 }
 
 const LOGIN_DRAFT_KEY = "edu360_login_draft";
+
+const SUSPENDED_MESSAGE =
+  "This school is suspended. Sign-in is turned off until it is restored. Contact your school office for help.";
 
 interface LoginDraft {
   email: string;
@@ -95,6 +98,24 @@ export default function LoginPage() {
   const [newBackupCodes, setNewBackupCodes] = useState<string[]>([]);
   const [enrolmentUrl, setEnrolmentUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  // A suspended school's sign-in page says so before anyone types a password.
+  const [schoolSuspended, setSchoolSuspended] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authService
+      .signInStatus()
+      .then(({ data }) => {
+        if (active) setSchoolSuspended(data?.status === "SUSPENDED");
+      })
+      .catch(() => {
+        // Not knowing is fine: sign-in itself still answers with the same clear message.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
@@ -142,6 +163,12 @@ export default function LoginPage() {
         clearLoginDraft();
         setStep("locked");
         setError(body.error ?? "This account is temporarily locked after repeated failed sign-in attempts. Try again after 30 minutes or contact your administrator.");
+        return;
+      }
+      if (body?.code === "TENANT_SUSPENDED") {
+        clearLoginDraft();
+        setSchoolSuspended(true);
+        setError(body.error ?? SUSPENDED_MESSAGE);
         return;
       }
       if (body?.code === "PASSWORD_EXPIRED") {
@@ -292,6 +319,11 @@ export default function LoginPage() {
               ? "Your authenticator is set up. Keep these backup codes in case you lose your phone."
               : "Sign in to continue to your workspace."}
         </p>
+        {schoolSuspended && !error && (
+          <div className="auth-message auth-message--error" role="alert">
+            {SUSPENDED_MESSAGE}
+          </div>
+        )}
         {error && (
           <div className="auth-message auth-message--error" role="alert">
             {error}

@@ -240,6 +240,7 @@ export default function StaffRecordsPage() {
         personalMobile: draft.personalMobile?.trim() || undefined,
         nationalIdLast4: draft.nationalIdLast4?.trim() || undefined,
         dateOfBirth: draft.dateOfBirth || undefined, joinedOn: draft.joinedOn || undefined,
+        institutionId: importInstitutionId || institutions[0]?.institutionId || undefined,
       });
       setCreateOpen(false);
       setDraft({ fullName: "", officialEmail: "", employmentStatus: "ACTIVE", joinedOn: today() });
@@ -631,7 +632,8 @@ export default function StaffRecordsPage() {
             />
             <TextField
               id="new-staff-personal-email"
-              label="Personal email (secondary login after verification)"
+              label="Personal email (optional)"
+              hint="Can be used as a second login once it is verified."
               type="email"
               value={draft.personalEmail ?? ""}
               onChange={(e) => setDraft({ ...draft, personalEmail: e.target.value })}

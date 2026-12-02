@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom";
+import { usePlatformAccess } from "../../platformAccess";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Badge,
@@ -242,6 +244,9 @@ function FileUploadField({
 }
 
 export function PlatformLandingCmsPage() {
+  const navigate = useNavigate();
+  const { can } = usePlatformAccess();
+  const canCreateTenant = can("TENANT_CREATE");
   const [tab, setTab] = useState<CmsTab>("content");
   const [cms, setCms] = useState<PlatformLandingCmsData | null>(null);
   const [enquiries, setEnquiries] = useState<PlatformLandingEnquiryItem[]>([]);
@@ -560,7 +565,7 @@ export function PlatformLandingCmsPage() {
       setEnquiries((prev) =>
         prev.map((item) => (item.enquiryId === updated.enquiryId ? updated : item)),
       );
-      setSelectedEnquiry(updated);
+      setSelectedEnquiry(null);
       toast.success("Enquiry status updated.");
     } catch {
       toast.error("Could not update enquiry status.");
@@ -720,23 +725,22 @@ export function PlatformLandingCmsPage() {
                 onChange={(e) => setHeroSubtitle(e.target.value)}
                 required
               />
-              <div className="app-form-grid">
-                <TextField
-                  id="cms-trust-label"
-                  label="Trust strip label"
-                  value={trustLabel}
-                  onChange={(e) => setTrustLabel(e.target.value)}
-                  required
-                />
-                <TextField
-                  id="cms-contact-email"
-                  label="Public contact email"
-                  type="email"
-                  value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                  required
-                />
-              </div>
+              <TextAreaField
+                id="cms-trust-label"
+                label="Trust strip label"
+                rows={3}
+                value={trustLabel}
+                onChange={(e) => setTrustLabel(e.target.value)}
+                required
+              />
+              <TextField
+                id="cms-contact-email"
+                label="Public contact email"
+                type="email"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+                required
+              />
               <TextField
                 id="cms-footer-tagline"
                 label="Footer tagline"
@@ -1529,6 +1533,28 @@ export function PlatformLandingCmsPage() {
               >
                 Close
               </Button>
+              {canCreateTenant && selectedEnquiry?.status === "QUALIFIED" && (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  disabled={savingEnquiry}
+                  onClick={() => {
+                    navigate("/platform/tenants", {
+                      state: {
+                        fromEnquiry: {
+                          institutionName: selectedEnquiry.institutionName,
+                          institutionType: selectedEnquiry.institutionType,
+                          contactName: selectedEnquiry.contactName,
+                          contactEmail: selectedEnquiry.contactEmail,
+                          contactPhone: selectedEnquiry.contactPhone,
+                        },
+                      },
+                    });
+                  }}
+                >
+                  Convert to tenant
+                </Button>
+              )}
               <Button form="enquiry-update-modal-form" type="submit" busy={savingEnquiry}>
                 {savingEnquiry ? "Saving…" : "Update enquiry status"}
               </Button>

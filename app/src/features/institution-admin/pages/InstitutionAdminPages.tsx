@@ -215,7 +215,7 @@ export function InstitutionsPage() {
 
       {!canManageInstitutions && (
         <Notice tone="info" style={{ marginBottom: "var(--space-4)" }}>
-          <strong>Read-only institution register:</strong> Institution creation and executive approvals are restricted to University Administrators. As a {roleName || "College or School Administrator"}, your assigned institutions are listed below.
+          <strong>Read-only institution register:</strong> Registering and activating institutions is limited to University Administrators. As a {roleName || "College or School Administrator"}, your institutions are listed below{can("PRINCIPAL_LEAVE_APPROVER_SET") ? ", and you can set the Principal's leave approver with the Approver button" : ""}.
         </Notice>
       )}
 
@@ -352,9 +352,20 @@ export function InstitutionsPage() {
                     </td>
                     <td>
                       {!canManageInstitutions ? (
-                        <span style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>
-                          {institution.status === "ACTIVE" ? "Active" : institution.status}
-                        </span>
+                        <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>
+                            {institution.status === "ACTIVE" ? "Active" : institution.status}
+                          </span>
+                          {can("PRINCIPAL_LEAVE_APPROVER_SET") && (
+                            <Button
+                              variant="secondary"
+                              onClick={() => setApproverModalItem(institution)}
+                              title="Configure Principal's leave approver"
+                            >
+                              Approver
+                            </Button>
+                          )}
+                        </div>
                       ) : (
                         <div style={{ display: "flex", gap: "var(--space-1)", alignItems: "center", flexWrap: "wrap" }}>
                           {institution.status === "DRAFT" && (

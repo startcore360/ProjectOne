@@ -12,17 +12,19 @@ function displayValue(value: unknown): string {
   return String(value);
 }
 
-export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, description, actionHref, actionLabel, actionHrefField, actionQueryParam }:{
-  title:string; endpoint:string; emptyTitle:string; emptyMessage:string; description:string; actionHref?:string; actionLabel?:string; actionHrefField?:string; actionQueryParam?:string;
+export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, description, actionHref, actionLabel, actionHrefField, actionQueryParam, notAssignedMessage }:{
+  title:string; endpoint:string; emptyTitle:string; emptyMessage:string; description:string; actionHref?:string; actionLabel?:string; actionHrefField?:string; actionQueryParam?:string; notAssignedMessage?:string;
 }) {
   const [rows,setRows]=useState<FeedRow[]>([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState<string|null>(null);
   const [denied,setDenied]=useState(false);
+  // 404 means "nothing assigned to you yet", not a broken connection, so retrying cannot help.
+  const [notAssigned,setNotAssigned]=useState(false);
   const requestVersion=useRef(0);
   const load=useCallback(async()=>{
     const version=++requestVersion.current;
-    setLoading(true); setError(null); setDenied(false);
+    setLoading(true); setError(null); setDenied(false); setNotAssigned(false);
     try {
       const response=await api.get<FeedRow[]|FeedRow>(endpoint);
       const data=response.data;
@@ -31,20 +33,21 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
       const status=(cause as {response?:{status?:number}})?.response?.status;
       if (version!==requestVersion.current) return;
       setDenied(status===401 || status===403);
+      if (status===404) { setNotAssigned(true); setError(notAssignedMessage ?? "Nothing is assigned to you yet. Your school admin assigns classes and subjects."); return; }
       setError(status===401 || status===403
-        ? "Your account is not authorised to view this information. Contact your institution Admin if you believe this is incorrect."
-        : "This information could not be loaded. Check your connection and retry; contact your institution Admin if the problem continues.");
+        ? "You don't have access to this. Ask your school admin if you need it."
+        : "Couldn't load this. Check your connection and try again.");
     } finally { if (version===requestVersion.current) setLoading(false); }
-  },[endpoint]);
+  },[endpoint,notAssignedMessage]);
   useEffect(()=>{ void load(); return ()=>{ requestVersion.current += 1; }; },[load]);
 
   return (
-    <Panel title={title} description={`${description} · READ ONLY`}>
+    <Panel title={title} description={description}>
       {loading && <div role="status" aria-busy="true" className="app-dashboard__data-status">Loading {title.toLowerCase()}…</div>}
       {!loading && error && (
         <div role="alert" className="app-dashboard__data-status">
           <p>{error}</p>
-          {!denied && <Button size="sm" variant="secondary" onClick={()=>void load()}>Retry</Button>}
+          {!denied && !notAssigned && <Button size="sm" variant="secondary" onClick={()=>void load()}>Retry</Button>}
         </div>
       )}
       {!loading && !error && rows.length===0 && (

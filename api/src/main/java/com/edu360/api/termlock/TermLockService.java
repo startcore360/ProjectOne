@@ -213,15 +213,15 @@ public class TermLockService {
                        updated_by = ?, row_version = row_version + 1
                  WHERE tenant_id = ? AND term_id = ? AND is_active
                    AND unlocked_at + interval '72 hours' <= ?
-                """, unlockedAt, unlockedAt, principal.userAccountId(), tenantId, termLockId, unlockedAt);
+                """, com.edu360.api.time.SqlTime.utc(unlockedAt), com.edu360.api.time.SqlTime.utc(unlockedAt), principal.userAccountId(), tenantId, termLockId, com.edu360.api.time.SqlTime.utc(unlockedAt));
         jdbcTemplate.update("""
                 INSERT INTO app.term_unlock_log
                     (tenant_id, id, term_id, unlocked_by_user_id, reason, unlocked_at,
                      is_active, created_at, created_by, updated_at, updated_by, row_version)
                 VALUES (?, ?, ?, ?, ?, ?, true, ?, ?, ?, ?, 1)
                 """, tenantId, UUID.randomUUID(), termLockId, principal.userAccountId(),
-                request.reason().trim(), unlockedAt, unlockedAt, principal.userAccountId(),
-                unlockedAt, principal.userAccountId());
+                request.reason().trim(), com.edu360.api.time.SqlTime.utc(unlockedAt), com.edu360.api.time.SqlTime.utc(unlockedAt), principal.userAccountId(),
+                com.edu360.api.time.SqlTime.utc(unlockedAt), principal.userAccountId());
         termLock.setLockState("TEMP_UNLOCKED");
         termLock.setUnlockUntil(unlockUntil);
         termLock.setUpdatedAt(Instant.now());

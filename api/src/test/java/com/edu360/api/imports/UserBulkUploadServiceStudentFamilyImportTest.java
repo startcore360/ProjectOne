@@ -61,7 +61,9 @@ class UserBulkUploadServiceStudentFamilyImportTest {
                 .thenReturn(new StudentImportResolver.Placement(UUID.randomUUID(), UUID.randomUUID()));
         service = new UserBulkUploadService(jobs, errors, mock(FileObjectRepository.class), storage,
                 mock(PermissionEvaluatorService.class), accounts, mock(UserBulkImportRowService.class),
-                mock(AuditLogService.class), resolver, studentProfiles, idFormats);
+                mock(AuditLogService.class), resolver, studentProfiles, idFormats, mock(com.edu360.api.institution.InstitutionRepository.class), mock(StudentCredentialHandoff.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "fileScanner",
+                (com.edu360.api.files.FileScanner) content -> com.edu360.api.files.FileScanner.ScanResult.CLEAN);
     }
 
     private com.edu360.api.imports.dto.ImportJobResponse validate(String rows) {
@@ -81,7 +83,7 @@ class UserBulkUploadServiceStudentFamilyImportTest {
         var template = service.getImportTemplate(UserBulkUploadService.KIND_STUDENT_FAMILIES);
 
         assertThat(template.headers()).contains("studentName", "className", "sectionName", "admissionNumber",
-                "guardianName", "guardianMobile", "guardianEmail");
+                "guardian1Name", "guardian1Mobile", "guardian1Email");
         assertThat(template.headers()).doesNotContain("sectionId", "academicSessionId", "userType", "email");
     }
 
@@ -161,7 +163,7 @@ class UserBulkUploadServiceStudentFamilyImportTest {
         assertThat(response.errorRows()).isEqualTo(1);
         assertThat(savedErrors()).anySatisfy(e -> {
             assertThat(e.getErrorCode()).isEqualTo("GUARDIAN_EMAIL_REQUIRED");
-            assertThat(e.getErrorMessage()).contains("Add the email");
+            assertThat(e.getErrorMessage()).contains("needs an email");
         });
     }
 

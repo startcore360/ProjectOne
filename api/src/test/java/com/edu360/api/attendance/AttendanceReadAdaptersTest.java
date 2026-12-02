@@ -59,11 +59,11 @@ class AttendanceReadAdaptersTest {
     @SuppressWarnings({"unchecked","rawtypes"})
     void principalPortReturnsDashboardCountsAndConstrainsBothScopes() {
         JdbcTemplate jdbc = org.mockito.Mockito.mock(JdbcTemplate.class);
-        doReturn(new PrincipalAttendanceDashboardReadPort.DashboardCounts(2,3,4,5))
+        doReturn(new PrincipalAttendanceDashboardReadPort.DashboardCounts(1,2,3,4,5))
                 .when(jdbc).query(anyString(), any(ResultSetExtractor.class), any(Object[].class));
         var result = new JdbcPrincipalAttendanceDashboardReadAdapter(jdbc)
                 .countsFor(tenant,institution,LocalDate.of(2026,11,30));
-        assertThat(result).isEqualTo(new PrincipalAttendanceDashboardReadPort.DashboardCounts(2,3,4,5));
+        assertThat(result).isEqualTo(new PrincipalAttendanceDashboardReadPort.DashboardCounts(1,2,3,4,5));
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).query(sql.capture(), any(ResultSetExtractor.class), any(Object[].class));
         assertThat(sql.getValue()).contains("d.tenant_id=? AND d.institution_id=? AND d.attendance_date=?");

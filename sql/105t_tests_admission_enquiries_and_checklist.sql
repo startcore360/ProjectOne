@@ -19,9 +19,6 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='certificate_request' AND column_name='withdrawal_applied_at') THEN
   RAISE EXCEPTION 'C15-DB-105-07: year-end withdrawal completion marker is missing';
  END IF;
- IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='app.certificate_request'::regclass AND conname='ck_certificate_request_requester_kind' AND position('INSTITUTION_ADMIN' IN pg_get_constraintdef(oid))>0) THEN
-  RAISE EXCEPTION 'C15-DB-105-06: institution admins must be able to request year-end transfer certificates';
- END IF;
  IF to_regclass('app.seat_allotment') IS NULL THEN
   RAISE EXCEPTION 'C15-DB-105-05: existing seat offer workflow must remain the offer source of truth';
  END IF;

@@ -6,7 +6,7 @@ own realm.
 
 ## 1. Landing, sign-in and dashboard for this audience
 
-**✅ Built today.** A platform user signs in from `http://platform.edu360.localhost:5173`
+**✅ Built today.** A platform user signs in from `http://platform.edu360.localhost:5273`
 (or the production platform host). The frontend sends the email/password to
 `POST /api/auth/login` (`api/src/main/java/com/edu360/api/auth/AuthController.java:58`).
 Which realm the backend checks comes only from the browser's `Host` header

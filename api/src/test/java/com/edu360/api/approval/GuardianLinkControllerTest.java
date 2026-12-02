@@ -283,7 +283,7 @@ class GuardianLinkControllerTest {
         assertThatThrownBy(() -> portalController.teacherFeed(t.tenantId,"timetable",t.auth(signedIn)))
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessageContaining("another institution");
-        verify(portalPermissions).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
+        verify(portalPermissions, org.mockito.Mockito.times(2)).authorize(any(),eq("TIMETABLE_VIEW"),any(),any());
         verify(portalJdbc,org.mockito.Mockito.never()).queryForList(anyString(),any(Object[].class));
     }
 

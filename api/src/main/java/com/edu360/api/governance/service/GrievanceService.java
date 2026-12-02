@@ -353,7 +353,7 @@ public class GrievanceService {
                 rs.getObject(3, UUID.class), rs.getObject(4, OffsetDateTime.class)),
                 principal.tenantId(), caseId);
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "GRIEVANCE_EVIDENCE_VIEW",
-                "GRIEVANCE_EVIDENCE", null, current.institutionId(), null,
+                "GRIEVANCE_EVIDENCE", caseId, current.institutionId(), null,
                 Map.of("recordCount", result.size()), result.size(), "H", "SUCCESS"));
         return result;
     }
@@ -373,7 +373,7 @@ public class GrievanceService {
                 rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7),
                 rs.getObject(8, OffsetDateTime.class)), principal.tenantId(), caseId);
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "GRIEVANCE_CASE_VIEW",
-                "GRIEVANCE_HEARING", null, current.institutionId(), null,
+                "GRIEVANCE_HEARING", caseId, current.institutionId(), null,
                 Map.of("caseId", caseId.toString(), "recordCount", result.size()),
                 result.size(), "H", "SUCCESS"));
         return result;
@@ -394,7 +394,7 @@ public class GrievanceService {
                 rs.getObject(6, UUID.class), rs.getObject(7, UUID.class), rs.getString(8)),
                 principal.tenantId(), caseId);
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "GRIEVANCE_CASE_VIEW",
-                "GRIEVANCE_ACTION", null, current.institutionId(), null,
+                "GRIEVANCE_ACTION", caseId, current.institutionId(), null,
                 Map.of("caseId", caseId.toString(), "recordCount", result.size()),
                 result.size(), "H", "SUCCESS"));
         return result;

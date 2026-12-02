@@ -1575,6 +1575,18 @@ public class TimetableGenerationService {
         catch (Exception ex) { throw new IllegalStateException("The timetable report could not be saved.", ex); }
     }
 
+    /** A pinned lesson may only use an active room of the same institution (same rule as manual slots). */
+    private void ensureActiveRoom(UUID tenantId, UUID institutionId, UUID roomId) {
+        if (roomId == null) return;
+        Integer count = jdbc.queryForObject(
+            "SELECT count(*) FROM app.room WHERE tenant_id=? AND institution_id=? AND room_id=? AND status='ACTIVE'",
+            Integer.class, tenantId, institutionId, roomId);
+        if (count == null || count != 1) {
+            throw rule("ROOM_NOT_ACTIVE",
+                "The selected room is inactive or belongs to another institution. Choose an active room in this institution.");
+        }
+    }
+
     private BusinessRuleViolationException rule(String code, String message) {
         String detail = message == null ? "The timetable action could not be completed." : message;
         if (!detail.toLowerCase(java.util.Locale.ROOT).contains("contact")) {

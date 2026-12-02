@@ -7,6 +7,14 @@ export interface RoleHeroProps {
   focus: string;
 }
 
+// Greeting from the viewer's real local time: morning until 12:00, afternoon until 17:00, then evening.
+function timeOfDayGreeting(date: Date = new Date()): string {
+  const hour = date.getHours();
+  if (hour < 12) return "Good morning.";
+  if (hour < 17) return "Good afternoon.";
+  return "Good evening.";
+}
+
 export function RoleHero({ level, code, name, focus }: RoleHeroProps) {
   return (
     <section className="hero" aria-labelledby="role-hero-title">
@@ -15,7 +23,7 @@ export function RoleHero({ level, code, name, focus }: RoleHeroProps) {
           {level.toUpperCase()} · {code}
         </p>
         <h2 className="hero__title" id="role-hero-title">
-          Good morning.
+          {timeOfDayGreeting()}
           <br />
           {name}.
         </h2>

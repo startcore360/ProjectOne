@@ -192,6 +192,10 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
     @Autowired(required = false)
     private PayrollOwnerAccessGuard payrollOwnerAccess;
 
+    // Optional: decides whether a published community post's photo is visible to this reader's audience.
+    @Autowired(required = false)
+    private com.edu360.api.community.CommunityAudienceResolver communityAudiences;
+
     // Optional like `permissions`: used only to recognise the routed approver of a check-in selfie.
     @Autowired(required = false)
     private ApprovalRouting approvalRouting;
@@ -259,7 +263,8 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
      * engine checks (the institution, or the check-in's department for an HOD - so an HOD of
      * another department is denied even though the HOD role routes), or a holder of
      * STAFF_ATTENDANCE_CHECKIN_REVIEW at the check-in's institution scope (a department-scoped HOD
-     * never matches that). A selfie not linked to any check-in is the owner's alone.
+     * never matches that), or the user who decided it (reviewed_by). A selfie not linked to any
+     * check-in (including one whose link the retention purge cleared) is the owner's alone.
      * Everything else, including the requester's peers, is denied.
      */
     private boolean canAccessCommunityMedia(FileObject file,TenantPrincipal principal) {
@@ -407,11 +412,11 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
         SelfieCheckin checkin;
         try {
             checkin = jdbc.query("""
-                    SELECT c.staff_user_id, c.institution_id, c.approval_request_id
+                    SELECT c.staff_user_id, c.institution_id, c.approval_request_id, c.reviewed_by
                       FROM app.staff_attendance_checkin c
                      WHERE c.tenant_id = ? AND c.photo_file_id = ?
                     """, rs -> rs.next() ? new SelfieCheckin(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                    rs.getObject(3, UUID.class)) : null, tenantId, file.getId().getFileId());
+                    rs.getObject(3, UUID.class), rs.getObject(4, UUID.class)) : null, tenantId, file.getId().getFileId());
         } catch (org.springframework.dao.DataAccessException ex) {
             return false;
         }
@@ -419,6 +424,11 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
             return false;
         }
         if (userId.equals(checkin.staffUserId())) {
+            return true;
+        }
+        // The person who decided this check-in can look at the photo they decided on again (the
+        // reviewer's "previously reviewed" list); every such view is still audited by FileService.
+        if (userId.equals(checkin.reviewedBy())) {
             return true;
         }
         if (isRoutedCheckinApprover(tenantId, userId, checkin.approvalRequestId())) {
@@ -468,7 +478,7 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
                 RbacTarget.of(request.getRequestedByUserId())).allowed();
     }
 
-    private record SelfieCheckin(UUID staffUserId, UUID institutionId, UUID approvalRequestId) {
+    private record SelfieCheckin(UUID staffUserId, UUID institutionId, UUID approvalRequestId, UUID reviewedBy) {
     }
 
     @Override

@@ -32,7 +32,7 @@ describe("TimetableGenerationPanel",()=>{
  it("shows a plain reason for every unplaced period and blocks publication",async()=>{
   (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({data:incompleteRun});
   renderPanel();
-  await screen.findByText("Asha Rao · Teacher");
+  await waitFor(()=>expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument());
   for(let step=0;step<4;step++) fireEvent.click(screen.getByRole("button",{name:"Continue"}));
   fireEvent.click(screen.getByRole("button",{name:"Generate draft timetable"}));
   expect(await screen.findByText(/No teacher-free period remains/)).toBeInTheDocument();
@@ -47,9 +47,9 @@ describe("TimetableGenerationPanel",()=>{
     fullName:"Ravi Kumar",designation:"Teacher",availability:"Available for this period"}
   ]});
   renderPanel();
-  await screen.findByText("Asha Rao · Teacher");
+  await waitFor(()=>expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument());
   for(let step=0;step<3;step++)fireEvent.click(screen.getByRole("button",{name:"Continue"}));
-  fireEvent.change(screen.getByLabelText("Absent teacher's subject allocation"),{target:{value:"allocation-1"}});
+  fireEvent.change(screen.getByLabelText(/Absent teacher's subject allocation/),{target:{value:"allocation-1"}});
   fireEvent.click(screen.getByRole("button",{name:"Find available substitutes"}));
   expect(await screen.findByText("Ravi Kumar")).toBeInTheDocument();
   expect(api.post).toHaveBeenCalledWith(
@@ -64,7 +64,7 @@ describe("TimetableGenerationPanel",()=>{
    .mockResolvedValueOnce({data:feasibleRun})
    .mockResolvedValueOnce({data:{...feasibleRun,status:"PUBLISHED"}});
   renderPanel();
-  await screen.findByText("Asha Rao · Teacher");
+  await waitFor(()=>expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument());
   for(let step=0;step<4;step++) fireEvent.click(screen.getByRole("button",{name:"Continue"}));
   fireEvent.click(screen.getByRole("button",{name:"Generate draft timetable"}));
   await screen.findByText("The draft was generated.");

@@ -149,7 +149,7 @@ public class SubscriptionQuoteCalculator {
         if (!legacy && "PER_MODULE".equals(pricingType) && requestedModules.isEmpty()) {
             unmet.add("Select at least one required module to price this plan");
         }
-        if (legacy) {
+        if (legacy && !"PER_STUDENT_YEAR".equals(pricingType)) {
             lines.add(line("PLAN", "Legacy plan fee", months, money(plan.getPriceAmount()), months.multiply(money(plan.getPriceAmount()))));
         } else if ("PER_STUDENT_YEAR".equals(pricingType)) {
             BigDecimal studentYears = BigDecimal.valueOf(request.students()).multiply(months)

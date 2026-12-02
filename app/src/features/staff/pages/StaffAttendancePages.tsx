@@ -170,18 +170,18 @@ export function StaffAttendanceCheckInPage() {
     finally { setBusy(false); }
   };
 
-  const outsideArea = error && getApiErrorMessage(error).toLowerCase().includes("outside");
+  const outsideArea = Boolean(error) && getApiErrorMessage(error).toLowerCase().includes("outside");
   return (
     <div className="page-container staff-attendance-page">
       <PageHeader title={`${facultyWord} check in / check out`}
         description={`Record your ${facultyWord === "Faculty" ? "College" : "School"} day attendance using the institution GPS area and a live camera photo.`} />
       {outsideArea && <Notice tone="warning" inline>You are outside the institution attendance area. Move inside the marked area and try again. If the location is wrong, contact your institution Admin.</Notice>}
-      {error && !outsideArea && errorState(error, () => setError(null))}
+      {Boolean(error) && !outsideArea && errorState(error, () => setError(null))}
       {feedback && <Notice tone="success" inline>{feedback}</Notice>}
       <div className="staff-attendance-two-column">
         <Panel title="Check in" description={`Allow location access and take a live selfie. A failed liveness check may require approval for this ${facultyWord === "Faculty" ? "College" : "School"} day.`}>
           <video ref={videoRef} className="staff-attendance-camera" playsInline muted aria-label="Live selfie camera" />
-          {!cameraReady ? <EmptyState title="Camera not started" description="Start the camera before checking in. Allow camera and location access when prompted." icon="camera" /> : null}
+          {!cameraReady ? <EmptyState title="Camera not started" description="Start the camera before checking in. Allow camera and location access when prompted." icon="eye" /> : null}
           <div className="staff-attendance-actions">
             {!cameraReady
               ? <Button onClick={() => void startCamera()} disabled={busy}>Start camera</Button>
@@ -230,7 +230,7 @@ export function StaffAttendanceRegisterPage() {
     <div className="page-container staff-attendance-page">
       <PageHeader title={`Today's ${staffLabel.toLowerCase()} register`} description={`Daily attendance register for ${staffLabel.toLowerCase()} at this institution.`} />
       <TextField id="attendance-date" label={isCollege ? "College day" : "School day"} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      {error && errorState(error, () => void load())}
+      {Boolean(error) && errorState(error, () => void load())}
       {loading ? <Spinner label="Loading attendance register" /> : data ? <>
         <div className="staff-attendance-metrics">
           <MetricCard label="Late" value={data.counts.late} showSparkline={false} />
@@ -281,7 +281,7 @@ export function StaffAttendanceMonthlyReportPage() {
       <div className="staff-attendance-toolbar"><TextField id="attendance-month" label="Month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
         <Button variant="secondary" onClick={() => void exportCsv()} disabled={loading}>Export CSV</Button></div>
       {feedback && <Notice tone="success" inline>{feedback}</Notice>}
-      {error && errorState(error, () => void load())}
+      {Boolean(error) && errorState(error, () => void load())}
       {loading ? <Spinner label="Loading monthly report" /> : rows.length === 0 ? <EmptyState title="No monthly attendance yet" description="Attendance totals will appear when daily records are available." /> :
         <Panel title="Monthly totals"><div className="table-responsive"><table><thead><tr><th>{isCollege ? "Faculty" : "Staff"}</th><th>Present days</th><th>Half days</th><th>Approved leave</th><th>Absent without leave</th></tr></thead>
           <tbody>{rows.map((row,index) => <tr key={index}><td>{row.staffName}</td><td>{row.presentDays}</td><td>{row.halfDays}</td><td>{row.leaveDays}</td><td>{row.absentDays}</td></tr>)}</tbody></table></div></Panel>}
@@ -362,7 +362,9 @@ export function StaffAttendanceRulesPage() {
     setSaving(true); setError(null); setFeedback("");
     try {
       const weeklyOffDays = weeklyDays.split(",").map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v >= 1 && v <= 7);
-      const { timezone, ...policyRequest } = policy;
+      // The time zone is set with the attendance location, not here, so it is not sent with the rules.
+      const policyRequest: Partial<Policy> = { ...policy };
+      delete policyRequest.timezone;
       const res = await api.put<Policy>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-policy", { ...policyRequest, weeklyOffDays });
       if (!isCurrent()) return;
       setPolicy(res.data); setWeeklyDays(res.data.weeklyOffDays.join(",")); setFeedback("Attendance rules saved.");
@@ -371,7 +373,7 @@ export function StaffAttendanceRulesPage() {
   return (
     <div className="page-container staff-attendance-page">
       <PageHeader title="Attendance rules" description={`Configure the ${isCollege ? "Faculty" : "Staff"} working day and attendance thresholds. C2 bell schedule remains the default unless this institution saves a shift override.`} />
-      {error && errorState(error, () => void load())}
+      {Boolean(error) && errorState(error, () => void load())}
       {feedback && <Notice tone="success" inline>{feedback}</Notice>}
       {loading ? <Spinner label="Loading attendance rules" /> : policy ? <Panel title="Institution attendance policy">
         <form className="staff-attendance-policy-grid" onSubmit={(event) => void save(event)}>

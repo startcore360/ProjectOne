@@ -25,7 +25,7 @@ class GrievanceEscalationJobTest {
         when(jdbc.query(anyString(), any(RowMapper.class), eq(tenant), eq(institution)))
                 .thenReturn(List.of(caseId), List.of());
         when(jdbc.update(org.mockito.ArgumentMatchers.contains("UPDATE app.grievance_case"),
-                org.mockito.ArgumentMatchers.<Object[]>any())).thenReturn(1);
+                any(Object[].class))).thenReturn(1);
 
         GrievanceEscalationJob job = new GrievanceEscalationJob(jdbc);
 
@@ -33,6 +33,6 @@ class GrievanceEscalationJobTest {
         assertThat(job.escalateInstitution(tenant, institution, actor)).isZero();
 
         verify(jdbc, times(1)).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.grievance_action"),
-                org.mockito.ArgumentMatchers.<Object[]>any());
+                any(Object[].class));
     }
 }

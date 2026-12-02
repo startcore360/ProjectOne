@@ -109,6 +109,47 @@ public class RealmSecuritySyncService {
         return rememberRun(applyToRealms(latestPreviewRealms, latestPreviewSettings), latestPreviewSettings);
     }
 
+    /**
+     * Validates and consumes the preview now, then applies it in the background so the HTTP call
+     * returns at once (Keycloak calls can be slow). The finished run is read through latestRun().
+     */
+    public synchronized void startApplyPreviewed(UUID previewId) {
+        if (previewId == null || !previewId.equals(latestPreviewId) || latestPreviewSettings == null) {
+            throw new IllegalArgumentException("Realm sync preview is no longer available.");
+        }
+        latestPreviewId = null;
+        Set<String> realms = latestPreviewRealms;
+        RealmSecuritySettings settings = latestPreviewSettings;
+        latestRunResults = null;
+        runInBackground(() -> rememberRun(applyToRealms(realms, settings), settings));
+    }
+
+    /** Applies a saved policy to every realm in the background. */
+    public void applyToAllRealmsAsync(SecurityPolicy policy) {
+        runInBackground(() -> {
+            List<RealmSyncResult> results = applyToAllRealms(policy);
+            long failed = results.stream().filter(r -> !r.applied()).count();
+            log.info("Policy realm sync: {} applied, {} failed", results.size() - failed, failed);
+        });
+    }
+
+    /** The most recent finished background run, or null while none has finished. */
+    public RealmSyncRunResult latestRun() {
+        return latestRunResults;
+    }
+
+    private void runInBackground(Runnable task) {
+        Thread worker = new Thread(() -> {
+            try {
+                task.run();
+            } catch (RuntimeException ex) {
+                log.error("Background realm security sync failed ({})", ex.getClass().getSimpleName());
+            }
+        }, "realm-security-sync-run");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     /** Retries only the failed subset from the immediately preceding run, with that run's policy. */
     public synchronized RealmSyncRunResult retryFailedRealms(UUID runId) {
         if (runId == null || !runId.equals(latestRunId)) {
@@ -120,13 +161,16 @@ public class RealmSecuritySyncService {
         return rememberRun(applyToRealms(latestFailedRealms, latestRunSettings), latestRunSettings);
     }
 
-    private RealmSyncRunResult rememberRun(List<RealmSyncResult> results, RealmSecuritySettings settings) {
+    private volatile RealmSyncRunResult latestRunResults;
+
+    private synchronized RealmSyncRunResult rememberRun(List<RealmSyncResult> results, RealmSecuritySettings settings) {
         UUID runId = UUID.randomUUID();
         latestRunId = runId;
         latestRunSettings = settings;
         latestFailedRealms = results.stream().filter(result -> !result.applied())
                 .map(RealmSyncResult::realm).collect(java.util.stream.Collectors.toUnmodifiableSet());
-        return new RealmSyncRunResult(runId, List.copyOf(results));
+        latestRunResults = new RealmSyncRunResult(runId, List.copyOf(results));
+        return latestRunResults;
     }
 
     private List<RealmSyncResult> applyToRealms(Set<String> realms, RealmSecuritySettings settings) {

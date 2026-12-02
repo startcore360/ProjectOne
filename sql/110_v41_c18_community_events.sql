@@ -270,7 +270,7 @@ BEGIN
    FROM app.academic_calendar_event
    WHERE tenant_id=NEW.tenant_id AND academic_calendar_event_id=NEW.calendar_event_id;
   IF v_tenant IS NULL OR v_type<>'COMMUNITY_EVENT' OR v_institution<>NEW.institution_id THEN
-   RAISE EXCEPTION 'COMMUNITY_EVENT_CALENDAR_LINK_INVALID: the calendar link was rejected because it does not point to this institution's academic calendar. Next: retry through the existing academic calendar interface. Contact your Academic Admin if the calendar entry is missing'
+   RAISE EXCEPTION 'COMMUNITY_EVENT_CALENDAR_LINK_INVALID: the calendar link was rejected because it does not point to this institution''s academic calendar. Next: retry through the existing academic calendar interface. Contact your Academic Admin if the calendar entry is missing'
     USING ERRCODE='23514';
   END IF;
  END IF;

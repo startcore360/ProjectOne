@@ -64,7 +64,7 @@ class CertificateApprovalAndIssueWorkflowTest {
             assertThat(verified.status()).isEqualTo("VALID");
             assertThat(verified.certificateType()).isEqualTo(type);
             verify(f.jdbc).query(org.mockito.ArgumentMatchers.contains("fn_public_certificate_verify"),
-                    any(ResultSetExtractor.class),org.mockito.ArgumentMatchers.argThat(
+                    any(ResultSetExtractor.class),org.mockito.ArgumentMatchers.<Object>argThat(
                             hash -> hash instanceof String value && value.matches("[a-f0-9]{64}")));
         }
     }

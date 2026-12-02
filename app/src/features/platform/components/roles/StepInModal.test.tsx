@@ -19,7 +19,7 @@ describe("StepInModal", () => {
       />,
     );
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Reason" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: /^Reason/ }), {
       target: { value: "Urgent support while the role holder is unavailable" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Step in" }));

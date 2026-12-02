@@ -9,7 +9,7 @@ tenants), the Spring Boot backend, and the Vite frontend.
 - Docker Desktop running
 - Java 21, Node.js, PowerShell
 - **No hosts file needed.** Use `*.edu360.localhost` addresses, such as
-  `http://abc.edu360.localhost:5173`. Chrome, Edge and Firefox send every `*.localhost` name to
+  `http://abc.edu360.localhost:5273`. Chrome, Edge and Firefox send every `*.localhost` name to
   `127.0.0.1` by themselves, so a new tenant opens the moment it is created. The backend tells
   tenants apart by the `Host` header, so each tenant still needs its own address. `.localhost`
   just removes the per-tenant setup step.
@@ -38,14 +38,14 @@ Frontend alone: `cd app; npm run dev`.
 
 | | Hostname | Keycloak realm |
 |---|---|---|
-| ABC University | `http://abc.edu360.localhost:5173` | `abc-university` |
-| XYZ University | `http://xyz.edu360.localhost:5173` | `xyz-university` |
-| Platform Admin | `http://platform.edu360.localhost:5173` | `edu360-platform` |
-| Any new tenant | `http://<subdomain>.edu360.localhost:5173` | its own realm |
+| ABC University | `http://abc.edu360.localhost:5273` | `abc-university` |
+| XYZ University | `http://xyz.edu360.localhost:5273` | `xyz-university` |
+| Platform Admin | `http://platform.edu360.localhost:5273` | `edu360-platform` |
+| Any new tenant | `http://<subdomain>.edu360.localhost:5273` | its own realm |
 
 The `.edu360.local` form of each address also works if your hosts file has it.
 
-Plain `http://localhost:5173` will **not** work for login — `localhost` matches no tenant
+Plain `http://localhost:5273` will **not** work for login — `localhost` matches no tenant
 subdomain or the platform label, so you'll get `"Unknown sign-in address"`. You must use one of
 the three hostnames above.
 

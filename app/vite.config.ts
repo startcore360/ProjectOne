@@ -11,7 +11,7 @@ export default defineConfig({
   },
   server: {
   host: "0.0.0.0",
-  port: 5173,
+  port: 5273,
   strictPort: true,
   // The leading dot allows every subdomain, so a new tenant needs no change here.
   // ".edu360.localhost" is the recommended local address: browsers send every *.localhost name to

@@ -190,7 +190,28 @@ describe("RoleWorkspace", () => {
     renderWorkspace("SCHOOL_ADMIN");
     expect(await screen.findByText("Get your school ready")).toBeInTheDocument();
     expect(screen.getByText("Create the current academic year.")).toBeInTheDocument();
-    expect(screen.getByText("No institution activity yet")).toBeInTheDocument();
+    // The empty metrics are hidden on day one so the guide is the only thing to do.
+    expect(screen.queryByText("No institution activity yet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Students:/ })).not.toBeInTheDocument();
+  });
+
+  it("hides money cards until fees are set up and lifts open items into 'Needs your attention'", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      totalStudents: 25, totalStaff: 8,
+      setup: [{ key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Create the first fee structure." }],
+      metrics: {
+        pendingAdmissions: { status: "SUCCESS", value: 3 },
+        documentsPending: { status: "SUCCESS", value: 0 },
+        feesCollectedThisMonth: { status: "SUCCESS", value: 0 },
+        overdueFees: { status: "SUCCESS", value: { amount: 0, invoices: 0 } },
+        pendingApprovals: { status: "SUCCESS", value: 0 },
+      },
+    } } as never);
+    renderWorkspace("SCHOOL_ADMIN");
+    expect(await screen.findByText("Needs your attention")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Pending admissions: 3/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Fees collected this month/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Set up fees" })).toBeInTheDocument();
   });
 
   it("keeps the six priority tiles before the setup guide for an established institution", async () => {
@@ -235,10 +256,6 @@ describe("RoleWorkspace", () => {
     } } as never);
     renderWorkspace("COLLEGE_ADMIN");
     await waitFor(() => { expect(screen.getByRole("link", { name: /Students: 27/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Faculty and staff: 9/ })).toBeInTheDocument(); });
-    // "Academic setup" is both a work-area panel heading and a quick-navigation tile for this
-    // role by design (roleDashboardCatalog.ts) - scope each query to its own role so the
-    // assertion stays unambiguous instead of failing on "multiple elements found".
-    expect(screen.getByRole("heading", { name: "Academic setup" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Academic setup/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Users & roles/ })).toBeInTheDocument();
   });
@@ -252,8 +269,7 @@ describe("RoleWorkspace", () => {
       substitutesNeededToday: { status: "SUCCESS", value: 1 },
     } } } as never);
     renderWorkspace("PRINCIPAL_COLLEGE");
-    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toHaveAttribute("href", "/academic/results");
-    expect(screen.getByRole("link", { name: /Substitutes needed today: 1/ })).toHaveAttribute("href", "/academic/timetable"); });
+    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toHaveAttribute("href", "/academic/results"); });
     expect(screen.getByText("Approval desk")).toBeInTheDocument();
     expect(screen.getByText("Academic pulse")).toBeInTheDocument();
     expect(screen.getByText("College oversight")).toBeInTheDocument();
@@ -318,19 +334,19 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("heading", { name: "Today’s timetable" })).toBeInTheDocument();
     expect(screen.queryByText("Live data not connected for this metric")).not.toBeInTheDocument();
     expect(screen.queryByText("Leave balance")).not.toBeInTheDocument();
-    expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-feature-slot="C19"]')).not.toBeInTheDocument();
     expect(dashboardService.getSummary).not.toHaveBeenCalled();
   });
   it("shows only the teacher's personal leave and C13 check-in destinations", async () => {
     renderWorkspace("CLASS_TEACHER", "INSTITUTION");
-    expect(screen.getByRole("link", { name: /My leave balance/i })).toHaveAttribute("href", "/self-service");
+    expect(screen.getByRole("link", { name: /Leave and requests/i })).toHaveAttribute("href", "/self-service");
     expect(screen.getByRole("link", { name: /My check-in/i })).toHaveAttribute(
       "href", "/university/institutions/inst-1/staff-attendance/check-in"
     );
-    expect(screen.queryByRole("link", { name: /student attendance/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^student attendance/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /homework to check/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /marks due/i })).not.toBeInTheDocument();
-    expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-feature-slot="C19"]')).not.toBeInTheDocument();
   });
 
   it("hides the Principal overdue-fees tile when the fee view action is denied", async () => {

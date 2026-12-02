@@ -539,7 +539,7 @@ export function ReportsView() {
                           </div>
 
                           {/* Responsive Table Wrapper */}
-                          <div className="app-table-wrap">
+                          <div className="app-table-wrap" style={{ maxWidth: "100%", minWidth: 0 }}>
                             <table className="app-table" aria-label="Customer Tenants Table">
                               <thead>
                                 <tr>
@@ -622,7 +622,7 @@ export function ReportsView() {
                         description="Security safeguards, regulatory compliance benchmarks, and high-availability SLAs"
                       >
                         <div className="app-panel__body">
-                          <div className="app-table-wrap">
+                          <div className="app-table-wrap" style={{ maxWidth: "100%", minWidth: 0 }}>
                             <table className="app-table" aria-label="Subsystem Readiness Matrix">
                               <thead>
                                 <tr>
@@ -819,7 +819,7 @@ export function ReportsView() {
                     <div style={{ marginTop: "var(--space-5)" }}>
                       <Panel title="12-Month Historical Financial Ledger" description="Monthly realization, collections breakdown, and tenant decommission metrics">
                         <div className="app-panel__body">
-                          <div className="app-table-wrap">
+                          <div className="app-table-wrap" style={{ maxWidth: "100%", minWidth: 0 }}>
                             <table className="app-table" aria-label="12-Month Financial Ledger">
                               <thead>
                                 <tr>
@@ -912,7 +912,7 @@ export function ReportsView() {
                             ))}
                           </div>
 
-                          <div className="app-table-wrap">
+                          <div className="app-table-wrap" style={{ maxWidth: "100%", minWidth: 0 }}>
                             <table className="app-table" aria-label="Customer Invoices Table">
                               <thead>
                                 <tr>
@@ -992,7 +992,7 @@ export function ReportsView() {
                             {Number(report.metrics.renewalsDueIn60Days ?? 0)} accounts due for renewal
                           </strong>
                           {Array.isArray(report.metrics.renewalsDue) && report.metrics.renewalsDue.length > 0 ? (
-                            <div className="app-table-wrap">
+                            <div className="app-table-wrap" style={{ maxWidth: "100%", minWidth: 0 }}>
                               <table className="app-table" aria-label="Renewals Due Table">
                                 <thead>
                                   <tr>
@@ -1051,7 +1051,7 @@ export function ReportsView() {
                       />
                       <MetricCard
                         label="Avg. Resolution Time"
-                        value={report.metrics.avgResolutionHours != null ? `${report.metrics.avgResolutionHours} hrs` : "Under 2 hrs"}
+                        value={report.metrics.avgResolutionHours != null ? `${report.metrics.avgResolutionHours} hrs` : "No data"}
                         icon="clock"
                         context="Mean duration to ticket resolution"
                       />
@@ -1063,9 +1063,9 @@ export function ReportsView() {
                       />
                       <MetricCard
                         label="SLA Compliance"
-                        value="99.8%"
+                        value={report.metrics.slaCompliancePercent != null ? `${report.metrics.slaCompliancePercent}%` : "No data"}
                         icon="shield"
-                        context="Statutory response and recovery guarantee"
+                        context={report.metrics.slaCompliancePercent != null ? "Tickets answered within target" : "Not measured yet"}
                       />
                     </div>
 
@@ -1107,7 +1107,7 @@ export function ReportsView() {
                             ))}
                           </div>
 
-                          <div className="app-table-wrap">
+                          <div className="app-table-wrap" style={{ maxWidth: "100%", minWidth: 0 }}>
                             <table className="app-table" aria-label="Support Tickets Table">
                               <thead>
                                 <tr>
@@ -1191,7 +1191,7 @@ export function ReportsView() {
                     <div style={{ marginTop: "var(--space-4)" }}>
                       <Panel title="SLA Response Guarantee &amp; Escalation Hierarchy" description="Contractual response and resolution standards by incident priority tier">
                         <div className="app-panel__body">
-                          <div className="app-table-wrap">
+                          <div className="app-table-wrap" style={{ maxWidth: "100%", minWidth: 0 }}>
                             <table className="app-table" aria-label="SLA Escalation Matrix">
                               <thead>
                                 <tr>

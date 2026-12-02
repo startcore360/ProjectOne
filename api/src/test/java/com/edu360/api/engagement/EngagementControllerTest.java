@@ -40,7 +40,8 @@ class EngagementControllerTest {
         var auth=new UsernamePasswordAuthenticationToken(
                 new TenantPrincipal(other,UUID.randomUUID(),UserType.STUDENT,"Student",false),null);
 
-        assertThrows(UnauthorizedException.class,()->controller.student(tenant,auth));
+        assertThrows(com.edu360.api.exception.ResourceNotFoundException.class,()->controller.student(tenant,auth));
+        org.mockito.Mockito.verifyNoInteractions(service);
     }
 
     @Test
@@ -49,7 +50,7 @@ class EngagementControllerTest {
         assertNoPersonalFields(EngagementService.TeacherView.class);
         assertNoPersonalFields(EngagementService.LeadershipSummary.class);
         assertNoPersonalFields(EngagementService.ClassSummary.class);
-        assertNoPersonalFields(EngagementService.BadgeView.class);
+        assertNoPersonalFields(EngagementService.Badge.class);
     }
 
     private static void assertNoPersonalFields(Class<?> recordType) {

@@ -34,4 +34,4 @@ BEGIN
                    AND pg_get_constraintdef(oid) ~ 'experience_years.*>=.*0') THEN
         RAISE EXCEPTION 'staff experience years non-negative check is missing';
     END IF;
-END $;
+END $$;

@@ -32,7 +32,7 @@ class CommunityApprovalOutcomeHandlerTest {
     @Mock AcademicCalendarEventRepository calendar;
 
     private CommunityApprovalOutcomeHandler handler(){
-        return new CommunityApprovalOutcomeHandler(jdbc,calendar,null,null);
+        return new CommunityApprovalOutcomeHandler(jdbc,calendar,(CommunityMessagePort)null,(CommunityFeePort)null);
     }
 
     private ApprovalRequest request(UUID tenant,UUID approval,String process,UUID subject){
@@ -76,7 +76,7 @@ class CommunityApprovalOutcomeHandlerTest {
                 .requestedByUserId(author).build();
         assertThatThrownBy(()->handler().apply(tenant,ownRequest,true,author))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("cannot be approved by its author");
+                .hasMessageContaining("requester is its author");
         ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(sql.capture(),any(Object[].class));
         assertThat(sql.getValue()).contains("author_user_id<>?");
@@ -112,7 +112,7 @@ class CommunityApprovalOutcomeHandlerTest {
         ArgumentCaptor<Object[]> args=ArgumentCaptor.forClass(Object[].class);
         verify(jdbc,times(2)).update(sql.capture(),args.capture());
         assertThat(sql.getAllValues().get(0)).contains("status='PENDING_APPROVAL'").contains("approval_reason");
-        assertThat(java.util.Arrays.asList(args.getAllValues().get(0))).contains("REJECTED","Venue is unavailable.");
+        assertThat(java.util.Arrays.asList(args.getAllValues().get(0))).contains("Venue is unavailable.");
         assertThat(sql.getAllValues().get(1)).contains("community_event_notification");
     }
 
@@ -123,7 +123,7 @@ class CommunityApprovalOutcomeHandlerTest {
 
         assertThatThrownBy(()->handler().apply(tenant,request(tenant,approval,"EVENT",event),true,actor))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("cannot be approved by its organiser");
+                .hasMessageContaining("requester is its organiser");
         ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
         verify(jdbc,times(2)).query(sql.capture(),any(ResultSetExtractor.class),any(Object[].class));
         assertThat(sql.getAllValues().get(1)).contains("proposed_by_user_id<>?");

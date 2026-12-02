@@ -13,6 +13,12 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../../profile/hooks/useTenantAccess", () => ({ useTenantAccess: () => ({ can: mocks.can }) }));
 vi.mock("../../../store/hooks", () => ({ useAppSelector: () => "tenant-t9" }));
+vi.mock("../../institution-admin/api/institutionService", () => ({
+  institutionService: { listInstitutions: vi.fn().mockResolvedValue({ items: [{ institutionId: "institution-1", institutionName: "Test School", institutionType: "SCHOOL" }] }) },
+}));
+vi.mock("../../user-management/api/userManagementService", () => ({
+  userManagementService: { listUsers: vi.fn().mockResolvedValue({ data: { users: [] } }) },
+}));
 vi.mock("../api/governanceApi", () => ({
   governanceApi: {
     submitGrievance: mocks.submit,
@@ -41,7 +47,7 @@ describe("GrievanceCaseManagementPage", () => {
 
   it("submits a named or anonymous grievance and shows only a receipt", async () => {
     render(<GrievanceCaseManagementPage mode="submit" />);
-    fireEvent.change(screen.getByLabelText("Institution ID"), { target: { value: "institution-1" } });
+    expect(await screen.findByText("Test School")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Details"), { target: { value: "I need to report an incident." } });
     fireEvent.click(screen.getByRole("button", { name: "Submit confidential grievance" }));
 
@@ -68,7 +74,8 @@ describe("GrievanceCaseManagementPage", () => {
     });
     mocks.evidence.mockResolvedValue([]);
     render(<GrievanceCaseManagementPage mode="review" />);
-    fireEvent.change(screen.getByLabelText("Institution ID"), { target: { value: "institution-1" } });
+    expect(await screen.findByText("Test School")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Load cases" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Load cases" }));
     expect(await screen.findByText("GRV-2026-001")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /GRV-2026-001/ }));

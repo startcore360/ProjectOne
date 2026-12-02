@@ -56,6 +56,12 @@ public class StaffOnboardingService {
         ScopeType scopeType = active.getScopeType();
         UUID institutionId = active.getInstitutionId();
         UUID departmentId = scopeType == ScopeType.DEPARTMENT ? active.getDepartmentId() : null;
+        if (scopeType == ScopeType.TENANT) {
+            // R-9: a tenant-wide actor must never hand out a tenant-wide scope to a new staff member.
+            // The new person belongs to one institution: the one named in the request, or the only one.
+            institutionId = resolveInstitution(actor.tenantId(), request.institutionId());
+            scopeType = ScopeType.INSTITUTION;
+        }
 
         CreateUserRequest accountRequest = new CreateUserRequest(
                 UserType.STAFF,
@@ -73,7 +79,7 @@ public class StaffOnboardingService {
                 request.staffCode(), request.fullName(), request.dateOfBirth(),
                 officialEmail, request.initialRoleCode(), personalEmail, request.personalMobile(),
                 request.nationalIdLast4(), request.photoFileId(), request.employmentStatus(),
-                request.joinedOn(), request.leftOn());
+                request.staffCategory(), request.joinedOn(), request.leftOn(), institutionId);
         StaffProfileResponse profile = staffDirectory.create(actor, profileRequest, login.userAccountId());
 
         if (personalEmail != null) {
@@ -94,6 +100,23 @@ public class StaffOnboardingService {
         }
 
         return new StaffOnboardingResponse(profile, login, personalEmail != null);
+    }
+
+    /** Named institution (must be an active institution of this tenant) or the tenant's only one; otherwise 422. */
+    UUID resolveInstitution(UUID tenantId, UUID requested) {
+        java.util.List<UUID> active = jdbc.query(
+                "SELECT institution_id FROM app.institution WHERE tenant_id=? AND status='ACTIVE' ORDER BY institution_name",
+                (rs, n) -> rs.getObject(1, UUID.class), tenantId);
+        if (requested != null) {
+            if (!active.contains(requested)) {
+                throw new com.edu360.api.exception.BusinessRuleViolationException("INSTITUTION_REQUIRED",
+                        "Choose an active institution of this tenant for the new staff member.");
+            }
+            return requested;
+        }
+        if (active.size() == 1) return active.get(0);
+        throw new com.edu360.api.exception.BusinessRuleViolationException("INSTITUTION_REQUIRED",
+                "Choose the institution the new staff member belongs to.");
     }
 
     private static String normalize(String value) {

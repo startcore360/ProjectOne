@@ -578,6 +578,7 @@ export default function PayrollPage() {
           )}
 
           {activeTab === "bank" && (
+            <>
             <Panel title="Bank export" description="Export whole-rupee net payments for a locked month. Every staff row is audited.">
               {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Bank export is not ready" description="Lock the payroll month before exporting bank payments." /> :
                 <div className="payroll-bank-export">
@@ -605,6 +606,7 @@ export default function PayrollPage() {
                   </tr>)}
                 </DataTable>}
             </Panel>
+            </>
           )}
         </>
       )}

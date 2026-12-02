@@ -69,11 +69,11 @@ class StaffDirectoryControllerTest {
                 null, null, null, null, "ACTIVE", null, LocalDate.of(2026, 11, 1), null);
         StaffProfileResponse profile = new StaffProfileResponse(staffId, userId, "ST-004",
                 "Taylor Reed", null, null, null, null, null, "ACTIVE",
-                LocalDate.of(2026, 11, 1), null, null, null, null, null, userId, null, userId, 2);
+                LocalDate.of(2026, 11, 1), null, null, null, null, null, null, userId, null, userId, 2);
         var login = new com.edu360.api.rbac.dto.CreateUserResponse(userId, tenantId,
                 UserType.STAFF, "Taylor Reed", "taylor@school.edu", null,
                 com.edu360.api.identity.UserAccountStatus.PENDING_ACTIVATION,
-                "temporary", null, java.time.Instant.now());
+                "temporary", null, java.time.Instant.now(), null);
         when(onboarding.onboard(any(RbacPrincipal.class), eq(request)))
                 .thenReturn(new StaffOnboardingResponse(profile, login, false));
 
@@ -90,7 +90,7 @@ class StaffDirectoryControllerTest {
                 null, "Updated name", null, null, null, null, null, null, null, null, null);
         StaffProfileResponse response = new StaffProfileResponse(
                 staffId, null, "SCH-001", "Updated name", null, null, null, null, null,
-                "ACTIVE", null, null, null, null, null, null, userId, null, userId, 4);
+                "ACTIVE", null, null, null, null, null, null, null, userId, null, userId, 4);
         when(service.update(any(RbacPrincipal.class), eq(staffId), eq("\"3\""), eq(request)))
                 .thenReturn(response);
 

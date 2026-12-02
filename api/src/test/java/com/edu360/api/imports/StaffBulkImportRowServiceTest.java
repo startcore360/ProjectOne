@@ -54,7 +54,7 @@ class StaffBulkImportRowServiceTest {
             return List.of();
         }).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
         var profile=new StaffProfileResponse(staffId,userId,"STF-1","Asha Rao",null,null,null,null,null,
-                "ACTIVE",LocalDate.parse("2026-06-01"),null,null,null,null,null,actorId,null,actorId,1);
+                "ACTIVE",LocalDate.parse("2026-06-01"),null,null,null,null,null,null,actorId,null,actorId,1);
         var login=new CreateUserResponse(userId,tenant,UserType.STAFF,"Asha Rao","asha@example.edu",
                 "+919876543210",null,"temporary-password",null,Instant.now(),null);
         when(onboarding.onboard(eq(actor),any())).thenReturn(new StaffOnboardingResponse(profile,login,false));

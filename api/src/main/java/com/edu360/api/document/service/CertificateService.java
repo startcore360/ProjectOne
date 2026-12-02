@@ -188,7 +188,7 @@ public class CertificateService {
                 : canApprove ? "CERTIFICATE_APPROVE"
                 : canOverride ? "NO_DUES_OVERRIDE" : "CERTIFICATE_REQUEST";
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, auditAction,
-                "CERTIFICATE_REQUEST", null, institutionId, null,
+                "CERTIFICATE_REQUEST", institutionId, institutionId, null,
                 Map.of("recordCount", result.size()), result.size(), "P", "SUCCESS"));
         return result;
     }
@@ -304,7 +304,7 @@ public class CertificateService {
         String auditAction = permissions.can(caller, "CERTIFICATE_PREPARE", scope, RbacTarget.NONE).allowed()
                 ? "CERTIFICATE_PREPARE" : "CERTIFICATE_REVOKE";
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, auditAction,
-                "CERTIFICATE_ISSUANCE", null, institutionId, null,
+                "CERTIFICATE_ISSUANCE", institutionId, institutionId, null,
                 Map.of("recordCount", result.size()), result.size(), "P", "SUCCESS"));
         return result;
     }

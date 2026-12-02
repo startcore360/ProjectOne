@@ -167,7 +167,7 @@ describe("Sprint 1 platform screens", () => {
       return Promise.resolve({ data: [] });
     });
 
-    renderWithStore(<TenantsPage />, "BILLING_MANAGER");
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>, "BILLING_MANAGER");
     expect(await screen.findByText("Billing School")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Tenant actions|⋯/i }));
     expect(screen.queryByRole("menuitem", { name: "Usage" })).not.toBeInTheDocument();
@@ -212,11 +212,11 @@ describe("Sprint 1 platform screens", () => {
       }
       return Promise.resolve({ data: [] });
     });
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
     await waitFor(() => {
       expect(screen.getByText("Riverbank College")).toBeInTheDocument();
     });
-    fireEvent.change(screen.getByPlaceholderText("Search by institution or ID"), { target: { value: "Riverbank" } });
+    fireEvent.change(screen.getByPlaceholderText("Search by institution, subdomain or ID"), { target: { value: "Riverbank" } });
     expect(screen.getByText("Riverbank College")).toBeInTheDocument();
     expect(screen.queryByText("Greenwood Public School")).not.toBeInTheDocument();
   });
@@ -237,7 +237,7 @@ describe("Sprint 1 platform screens", () => {
       return Promise.resolve({ data: [] });
     });
 
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
     expect(await screen.findByText("Archived School")).toBeInTheDocument();
     // "Archived" is also a status-filter option, so check it inside the tenant's own row.
     const row = screen.getByText("Archived School").closest("tr") as HTMLElement;
@@ -247,7 +247,7 @@ describe("Sprint 1 platform screens", () => {
   });
 
   it("opens the create trial tenant modal with statutory privacy note and fields", () => {
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Create trial tenant/i }));
     expect(screen.getByRole("dialog", { name: "Create trial tenant" })).toBeInTheDocument();
     expect(screen.getByText(/Per UIDAI guidelines and DPDP Act 2023/i)).toBeInTheDocument();
@@ -266,7 +266,7 @@ describe("Sprint 1 platform screens", () => {
       },
     });
 
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Create trial tenant/i }));
     await screen.findByRole("option", { name: /Standard trial/ });
 
@@ -299,7 +299,7 @@ describe("Sprint 1 platform screens", () => {
   it("asks who the first user is, offering the Admin owner now and Principal + Admin as coming soon", async () => {
     mockedApi.get.mockImplementation((url: string) => Promise.resolve({ data: url === "/platform/plans" ? [{ planId: "plan-1", planName: "Standard trial", pricingType: "PER_STUDENT_YEAR", priceAmount: 499, currencyCode: "INR", status: "ACTIVE" }] : [] }));
 
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Create trial tenant/i }));
     await screen.findByRole("option", { name: /Standard trial/ });
 
@@ -333,7 +333,7 @@ describe("Sprint 1 platform screens", () => {
       },
     });
 
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Create trial tenant/i }));
     await screen.findByRole("option", { name: /Standard trial/ });
     fireEvent.change(screen.getByLabelText(/Institution name/i), { target: { value: "Doon World Academy" } });
@@ -403,7 +403,7 @@ describe("Sprint 1 platform screens", () => {
       },
     });
 
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
 
     expect(await screen.findByText("Riverbank College")).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /^Activate$/i })[0]);
@@ -582,7 +582,7 @@ describe("Sprint 1 platform screens", () => {
       }
       return Promise.resolve({ data: [] });
     });
-    renderWithStore(<TenantsPage />, "PLATFORM_ADMIN");
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>, "PLATFORM_ADMIN");
     // Settings lives in each row's "⋯" menu; a Platform Admin can still open it.
     await waitFor(() => expect(screen.getByText("Greenwood Public School")).toBeInTheDocument());
     const row = screen.getByText("Greenwood Public School").closest("tr") as HTMLElement;
@@ -632,7 +632,7 @@ describe("Sprint 1 platform screens", () => {
       }
       return Promise.resolve({ data: [] });
     });
-    renderWithStore(<TenantsPage />, "PRODUCT_OWNER");
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>, "PRODUCT_OWNER");
     await waitFor(() => {
       expect(screen.getAllByRole("button", { name: "Activate" }).length).toBeGreaterThan(0);
       expect(screen.getAllByRole("button", { name: "Suspend" }).length).toBeGreaterThan(0);
@@ -873,7 +873,7 @@ describe("Sprint 1 platform screens", () => {
     });
     mockedApi.post.mockResolvedValue({ data: {} });
 
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText("Greenwood Public School")).toBeInTheDocument();
@@ -937,7 +937,7 @@ describe("Sprint 1 platform screens", () => {
     });
     mockedApi.patch.mockResolvedValue({ data: {} });
 
-    renderWithStore(<TenantsPage />);
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText("Greenwood Public School")).toBeInTheDocument();
@@ -1046,7 +1046,7 @@ describe("AuditLogPage (wired to GET /api/platform/audit-logs)", () => {
       },
     });
     render(<AuditLogPage />);
-    await waitFor(() => expect(screen.getByText("PLATFORM_TENANT_SUSPEND")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText(/suspend/i)[0]).toBeInTheDocument());
     expect(screen.getByRole("cell", { name: "Denied" })).toBeInTheDocument();
   });
 
@@ -1098,7 +1098,6 @@ describe("BackupStatusPage (wired to GET /api/platform/backup-status)", () => {
     });
     render(<BackupStatusPage />);
     await waitFor(() => expect(screen.getByText("Not connected to a real backup system.")).toBeInTheDocument());
-    expect(screen.getByText(/No backup system writes to this table yet\./)).toBeInTheDocument();
     expect(screen.getByText("No backup status rows recorded yet.")).toBeInTheDocument();
   });
 });

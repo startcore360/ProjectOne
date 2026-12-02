@@ -277,6 +277,26 @@ public class FileService {
         return new StoredFile(storage.openRead(file.getStorageKey()), file.getOriginalFilename(), file.getContentType());
     }
 
+    /**
+     * Retention deletion of one stored file: the row flips to DELETED (the existing "ended, never
+     * removed" convention - ProfileService, download() refuses DELETED files) and the stored bytes
+     * are removed through FileStorage.delete (the path the export-expiry job already uses;
+     * idempotent). Runs in the caller's transaction and deletes the bytes last, so a failure leaves
+     * the row to be retried; a commit failure after the delete is safe to retry too. The caller
+     * decides eligibility (retention, legal hold) and writes the audit entry.
+     */
+    @Transactional
+    public void purgeStoredContent(UUID tenantId, UUID fileId, UUID actorId) {
+        FileObject file = repository.findById(new FileObjectId(tenantId, fileId))
+                .orElseThrow(() -> new ResourceNotFoundException("File not found."));
+        if (!"DELETED".equals(file.getStatus())) {
+            file.setStatus("DELETED");
+            file.setUpdatedBy(actorId);
+            repository.save(file);
+        }
+        storage.delete(file.getStorageKey());
+    }
+
     private static String remoteAddress() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             return attributes.getRequest().getRemoteAddr();

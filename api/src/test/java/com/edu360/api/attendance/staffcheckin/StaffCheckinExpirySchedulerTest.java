@@ -84,4 +84,29 @@ class StaffCheckinExpirySchedulerTest {
         assertThat(scheduler.expireForTenant(tenantId, system, now)).isEqualTo(1);
         verify(service).expireProvisional(eq(tenantId), eq(good.getStaffAttendanceCheckinId()), eq(system), eq(loc), any());
     }
+
+    @Test
+    void hourlyRun_startsBlockedReviewsPerInstitution_andAFailureThereDoesNotStopExpiry() {
+        UUID tenantId = UUID.randomUUID();
+        UUID system = UUID.randomUUID();
+        UUID inst = UUID.randomUUID();
+        InstitutionAttendanceLocationRepository locations = mock(InstitutionAttendanceLocationRepository.class);
+        StaffAttendanceCheckinRepository checkins = mock(StaffAttendanceCheckinRepository.class);
+        StaffCheckInService service = mock(StaffCheckInService.class);
+        InstitutionAttendanceLocation loc = InstitutionAttendanceLocation.builder().tenantId(tenantId)
+                .institutionId(inst).timezone("Asia/Kolkata").approverForPrincipalRole("MANAGEMENT").build();
+        when(locations.findByTenantId(tenantId)).thenReturn(List.of(loc));
+        when(service.startBlockedReviews(tenantId, loc, system)).thenThrow(new IllegalStateException("boom"));
+        StaffAttendanceCheckin row = StaffAttendanceCheckin.builder().staffAttendanceCheckinId(UUID.randomUUID()).build();
+        when(checkins.findByTenantIdAndInstitutionIdAndStatusAndCapturedAtBefore(eq(tenantId), eq(inst), eq("PROVISIONAL"), any()))
+                .thenReturn(List.of(row));
+        when(service.expireProvisional(eq(tenantId), eq(row.getStaffAttendanceCheckinId()), eq(system), any(), any()))
+                .thenReturn(true);
+
+        StaffCheckinExpiryScheduler scheduler = new StaffCheckinExpiryScheduler(mock(TenantRepository.class),
+                mock(NamedParameterJdbcTemplate.class), mock(InstitutionRepository.class), locations, checkins, service);
+
+        assertThat(scheduler.expireForTenant(tenantId, system, Instant.parse("2026-11-28T10:00:00Z"))).isEqualTo(1);
+        verify(service).startBlockedReviews(tenantId, loc, system);
+    }
 }

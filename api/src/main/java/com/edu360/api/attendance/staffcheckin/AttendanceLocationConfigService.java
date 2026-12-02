@@ -31,10 +31,12 @@ public class AttendanceLocationConfigService {
     private final InstitutionAttendanceLocationRepository locations;
     private final RoleDefinitionRepository roleDefinitions;
     private final AuditLogService audit;
+    private final StaffCheckInService checkIns;
 
     public AttendanceLocationConfigService(PermissionEvaluatorService permissions, InstitutionRepository institutions,
             InstitutionAttendanceLocationRepository locations, RoleDefinitionRepository roleDefinitions,
-            AuditLogService audit) {
+            AuditLogService audit, StaffCheckInService checkIns) {
+        this.checkIns = checkIns;
         this.permissions = permissions;
         this.institutions = institutions;
         this.locations = locations;
@@ -119,12 +121,18 @@ public class AttendanceLocationConfigService {
                 saved.getInstitutionAttendanceLocationId(), institutionId, null,
                 java.util.Map.of("radiusMeters", saved.getRadiusMeters(), "gpsAccuracyThresholdMeters",
                         saved.getGpsAccuracyThresholdMeters()), 1, null, "SUCCESS"));
+        // D-002: reviews raised BLOCKED (a Principal's check-in with no approver set) start as soon
+        // as an approver is configured - not only at the next hourly run. Each start is audited.
+        if (approverRole != null) {
+            checkIns.startBlockedReviews(tenantId, saved, actorId);
+        }
         return toResponse(saved);
     }
 
     private LocationConfigResponse toResponse(InstitutionAttendanceLocation row) {
         return new LocationConfigResponse(row.getInstitutionAttendanceLocationId(), row.getInstitutionId(),
                 row.getLatitude(), row.getLongitude(), row.getRadiusMeters(), row.getGpsAccuracyThresholdMeters(),
-                row.getTimezone(), row.getRetentionDays(), row.getApproverForPrincipalRole(), row.getRowVersion());
+                row.getTimezone(), row.getRetentionDays(), row.getApproverForPrincipalRole(), row.getRowVersion(),
+                checkIns.countBlockedReviews(row.getTenantId(), row.getInstitutionId()));
     }
 }

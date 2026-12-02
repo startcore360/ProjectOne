@@ -180,7 +180,7 @@ public class DisciplinaryIncidentService {
                 rs.getObject(3, UUID.class), rs.getObject(4, OffsetDateTime.class)),
                 principal.tenantId(), incidentId);
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "DISCIPLINARY_INCIDENT_VIEW",
-                "DISCIPLINARY_EVIDENCE", null, incident.institutionId(), null,
+                "DISCIPLINARY_EVIDENCE", incidentId, incident.institutionId(), null,
                 Map.of("recordCount", result.size()), result.size(), "H", "SUCCESS"));
         return result;
     }
@@ -200,7 +200,7 @@ public class DisciplinaryIncidentService {
                 rs.getObject(6, UUID.class), rs.getObject(7, UUID.class), rs.getString(8)),
                 principal.tenantId(), incidentId);
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "DISCIPLINARY_INCIDENT_VIEW",
-                "DISCIPLINARY_ACTION", null, incident.institutionId(), null,
+                "DISCIPLINARY_ACTION", incidentId, incident.institutionId(), null,
                 Map.of("incidentId", incidentId.toString(), "recordCount", result.size()),
                 result.size(), "H", "SUCCESS"));
         return result;

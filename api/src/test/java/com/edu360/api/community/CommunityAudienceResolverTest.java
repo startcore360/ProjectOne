@@ -45,7 +45,7 @@ class CommunityAudienceResolverTest {
 
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),INSTITUTION))
                 .isInstanceOf(UnauthorizedException.class)
-                .hasMessageContaining("School students do not have access");
+                .hasMessageContaining("School students do not have Community access");
         verifyNoInteractions(jdbc,permissions);
     }
 
@@ -72,6 +72,7 @@ class CommunityAudienceResolverTest {
         when(permissions.can(any(),anyString(),any(),any())).thenReturn(PermissionDecision.allow());
         when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("COLLEGE");
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,0,0);
+        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(tenant,user),institution))
                 .isInstanceOf(UnauthorizedException.class).hasMessageContaining("no current enrolment");
     }
@@ -100,6 +101,7 @@ class CommunityAudienceResolverTest {
         when(permissions.can(any(),anyString(),any(),any())).thenReturn(PermissionDecision.allow());
         when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("SCHOOL");
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any())).thenReturn(0,0,0);
+        CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(tenant,user),institution))
                 .isInstanceOf(UnauthorizedException.class).hasMessageContaining("no active linked child");
     }
@@ -142,7 +144,7 @@ class CommunityAudienceResolverTest {
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),UUID.randomUUID()))
                 .isInstanceOf(UnauthorizedException.class)
-                .hasMessageContaining("outside your assigned access");
+                .hasMessageContaining("outside your active role scope");
         verifyNoInteractions(jdbc,permissions);
     }
 }

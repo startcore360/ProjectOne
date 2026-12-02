@@ -38,7 +38,7 @@ public class C2BellScheduleReadAdapter implements BellScheduleReadPort {
                 Time start = rs.getTime("shift_start");
                 Time end = rs.getTime("shift_end");
                 if (start == null || end == null) return Optional.empty();
-                return Optional.of(new ShiftWindow(start.toLocalTime(), end.toLocalTime(), null));
+                return Optional.of(new ShiftWindow(start.toLocalTime(), end.toLocalTime()));
             }, tenantId, institutionId, (short) date.getDayOfWeek().getValue());
     }
 }

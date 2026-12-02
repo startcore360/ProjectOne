@@ -40,12 +40,14 @@ class AcademicPdfServiceTest {
 
     @Test
     void rendersSchoolGradeBandsAndCollegeGpaOnMarksheetPdf() {
-        byte[] pdf=service.renderMarksheet(Map.of(
-                "full_name","Sample Student","admission_id","ADM-001","exam_name","Term Exam",
-                "total_marks",450,"max_total_marks",500,"percentage",90,"overall_outcome","PASS",
-                "semester_gpa",8.7,"cgpa",8.4,"scheme_name","Institution Grade Scale",
-                "lines",List.of(Map.of("subject_name","Mathematics","marks_obtained",95,
-                        "grade_label","A+","grade_points",10,"is_pass",true))));
+        // Map.of allows at most 10 pairs; this marksheet has 11 fields, so build it from entries.
+        byte[] pdf=service.renderMarksheet(Map.ofEntries(
+                Map.entry("full_name","Sample Student"),Map.entry("admission_id","ADM-001"),Map.entry("exam_name","Term Exam"),
+                Map.entry("total_marks",450),Map.entry("max_total_marks",500),Map.entry("percentage",90),
+                Map.entry("overall_outcome","PASS"),Map.entry("semester_gpa",8.7),Map.entry("cgpa",8.4),
+                Map.entry("scheme_name","Institution Grade Scale"),
+                Map.entry("lines",List.of(Map.of("subject_name","Mathematics","marks_obtained",95,
+                        "grade_label","A+","grade_points",10,"is_pass",true)))));
         assertThat(new String(pdf,0,5,StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
         assertThat(pdf.length).isGreaterThan(500);
     }

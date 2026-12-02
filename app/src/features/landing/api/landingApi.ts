@@ -259,3 +259,39 @@ export const landingApi = {
     return data;
   },
 };
+
+/**
+ * Turns a normal YouTube or Vimeo page link into the address that is allowed inside a page.
+ * A watch link (youtube.com/watch?v=...) refuses to play in a frame; the /embed/ form works.
+ * Other links (for example a direct file) are returned unchanged.
+ */
+export function toEmbeddableVideoUrl(raw: string): string {
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.replace(/^www\./, "");
+    let youtubeId: string | null = null;
+    if (host === "youtu.be") youtubeId = url.pathname.slice(1).split("/")[0] || null;
+    else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+      if (url.pathname === "/watch") youtubeId = url.searchParams.get("v");
+      else if (url.pathname.startsWith("/embed/")) return raw;
+      else if (url.pathname.startsWith("/shorts/") || url.pathname.startsWith("/live/")) youtubeId = url.pathname.split("/")[2] || null;
+    }
+    if (youtubeId && /^[\w-]{6,20}$/.test(youtubeId)) {
+      return `https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0`;
+    }
+    if (host === "vimeo.com" && /^\/\d+/.test(url.pathname)) {
+      return `https://player.vimeo.com/video/${url.pathname.split("/")[1]}?autoplay=1`;
+    }
+  } catch {
+    /* not a valid address: fall through and use as given */
+  }
+  return raw;
+}
+
+/** A cover picture for a YouTube link (YouTube publishes one for every video); null for any other link. */
+export function videoCoverUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const embed = toEmbeddableVideoUrl(raw);
+  const match = /youtube(?:-nocookie)?\.com\/embed\/([\w-]{6,20})/.exec(embed);
+  return match ? `https://i.ytimg.com/vi/${match[1]}/hqdefault.jpg` : null;
+}

@@ -69,7 +69,7 @@ class PlatformSupportControllerTest {
 
         assertThatThrownBy(() -> controller.updateTicket(ticketId, req, authFor(PlatformRole.SUPPORT_MANAGER)))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("resolution_note is required");
+                .hasMessageContaining("Resolution remark is required");
     }
 
     @Test

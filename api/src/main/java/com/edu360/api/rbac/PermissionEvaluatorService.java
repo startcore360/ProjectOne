@@ -108,7 +108,10 @@ public class PermissionEvaluatorService {
             "RECEIPT_CANCEL_REQUEST", "RECEIPT_CANCEL_APPROVE", "PERIOD_LOCK", "PERIOD_UNLOCK_REQUEST",
             "PERIOD_UNLOCK_APPROVE", "FEE_REMINDER_SEND", "NO_DUES_OVERRIDE", "DUES_STATUS_VIEW",
             "DAILY_COLLECTION_REPORT_VIEW", "TALLY_EXPORT", "FEE_POLICY_SET",
-            "ATTENDANCE_MARK", "MARKS_ENTER", "GRADUATION_CONFIRM"
+            "ATTENDANCE_MARK", "MARKS_ENTER", "GRADUATION_CONFIRM",
+            // F4 (owner decision, TOP_POST_AUTHORITY_RULES rows 9, 22, 167, 168): owner posts add staff, verify
+            // staff documents, set institution ID formats and create users.
+            "STAFF_RECORD_MANAGE", "STAFF_DOCUMENT_VERIFY", "INSTITUTION_CREATE_DRAFT", "USER_CREATE"
     );
 
     /** Decisions B and E: an owner post may do these only by stepping in with a recorded reason. */

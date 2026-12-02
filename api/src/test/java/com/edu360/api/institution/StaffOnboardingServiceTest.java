@@ -47,11 +47,11 @@ class StaffOnboardingServiceTest {
         when(active.getInstitutionId()).thenReturn(institutionId);
         CreateUserResponse login = new CreateUserResponse(accountId, tenantId, UserType.STAFF,
                 "Asha Rao", "asha@school.edu", null, UserAccountStatus.PENDING_ACTIVATION,
-                "temporary", null, Instant.now());
+                "temporary", null, Instant.now(), null);
         when(accounts.createUser(eq(actor), any())).thenReturn(login);
         StaffProfileResponse profile = new StaffProfileResponse(UUID.randomUUID(), accountId,
                 "ST-001", "Asha Rao", null, null, null, null, null, "ACTIVE",
-                LocalDate.of(2026, 11, 1), null, null, null, null, null, actorId, null, actorId, 1);
+                LocalDate.of(2026, 11, 1), null, null, null, null, null, null, actorId, null, actorId, 1);
         when(directory.create(eq(actor), any(StaffProfileRequest.class), eq(accountId))).thenReturn(profile);
 
         StaffProfileRequest request = new StaffProfileRequest(null, "Asha Rao", null, "asha@school.edu", null,

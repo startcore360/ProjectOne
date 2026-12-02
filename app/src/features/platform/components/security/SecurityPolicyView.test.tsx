@@ -72,6 +72,61 @@ describe("SecurityPolicyView", () => {
     expect(screen.getByRole("button", { name: "Update Security Policy" })).toBeInTheDocument();
   });
 
+  it("does not say the policy was applied when a sign-in realm refused it", async () => {
+    const user = userEvent.setup();
+    const policy = {
+      minPasswordLength: 12,
+      requireSpecialChar: true,
+      requireDigit: true,
+      maxFailedLogins: 10,
+      lockoutMinutes: 30,
+      idleSessionTimeoutMinutes: 30,
+      mfaRequiredForPrivileged: true,
+      defaultBackupRetentionDays: 90,
+    };
+    vi.mocked(platformOpsService.getSecurityPolicy).mockResolvedValue(policy);
+    vi.mocked(platformOpsService.listSecurityIncidents).mockResolvedValueOnce([]);
+    vi.mocked(platformOpsService.updateSecurityPolicy).mockResolvedValueOnce({
+      ...policy,
+      realmSync: [
+        { realm: "edu360-platform", applied: true },
+        { realm: "abc-university", applied: false, error: "REALM_SYNC_FAILED" },
+      ],
+    });
+
+    render(<SecurityPolicyView />);
+    await user.click(await screen.findByRole("button", { name: "Update Security Policy" }));
+
+    expect(await screen.findByText(/did not accept the new rules/i)).toBeInTheDocument();
+    expect(screen.getByText(/abc-university/)).toBeInTheDocument();
+    expect(screen.queryByText(/being applied to every school/i)).not.toBeInTheDocument();
+  });
+
+  it("says the policy was applied only when every realm accepted it", async () => {
+    const user = userEvent.setup();
+    const policy = {
+      minPasswordLength: 12,
+      requireSpecialChar: true,
+      requireDigit: true,
+      maxFailedLogins: 10,
+      lockoutMinutes: 30,
+      idleSessionTimeoutMinutes: 30,
+      mfaRequiredForPrivileged: true,
+      defaultBackupRetentionDays: 90,
+    };
+    vi.mocked(platformOpsService.getSecurityPolicy).mockResolvedValue(policy);
+    vi.mocked(platformOpsService.listSecurityIncidents).mockResolvedValueOnce([]);
+    vi.mocked(platformOpsService.updateSecurityPolicy).mockResolvedValueOnce({
+      ...policy,
+      realmSync: [{ realm: "edu360-platform", applied: true }],
+    });
+
+    render(<SecurityPolicyView />);
+    await user.click(await screen.findByRole("button", { name: "Update Security Policy" }));
+
+    expect(await screen.findByText(/being applied to every school/i)).toBeInTheDocument();
+  });
+
   it("displays in-modal error when creating an incident fails without closing modal", async () => {
     const user = userEvent.setup();
     vi.mocked(platformOpsService.getSecurityPolicy).mockResolvedValueOnce({

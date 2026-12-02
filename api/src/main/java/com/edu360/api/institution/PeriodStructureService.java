@@ -172,7 +172,7 @@ public class PeriodStructureService {
  private boolean same(UUID a,Object b){return a==null?b==null:b!=null&&a.toString().equals(b.toString());}
  private PeriodStructureResponse mapStructure(UUID tenant,Map<String,Object> row){
   UUID id=(UUID)row.get("period_structure_id");List<PeriodStructureResponse.Slot> slots=jdbc.query("SELECT * FROM app.period_slot WHERE tenant_id=? AND period_structure_id=? ORDER BY slot_order",(rs,n)->new PeriodStructureResponse.Slot(rs.getInt("slot_order"),(Integer)rs.getObject("period_no"),rs.getTime("start_time").toLocalTime().toString(),rs.getTime("end_time").toLocalTime().toString(),rs.getBoolean("is_break"),rs.getString("break_label")),tenant,id);
-  Object[] arr=(Object[])((java.sql.Array)row.get("working_days")).getArray();List<Integer> days=Arrays.stream(arr).map(x->((Number)x).intValue()).toList();
+  Object[] arr;try{arr=(Object[])((java.sql.Array)row.get("working_days")).getArray();}catch(java.sql.SQLException ex){throw new IllegalStateException("The working days of this period structure could not be read.",ex);}List<Integer> days=Arrays.stream(arr).map(x->((Number)x).intValue()).toList();
   UUID groupId=(UUID)row.get("class_group_id");
   List<UUID> classIds=groupId==null?List.of():jdbc.queryForList("SELECT class_id FROM app.class_group_member WHERE tenant_id=? AND class_group_id=? ORDER BY class_id",UUID.class,tenant,groupId);
   return new PeriodStructureResponse(id,(String)row.get("structure_name"),(String)row.get("institution_type"),(UUID)row.get("academic_session_id"),groupId,(String)row.get("group_name"),classIds,(String)row.get("program_name"),(UUID)row.get("program_id"),(UUID)row.get("program_year_id"),(UUID)row.get("semester_id"),days,slots);

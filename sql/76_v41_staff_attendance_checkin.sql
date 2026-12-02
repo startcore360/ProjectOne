@@ -243,17 +243,17 @@ END $purpose$;
 -- limited to the Principals; submitting is open to every staff role; reviewing is limited to the
 -- roles the router (StaffCheckinApproverResolver) can send a check-in to.
 INSERT INTO ref.action_catalog (action_code, action_no, module_name, phase, description, is_approval_action, sensitive_class, changed_in) VALUES (
-    'STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE', 291, 'Attendance', 1,
+    'STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE', (SELECT COALESCE(MAX(action_no),0)+1 FROM ref.action_catalog), 'Attendance', 1,
     'Configure the geofence, accuracy threshold and approver for staff self-attendance check-in',
     false, NULL, 'V4.1'
 ) ON CONFLICT (action_code) DO NOTHING;
 INSERT INTO ref.action_catalog (action_code, action_no, module_name, phase, description, is_approval_action, sensitive_class, changed_in) VALUES (
-    'STAFF_ATTENDANCE_CHECKIN_SUBMIT', 292, 'Attendance', 1,
+    'STAFF_ATTENDANCE_CHECKIN_SUBMIT', (SELECT COALESCE(MAX(action_no),0)+1 FROM ref.action_catalog), 'Attendance', 1,
     'Submit a selfie-and-location self-attendance check-in',
     false, 'Personal – Create / edit (own)', 'V4.1'
 ) ON CONFLICT (action_code) DO NOTHING;
 INSERT INTO ref.action_catalog (action_code, action_no, module_name, phase, description, is_approval_action, sensitive_class, changed_in) VALUES (
-    'STAFF_ATTENDANCE_CHECKIN_REVIEW', 293, 'Attendance', 1,
+    'STAFF_ATTENDANCE_CHECKIN_REVIEW', (SELECT COALESCE(MAX(action_no),0)+1 FROM ref.action_catalog), 'Attendance', 1,
     'Review and decide a provisional staff self-attendance check-in',
     true, NULL, 'V4.1'
 ) ON CONFLICT (action_code) DO NOTHING;

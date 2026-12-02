@@ -356,16 +356,19 @@ public class FeeAssignmentService {
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("installmentId", sourceInstallmentId).addValue("narrative", sourceNarrative), rs -> {
                 if (!rs.next()) return null;
-                return Map.of("ledgerId", rs.getObject("ledger_entry_id", UUID.class),
-                        "institutionId", rs.getObject("institution_id", UUID.class),
-                        "accountId", rs.getObject("student_fee_account_id", UUID.class),
-                        "sessionId", rs.getObject("academic_session_id", UUID.class),
-                        "amount", rs.getBigDecimal("amount"), "currency", rs.getString("currency_code"),
-                        "feeHeadId", rs.getObject("fee_head_id", UUID.class),
-                        "installmentId", rs.getObject("student_installment_id", UUID.class),
-                        "direction", rs.getString("direction"),
-                        "installmentStatus", rs.getString("installment_status"),
-                        "paidAmount", rs.getBigDecimal("paid_amount"));
+                // Map.of allows at most 10 pairs and this row has 11 fields, so build it from entries.
+                return Map.<String,Object>ofEntries(
+                        Map.entry("ledgerId", rs.getObject("ledger_entry_id", UUID.class)),
+                        Map.entry("institutionId", rs.getObject("institution_id", UUID.class)),
+                        Map.entry("accountId", rs.getObject("student_fee_account_id", UUID.class)),
+                        Map.entry("sessionId", rs.getObject("academic_session_id", UUID.class)),
+                        Map.entry("amount", rs.getBigDecimal("amount")),
+                        Map.entry("currency", rs.getString("currency_code")),
+                        Map.entry("feeHeadId", rs.getObject("fee_head_id", UUID.class)),
+                        Map.entry("installmentId", rs.getObject("student_installment_id", UUID.class)),
+                        Map.entry("direction", rs.getString("direction")),
+                        Map.entry("installmentStatus", rs.getString("installment_status")),
+                        Map.entry("paidAmount", rs.getBigDecimal("paid_amount")));
             });
         if (source == null) return false;
 
@@ -381,7 +384,7 @@ public class FeeAssignmentService {
             if (reversalLedgerId.equals(prior.get("ledgerId")) || legacyReversalNarrative.equals(prior.get("narrative"))) {
                 if ("UNPAID".equals(source.get("installmentStatus"))) {
                     cancelUnpaidSourceInstallment(tenantId,source.get("installmentId"),actorUserId);
-                    audit.record(AuditEventType.UPDATE,null,actorUserId.toString(),tenantId.toString(),
+                    audit.record(AuditEventType.EDIT,null,actorUserId.toString(),tenantId.toString(),
                             "An existing C8 reversal for the linked " + sourceLabel + " was reconciled by cancelling the unpaid installment. Next: review the fee account. Contact the institution Accounts office if the balance is unexpected.");
                 } else if (!"CANCELLED".equals(source.get("installmentStatus"))
                         || ((java.math.BigDecimal)source.get("paidAmount")).signum() > 0) {

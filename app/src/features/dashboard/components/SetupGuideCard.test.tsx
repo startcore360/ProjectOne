@@ -40,17 +40,35 @@ describe("SetupGuideCard", () => {
   it("shows progress and points at the first open step", () => {
     renderCard();
     expect(screen.getByText(/1 of 13 steps done/i)).toBeInTheDocument();
-    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.queryByText("Done")).not.toBeInTheDocument(); // finished steps fold away until all steps are shown
     expect(screen.getByText("Next")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: /setup progress/i })).toHaveAttribute("aria-valuenow", "8");
     expect(screen.getAllByRole("button", { name: "Do this next" })).toHaveLength(1);
-    expect(screen.getByText("Upload one file.")).toBeInTheDocument();
+    expect(screen.getByText("Create a programme.")).toBeInTheDocument();
   });
 
   it("opens the right screen from the next incomplete step", () => {
     renderCard(steps.map((step) => ({ ...step, done: step.key !== "students" })));
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
     expect(screen.getByText("Students screen")).toBeInTheDocument();
+  });
+
+  it("shows only the next step until all steps are asked for", () => {
+    renderCard();
+    expect(screen.queryByText("Academic year")).not.toBeInTheDocument();
+    expect(screen.queryByText("First fee structure")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
+    expect(screen.getByText("Academic year")).toBeInTheDocument();
+    expect(screen.getByText("First fee structure")).toBeInTheDocument();
+  });
+
+  it("says the school is ready when every step is done, and can be dismissed", () => {
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+    renderCard(steps.map((s) => ({ ...s, done: true })));
+    expect(screen.getByText("Your school is ready")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("Your school is ready")).not.toBeInTheDocument();
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
   });
 
   it("links attendance location to the C13 rules screen", () => {
@@ -74,6 +92,7 @@ describe("SetupGuideCard", () => {
   it("uses college Program, Semester, Course and Faculty wording", () => {
     renderCard(steps, "COLLEGE");
     expect(screen.getByText("Get your college ready")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
     expect(screen.getByText("Program")).toBeInTheDocument();
     expect(screen.getByText("Semester")).toBeInTheDocument();
     expect(screen.getByText("Course")).toBeInTheDocument();
@@ -89,13 +108,16 @@ describe("SetupGuideCard", () => {
     const schoolSteps = steps.filter((step) => step.key !== "program" && step.key !== "semester");
     schoolSteps.splice(1, 0, { key: "classes", label: "Classes", done: false, path: "/university/setup/structure", hint: "Add classes and sections." });
     renderCard(schoolSteps);
+    fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
     expect(screen.getByText("Class and Section")).toBeInTheDocument();
     expect(screen.getByText("Subject")).toBeInTheDocument();
     expect(screen.getByText("Staff added")).toBeInTheDocument();
   });
 
-  it("disappears when every step is done", () => {
-    const { container } = renderCard(steps.map((s) => ({ ...s, done: true })));
-    expect(container).toBeEmptyDOMElement();
+  it("says the college is ready when every step is done", () => {
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+    renderCard(steps.map((s) => ({ ...s, done: true })), "COLLEGE");
+    expect(screen.getByText("Your college is ready")).toBeInTheDocument();
+    window.localStorage.removeItem("edu360.setupGuide.dismissed");
   });
 });

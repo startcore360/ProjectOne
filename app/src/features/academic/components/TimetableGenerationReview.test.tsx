@@ -30,7 +30,7 @@ describe("TimetableGenerationReview", () => {
 
  it("reviews named periods and swaps them through the clash-checked endpoint", async () => {
   render(<TimetableGenerationPanel {...props}/>);
-  await screen.findByText("Asha Rao · Teacher");
+  await waitFor(()=>expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument());
   for(let step=0;step<4;step++) fireEvent.click(screen.getByRole("button",{name:"Continue"}));
   fireEvent.click(screen.getByRole("button",{name:"Generate draft timetable"}));
   expect(await screen.findByText("The draft is complete.")).toBeInTheDocument();
@@ -39,11 +39,11 @@ describe("TimetableGenerationReview", () => {
   expect(screen.getByRole("option",{name:"Asha Rao"})).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("View by"),{target:{value:"ROOM"}});
   expect(screen.getByRole("option",{name:"Room 12"})).toBeInTheDocument();
-  expect(screen.getByText(/Mathematics · Class 8A · Asha Rao · Monday P1/)).toBeInTheDocument();
+  expect(screen.getAllByText(/Mathematics · Class 8A · Asha Rao · Monday P1/).length).toBeGreaterThan(0);
   expect(document.body.textContent).not.toMatch(/run-internal|slot-internal|allocation-internal|staff-internal/);
 
-  fireEvent.change(screen.getByLabelText("First period"),{target:{value:"slot-internal-1"}});
-  fireEvent.change(screen.getByLabelText("Second period"),{target:{value:"slot-internal-2"}});
+  fireEvent.change(screen.getByLabelText(/First period/),{target:{value:"slot-internal-1"}});
+  fireEvent.change(screen.getByLabelText(/Second period/),{target:{value:"slot-internal-2"}});
   fireEvent.click(screen.getByRole("button",{name:"Swap draft periods"}));
   await waitFor(()=>expect(api.put).toHaveBeenCalledWith(
    "/api/tenants/tenant-1/academic/timetable/generation/runs/run-internal/swap",

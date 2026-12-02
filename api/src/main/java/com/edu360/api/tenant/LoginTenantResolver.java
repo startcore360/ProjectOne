@@ -60,8 +60,14 @@ public class LoginTenantResolver {
 
         Tenant tenant = tenantRepository.findByCustomDomainIgnoreCase(host)
                 .or(() -> tenantRepository.findBySubdomain(label))
-                .filter(t -> t.getState() == TenantState.ACTIVE || t.getState() == TenantState.TRIAL)
                 .orElseThrow(() -> new InvalidCredentialsException("Unknown sign-in address"));
+        if (tenant.getState() == TenantState.SUSPENDED) {
+            // Still refused; only the message differs, so the school's users know why.
+            throw new TenantSuspendedException();
+        }
+        if (tenant.getState() != TenantState.ACTIVE && tenant.getState() != TenantState.TRIAL) {
+            throw new InvalidCredentialsException("Unknown sign-in address");
+        }
         return new TenantLogin(tenant);
     }
 

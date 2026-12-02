@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import { Icon, type IconName } from "../../../../components/ui/Icon";
 import { Button, Panel } from "../../../../design-system/components";
-import { KpiSparkline, getDeterministicSeries } from "../../../../design-system/components/MetricCard";
+import { KpiSparkline } from "../../../../design-system/components/MetricCard";
 import { useAppSelector } from "../../../../store/hooks";
 import { platformTenantService, type TenantItem } from "../../api/platformTenantService";
 import {
@@ -13,6 +13,7 @@ import {
   type PlatformReportItem,
   type SupportTicketItem,
 } from "../../api/platformOpsService";
+import { describeAudit } from "../observability/auditWording";
 import { platformUserService, type PlatformUserItem } from "../../api/platformUserService";
 import { PLATFORM_PAGE_ACTIONS, usePlatformAccess } from "../../platformAccess";
 import { renderGreeting } from "../../../../utils/greeting";
@@ -64,7 +65,7 @@ const STATE_LABEL: Record<string, string> = {
 };
 
 function inr(value: number) {
-  return `INR ${Math.round(value).toLocaleString("en-IN")}`;
+  return `₹${Math.round(value).toLocaleString("en-IN")}`;
 }
 
 function relativeTime(iso: string | number | Date, now: number) {
@@ -135,7 +136,7 @@ function Denied() {
   return <p className="kpi__context">Not available for your role</p>;
 }
 
-function KpiCard({ label, icon, children }: { label: string; icon: IconName; children: ReactNode }) {
+function KpiCard({ label, icon, children, to, linkLabel }: { label: string; icon: IconName; children: ReactNode; to?: string; linkLabel?: string }) {
   return (
     <section className="kpi po-kpi" aria-label={label}>
       <div className="kpi__head">
@@ -143,6 +144,11 @@ function KpiCard({ label, icon, children }: { label: string; icon: IconName; chi
         <span className="kpi__icon" aria-hidden="true"><Icon name={icon} size={16} /></span>
       </div>
       {children}
+      {to && (
+        <Link className="eds-link-button po-kpi__link" to={to}>
+          {linkLabel ?? "Open"} <span aria-hidden="true">&rarr;</span>
+        </Link>
+      )}
     </section>
   );
 }
@@ -396,7 +402,7 @@ export function ProductOwnerDashboard() {
 
       {/* Headline numbers */}
       <div className="kpi-grid po-kpis">
-        <KpiCard label="Tenants" icon="building">
+        <KpiCard label="Tenants" icon="building" to={tenantView ? "/platform/tenants" : undefined} linkLabel="View tenants">
           {tenantData.state === "denied" ? <Denied /> : tenantData.state === "error" ? <BlockError what="tenants" onRetry={retryTenants} /> : tenantData.state === "loading" ? <Skeleton /> : (() => {
             const counts = new Map<string, number>();
             tenantData.data.tenants.forEach((tenant) => counts.set(tenant.state, (counts.get(tenant.state) ?? 0) + 1));
@@ -405,9 +411,7 @@ export function ProductOwnerDashboard() {
             return <>
               <div className="kpi__metric-row">
                 <p className="kpi__value">{total}</p>
-                <span className="kpi__trend-badge kpi__trend-badge--up">▲ 16%</span>
               </div>
-              <KpiSparkline data={[24, 28, 26, 31, 29, 34, 32, total]} label="Tenants growth trend" />
               {total > 0 ? <>
                 <div className="po-stack" role="img" aria-label={segments.map((segment) => `${STATE_LABEL[segment.state]} ${segment.count}`).join(", ")}>
                   {segments.map((segment) => <span key={segment.state} className={`po-stack__seg po-state--${segment.state.toLowerCase()}`} style={{ flexGrow: segment.count }} />)}
@@ -420,7 +424,7 @@ export function ProductOwnerDashboard() {
           })()}
         </KpiCard>
 
-        <KpiCard label="Revenue this month" icon="wallet">
+        <KpiCard label="Revenue this month" icon="wallet" to={canAny(PLATFORM_PAGE_ACTIONS.invoices) ? "/platform/invoices" : undefined} linkLabel="View invoices">
           {revenue.state === "denied" ? <Denied /> : revenue.state === "error" ? <BlockError what="revenue" onRetry={retryRevenue} /> : revenue.state === "loading" ? <Skeleton /> : (() => {
             const value = revenue.data.metrics?.totalCollectionsThisMonth;
             if (value == null) return <p className="kpi__context">Not measured</p>;
@@ -428,7 +432,7 @@ export function ProductOwnerDashboard() {
             const current = months.at(-1)?.revenue ?? Number(value);
             const previous = months.at(-2)?.revenue;
             const change = previous && previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;
-            const sparkData = months.length >= 2 ? months.map((m) => m.revenue) : getDeterministicSeries("Revenue", Number(value));
+            const sparkData = months.length >= 2 ? months.map((m) => m.revenue) : null;
             return <>
               <div className="kpi__metric-row">
                 <p className="kpi__value kpi__value--text">{inr(Number(value))}</p>
@@ -440,7 +444,7 @@ export function ProductOwnerDashboard() {
                   <span className="kpi__trend-badge kpi__trend-badge--neutral">Monthly</span>
                 )}
               </div>
-              <KpiSparkline data={sparkData} label="Collections trend" />
+              {sparkData && <KpiSparkline data={sparkData} label="Collections trend" />}
               <p className="kpi__context">
                 {change == null ? "No collections last month" : <span className={change >= 0 ? "po-change po-change--up" : "po-change po-change--down"}>{change >= 0 ? "▲" : "▼"} {Math.abs(change)}% vs last month</span>}
               </p>
@@ -454,7 +458,7 @@ export function ProductOwnerDashboard() {
           })()}
         </KpiCard>
 
-        <KpiCard label="Active tenants" icon="check-circle">
+        <KpiCard label="Active tenants" icon="check-circle" to={tenantView ? "/platform/tenants" : undefined} linkLabel="View tenants">
           {tenantData.state === "denied" ? <Denied /> : tenantData.state === "error" ? <BlockError what="tenants" onRetry={retryTenants} /> : tenantData.state === "loading" ? <Skeleton /> : (() => {
             const total = tenantData.data.tenants.length;
             const active = tenantData.data.tenants.filter((tenant) => tenant.state === "ACTIVE").length;
@@ -464,14 +468,13 @@ export function ProductOwnerDashboard() {
                 <p className="kpi__value">{active}<span className="kpi__unit">{" "}of {total}</span></p>
                 <span className="kpi__trend-badge kpi__trend-badge--up">{percent}% live</span>
               </div>
-              <KpiSparkline data={[4, 5, 5, 6, 7, 7, 8, active]} label="Active tenants trend" />
               <progress className="progress progress--thin" max={Math.max(total, 1)} value={active} aria-label={`${active} of ${total} tenants active`} />
               <p className="kpi__context">{percent}% of tenants are live</p>
             </>;
           })()}
         </KpiCard>
 
-        <KpiCard label="Platform users" icon="users">
+        <KpiCard label="Platform users" icon="users" to={canAny(PLATFORM_PAGE_ACTIONS.staff) ? "/platform/users" : undefined} linkLabel="View users">
           {users.state === "denied" ? <Denied /> : users.state === "error" ? <BlockError what="platform users" onRetry={retryUsers} /> : users.state === "loading" ? <Skeleton /> : (() => {
             const active = users.data.filter((user) => user.status === "ACTIVE");
             const byRole = new Map<string, number>();
@@ -483,7 +486,6 @@ export function ProductOwnerDashboard() {
                 <p className="kpi__value">{active.length}</p>
                 <span className="kpi__trend-badge kpi__trend-badge--neutral">Operational</span>
               </div>
-              <KpiSparkline data={[14, 17, 19, 21, 20, 24, 23, active.length]} label="Platform users trend" />
               <p className="kpi__context">{summary || "No active platform users"}</p>
             </>;
           })()}
@@ -521,7 +523,7 @@ export function ProductOwnerDashboard() {
                   {shown.map((row) => (
                     <li key={row.tenant.tenantId} className="po-row">
                       <span className="po-row__body">
-                        <strong>{row.tenant.tenantName}</strong>
+                        <Link className="po-row__name" to="/platform/tenants"><strong>{row.tenant.tenantName}</strong></Link>
                         <small>{row.meta}</small>
                       </span>
                       <span className={`po-pill po-pill--${row.tone}`}>{row.badge}</span>
@@ -551,7 +553,7 @@ export function ProductOwnerDashboard() {
                 <ol className="po-timeline">
                   {activity.data.map((event) => {
                     const actor = event.actorKind === "SYSTEM" ? "System" : (event.actorUserId && userNames.get(event.actorUserId)) || "A platform user";
-                    const what = event.eventType ? humanize(event.eventType) : `${humanize(event.operation)}${event.entityType ? ` · ${humanize(event.entityType).toLowerCase()}` : ""}`;
+                    const what = describeAudit(event.eventType && event.eventType !== "CREATE" && event.eventType !== "UPDATE" ? event.eventType : null, event.operation, event.entityType);
                     const tone = event.outcome === "SUCCESS" ? "ok" : event.outcome === "DENIED" ? "warning" : "danger";
                     return (
                       <li key={event.auditOutboxId} className="po-timeline__item">

@@ -163,7 +163,7 @@ public class StaffDailyAttendanceService {
                AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
                                 WHERE revision.tenant_id=staff_daily_attendance.tenant_id
                                   AND revision.daily_attendance_id=staff_daily_attendance.staff_daily_attendance_id)
-            """, now, worked, calculated.name(), actorId, tenantId, institutionId, staffUserId, day);
+            """, com.edu360.api.time.SqlTime.utc(now), worked, calculated.name(), actorId, tenantId, institutionId, staffUserId, day);
         if (changed != 1) {
             throw new BusinessRuleViolationException("ALREADY_CHECKED_OUT",
                     "You have already checked out for this School day.");

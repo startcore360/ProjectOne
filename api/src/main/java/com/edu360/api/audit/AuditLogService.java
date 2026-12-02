@@ -32,6 +32,9 @@ public class AuditLogService {
  private static final java.util.regex.Pattern UUID_PATTERN=java.util.regex.Pattern.compile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
  private static final java.util.regex.Pattern SUPPORT_TICKET_PATTERN=java.util.regex.Pattern.compile("(?i)^SUP-\\d{4}-[A-Z0-9]{4,10}$");
  private static final java.util.regex.Pattern CODE_SEQUENCE_PATTERN=java.util.regex.Pattern.compile("(?i)^[A-Z][A-Z0-9_]*(-[A-Z][A-Z0-9_]*)*-((\\d{4}-\\d{3,5})|(\\d{2}-\\d{3,7}))$");
+ private static final java.util.regex.Pattern ISO_DATE_PATTERN=java.util.regex.Pattern.compile("^\\d{4}-\\d{2}-\\d{2}([T ][0-9:.]{4,15}(Z|[+-]\\d{2}:?\\d{2})?)?$");
+ /** Institution ID codes such as 2026-000123 or ABC/2026/0042 (key must end in "code"). A bare run of 10+ digits or a leading + is never a code. */
+ private static final java.util.regex.Pattern BUSINESS_CODE_PATTERN=java.util.regex.Pattern.compile("^(?!\\+)(?:\\d{4}-\\d{3,8}|(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9/_-]{2,39})$");
  private final AuditLogRepository legacy; private final TenantAuditStore tenant;
  private final ObjectMapper mapper=new ObjectMapper().configure(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS,true);
  @Autowired public AuditLogService(AuditLogRepository legacy,TenantAuditStore tenant){this.legacy=legacy;this.tenant=tenant;}
@@ -179,20 +182,23 @@ public class AuditLogService {
  };}
  static String outcomeOf(AuditEventType t){return t==AuditEventType.LOGIN_FAILURE||t==AuditEventType.ACCOUNT_LOCKED?"FAILED":t==AuditEventType.DENIED_ATTEMPT?"DENIED":"SUCCESS";}
  private String json(Object v){if(v==null)return null;validateSafeValues(v);try{return mapper.writeValueAsString(v);}catch(JsonProcessingException e){throw new IllegalArgumentException("Invalid audit JSON.",e);}}
- static void validateSafeValues(Object value){
+ static void validateSafeValues(Object value){validateSafeValues(value,null);}
+ static void validateSafeValues(Object value,String parentKey){
   if(value instanceof Map<?,?> map){for(Map.Entry<?,?> e:map.entrySet()){
    String key=String.valueOf(e.getKey()).toLowerCase(java.util.Locale.ROOT).replace("_","").replace("-","");
    if(key.equals("name")||key.endsWith("name")||key.contains("email")||key.contains("phone")||key.contains("mobile")
     ||key.contains("contact")||key.contains("address")||key.contains("joinlink")||key.contains("meetingurl")
     ||key.contains("file")&&key.contains("content")||key.contains("bytes")||key.contains("binary")||key.contains("link")||key.contains("url")||key.contains("password")||key.contains("token")||key.contains("secret"))
     throw new IllegalArgumentException("Sensitive personal or secret fields are not permitted in audit values.");
-   validateSafeValues(e.getValue());
-  }}else if(value instanceof Iterable<?> values){for(Object item:values)validateSafeValues(item);}
+   validateSafeValues(e.getValue(),key);
+  }}else if(value instanceof Iterable<?> values){for(Object item:values)validateSafeValues(item,parentKey);}
   else if(value instanceof String text){
    // Explicit, known business-code formats (UUIDs, support tickets, institution student/staff codes) are not contact details.
    if(UUID_PATTERN.matcher(text).matches())return;
    if(SUPPORT_TICKET_PATTERN.matcher(text).matches())return;
    if(CODE_SEQUENCE_PATTERN.matcher(text).matches())return;
+   if(ISO_DATE_PATTERN.matcher(text).matches())return;
+   if(parentKey!=null&&parentKey.endsWith("code")&&BUSINESS_CODE_PATTERN.matcher(text).matches())return;
    String lower=text.toLowerCase(java.util.Locale.ROOT);
    if(lower.contains("http://")||lower.contains("https://")||lower.matches(".*[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}.*")||lower.matches(".*[0-9][0-9 ()+.-]{7,}[0-9].*"))
     throw new IllegalArgumentException("Links and contact details are not permitted in audit values.");

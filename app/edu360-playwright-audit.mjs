@@ -2,7 +2,7 @@
 //
 //   cd app
 //   npm install --no-save playwright          (once; does not change package.json)
-//   node .\edu360-playwright-audit.mjs        (local: http://platform.edu360.local:5173)
+//   node .\edu360-playwright-audit.mjs        (local: http://platform.edu360.local:5273)
 //   $env:EDU360_URL = "https://<link>.trycloudflare.com"; node .\edu360-playwright-audit.mjs
 //
 // Opens the Google Chrome installed on this PC and signs in: automatically when app/.audit-login.json
@@ -18,7 +18,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { createHmac } from "node:crypto";
 
-const BASE_URL = (process.env.EDU360_URL || "http://platform.edu360.local:5173").replace(/\/$/, "");
+const BASE_URL = (process.env.EDU360_URL || "http://platform.edu360.local:5273").replace(/\/$/, "");
 // Folder named by local date and time (e.g. 2026-11-19_23-32-05); the newest report is also copied
 // to playwright-report/edu360-audit/latest/ so it is always in the same place.
 const ROOT_OUT = path.resolve("./playwright-report/edu360-audit");

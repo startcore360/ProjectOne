@@ -116,4 +116,4 @@ Write-Host ""
 Write-Host "Reset complete. One Product Owner account is ready:" -ForegroundColor Green
 Write-Host "  Email:    $OwnerEmail"
 Write-Host "  Password: $ownerPassword"
-Write-Host "Sign in at the platform console (http://platform.edu360.localhost:5173 or your tunnel's /__tenant/platform link)."
+Write-Host "Sign in at the platform console (http://platform.edu360.localhost:5273 or your tunnel's /__tenant/platform link)."

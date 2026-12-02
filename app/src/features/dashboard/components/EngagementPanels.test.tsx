@@ -105,7 +105,7 @@ describe("C19 engagement panels", () => {
 
   it("does not invent a class target when none has been configured", () => {
     render(<EngagementClassGoalEditor tenantId="tenant-1" sectionRef="section-1" targetPercent={null} />);
-    expect(screen.getByRole("spinbutton", { name: /class attendance target/i })).toHaveValue(null);
+    expect(screen.getByRole("spinbutton", { name: /monthly attendance goal/i })).toHaveValue(null);
     expect(screen.getByRole("button", { name: "Save class goal" })).toBeDisabled();
   });
 
@@ -115,7 +115,7 @@ describe("C19 engagement panels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save class goal" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       expect.stringContaining("/programs/program-1/semesters/semester-2/goal"),
-      expect.objectContaining({ targetPercent: 92, month: expect.stringMatching(/^\\d{4}-\\d{2}-01$/) }),
+      expect.objectContaining({ targetPercent: 92, month: expect.stringMatching(/^\d{4}-\d{2}-01$/) }),
     ));
   });
 

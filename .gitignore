@@ -54,3 +54,4 @@ app/audit-output/
 app/.lighthouseci/
 # Local sign-in for app/edu360-playwright-audit.mjs (never commit)
 app/.audit-login.json
+.claude/settings.local.json

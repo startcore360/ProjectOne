@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.edu360.api.attendance.staffcheckin.dto.CheckInConsentRequest;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInConsentResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInStatusResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInSubmitRequest;
 import com.edu360.api.config.TenantPrincipal;
@@ -54,6 +56,25 @@ public class StaffCheckInController {
             Authentication authentication) {
         TenantPrincipal principal = extractPrincipal(authentication, tenantId);
         return ResponseEntity.ok(service.ownHistory(tenantId, principal.userAccountId()));
+    }
+
+    @GetMapping({"/v1/tenants/{tenantId}/me/attendance-checkins/consent", "/api/tenants/{tenantId}/me/attendance-checkins/consent"})
+    @Operation(summary = "Read the current user's check-in consent for the current notice text")
+    public ResponseEntity<CheckInConsentResponse> consent(
+            @PathVariable UUID tenantId,
+            Authentication authentication) {
+        TenantPrincipal principal = extractPrincipal(authentication, tenantId);
+        return ResponseEntity.ok(service.consentStatus(tenantId, principal));
+    }
+
+    @PostMapping({"/v1/tenants/{tenantId}/me/attendance-checkins/consent", "/api/tenants/{tenantId}/me/attendance-checkins/consent"})
+    @Operation(summary = "Record the current user's consent to photo and location collection (idempotent)")
+    public ResponseEntity<CheckInConsentResponse> recordConsent(
+            @PathVariable UUID tenantId,
+            @RequestBody(required = false) CheckInConsentRequest request,
+            Authentication authentication) {
+        TenantPrincipal principal = extractPrincipal(authentication, tenantId);
+        return ResponseEntity.ok(service.recordConsent(tenantId, principal, request));
     }
 
     @GetMapping({"/v1/tenants/{tenantId}/me/attendance-checkins/{checkinId}",

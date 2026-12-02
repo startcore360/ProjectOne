@@ -13,6 +13,7 @@ import com.edu360.api.approval.ApprovalStepRepository;
 import com.edu360.api.governance.service.NoDuesVerificationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
@@ -49,6 +50,13 @@ public class StudentDirectoryService {
         this.audit = audit;
     }
 
+    private TeacherSectionAccess teacherAccess;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTeacherAccess(TeacherSectionAccess teacherAccess) { this.teacherAccess = teacherAccess; }
+
+    private boolean teacherLimited() { return teacherAccess != null && teacherAccess.isRestricted(); }
+
     @Transactional(readOnly = true)
     public StudentDirectoryResponse list(UUID tenantId, TenantPrincipal actor, UUID institutionId,
             UUID departmentId, UUID programId, UUID batchId, UUID sectionId, String status, String q, String cursor) {
@@ -72,6 +80,19 @@ public class StudentDirectoryService {
         add(sql,p,"s.program_id","programId",programId);
         add(sql,p,"s.batch_id","batchId",batchId);
         add(sql,p,"e.section_id","sectionId",sectionId);
+        if (teacherLimited()) {
+            // R-12: teachers list only the students of the sections and subject groups they teach.
+            UUID none = new UUID(0L, 0L);
+            java.util.List<UUID> secs = new java.util.ArrayList<>(teacherAccess.listableSections(tenantId, actor.userAccountId()));
+            java.util.List<UUID> groups = new java.util.ArrayList<>(teacherAccess.teachingGroups(tenantId, actor.userAccountId()));
+            if (secs.isEmpty()) secs.add(none);
+            if (groups.isEmpty()) groups.add(none);
+            sql.append(" AND (e.section_id IN (:teacherSections) OR EXISTS (SELECT 1 FROM app.subject_group_member tgm"
+                    + " JOIN app.student_enrollment tge ON tge.tenant_id=tgm.tenant_id AND tge.enrollment_id=tgm.enrollment_id"
+                    + " WHERE tgm.tenant_id=s.tenant_id AND tge.student_profile_id=s.student_profile_id"
+                    + " AND tgm.subject_group_id IN (:teacherGroups)))");
+            p.addValue("teacherSections", secs).addValue("teacherGroups", groups);
+        }
         if (status != null && !status.isBlank()) { sql.append(" AND s.status=:status"); p.addValue("status", status.toUpperCase()); }
         if (q != null && !q.isBlank()) { sql.append(" AND (s.student_code ILIKE :q OR s.full_name ILIKE :q OR s.mobile ILIKE :q OR s.admission_id ILIKE :q)"); p.addValue("q", "%"+q.trim()+"%"); }
         if (after != null) {
@@ -99,6 +120,19 @@ public class StudentDirectoryService {
               FROM app.student_profile s WHERE s.tenant_id=:tenantId AND s.student_profile_id=:studentId
             """, Map.of("tenantId",tenantId,"studentId",studentId));
         authorize(tenantId,actor,"STUDENT_SEARCH",(UUID)row.get("institution_id"));
+        if (teacherLimited()) {
+            // R-12: a class teacher gets the full profile of own-section students; a subject teacher or
+            // faculty member gets basic details of the students they teach; anyone else is refused.
+            TeacherSectionAccess.Level level = teacherAccess.requireStudent(tenantId, actor.userAccountId(), studentId);
+            if (level == TeacherSectionAccess.Level.BASIC) {
+                Map<String,Object> basic = new java.util.LinkedHashMap<>();
+                for (String key : java.util.List.of("student_profile_id","student_code","full_name","preferred_name",
+                        "status","institution_id","department_id","program_id","batch_id","photo_file_id","updated_at")) {
+                    basic.put(key, row.get(key));
+                }
+                return basic;
+            }
+        }
         return row;
     }
 
@@ -205,7 +239,7 @@ public class StudentDirectoryService {
         catch(Exception ex) { throw new IllegalStateException("The record correction request could not be prepared.",ex); }
         UUID requestId=UUID.randomUUID(),approvalId=UUID.randomUUID();
         Instant now=Instant.now();
-        approvalRequests.save(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
+        approvalRequests.saveAndFlush(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
                 .processCode("CERTIFICATE_REQUEST").subjectType("CERTIFICATE_REQUEST").subjectId(requestId)
                 .requestedByUserId(actor.userAccountId()).requesterActiveRole(role).status("PENDING").currentStepNo((short)1)
                 .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
@@ -279,6 +313,7 @@ public class StudentDirectoryService {
         catch(org.springframework.dao.EmptyResultDataAccessException ex) { throw new ResourceNotFoundException("Student record not found."); }
         RbacScope scope = scope((UUID) student.get("institution_id"));
         RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
+        if (teacherLimited()) teacherAccess.requireStudent(tenantId, actor.userAccountId(), studentId);
         boolean discipline = permissions.can(principal,"NOTE_VIEW_DISCIPLINE",scope,RbacTarget.NONE).allowed();
         boolean health = permissions.can(principal,"NOTE_VIEW_HEALTH",scope,RbacTarget.NONE).allowed();
         boolean correction = permissions.can(principal,"NOTE_CORRECT",scope,RbacTarget.NONE).allowed();

@@ -87,6 +87,8 @@ class UserBulkUploadControllerTest {
         permissionEvaluatorService = mock(PermissionEvaluatorService.class);
         userAccountRepository = mock(UserAccountRepository.class);
         userAccountService = mock(UserBulkImportRowService.class);
+        when(userAccountService.createUserWithCredentials(any(), any()))
+                .thenReturn(mock(com.edu360.api.rbac.dto.CreateUserResponse.class));
         auditLogService = mock(AuditLogService.class);
 
         userBulkUploadService = new UserBulkUploadService(
@@ -100,9 +102,11 @@ class UserBulkUploadControllerTest {
                 auditLogService,
                 mock(StudentImportResolver.class),
                 mock(com.edu360.api.identity.StudentProfileRepository.class),
-                mock(com.edu360.api.institution.InstitutionIdFormatService.class)
+                mock(com.edu360.api.institution.InstitutionIdFormatService.class), mock(com.edu360.api.institution.InstitutionRepository.class), mock(StudentCredentialHandoff.class)
         );
 
+        org.springframework.test.util.ReflectionTestUtils.setField(userBulkUploadService, "fileScanner",
+                (com.edu360.api.files.FileScanner) content -> com.edu360.api.files.FileScanner.ScanResult.CLEAN);
         controller = new UserBulkUploadController(userBulkUploadService);
 
         TenantPrincipal principal = new TenantPrincipal(tenantId, userId, com.edu360.api.identity.UserType.STAFF, "Admin", false);
@@ -168,7 +172,7 @@ class UserBulkUploadControllerTest {
         assertThat(startRes.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(startRes.getBody().status()).isEqualTo("COMPLETED");
 
-        verify(userAccountService, times(2)).createUser(any(), any());
+        verify(userAccountService, times(2)).createUserWithCredentials(any(), any());
         verify(auditLogService).record(eq(AuditEventType.USER_BULK_UPLOADED), any(), eq(userId.toString()), any(), any());
     }
 
@@ -234,9 +238,9 @@ class UserBulkUploadControllerTest {
                 auth
         )).isInstanceOf(BusinessRuleViolationException.class)
                 .matches(e -> "IMPORT_HAS_ERRORS".equals(((BusinessRuleViolationException) e).getErrorCode()))
-                .hasMessageContaining("Cannot start import in CLEAN_ONLY mode");
+                .hasMessageContaining("CLEAN_ONLY mode does not allow errors");
 
-        verify(userAccountService, never()).createUser(any(), any());
+        verify(userAccountService, never()).createUserWithCredentials(any(), any());
     }
 
     @Test
@@ -291,7 +295,7 @@ class UserBulkUploadControllerTest {
 
         // Exactly one clean user is created
         ArgumentCaptor<CreateUserRequest> reqCaptor = ArgumentCaptor.forClass(CreateUserRequest.class);
-        verify(userAccountService, times(1)).createUser(any(), reqCaptor.capture());
+        verify(userAccountService, times(1)).createUserWithCredentials(any(), reqCaptor.capture());
         assertThat(reqCaptor.getValue().email()).isEqualTo("clean.user@northbridge.edu.in");
     }
 

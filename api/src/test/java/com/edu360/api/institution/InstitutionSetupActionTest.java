@@ -941,6 +941,9 @@ class InstitutionSetupActionTest {
     @Test
     @DisplayName("ACT-PROMOTION_RUN-ALLOW: Admin initiates promotion run and submits for approval")
     void actPromotionRun_allow() {
+        com.edu360.api.academic.PromotionRunItemRepository previewItems = org.mockito.Mockito.mock(com.edu360.api.academic.PromotionRunItemRepository.class);
+        when(previewItems.existsByIdTenantIdAndPromotionRunId(any(), any())).thenReturn(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(promotionService, "promotionItems", previewItems);
         when(promotionRunRepository.save(any(PromotionRun.class))).thenAnswer(inv -> inv.getArgument(0));
 
         PromotionRunResponse created = promotionService.createPromotionRun(tenantId, tenantPrincipal(),

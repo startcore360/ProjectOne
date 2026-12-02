@@ -59,7 +59,7 @@ class StaffLeaveTypeLifecycleTest {
         assertThat(created.status()).isEqualTo("ACTIVE");
         assertThat(created.isDefault()).isFalse();
         verify(jdbc, times(3)).update(contains("INSERT INTO app.staff_leave_policy"), any(Object[].class));
-        verify(jdbc).update(contains("VALUES (?,?,?,?,?,0.0,NULL,4,0,false,false,NULL,false,false,false,true,?,?)"),
+        verify(jdbc, times(3)).update(contains("VALUES (?,?,?,?,?,0.0,NULL,4,0,false,false,NULL,false,false,false,true,?,?)"),
                 any(Object[].class));
     }
 
@@ -84,7 +84,7 @@ class StaffLeaveTypeLifecycleTest {
 
         StaffLeaveTypeResponse result = service.deactivateLeaveType(tenantId, actorId, institutionId, leaveTypeId);
 
-        assertThat(result.status()).isEqualTo("INACTIVE");
+        assertThat(result.status()).isEqualTo("RETIRED");
         verify(jdbc).update(contains("UPDATE app.leave_type SET status='RETIRED'"), any(Object[].class));
         verify(jdbc).update(contains("UPDATE app.staff_leave_policy SET is_active=false"), any(Object[].class));
         verify(jdbc, never()).update(contains("DELETE"), any(Object[].class));

@@ -110,7 +110,7 @@ class OwnerSummaryServiceMetricCalculationTest {
 
         ArgumentCaptor<SqlParameterSource> admissionParameters = ArgumentCaptor.forClass(SqlParameterSource.class);
         service.computeMetric(tenantId, caller, "pendingAdmissions");
-        verify(jdbc).queryForObject(org.mockito.ArgumentMatchers.contains("institution_id IN (:institutionIds)"),
+        verify(jdbc, org.mockito.Mockito.times(2)).queryForObject(org.mockito.ArgumentMatchers.contains("institution_id IN (:institutionIds)"),
                 admissionParameters.capture(), eq(Long.class));
         assertThat((Set<UUID>) admissionParameters.getValue().getValue("institutionIds"))
                 .containsExactlyInAnyOrder(institutionId, secondInstitutionId);

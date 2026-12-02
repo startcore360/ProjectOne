@@ -73,6 +73,7 @@ public class KeycloakRealmSecurityService {
 
     public void apply(String realm, RealmSecuritySettings settings) {
         applyRealmSettings(realm, settings);
+        verifyRealmSettings(realm, settings);
         ensureConfigureTotpEnabled(realm);
         ensureDirectGrantFlow(realm);
         String checkFlowId = ensurePasswordCheckFlow(realm);
@@ -119,6 +120,27 @@ public class KeycloakRealmSecurityService {
         rep.put("otpPolicyPeriod", 30);
         rep.put("otpPolicyLookAheadWindow", 1);
         return rep;
+    }
+
+    /**
+     * Reads the realm back from Keycloak and checks the lockout values really are what was sent.
+     * A push that Keycloak accepted but did not keep (or a realm that answered with something else)
+     * must never be reported as "applied". Throws so the caller records the realm as failed.
+     */
+    @SuppressWarnings("unchecked")
+    void verifyRealmSettings(String realm, RealmSecuritySettings settings) {
+        Map<String, Object> live = admin.adminGet(realm, Map.class);
+        Map<String, Object> wanted = realmSettingsFor(settings);
+        for (String key : List.of("bruteForceProtected", "failureFactor", "maxFailureWaitSeconds",
+                "waitIncrementSeconds", "maxDeltaTimeSeconds", "ssoSessionIdleTimeout")) {
+            Object actual = live == null ? null : live.get(key);
+            Object expected = wanted.get(key);
+            boolean same = actual != null && expected != null && actual.toString().equals(expected.toString());
+            if (!same) {
+                throw new KeycloakProvisioningException("Realm " + realm + " did not keep the sign-in security setting '"
+                        + key + "' (wanted " + expected + ", Keycloak holds " + actual + ").");
+            }
+        }
     }
 
     private void applyRealmSettings(String realm, RealmSecuritySettings settings) {

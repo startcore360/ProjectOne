@@ -206,6 +206,10 @@ public class PlatformSecurityPolicyController {
             throw new BusinessRuleViolationException("INVALID_MAX_FAILED_LOGINS",
                     "Max failed logins must be at least " + SecurityPolicyService.MIN_FAILED_LOGINS + " (platform security floor).");
         }
+        if (maxFailedLogins > SecurityPolicyService.MAX_FAILED_LOGINS) {
+            throw new BusinessRuleViolationException("INVALID_MAX_FAILED_LOGINS",
+                    "Max failed logins must be at most " + SecurityPolicyService.MAX_FAILED_LOGINS + ".");
+        }
         if (lockoutMinutes < SecurityPolicyService.MIN_LOCKOUT_MINUTES) {
             throw new BusinessRuleViolationException("INVALID_LOCKOUT_MINUTES",
                     "Lockout duration must be at least " + SecurityPolicyService.MIN_LOCKOUT_MINUTES + " minutes (platform security floor).");
@@ -266,10 +270,11 @@ public class PlatformSecurityPolicyController {
         auditWriter.record(principal, "CONFIG_CHANGE", "SECURITY_POLICY_SET", "SETTING_VALUE", UUID.randomUUID());
 
         // I-06: push the saved policy into every Keycloak realm now.
-        List<RealmSecuritySyncService.RealmSyncResult> sync = realmSecuritySyncService != null
-                ? realmSecuritySyncService.applyToAllRealms(newPolicy)
-                : List.of();
-        return ResponseEntity.ok(SecurityPolicyResponse.of(newPolicy, sync));
+        // Runs in the background so this call returns at once; Keycloak can be slow.
+        if (realmSecuritySyncService != null) {
+            realmSecuritySyncService.applyToAllRealmsAsync(newPolicy);
+        }
+        return ResponseEntity.ok(SecurityPolicyResponse.of(newPolicy, List.of()));
     }
 
     private static int valueOr(Integer value, int fallback) {
@@ -311,15 +316,26 @@ public class PlatformSecurityPolicyController {
             throw new BusinessRuleViolationException("REALM_SYNC_PREVIEW_REQUIRED", "A current realm sync preview is required.");
         }
         try {
-            RealmSecuritySyncService.RealmSyncRunResult result =
-                    realmSecuritySyncService.applyPreviewedRealms(request.previewId());
+            realmSecuritySyncService.startApplyPreviewed(request.previewId());
             auditWriter.record(principal, "CONFIG_CHANGE", "SECURITY_POLICY_SET", "SETTING_VALUE", UUID.randomUUID());
-            return ResponseEntity.ok(result);
+            return ResponseEntity.accepted().body(java.util.Map.of("started", true));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(java.util.Map.of(
                     "code", "REALM_SYNC_PREVIEW_EXPIRED",
                     "message", "Preview the current policy and target realms again before applying."));
         }
+    }
+
+    /** Result of the last finished background apply; 204 while it is still running. */
+    @GetMapping("/security-policy/realm-sync/latest")
+    public ResponseEntity<?> latestRealmSyncRun(Authentication auth) {
+        PlatformPrincipal principal = requirePlatformPrincipal(auth);
+        permissionService.authorize(principal, "SECURITY_POLICY_SET");
+        if (realmSecuritySyncService == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        RealmSecuritySyncService.RealmSyncRunResult run = realmSecuritySyncService.latestRun();
+        return run == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(run);
     }
 
     /** Retry is bound to the server-recorded failed subset of the supplied run. */

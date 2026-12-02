@@ -20,7 +20,7 @@ vi.mock("../api/staffLeavePolicyService", () => ({
   },
 }));
 
-function renderPolicyPage() {
+function renderPolicyPage(listError?: unknown) {
   const store = configureStore({ reducer: { auth: authReducer } });
   store.dispatch(setUser({
     id: "user-1", displayName: "Admin", roleCode: "ADMIN", roleName: "Admin",
@@ -44,6 +44,7 @@ function renderPolicyPage() {
       plainLanguagePreview: "A new teacher or faculty member gets 12 days of casual leave a year, 1 per month.",
     }],
   } as never);
+  if (listError) vi.mocked(staffLeavePolicyService.list).mockRejectedValue(listError);
   return render(
     <Provider store={store}>
       <MemoryRouter initialEntries={["/university/institutions/institution-1/leave-policy"]}>
@@ -103,8 +104,7 @@ describe("StaffLeavePolicyPage", () => {
   });
 
   it("shows a denied state when the current role cannot manage policies", async () => {
-    vi.mocked(staffLeavePolicyService.list).mockRejectedValue({ response: { status: 403 } });
-    renderPolicyPage();
+    renderPolicyPage({ response: { status: 403 } });
     await waitFor(() => {
       expect(screen.getByText(/You do not have access to manage leave policies/i)).toBeInTheDocument();
     });

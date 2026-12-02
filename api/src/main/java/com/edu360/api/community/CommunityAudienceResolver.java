@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,8 +26,8 @@ import com.edu360.api.tenant.TenantContext;
 public class CommunityAudienceResolver {
     public record Audience(UUID institutionId, String kind, UUID targetId) {}
 
-    private static final Set<String> SCHOOL_STUDENT_ROLES = Set.of("SCHOOL_STUDENT", "STUDENT_SCHOOL");
-    private static final Set<String> COLLEGE_STUDENT_ROLES = Set.of("COLLEGE_STUDENT", "STUDENT_COLLEGE");
+    private static final Set<String> SCHOOL_STUDENT_ROLES = Set.of("STUDENT_SCHOOL");
+    private static final Set<String> COLLEGE_STUDENT_ROLES = Set.of("STUDENT_COLLEGE");
     private static final Set<String> PARENT_ROLES = Set.of("PARENT_SCHOOL", "PARENT_COLLEGE");
     private static final Set<String> COMMUNITY_ACTIONS = Set.of(
             "COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT",
@@ -106,7 +107,7 @@ public class CommunityAudienceResolver {
                     "left join app.program pr on pr.tenant_id=py.tenant_id and pr.program_id=py.program_id " +
                     "where sp.tenant_id=? and sp.institution_id=? and sp.user_account_id=? and sp.status='ACTIVE' " +
                     "and e.outcome='IN_PROGRESS' and e.started_on<=current_date and (e.ended_on is null or e.ended_on>=current_date) and s.status='ACTIVE'",
-                    rs -> {
+                    (ResultSetExtractor<Object>) rs -> {
                         while (rs.next()) {
                             UUID section=rs.getObject("section_id",UUID.class);
                             UUID clazz=rs.getObject("class_id",UUID.class);
@@ -117,7 +118,7 @@ public class CommunityAudienceResolver {
                             if(college&&semester!=null) result.add(new Audience(id,"SEMESTER",semester));
                             if(college&&program!=null) result.add(new Audience(id,"PROGRAM",program));
                             if(department!=null) result.add(new Audience(id,"DEPARTMENT",department));
-                        }
+                        } return null;
                     },principal.tenantId(),id,principal.userAccountId());
 
             jdbc.query("select distinct s.section_id,s.class_id,s.semester_id,py.program_id,pr.department_id from app.staff_profile sf " +
@@ -132,7 +133,7 @@ public class CommunityAudienceResolver {
                     "left join app.program pr on pr.tenant_id=py.tenant_id and pr.program_id=py.program_id " +
                     "where sf.tenant_id=? and sf.user_account_id=? and sf.employment_status='ACTIVE' and sa.status='ACTIVE' " +
                     "and (sa.effective_to is null or sa.effective_to>=current_date) and sa.institution_id=? and s.status='ACTIVE'",
-                    rs -> { while (rs.next()) {
+                    (ResultSetExtractor<Object>) rs -> { while (rs.next()) {
                         UUID section=rs.getObject("section_id",UUID.class);
                         UUID clazz=rs.getObject("class_id",UUID.class);
                         UUID semester=rs.getObject("semester_id",UUID.class);
@@ -142,17 +143,17 @@ public class CommunityAudienceResolver {
                         if(college&&semester!=null) result.add(new Audience(id,"SEMESTER",semester));
                         if(college&&program!=null) result.add(new Audience(id,"PROGRAM",program));
                         if(department!=null) result.add(new Audience(id,"DEPARTMENT",department));
-                    }},principal.tenantId(),principal.userAccountId(),id);
+                    } return null; },principal.tenantId(),principal.userAccountId(),id);
 
             jdbc.query("select distinct sa.department_id from app.staff_profile sf " +
                     "join app.staff_assignment sa on sa.tenant_id=sf.tenant_id and sa.staff_profile_id=sf.staff_profile_id " +
                     "where sf.tenant_id=? and sf.user_account_id=? and sf.employment_status='ACTIVE' " +
                     "and sa.status='ACTIVE' and sa.effective_from<=current_date and (sa.effective_to is null or sa.effective_to>=current_date) " +
                     "and sa.institution_id=?",
-                    rs -> { while (rs.next()) {
+                    (ResultSetExtractor<Object>) rs -> { while (rs.next()) {
                         UUID department = rs.getObject(1, UUID.class);
                         if (department != null) result.add(new Audience(id, "DEPARTMENT", department));
-                    }}, principal.tenantId(), principal.userAccountId(), id);
+                    } return null; }, principal.tenantId(), principal.userAccountId(), id);
 
             jdbc.query("select distinct s.section_id,s.class_id,s.semester_id,py.program_id,pr.department_id " +
                     "from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id " +
@@ -165,7 +166,7 @@ public class CommunityAudienceResolver {
                     "left join app.program pr on pr.tenant_id=py.tenant_id and pr.program_id=py.program_id " +
                     "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' " +
                     "and sp.institution_id=? and sp.status='ACTIVE' and e.outcome='IN_PROGRESS' and e.started_on<=current_date and (e.ended_on is null or e.ended_on>=current_date)",
-                    rs -> { while (rs.next()) {
+                    (ResultSetExtractor<Object>) rs -> { while (rs.next()) {
                         UUID section = rs.getObject("section_id", UUID.class);
                         UUID clazz = rs.getObject("class_id", UUID.class);
                         UUID semester = rs.getObject("semester_id", UUID.class);
@@ -175,7 +176,7 @@ public class CommunityAudienceResolver {
                         if(college&&semester!=null) result.add(new Audience(id,"SEMESTER",semester));
                         if(college&&program!=null) result.add(new Audience(id,"PROGRAM",program));
                         if(department!=null) result.add(new Audience(id,"DEPARTMENT",department));
-                    }}, principal.tenantId(), principal.userAccountId(), id);
+                    } return null; }, principal.tenantId(), principal.userAccountId(), id);
         }
         return List.copyOf(result);
     }

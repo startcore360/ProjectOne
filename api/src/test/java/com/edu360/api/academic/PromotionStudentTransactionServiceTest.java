@@ -68,18 +68,18 @@ class PromotionStudentTransactionServiceTest {
         p.setFullName("Test Student");p.setCreatedBy(actor);p.setUpdatedBy(actor);return p;
     }
     private void common(String decision){
-        when(runs.findByIdTenantIdAndIdPromotionRunId(tenant,runId)).thenReturn(Optional.of(run("APPROVED")));
-        when(items.findForUpdate(tenant,runId,itemId)).thenReturn(Optional.of(item(decision)));
-        when(enrollments.findById(new StudentEnrollmentId(tenant,oldEnrollmentId))).thenReturn(Optional.of(oldEnrollment()));
-        when(students.findById(studentId)).thenReturn(Optional.of(student()));
-        when(sessions.findByTenantIdAndAcademicSessionId(tenant,fromSessionId)).thenReturn(Optional.of(
+        lenient().when(runs.findByIdTenantIdAndIdPromotionRunId(tenant,runId)).thenReturn(Optional.of(run("APPROVED")));
+        lenient().when(items.findForUpdate(tenant,runId,itemId)).thenReturn(Optional.of(item(decision)));
+        lenient().when(enrollments.findById(new StudentEnrollmentId(tenant,oldEnrollmentId))).thenReturn(Optional.of(oldEnrollment()));
+        lenient().when(students.findById(studentId)).thenReturn(Optional.of(student()));
+        lenient().when(sessions.findByTenantIdAndAcademicSessionId(tenant,fromSessionId)).thenReturn(Optional.of(
                 AcademicSession.builder().academicSessionId(fromSessionId).tenantId(tenant).institutionId(institution)
                         .startDate(LocalDate.of(2026,4,1)).endDate(LocalDate.of(2027,3,31)).status("CLOSED").build()));
-        when(sessions.findByTenantIdAndAcademicSessionId(tenant,toSessionId)).thenReturn(Optional.of(
+        lenient().when(sessions.findByTenantIdAndAcademicSessionId(tenant,toSessionId)).thenReturn(Optional.of(
                 AcademicSession.builder().academicSessionId(toSessionId).tenantId(tenant).institutionId(institution)
                         .startDate(LocalDate.of(2027,4,1)).endDate(LocalDate.of(2028,3,31)).status("ACTIVE").build()));
-        when(enrollments.save(any(StudentEnrollment.class))).thenAnswer(call->call.getArgument(0));
-        when(items.save(any(PromotionRunItem.class))).thenAnswer(call->call.getArgument(0));
+        lenient().when(enrollments.save(any(StudentEnrollment.class))).thenAnswer(call->call.getArgument(0));
+        lenient().when(items.save(any(PromotionRunItem.class))).thenAnswer(call->call.getArgument(0));
     }
 
     @Test void detainedStudentRemainsInSameClassInNextYear(){
@@ -102,7 +102,7 @@ class PromotionStudentTransactionServiceTest {
     @Test void heldBackDecisionIsRecordedWithoutFailingTheRun(){
         common("LEFT_OUT");
         PromotionRunItem held=item("LEFT_OUT");held.setTargetSectionId(null);
-        when(items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenant,runId,itemId)).thenReturn(Optional.of(held));
+        when(items.findForUpdate(tenant,runId,itemId)).thenReturn(Optional.of(held));
         String result=service.applyOne(tenant,runId,itemId,actor);
         assertTrue(result.contains("held back"));
         verify(items).save(argThat(x->"SUCCEEDED".equals(x.getExecutionStatus())&&x.getNewEnrollmentId()==null));
@@ -112,7 +112,7 @@ class PromotionStudentTransactionServiceTest {
     @Test void finalYearPassOutBecomesAlumni(){
         common("GRADUATE");
         PromotionRunItem graduate=item("GRADUATE");graduate.setTargetSectionId(null);
-        when(items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenant,runId,itemId)).thenReturn(Optional.of(graduate));
+        when(items.findForUpdate(tenant,runId,itemId)).thenReturn(Optional.of(graduate));
         service.applyOne(tenant,runId,itemId,actor);
         verify(students).save(argThat(p->"ALUMNI".equals(p.getStatus())));
         verify(enrollments).save(argThat(e->"GRADUATED".equals(e.getOutcome())));
@@ -125,7 +125,7 @@ class PromotionStudentTransactionServiceTest {
         when(runs.findByIdTenantIdAndIdPromotionRunId(tenant,runId)).thenReturn(Optional.of(run));
         PromotionRunItem applied=item("PROMOTE");applied.setExecutionStatus("SUCCEEDED");applied.setNewEnrollmentId(UUID.randomUUID());
         applied.setPreviousOutcome("IN_PROGRESS");applied.setPreviousEndedOn(null);
-        when(items.findByIdTenantIdAndPromotionRunIdAndIdPromotionRunItemId(tenant,runId,itemId)).thenReturn(Optional.of(applied));
+        when(items.findForUpdate(tenant,runId,itemId)).thenReturn(Optional.of(applied));
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(1,0,0);
         BusinessRuleViolationException error=assertThrows(BusinessRuleViolationException.class,
                 ()->service.undoOne(tenant,runId,itemId,actor));

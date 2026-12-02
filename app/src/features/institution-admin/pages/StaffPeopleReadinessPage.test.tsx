@@ -2,9 +2,9 @@ import { describe,expect,it,vi,beforeEach } from "vitest";
 import { render,screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { StaffPeopleReadinessPage } from "./StaffPeopleReadinessPage";
-import { staffReadinessService } from "../../api/staffReadinessService";
+import { staffReadinessService } from "../api/staffReadinessService";
 
-vi.mock("../../api/staffReadinessService",()=>({staffReadinessService:{get:vi.fn()}}));
+vi.mock("../api/staffReadinessService",()=>({staffReadinessService:{get:vi.fn()}}));
 
 describe("StaffPeopleReadinessPage",()=>{
   beforeEach(()=>vi.clearAllMocks());

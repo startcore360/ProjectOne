@@ -95,7 +95,7 @@ class OwnerSummaryServiceTest {
 
     @Test
     void collegeSetupGuideUsesSeparateProgramSemesterAndCourseSteps() {
-        when(jdbc.queryForObject(contains("SELECT institution_type"), any(SqlParameterSource.class), eq(String.class)))
+        when(jdbc.queryForObject(contains("SELECT institution_type"), org.mockito.ArgumentMatchers.<java.util.Map<String, ?>>any(), eq(String.class)))
                 .thenReturn("COLLEGE");
 
         var extras = service.compute(tenantId, caller, 4L);
@@ -109,7 +109,7 @@ class OwnerSummaryServiceTest {
         assertThat(extras.setup().stream().filter(step -> step.key().equals("semester")).findFirst().orElseThrow().label())
                 .isEqualTo("Semester");
         assertThat(extras.setup().stream().filter(step -> step.key().equals("subjects")).findFirst().orElseThrow().label())
-                .isEqualTo("Course");
+                .isEqualTo("Courses");
     }
 
     @Test

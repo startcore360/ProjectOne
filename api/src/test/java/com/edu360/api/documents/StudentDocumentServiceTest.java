@@ -51,8 +51,8 @@ class StudentDocumentServiceTest {
 
     @BeforeEach void setUp() {
         service = new StudentDocumentService(documents, types, students, files, storage, inspector, scanner, institutions, permissions);
-        when(students.findById(studentId)).thenReturn(Optional.of(student()));
-        when(types.findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(tenant, institution, typeId))
+        org.mockito.Mockito.lenient().when(students.findById(studentId)).thenReturn(Optional.of(student()));
+        org.mockito.Mockito.lenient().when(types.findByTenantIdAndInstitutionIdAndStudentDocumentTypeId(tenant, institution, typeId))
                 .thenReturn(Optional.of(type()));
     }
 

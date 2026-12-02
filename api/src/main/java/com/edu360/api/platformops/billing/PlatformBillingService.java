@@ -268,11 +268,34 @@ public class PlatformBillingService {
         return InvoiceResponse.fromEntity(saved);
     }
 
+    /** Voids a Draft, Approved or Sent invoice. Needs the CANCELLED status from sql/pending/agent2_invoice_cancelled_status.sql. */
+    @Transactional
+    public InvoiceResponse cancelInvoice(UUID invoiceId, PlatformPrincipal principal) {
+        Invoice invoice = invoiceRepository.findById(invoiceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice not found: " + invoiceId));
+        String status = invoice.getStatus();
+        if (!"DRAFT".equals(status) && !"APPROVED".equals(status) && !"SENT".equals(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "INVOICE_NOT_CANCELLABLE",
+                    "Only a draft, approved or sent invoice can be cancelled.");
+        }
+        Instant now = Instant.now();
+        invoice.setStatus("CANCELLED");
+        invoice.setUpdatedAt(now);
+        invoice.setUpdatedBy(principal.platformUserId());
+        Invoice saved = invoiceRepository.save(invoice);
+        platformAuditWriter.record(principal, "INVOICE_CANCELLED", "INVOICE_MANAGE", "INVOICE", saved.getInvoiceId());
+        return InvoiceResponse.fromEntity(saved);
+    }
+
     @Transactional(transactionManager = "platformTransactionManager")
     public InvoiceResponse recordPayment(UUID invoiceId, com.edu360.api.platformops.billing.dto.RecordPaymentRequest req, PlatformPrincipal principal) {
         Invoice invoice = invoiceRepository.findById(invoiceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice not found: " + invoiceId));
 
+        if (!"APPROVED".equals(invoice.getStatus()) && !"SENT".equals(invoice.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "INVOICE_NOT_PAYABLE",
+                    "A payment can only be recorded on an approved or sent invoice.");
+        }
         Instant now = Instant.now();
         invoice.setStatus("PAID");
         invoice.setPaidAt(now);

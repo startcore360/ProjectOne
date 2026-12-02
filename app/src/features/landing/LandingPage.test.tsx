@@ -146,7 +146,8 @@ describe("LandingPage", () => {
       expect(landingApi.listPublicInstitutions).toHaveBeenCalled();
     });
 
-    // Searchable list shows Greenwood University
+    // Matches appear only after typing; type part of the name.
+    fireEvent.change(screen.getByPlaceholderText(/type institution name/i), { target: { value: "green" } });
     const optionBtn = await screen.findByRole("option", { name: /greenwood university/i });
     fireEvent.click(optionBtn);
     expect(localStorage.getItem("edu360_institution")).toBeNull();

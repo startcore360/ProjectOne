@@ -206,12 +206,11 @@ public class StaffDocumentService {
                         "An active staff-management role is required."));
         ScopeType scopeType = active.getScopeType();
         if (scopeType == ScopeType.TENANT) {
+            // A tenant-wide role may work with any staff profile in the tenant, including one that has no
+            // institution assignment yet. A new staff member has none until someone adds it, and requiring
+            // one made the whole profile page fail with "not found" right after creating the person.
+            // (The profile's existence in this tenant is already checked by the caller.)
             permissions.authorize(caller, action, RbacScope.tenant(), RbacTarget.NONE);
-            boolean exists = Boolean.TRUE.equals(jdbc.queryForObject("""
-                    SELECT EXISTS (SELECT 1 FROM app.staff_assignment
-                     WHERE tenant_id = ? AND staff_profile_id = ?)
-                    """, Boolean.class, caller.tenantId(), staffProfileId));
-            if (!exists) throw new ResourceNotFoundException("Staff record not found.");
             return;
         }
         List<AssignmentScope> scopes = jdbc.query("""

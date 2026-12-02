@@ -38,11 +38,11 @@ const CommunityPage = lazy(() => import("../features/community/pages/CommunityPa
 const RoleDashboardPage = lazy(() => import("../features/role-previews/RoleDashboardPage"));
 const ProfilePage = lazy(() => import("../features/profile/pages/ProfilePage"));
 const SelfServicePage = lazy(() => import("../features/self-service/pages/SelfServicePage"));
-const NoticeBulletinPage = lazy(() => import("../features/t10/pages/NoticeBulletinPage"));
-const MessageComposerPage = lazy(() => import("../features/t10/pages/MessageComposerPage"));
-const LibraryCatalogPage = lazy(() => import("../features/t10/pages/LibraryCatalogPage"));
-const TransportRoutePage = lazy(() => import("../features/t10/pages/TransportRoutePage"));
-const ExecutiveDashboardPage = lazy(() => import("../features/t10/pages/ExecutiveDashboardPage"));
+const NoticeBulletinPage = lazy(() => import("../features/campus-operations/pages/NoticeBulletinPage"));
+const MessageComposerPage = lazy(() => import("../features/campus-operations/pages/MessageComposerPage"));
+const LibraryCatalogPage = lazy(() => import("../features/campus-operations/pages/LibraryCatalogPage"));
+const TransportRoutePage = lazy(() => import("../features/campus-operations/pages/TransportRoutePage"));
+const ExecutiveDashboardPage = lazy(() => import("../features/campus-operations/pages/ExecutiveDashboardPage"));
 const SessionsPage = lazy(() => import("../features/sessions/pages/SessionsPage"));
 const FeeStructureManagementPage = lazy(() => import("../features/finance/pages/FeeStructureManagementPage"));
 const StudentFeeInvoicesPage = lazy(() => import("../features/finance/pages/StudentFeeInvoicesPage"));
@@ -66,6 +66,9 @@ const StaffAttendanceMonthlyReportPage = lazy(() => import("../features/staff/pa
 const StaffAttendanceRulesPage = lazy(() => import("../features/staff/pages/StaffAttendancePages").then((m) => ({ default: m.StaffAttendanceRulesPage })));
 
 const TenantDataProtectionPage = lazy(() => import("../features/dataprotection/TenantDataProtectionPage"));
+const StaffCheckInPage = lazy(() => import("../features/staff-checkin/pages/StaffCheckInPage"));
+const StaffCheckInReviewPage = lazy(() => import("../features/staff-checkin/pages/StaffCheckInReviewPage"));
+const CheckInLocationSettingsPage = lazy(() => import("../features/staff-checkin/pages/CheckInLocationSettingsPage"));
 
 // Lazy-loaded platform pages
 const PlatformOverviewPage = lazy(() => import("../features/platform/components/overview/PlatformOverviewView").then((m) => ({ default: m.PlatformOverviewPage })));
@@ -247,6 +250,7 @@ export default function AppRoutes() {
               <Route path="/university/setup/weekly-off" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.weeklyOff}><WeeklyOffRulesPage /></ActionGate>} />
               <Route path="/university/setup/structure" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicStructurePage /></ActionGate>} />
               <Route path="/university/setup/term-lock" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.termLock}><TermLockPage /></ActionGate>} />
+              <Route path="/university/setup/check-in-location" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckInLocation}><CheckInLocationSettingsPage /></ActionGate>} />
               <Route path="/university/setup/delegations" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.delegations}><DelegationsApprovalsPage /></ActionGate>} />
               <Route path="/university/setup/academic-governance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicGovernance}><AcademicGovernancePage /></ActionGate>} />
               <Route path="/academic/assignments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.assignments}><AssignmentManagementPage /></ActionGate>} />
@@ -361,6 +365,9 @@ export default function AppRoutes() {
             </Route>
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/self-service" element={<TenantUserRoute><SelfServicePage /></TenantUserRoute>} />
+            {/* Selfies are personal data: no support-session bypass on either check-in screen. */}
+            <Route path="/attendance/check-in" element={<TenantUserRoute><ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckIn} allowSupportSession={false}><StaffCheckInPage /></ActionGate></TenantUserRoute>} />
+            <Route path="/attendance/check-ins/review" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckInReview} allowSupportSession={false}><StaffCheckInReviewPage /></ActionGate>} />
             <Route path="/self-service/payslips" element={<TenantUserRoute><MyPayslipsPage /></TenantUserRoute>} />
             <Route path="/notices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.notices}><NoticeBulletinPage /></ActionGate>} />
             <Route path="/communications" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.communications}><MessageComposerPage /></ActionGate>} />

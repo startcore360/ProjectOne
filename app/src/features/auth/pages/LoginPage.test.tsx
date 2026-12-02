@@ -27,6 +27,27 @@ describe("LoginPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     sessionStorage.clear();
+    vi.spyOn(authService, "signInStatus").mockResolvedValue({ data: { status: "OPEN" } } as never);
+  });
+
+  it("shows that the school is suspended before sign-in", async () => {
+    vi.spyOn(authService, "signInStatus").mockResolvedValueOnce({ data: { status: "SUSPENDED" } } as never);
+    renderPage();
+    expect(await screen.findByText(/This school is suspended/i)).toBeTruthy();
+  });
+
+  it("gives the same suspended message when sign-in is refused for a suspended school", async () => {
+    mockedLogin.mockRejectedValueOnce(
+      new AxiosError("403", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 403,
+        data: { code: "TENANT_SUSPENDED", error: "This school is suspended. Sign-in is turned off until it is restored. Contact your school office for help." },
+      } as AxiosResponse),
+    );
+    renderPage();
+    fireEvent.change(document.getElementById("login-email")!, { target: { value: "a@b.test" } });
+    fireEvent.change(document.getElementById("login-password")!, { target: { value: "pw-123456" } });
+    fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
+    expect(await screen.findByText(/This school is suspended/i)).toBeTruthy();
   });
 
   it("REG-I10-2: shows the signed-out-after-inactivity message once", () => {

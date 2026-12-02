@@ -83,6 +83,58 @@ Notices a staff member reads come from the same `SelfServiceController.getNotice
 (line 156-160) — published tenant notices, read-only, no role branch beyond being a
 signed-in tenant principal.
 
+### Staff self-attendance check-in (V4.1 — an approved addition beyond V4.0)
+
+**✅ API + ✅ Screen.** Not in the V4.0 spec. Approved as SAC-01 in
+`docs/GOVERNANCE_DECISION_LOG.md` (2026-12-01). A staff member checks in once a day with a
+fresh camera photo and their location. Code lives in
+`api/src/main/java/com/edu360/api/attendance/staffcheckin/` and
+`app/src/features/staff-checkin/`. Each endpoint has a `/v1/...` alias as well as the
+`/api/...` path shown. Migration 76 is committed; the rest is not committed yet, and it has
+not been checked on a live dev stack or in a real browser yet.
+
+| Endpoint | Controller:line | Service method | Action code | DB table(s) | Screen |
+|---|---|---|---|---|---|
+| `GET /api/tenants/{t}/me/attendance-checkins/consent` | `StaffCheckInController.java:52-59` | `StaffCheckInService.consentStatus` (`StaffCheckInService.java:311-317`) | `STAFF_ATTENDANCE_CHECKIN_SUBMIT` | `app.staff_checkin_consent`, `app.institution_attendance_location` | `/attendance/check-in` (`StaffCheckInPage`) |
+| `POST /api/tenants/{t}/me/attendance-checkins/consent` | `StaffCheckInController.java:61-69` | `StaffCheckInService.recordConsent` (`:324-347`) | `STAFF_ATTENDANCE_CHECKIN_SUBMIT` | `app.staff_checkin_consent` (append-only) | same screen |
+| `POST /api/tenants/{t}/files` with purpose `STAFF_ATTENDANCE_SELFIE` | existing files endpoint | `FileService` upload (selfie: JPEG/PNG, 5 MB) | — | `app.file_object` | same screen (uploads the photo first) |
+| `POST /api/tenants/{t}/me/attendance-checkins` | `StaffCheckInController.java:33-41` | `StaffCheckInService.submit` (`:192-305`) | `STAFF_ATTENDANCE_CHECKIN_SUBMIT` (`:196`) | `app.staff_attendance_checkin`; for a doubtful score also `app.approval_request`, `app.approval_step` | same screen |
+| `GET /api/tenants/{t}/me/attendance-checkins` | `StaffCheckInController.java:43-50` | `StaffCheckInService.ownHistory` (`:376-384`) | none — always the caller's own rows | `app.staff_attendance_checkin` | same screen ("Recent check-ins") |
+| `GET /api/tenants/{t}/me/attendance-checkins/{checkinId}` | `StaffCheckInController.java:71-80` | `StaffCheckInService.ownStatus` (`:363-368`) | none — own row only, else 404 | `app.staff_attendance_checkin` | API only (the screen uses the list) |
+
+The review and settings endpoints (HOD, Principal, Management, Governing Body Approver) are in
+`tenant-admin.md` §2.
+
+Rules enforced in `StaffCheckInService.submit`, in order:
+- Needs an active role (`ACTIVE_ROLE_REQUIRED`, `:197-200`) and one active staff assignment
+  with an institution (`ownAssignment`, `:862-871`).
+- The institution must have a check-in location saved (`CHECKIN_LOCATION_NOT_CONFIGURED`,
+  `:204-206`).
+- One check-in per staff member per institution-local day (409, `:211-215`). The unique
+  index `ux_staff_attendance_checkin_staff_day` (`sql/76_v41_staff_attendance_checkin.sql:159`)
+  catches a race (`:287-292`).
+- Consent on record for the current notice version (`CHECKIN_CONSENT_REQUIRED`, `:220-224`).
+- GPS accuracy no worse than the threshold (`GPS_ACCURACY_TOO_LOW`, `:228-236`), and inside the
+  radius (`OUTSIDE_GEOFENCE`, `:237-246`). Hard refusals; audited as `DENIED_ATTEMPT` in their
+  own transaction (`StaffCheckinDeniedAttemptAuditor.java:42-51`).
+- The photo is the caller's own, a JPEG/PNG selfie, uploaded in the last 10 minutes and never
+  used before (`requireFreshOwnSelfie`, `:784-806`).
+- Liveness score 0.55 or more → `PRESENT`; lower → `PROVISIONAL` plus an approval request
+  (`:250-266`). The scorer is `BasicLivenessVerifier.java:47-71`.
+
+Day-end and retention jobs (no screen; system actor):
+- `StaffCheckinExpiryScheduler.java:60` runs hourly. Unreviewed `PROVISIONAL` rows from an
+  earlier local day become `CHECK_IN_ONLY` and move up one approver
+  (`StaffCheckInService.expireProvisional`, `:664-687`; `escalate`, `:690-737`).
+- `StaffCheckinRetentionScheduler.java:51` runs daily at 02:40 UTC. It deletes photos of
+  decided check-ins older than the institution's retention days, unless a legal hold applies
+  (`StaffCheckinRetentionService.purgeExpiredPhoto`, `:57-81`).
+
+Frontend wiring: route `app/src/routes/Routes.tsx:314` (inside `TenantUserRoute`, behind
+`ActionGate` with `allowSupportSession={false}`); action list
+`app/src/routes/tenantRouteActions.ts:18`; menu item "My check-in"
+`app/src/layout/navigationConfig.ts:119`.
+
 ## 3. What the V4.0 spec plans
 
 - **Leave approval chains and the "sandwich rule":** the spec names a configurable
@@ -102,8 +154,8 @@ signed-in tenant principal.
   whichever action codes `MarksEntryRequest`/`ExaminationService`
   (per the graph hub list) actually grant to the `SUBJECT_TEACHER`/`CLASS_TEACHER` role in
   `app.role_action` — not independently re-verified in this pass.
-- **KPI appraisals (T3 agent prompt scope):** `docs/tenant-agent-prompts/
-  T3-staff-hr-leaves-and-appraisals.md` describes the full staff HR module (service book,
+- **KPI appraisals (T3 agent prompt scope):** `T3-staff-hr-leaves-and-appraisals.md` (deleted 2026-12-02, in git history)
+  describes the full staff HR module (service book,
   credential verification, leaves, delegations D-001, KPI appraisals) as part of Migrations
   59-60 — the `StaffAppraisalController` endpoints above are the real, partial slice of
   this that exists; the service-book and credential-verification parts of that module
@@ -173,9 +225,11 @@ section alone, without hunting through the rest of the file. Status labels for t
 - Enter marks and manage assignments
 - Apply for leave and view their own appraisal
 - Read notices and manage their own profile
+- Check in for the day with a selfie and their location, from a phone or laptop
 
 **Speaker notes:** This is the everyday toolkit a teacher actually uses — attendance,
-timetable, exams, marks, assignments, leave — all from one account. Status: Live today.
+timetable, exams, marks, assignments, leave — all from one account. Status: Live today
+(staff check-in: built and tested, final check on a live system pending).
 
 **Developer detail — how staff self-service is separated from academic actions (applies
 to every feature below, read this first):** this audience's code is split into two very
@@ -343,6 +397,130 @@ tenant ID in the URL, even before any action-code check runs.
   API; if that capability is ever needed, it would require a new, separate endpoint to be
   built, because the current one is structurally locked to "your own record only."
 
+**Feature — Staff check-in with a selfie and location**
+- On screen: on "My check-in", staff read a short notice once and press "I understand,
+  continue". Then they start the camera, wait for their location, and press "Check in now".
+  The screen shows today's result (Present, Awaiting approval, Check-in only or Rejected) and
+  a list of recent check-ins. It works the same in a phone browser and a laptop browser.
+- Speaker notes: a teacher arrives, opens EDU 360 on their phone, and checks in in a few
+  seconds. They must be on campus — the system refuses a check-in from home, and nobody can
+  override that. If the photo looks doubtful, the check-in is not thrown away: it goes to
+  their Head of Department to look at. We do not use face recognition, and photos are deleted
+  automatically after the period your institution sets.
+- Status: Built and tested; final check on a live system and real devices pending. This is
+  an addition beyond the original V4.0 design, approved on 2026-12-01 (SAC-01 in
+  `docs/GOVERNANCE_DECISION_LOG.md`).
+- **Developer detail:** the backend is in
+  `api/src/main/java/com/edu360/api/attendance/staffcheckin/`; the screen is
+  `app/src/features/staff-checkin/pages/StaffCheckInPage.tsx`. A check-in is three calls from
+  the browser. First, the screen reads consent (`GET .../me/attendance-checkins/consent`,
+  `StaffCheckInController.java:52-59`) and, if needed, records it (`POST` same path,
+  `:61-69`). Second, it takes three frames from the live camera about 1.2 seconds apart
+  (`lib/deviceCapture.ts:118-140`; no file picker, so no gallery photo) and uploads the last
+  one as a file with purpose `STAFF_ATTENDANCE_SELFIE`. Third, it submits (`POST .../me/attendance-checkins`, `StaffCheckInController.java:33-41`)
+  with the file id, latitude, longitude, GPS accuracy, device type and the liveness frames.
+  Everything below happens in `StaffCheckInService.submit` (`StaffCheckInService.java:192-305`).
+  Each rule is listed with what it prevents:
+
+  1. **Permission first** — `STAFF_ATTENDANCE_CHECKIN_SUBMIT` at the caller's own scope
+     (`:196`). `sql/76` grants it to every staff role and to nobody else. *Prevents:*
+     students, parents and governance-only accounts from checking in.
+  2. **An active role and one active assignment** (`:197-203`, `ownAssignment` `:862-871`).
+     The institution comes from the assignment, never from the request. *Prevents:* someone
+     choosing which campus they "belong to" so they can check in somewhere easier.
+  3. **One check-in per day** (`:211-215`). "Day" is the institution's local day, worked out
+     from the time zone on its settings (`attendanceZone`,
+     `StaffCheckinExpiryScheduler.java:150-157`). Any earlier row that day blocks a new one,
+     even a rejected one. A hard-blocked attempt writes no row, so it does not use up the
+     day. The database unique index `ux_staff_attendance_checkin_staff_day` is the final
+     guard if two submits race (`:287-292`). *Prevents:* retrying with different photos until
+     one passes, and two "today" records that disagree.
+  4. **Consent on the server** (`:220-224`). The current notice version is
+     `CONSENT_TEXT_VERSION = "staff-checkin-consent-v2"` (`:122`); the screen holds the same
+     value in `lib/checkInPresentation.ts:127`. `recordConsent` refuses an old version
+     (`CONSENT_VERSION_MISMATCH`, `:326-329`). The table `app.staff_checkin_consent` cannot be
+     edited (trigger `fn_checkin_consent_guard`, and no UPDATE/DELETE grant:
+     `sql/113_v41_staff_checkin_consent_and_retention.sql:59-72`). *Prevents:* collecting a
+     photo and location from someone who never agreed, and anyone quietly changing a consent
+     record later. It is checked before the location is used, so a refused request never
+     processes the position.
+  5. **Strict geofence and accuracy** (`:228-246`). Accuracy worse than the institution's
+     threshold is refused with `GPS_ACCURACY_TOO_LOW`. A distance (haversine,
+     `haversineMeters` `:903-913`) larger than the radius is refused with `OUTSIDE_GEOFENCE`.
+     Neither ever becomes `PROVISIONAL`, and there is no override anywhere. Each refusal is
+     audited as `DENIED_ATTEMPT` with only the numbers (distance vs radius, accuracy vs
+     threshold), never the raw coordinates, in its own transaction so the audit survives the
+     rollback (`StaffCheckinDeniedAttemptAuditor.java:42-51`). *Prevents:* checking in from
+     home, and passing the check with a vague location whose large error circle happens to
+     overlap the campus.
+  6. **Fresh, own selfie** (`requireFreshOwnSelfie`, `:784-806`). The file must be uploaded by
+     the caller, have purpose `STAFF_ATTENDANCE_SELFIE`, be a JPEG or PNG, be at most 10
+     minutes old (`PHOTO_FRESHNESS`, `:134`), and not be used by any other check-in. A file
+     that belongs to someone else looks "not found". *Prevents:* reusing yesterday's photo,
+     uploading a colleague's photo, and learning whether someone else's file exists.
+  7. **Basic liveness, not identity** (`:250-253`). `BasicLivenessVerifier.scoreLiveness`
+     (`BasicLivenessVerifier.java:47-71`) shrinks each frame to a 32×32 grey grid and measures
+     how much it changes between frames. No change (a still image sent several times) scores
+     0; natural small movement scores up to 1; a big jump (unrelated pictures) is capped at
+     0.3. It does not look at faces at all. A score of 0.55 or more (`:132`) gives `PRESENT`;
+     anything lower gives `PROVISIONAL`. *Prevents:* the cheapest cheat (sending one saved
+     image) from being counted present automatically. A low score never refuses the
+     check-in, because the check is weak and a real person should not be marked absent by it.
+  8. **Doubtful → a person decides** (`:258-266`). `StaffCheckinApproverResolver.firstApprover`
+     (`StaffCheckinApproverResolver.java:57-76`) picks the first reviewer: a Principal's
+     check-in goes to the higher authority set on the institution's settings; an HOD's goes
+     to the Principal; someone in a department goes to that department's HOD by name; anyone
+     with no department (for example an Accountant) goes to the Principal. The request is a
+     normal row in the shared approval engine (process `STAFF_ATTENDANCE_REVIEW`). If no
+     reviewer can be found (a Principal's check-in with no higher authority set), the request
+     is saved as `BLOCKED` and the check-in is still kept. *Prevents:* a check-in being lost
+     or auto-approved just because nobody is set up to review it.
+  9. **Capture facts never change** (`sql/76_v41_staff_attendance_checkin.sql:168-178`,
+     replaced by `sql/113_v41_staff_checkin_consent_and_retention.sql:92-132`). After insert,
+     the photo, time, date, position, accuracy, distance and score cannot be edited, and the
+     row cannot be deleted. Only the status and review columns can change, plus one narrow
+     exception: the retention job may clear the photo link. *Prevents:* anyone, including a
+     developer with database access, from editing where or when someone checked in.
+
+  Every successful submit is audited as `STAFF_ATTENDANCE_CHECKIN_SUBMITTED` (`:302-303`).
+
+  **What happens afterwards.** A reviewer approves or rejects in "Staff check-in review"
+  (see `tenant-admin.md`). The decision runs through the shared engine, which then calls
+  `StaffCheckinApprovalOutcomeHandler.apply` (`StaffCheckinApprovalOutcomeHandler.java:53-87`)
+  to set `PRESENT` or `REJECTED` and audit it. If nobody decides by the end of the local day,
+  the hourly job (`StaffCheckinExpiryScheduler.java:60`, `expireForTenant` `:103-132`) changes
+  the record to `CHECK_IN_ONLY` and moves the approval up one level (HOD → Principal,
+  Principal → the set higher authority; `escalationFor`,
+  `StaffCheckinApproverResolver.java:79-88`). `CHECK_IN_ONLY` is its own status: the screen
+  says it "is not counted as present or absent until an approver decides it"
+  (`lib/checkInPresentation.ts:22-26`). *Why:* an unreviewed check-in is neither proof of
+  presence nor proof of absence, so it must not quietly become either one. It can still be
+  approved or rejected later. It moves up only once; it is not escalated again after that.
+
+  **Photo retention.** Once a check-in is decided (`PRESENT` or `REJECTED`) and is older than
+  the institution's retention days, the daily job (`StaffCheckinRetentionScheduler.java:51`)
+  deletes the photo (`StaffCheckinRetentionService.purgeExpiredPhoto`, `:57-81`; bytes removed
+  by `FileService.purgeStoredContent`, `FileService.java:242-251`). It skips undecided
+  check-ins (the reviewer still needs the photo) and anything under an active legal hold on
+  the staff member, the institution or the tenant. The database guard checks all of this
+  again. The attendance record stays, with `photo_purged_at` set, and "My check-in" shows
+  "Photo deleted after the retention period. The attendance record is kept."
+  *Prevents:* keeping personal photos longer than needed, without changing attendance history.
+
+  **Who can see a staff member's selfie** (`JdbcFileAccessPolicy.canViewAttendanceSelfie`,
+  `JdbcFileAccessPolicy.java:257-295`): the staff member; the person who decided it; the
+  person the engine currently routes it to (who must also hold the review action at the
+  right scope); or a holder of `STAFF_ATTENDANCE_CHECKIN_REVIEW` at that institution. Nobody
+  else, including colleagues. Every view by someone other than the owner is audited as
+  `SENSITIVE_VIEW` (`FileService.java:210-214`). Both check-in screens refuse platform
+  support sessions (`Routes.tsx:313-315`).
+
+  Known gaps: staff cannot withdraw consent yet; the feature has not been checked on a live
+  dev stack or real devices. Full list in SAC-01 of `docs/GOVERNANCE_DECISION_LOG.md`.
+
+  Tests: `api/src/test/java/com/edu360/api/attendance/staffcheckin/` (six test classes),
+  `app/src/features/staff-checkin/__tests__/` (three), and `sql/76t_`, `77t_`, `78t_`.
+
 **Who can do what — Staff roles**
 
 | Action | Head of Department | Subject / Class Teacher |
@@ -352,6 +530,12 @@ tenant ID in the URL, even before any action-code check runs.
 | Score own appraisal | No | No |
 | Score department staff appraisal | Yes (not their own) | No |
 | Submit leave for someone else | No | No |
+| Check in for themselves (selfie + location) | Yes | Yes |
+| Check in for someone else | No | No |
+| Check in from outside the campus area | No | No |
+| Review department staff check-ins | Yes (own department only, never their own) | No |
+| Review their own check-in | No | No |
+| See a colleague's check-in photo | Only when it is theirs to review, or they decided it | No |
 
 **Why the top role still has limits (plain terms):** even a Head of Department — the senior
 staff role — cannot score their own appraisal; that always goes to the Principal instead. And
@@ -394,3 +578,6 @@ someone else's leave without that person's knowledge.
 - Screens and self-service for other staff roles not covered above — Librarian, Lab
   Assistant, IT Administrator, Office Staff, Transport Staff, Hostel Staff. Status: On the
   roadmap.
+- Staff check-in follow-ups: a way for staff to withdraw consent; a final check on a live
+  system with real phones and laptops; making a department with no HOD hand check-ins to a
+  stand-in straight away instead of waiting for day end. Status: On the roadmap.

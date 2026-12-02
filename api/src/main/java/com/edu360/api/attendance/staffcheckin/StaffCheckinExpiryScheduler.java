@@ -105,6 +105,15 @@ public class StaffCheckinExpiryScheduler {
         for (InstitutionAttendanceLocation location : locations.findByTenantId(tenantId)) {
             Institution institution = institutions
                     .findByIdTenantIdAndIdInstitutionId(tenantId, location.getInstitutionId()).orElse(null);
+            // A BLOCKED review (Principal's check-in, no approver set) starts once an approver is
+            // configured - PROVISIONAL or already CHECK_IN_ONLY. Settings save does this at once;
+            // this hourly pass is the catch-all. Its own failure never stops the expiry below.
+            try {
+                service.startBlockedReviews(tenantId, location, systemActorId);
+            } catch (RuntimeException ex) {
+                log.error("Starting blocked staff check-in reviews failed for tenant {} institution {}", tenantId,
+                        location.getInstitutionId(), ex);
+            }
             Instant cutoff = localMidnightCutoff(location.getTimezone(), now);
             for (StaffAttendanceCheckin row : checkins.findByTenantIdAndInstitutionIdAndStatusAndCapturedAtBefore(
                     tenantId, location.getInstitutionId(), StaffCheckInService.STATUS_PROVISIONAL, cutoff)) {

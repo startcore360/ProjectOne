@@ -93,7 +93,7 @@ class StudentCreationServiceTest {
                 eq("COL/2026/001"), eq(institutionId)))
                 .thenReturn(new CreateUserResponse(studentUserId, tenantId, UserType.STUDENT,
                         "A Student", null, null, UserAccountStatus.PENDING_ACTIVATION,
-                        "temporary", null, null));
+                        "temporary", null, null, null));
 
         StudentProfileResponse result = service.create(actor, new StudentCreateRequest(
                 institutionId, "A Student", null, LocalDate.of(2026, 6, 1),
@@ -110,7 +110,6 @@ class StudentCreationServiceTest {
     @Test
     void persistsOptionalOnboardingAndSensitiveProfileFields() {
         arrangeCollege();
-        when(idFormats.nextStudentCode(tenantId, institutionId, 2026)).thenReturn("COL/2026/022");
         when(students.saveAndFlush(any(StudentProfile.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
 import { Button, Notice, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
@@ -172,6 +173,11 @@ export default function ApprovalInboxPage() {
               <dl className="app-approval-facts">
                 <div><dt>Current step</dt><dd>{request.currentStepNo}</dd></div>
               </dl>
+              {request.processCode === "STAFF_ATTENDANCE_REVIEW" && (
+                <p className="app-approval-muted">
+                  This is a staff check-in. <Link to="/attendance/check-ins/review">Open staff check-in review</Link> to see the photo, location and accuracy before you decide.
+                </p>
+              )}
               {request.subject.type === "LEAVE_REQUEST" && request.subject.documentFileId && (
                 request.subject.documentScanStatus === "CLEAN" ? (
                   <p><a className="app-link" href={`/api/tenants/${tenantId}/files/${request.subject.documentFileId}/download`}>

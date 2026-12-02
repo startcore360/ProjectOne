@@ -131,7 +131,8 @@ public class KeycloakAdminClient {
                     "directAccessGrantsEnabled", true,
                     "protocolMappers", List.of(mustChangePasswordClaimMapper()),
                     // Dev defaults are retained in KeycloakProperties; deployments bind this list
-                    // from app.keycloak.frontend-redirect-uris. Production must use HTTPS.
+                    // from app.keycloak.frontend-redirect-uris. Production must use HTTPS only,
+                    // for example https://*.edu360.com/* (docker/PRODUCTION_TENANT_ROUTING.txt, P7).
                     "redirectUris", properties.getFrontendRedirectUris());
             restClient.post()
                     .uri(properties.getBaseUrl() + "/admin/realms/" + realm + "/clients")
@@ -774,6 +775,21 @@ public class KeycloakAdminClient {
                 .retrieve()
                 .body(Map.class);
         return status != null && Boolean.TRUE.equals(status.get("disabled"));
+    }
+
+    /**
+     * How many failures Keycloak currently holds against this account (attack-detection
+     * "numFailures"). Used only to tell the user how many tries are left. -1 when unknown.
+     */
+    @SuppressWarnings("unchecked")
+    public int bruteForceFailureCount(String realm, String keycloakUserId) {
+        String adminToken = fetchMasterAdminAccessToken();
+        Map<String, Object> status = restClient.get()
+                .uri(properties.getBaseUrl() + "/admin/realms/" + realm + "/attack-detection/brute-force/users/" + keycloakUserId)
+                .header("Authorization", "Bearer " + adminToken)
+                .retrieve()
+                .body(Map.class);
+        return status != null && status.get("numFailures") instanceof Number n ? n.intValue() : -1;
     }
 
     // Generic admin calls for KeycloakRealmSecurityService (same package): one master-admin

@@ -14,7 +14,7 @@ vi.mock("../../institution-admin/api/institutionService",()=>({institutionServic
 vi.mock("../api/communityApi",()=>({communityApi:{
   audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),studentTagCandidates:vi.fn(),eventStudentTagCandidates:vi.fn(),tagGalleryStudent:vi.fn(),moderation:vi.fn(),photoConsents:vi.fn(),recordPhotoConsent:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
   like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),reportComment:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),gallery:vi.fn(),addGalleryItem:vi.fn(),
-  resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),markAttendance:vi.fn(),
+  resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),markAttendance:vi.fn(),attendees:vi.fn().mockResolvedValue([]),
 }}));
 
 function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER",initialEntry="/community",eventRows:CommunityEvent[]=[]){
@@ -101,7 +101,7 @@ describe("CommunityPage",()=>{
     expect(screen.getByRole("checkbox",{name:"Tag Dev, Program · Semester 1"})).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox",{name:"Tag Asha, Program · Semester 1"}));
     fireEvent.change(screen.getByLabelText("Gallery photo"),{target:{files:[new File(["photo"],"event.jpg",{type:"image/jpeg"})]}});
-    fireEvent.click(screen.getByLabelText("Every child in these photos has consent, or none is identifiable"));
+    fireEvent.click(screen.getByLabelText(/Every child in these photos has consent, or none is identifiable/));
     fireEvent.click(screen.getByRole("button",{name:"Add gallery photo"}));
     await waitFor(()=>expect(communityApi.tagGalleryStudent).toHaveBeenCalledWith(
       "tenant-1","institution-1","gallery-1","student-1",
@@ -144,7 +144,7 @@ describe("CommunityPage",()=>{
     fireEvent.change(screen.getByLabelText("Post"),{target:{value:"Campus update"}});
     const file=new File(["photo"],"campus.jpg",{type:"image/jpeg"});
     fireEvent.change(screen.getByLabelText("Photos or files"),{target:{files:[file]}});
-    fireEvent.click(screen.getByLabelText("Every child in these photos has consent, or none is identifiable"));
+    fireEvent.click(screen.getByLabelText(/Every child in these photos has consent, or none is identifiable/));
     fireEvent.click(screen.getByRole("button",{name:"Publish post"}));
     expect(await screen.findByText(/Files are waiting for the virus check/)).toBeInTheDocument();
     expect(communityApi.createPost).not.toHaveBeenCalled();
@@ -159,10 +159,10 @@ describe("CommunityPage",()=>{
     const file=new File(["photo"],"campus.jpg",{type:"image/jpeg"});
     fireEvent.change(screen.getByLabelText("Photos or files"),{target:{files:[file]}});
     fireEvent.click(screen.getByRole("button",{name:"Publish post"}));
-    expect(await screen.findByText(/Confirm that every child in these photos/)).toBeInTheDocument();
+    expect(await screen.findByText(/photo declaration is missing/)).toBeInTheDocument();
     expect(communityApi.upload).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByLabelText("Every child in these photos has consent, or none is identifiable"));
+    fireEvent.click(screen.getByLabelText(/Every child in these photos has consent, or none is identifiable/));
     fireEvent.click(screen.getByRole("button",{name:"Publish post"}));
     await waitFor(()=>expect(communityApi.createPost).toHaveBeenCalledWith("tenant-1",expect.objectContaining({
       direct:true,photoConsentDeclaration:true,fileIds:["file-1"],

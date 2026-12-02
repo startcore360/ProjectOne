@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button, PageHeader, Panel } from "../../../design-system/components";
 import api from "../../../services/axios";
-import { Icon } from "../../../components/ui/Icon";
 import { useAppSelector } from "../../../store/hooks";
 
 type Badge = { code: string; earnedOn: string; reason: string };
@@ -196,7 +195,8 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
     finally { setLoading(false); }
   }, [endpoint, version]);
   useEffect(() => { void load(); }, [load]);
-  if (disabled) return null;
+  // The streak is a bonus: when it cannot load, stay quiet instead of showing an error card at the top.
+  if (disabled || (error && !denied)) return null;
   return <Panel title="Your teaching streak" description="CONSISTENT ATTENDANCE MARKING AND HOMEWORK REVIEW">
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}

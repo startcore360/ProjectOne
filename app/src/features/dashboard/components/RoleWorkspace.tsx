@@ -124,6 +124,14 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     };
   }, [role?.code, tenantId, refreshVersion]);
 
+  // Re-read the setup progress when the person comes back to this tab, so steps finished on
+  // another screen are ticked without a manual reload.
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
+
   if (!role) return null;
   const content = roleOverrides[role.code] ?? {
     ...familyCopy[role.family],
@@ -139,20 +147,28 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       ]
     : TEACHING_ROLES.has(role.code)
       ? [
-          { label: "My leave balance", href: "/self-service", description: "View your own C5 staff leave balance and requests" },
-          ...(activeInstitutionId ? [{ label: "My check-in", href: "/university/institutions/" + activeInstitutionId + "/staff-attendance/check-in", description: "Open the C13 staff check-in and check-out screen; this is separate from marking student attendance" }] : []),
+          { label: "Leave and requests", href: "/self-service", description: "Apply for leave and see your requests" },
+          ...(activeInstitutionId ? [{ label: "My check-in", href: "/university/institutions/" + activeInstitutionId + "/staff-attendance/check-in", description: "Check in and out for your own work day (separate from student attendance)" }] : []),
         ]
     : role.code === "SCHOOL_ADMIN"
       ? [
           { label: "Classes & sections", href: "/university/setup/structure", description: "School academic structure and sections" },
           { label: "Users & roles", href: "/university/users", description: "Manage school identities and access" },
           { label: "Staff directory", href: "/university/staff", description: "Staff records and assignments" },
+          { label: "Admissions", href: "/admissions/scrutiny", description: "Review applications and documents" },
+          { label: "Timetable", href: "/academic/timetable", description: "Plan classes and teaching periods" },
+          { label: "Fee structure", href: "/finance/structures", description: "Set up fees and invoices" },
+          { label: "Notices", href: "/notices", description: "Publish a notice to staff, students and parents" },
         ]
       : role.code === "COLLEGE_ADMIN"
         ? [
             { label: "Academic setup", href: "/university/setup/structure", description: "Departments, programmes and academic structure" },
             { label: "Users & roles", href: "/university/users", description: "Manage college identities and access" },
             { label: "Staff directory", href: "/university/staff", description: "Faculty and staff records" },
+            { label: "Admissions", href: "/admissions/scrutiny", description: "Review applications and documents" },
+            { label: "Timetable", href: "/academic/timetable", description: "Plan classes and teaching periods" },
+            { label: "Fee structure", href: "/finance/structures", description: "Set up fees and invoices" },
+            { label: "Notices", href: "/notices", description: "Publish a notice to staff, students and parents" },
           ]
         : familyQuickActions[role.family] ?? [];
   const workspaceQuickActions = pendingApprovalCount > 0
@@ -168,6 +184,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     href: "/community?view=events",
     description: "See approved events for your permitted audiences and open the academic calendar",
   }] : workspaceQuickActions;
+  const isLeadershipDashboardRole = ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code);
   const showHero = !TEACHING_ROLES.has(role.code) && !NO_HERO_ROLES.has(role.code) && !ADMIN_ROLES.has(role.code) && !PRINCIPAL_ROLES.has(role.code);
 
   const metricSpecs = role.code === "UNIVERSITY_ADMIN" ? [] :
@@ -223,7 +240,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions", status: "SUCCESS" },
       ]
     : role.code === "UNIVERSITY_ADMIN" ? []
-    : metricSpecs.length > 0 ? metricSpecs.flatMap((spec) => {
+    : metricSpecs.length > 0 ? metricSpecs.flatMap((spec): LiveMetric[] => {
         const base: DashboardMetricResult | undefined = metricOverrides[spec.key] ?? summary?.metrics?.[spec.key] ??
           (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: "Could not load this. Try again, or contact your Admin." }
             : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
@@ -253,6 +270,18 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         status: "ERROR" as const,
       }));
 
+  // Money cards stay hidden until the first fee structure exists; before that they only show a confusing zero.
+  const feesStepDone = summary?.setup?.find((step) => step.key === "fees")?.done;
+  const hideMoney = Boolean(summary?.setup) && feesStepDone === false;
+  const MONEY_KEYS = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"];
+  const ATTENTION_KEYS = ["pendingApprovals", "pendingAdmissions", "documentsPending", "overdueFees"];
+  const visibleMetrics = hideMoney ? liveMetrics.filter((metric) => !MONEY_KEYS.includes(metric.key)) : liveMetrics;
+  const isZero = (value: string) => /^[^d]*0$/.test(value.trim());
+  const attentionMetrics = isLeadershipDashboardRole
+    ? visibleMetrics.filter((metric) => ATTENTION_KEYS.includes(metric.key) && metric.status === "SUCCESS" && !isZero(metric.value))
+    : [];
+  const gridMetrics = visibleMetrics.filter((metric) => !attentionMetrics.includes(metric));
+
   const retryMetric = async (key: string) => {
     if (!tenantId) return;
     const requestContext = { tenantId, roleCode: role?.code, refreshVersion };
@@ -275,7 +304,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     }
   };
 
-  const isLeadershipDashboard = ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code);
+  const isLeadershipDashboard = isLeadershipDashboardRole;
   const isEmptyInstitution = summary?.totalStudents === 0 && summary.totalStaff === 0;
 
   return (
@@ -304,9 +333,8 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <PageHeader title={renderGreeting(name)} description={`${role.name} · ${content.focus}`} />
       )}
 
-      {tenantId && (TEACHING_ROLES.has(role.code) || ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code)) && (
+      {tenantId && (ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code)) && (
         <div className="app-dashboard__extension-slot" data-feature-slot="C19">
-          {TEACHING_ROLES.has(role.code) && <EngagementTeacherPanel tenantId={tenantId} endpoint={`/api/tenants/${tenantId}/engagement/teacher`} />}
           {(ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code)) && <EngagementLeadershipPanel tenantId={tenantId} />}
           {activeInstitutionId && ADMIN_ROLES.has(role.code) && canManageStructure
             && <EngagementFeatureSwitch tenantId={tenantId} institutionId={activeInstitutionId} />}
@@ -317,10 +345,26 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
       )}
 
-      {!TEACHING_ROLES.has(role.code) && (
+      {attentionMetrics.length > 0 && !loading && !loadError && (
+        <Panel title="Needs your attention" description="Open items waiting for you">
+          <div className="app-panel__body">
+            <div className="kpi-grid">
+              {attentionMetrics.map((metric) => (
+                <article key={metric.key} className="app-dashboard__metric">
+                  <Link to={metric.href} className="app-dashboard__metric-link" aria-label={metric.label + ": " + metric.value + ". Open " + metric.label + " list"}>
+                    <Kpi label={metric.label} value={metric.value} context={metric.context} icon={metric.icon} showSparkline={false} />
+                  </Link>
+                </article>
+              ))}
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {!TEACHING_ROLES.has(role.code) && !(isLeadershipDashboard && isEmptyInstitution) && (
       <Panel
         title={TEACHING_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code) ? "Today" : content.title}
-        description={isLeadershipDashboard ? "LIVE OVERVIEW · Metrics available within your role and institution scope" : "AT A GLANCE · Key metrics for this role"}
+        description={isLeadershipDashboard ? "Live overview for your role and institution" : "Key figures for your role"}
       >
         <div className="app-panel__body">
           {loading && !summary && (
@@ -334,9 +378,9 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
               {!loadDenied && <Button size="sm" variant="secondary" onClick={refresh}>Try again</Button>}
             </div>
           )}
-          {liveMetrics.length > 0 && !loading && !loadError && (
+          {gridMetrics.length > 0 && !loading && !loadError && (
             <div className="kpi-grid">
-              {liveMetrics.map((metric) => (
+              {gridMetrics.map((metric) => (
                 <article key={metric.key} className="app-dashboard__metric">
                   <Link to={metric.href} className="app-dashboard__metric-link" aria-label={metric.label + ": " + metric.value + ". Open " + metric.label + " list"}>
                     <Kpi label={metric.label} value={metric.value} context={metric.context} icon={metric.icon} showSparkline={false} />
@@ -356,10 +400,12 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
               ))}
             </div>
           )}
-          {isEmptyInstitution && (
-            <EmptyState title="No institution activity yet" description="Complete the setup guide above to start adding students, staff and academic activity." />
+          {hideMoney && isLeadershipDashboard && summary && (
+            <p className="app-dashboard__data-status" role="note">
+              <span>Fee figures appear after you create your first fee structure. <Link to="/finance/structures">Set up fees</Link></span>
+            </p>
           )}
-          {summary && liveMetrics.length === 0 && role.code !== "UNIVERSITY_ADMIN" && (
+          {summary && visibleMetrics.length === 0 && role.code !== "UNIVERSITY_ADMIN" && (
             <EmptyState title="No dashboard metrics available" description="Your role does not currently have access to dashboard figures. Contact your Admin if you need access." />
           )}
           {role.code === "UNIVERSITY_ADMIN" && institutionSummary && (
@@ -369,7 +415,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
           )}
           {isLeadershipDashboard && summary && (
             <div className="app-dashboard__data-status" aria-live="polite">
-              <span>Each figure is loaded independently within your active role and institution scope.</span>
+              <span>Figures are checked against your role and institution.</span>
               <button type="button" className="app-dashboard__refresh" onClick={refresh} disabled={loading}>
                 <Icon name="refresh" size={15} />
                 {loading ? "Refreshing" : "Refresh all"}
@@ -387,16 +433,17 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       {TEACHING_ROLES.has(role.code) && (
         <>
           {tenantId && <div className="app-content-grid">
-            <RolePortalFeed title="My leave balance" endpoint={`/api/tenants/${tenantId}/me/leave-balances`} emptyTitle="No leave balance available" emptyMessage="Your C5 leave balance is not available for this leave year. Contact HR or your institution Admin if you expected a balance." description="C5 · YOUR OWN STAFF LEAVE BALANCE" />
-            <RolePortalFeed title="Today’s timetable" endpoint={`/api/tenants/${tenantId}/portal/teacher/timetable`} emptyTitle="No published periods today" emptyMessage="No published slots are assigned to you today. Contact your Academic Admin if you expected a class." description="YOUR ALLOCATIONS · INCLUDING TODAY'S SUBSTITUTIONS" actionHref="/academic/timetable" actionLabel="Open timetable" />
-            <RolePortalFeed title="Classes needing attendance" endpoint={`/api/tenants/${tenantId}/portal/teacher/attendance-to-mark`} emptyTitle="All attendance marked" emptyMessage="There are no scheduled classes awaiting your attendance marking today." description="STUDENT ATTENDANCE · YOUR ALLOCATED CLASSES" actionHref="/academic/attendance" actionLabel="Open marking screen" />
-            <RolePortalFeed title="Homework to check" endpoint={`/api/tenants/${tenantId}/portal/teacher/homework-to-check`} emptyTitle="No homework to check" emptyMessage="There are no submitted homework items awaiting your review." description="YOUR SUBJECT ALLOCATIONS" actionHref="/academic/assignments/review" actionLabel="Open submissions to check" />
-            <RolePortalFeed title="Marks due" endpoint={`/api/tenants/${tenantId}/portal/teacher/marks-due`} emptyTitle="No marks due" emptyMessage="There are no draft or returned marks submissions awaiting your entry." description="YOUR EXAM AND COURSE ALLOCATIONS" actionHref="/academic/marks" actionLabel="Open marks entry" />
+            <RolePortalFeed title="Today’s timetable" endpoint={`/api/tenants/${tenantId}/portal/teacher/timetable`} emptyTitle="No published periods today" emptyMessage="No published slots are assigned to you today. Contact your Academic Admin if you expected a class." description="Your classes today, including any you are covering" notAssignedMessage="You have no classes yet. Your school admin assigns classes and subjects under Academic structure." actionHref="/academic/timetable" actionLabel="Open timetable" />
+            <RolePortalFeed title="Classes needing attendance" endpoint={`/api/tenants/${tenantId}/portal/teacher/attendance-to-mark`} emptyTitle="All attendance marked" emptyMessage="There are no scheduled classes awaiting your attendance marking today." description="Your classes still waiting for today's attendance" notAssignedMessage="No classes are assigned to you yet, so there is no attendance to mark." actionHref="/academic/attendance" actionLabel="Open marking screen" />
+            <RolePortalFeed title="Homework to check" endpoint={`/api/tenants/${tenantId}/portal/teacher/homework-to-check`} emptyTitle="No homework to check" emptyMessage="There are no submitted homework items awaiting your review." description="Submitted homework waiting for you" notAssignedMessage="No subjects are assigned to you yet, so there is no homework to check." actionHref="/academic/assignments/review" actionLabel="Open submissions to check" />
+            <RolePortalFeed title="Marks due" endpoint={`/api/tenants/${tenantId}/portal/teacher/marks-due`} emptyTitle="No marks due" emptyMessage="There are no draft or returned marks submissions awaiting your entry." description="Marks you still need to enter" notAssignedMessage="No subjects are assigned to you yet, so no marks are due." actionHref="/academic/marks" actionLabel="Open marks entry" />
+            <RolePortalFeed title="My leave balance" endpoint={`/api/tenants/${tenantId}/me/leave-balances`} emptyTitle="No leave balance yet" emptyMessage="Your leave balance isn't set up for this year. Ask HR or your school admin." description="Your own staff leave" />
           </div>}
+          {tenantId && <EngagementTeacherPanel tenantId={tenantId} endpoint={`/api/tenants/${tenantId}/engagement/teacher`} />}
         </>
       )}
 
-      {content.panels.length > 0 && (
+      {content.panels.length > 0 && !TEACHING_ROLES.has(role.code) && role.code !== "SCHOOL_ADMIN" && role.code !== "COLLEGE_ADMIN" && (
         <section className="app-role-insights" aria-label={`${role.name} work areas`}>
           <div className="app-role-insights__heading">
             <div>

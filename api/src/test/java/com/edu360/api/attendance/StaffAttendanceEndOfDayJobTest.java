@@ -61,7 +61,7 @@ class StaffAttendanceEndOfDayJobTest {
         Instant atFullDayBoundary = DAY.atTime(10,0).atZone(ZONE).toInstant();
         Instant belowFullDayBoundary = DAY.atTime(10,1).atZone(ZONE).toInstant();
         assertThat(StaffAttendanceEndOfDayJob.calculateFinalStatus(POLICY,DAY,SHIFT_END,ZONE,
-                atFullDayBoundary,false,false,false).orElseThrow().status()).isEqualTo("PRESENT");
+                atFullDayBoundary,false,false,false).orElseThrow().status()).isEqualTo("LATE"); // 360 min = full day, but 10:00 is past the 08:15 late limit
         assertThat(StaffAttendanceEndOfDayJob.calculateFinalStatus(POLICY,DAY,SHIFT_END,ZONE,
                 belowFullDayBoundary,false,false,false).orElseThrow().status()).isEqualTo("HALF_DAY");
     }

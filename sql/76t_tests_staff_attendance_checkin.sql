@@ -229,7 +229,9 @@ BEGIN
             12.9716, 77.5946, 12.5, 30.0, 0.98, 'PRESENT', 'c6000000-0000-0000-0000-00000000a101', 'c6000000-0000-0000-0000-00000000a101'
         );
         RAISE EXCEPTION 'NOT_NULL_GAP: photo_file_id accepted a NULL value';
-    EXCEPTION WHEN not_null_violation THEN
+    -- 76 refuses with NOT NULL; once 78 is applied the column is nullable (retention purge) and
+    -- ck_staff_attendance_checkin_photo refuses a new row without a selfie instead.
+    EXCEPTION WHEN not_null_violation OR check_violation THEN
         NULL; -- expected
     END;
 END $$;

@@ -1,5 +1,6 @@
 package com.edu360.api.platformops;
 
+import com.edu360.api.identity.UserType;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -167,10 +168,13 @@ class TenantProvisioningRetryTest {
 
         captured.get().get("P01_REGISTRY").execute();
         ArgumentCaptor<UserAccount> saved = ArgumentCaptor.forClass(UserAccount.class);
-        verify(accounts).save(saved.capture());
-        assertThat(saved.getValue().getStatus()).isEqualTo(UserAccountStatus.PENDING_ACTIVATION);
-        assertThat(saved.getValue().getEmail()).isEqualTo("principal@doon.edu");
-        assertThat(saved.getValue().getDisplayName()).isEqualTo("Anita Roy");
+        verify(accounts, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+        UserAccount admin = saved.getAllValues().stream()
+                .filter(a -> a.getUserType() != UserType.SYSTEM).findFirst().orElseThrow();
+        assertThat(saved.getAllValues()).anyMatch(a -> a.getUserType() == UserType.SYSTEM);
+        assertThat(admin.getStatus()).isEqualTo(UserAccountStatus.PENDING_ACTIVATION);
+        assertThat(admin.getEmail()).isEqualTo("principal@doon.edu");
+        assertThat(admin.getDisplayName()).isEqualTo("Anita Roy");
     }
 
     @Test

@@ -51,6 +51,11 @@ public class KeycloakProperties {
 
     /** Redirect URIs registered for the public frontend client when a tenant realm is provisioned. */
     private List<String> frontendRedirectUris = List.of(
+            // This repository's Vite dev server runs on 5273 (app/vite.config.ts); 5173 is kept
+            // for anyone using the Vite default.
+            "http://*.edu360.localhost:5273/*",
+            "http://*.edu360.local:5273/*",
+            "http://localhost:5273/*",
             "http://*.edu360.localhost:5173/*",
             "http://*.edu360.local:5173/*",
             "http://localhost:5173/*");

@@ -22,11 +22,14 @@ import com.edu360.api.imports.dto.UserImportRequest;
 class UserBulkUploadServiceStudentImportTest {
     private UserBulkUploadService service(ImportJobRepository jobs, ImportRowErrorRepository errors,
             LocalFileStorage storage) {
-        return new UserBulkUploadService(jobs, errors, mock(FileObjectRepository.class), storage,
+        UserBulkUploadService created = new UserBulkUploadService(jobs, errors, mock(FileObjectRepository.class), storage,
                 mock(PermissionEvaluatorService.class), mock(UserAccountRepository.class),
                 mock(UserBulkImportRowService.class), mock(AuditLogService.class),
                 mock(StudentImportResolver.class), mock(com.edu360.api.identity.StudentProfileRepository.class),
-                mock(com.edu360.api.institution.InstitutionIdFormatService.class));
+                mock(com.edu360.api.institution.InstitutionIdFormatService.class), mock(com.edu360.api.institution.InstitutionRepository.class), mock(StudentCredentialHandoff.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(created, "fileScanner",
+                (com.edu360.api.files.FileScanner) content -> com.edu360.api.files.FileScanner.ScanResult.CLEAN);
+        return created;
     }
 
     @Test

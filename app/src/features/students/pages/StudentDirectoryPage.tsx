@@ -7,6 +7,7 @@ import { InstitutionPicker } from "../../institution-admin/components/Institutio
 import { studentApi, type StudentNote, type StudentRow, type GuardianLink, type LegalHold } from "../api/studentApi";
 import { GuardianManagerModal } from "../components/GuardianManagerModal";
 import { StudentImportModal } from "../components/StudentImportModal";
+import { AddStudentModal } from "../components/AddStudentModal";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 
 function exportExcel(rows: StudentRow[]) {
@@ -27,7 +28,7 @@ export function StudentDirectoryPage() {
   const tenantId=useAppSelector(s=>s.auth.user?.tenantId); const navigate=useNavigate();
   const [rows,setRows]=useState<StudentRow[]>([]); const [filters,setFilters]=useState({q:"",institutionId:"",departmentId:"",programId:"",batchId:"",sectionId:"",status:""});
   const [cursor,setCursor]=useState<string|undefined>(); const [next,setNext]=useState<string|undefined>(); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
-  const {can}=useTenantAccess(); const [showImport,setShowImport]=useState(false);
+  const {can}=useTenantAccess(); const [showImport,setShowImport]=useState(false); const [showAdd,setShowAdd]=useState(false);
   const load=async(reset=true)=>{if(!tenantId)return;setBusy(true);setError("");try{const params: Record<string,string> = {}; for (const [key,value] of Object.entries({...filters,cursor:reset?"":cursor})) { if (typeof value === "string" && value.length > 0) params[key]=value; }const {data}=await studentApi.list(tenantId,params);setRows(old=>reset?data.items:[...old,...data.items]);setNext(data.nextCursor);setCursor(data.nextCursor);}catch(e){setError(e instanceof Error?e.message:"Unable to load student directory");}finally{setBusy(false);}};
   useEffect(()=>{void load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -59,8 +60,8 @@ export function StudentDirectoryPage() {
     });
     return ()=>{active=false;};
   },[tenantId,filters.institutionId]);
-  return <div className="app-page"><PageHeader title="Student directory" description="Search and filter students, then open a student to see their full record. You can also export the list." actions={<>{can("USER_BULK_UPLOAD")&&<Button onClick={()=>setShowImport(true)}>Add students from a file</Button>}<Button variant="secondary" onClick={()=>exportCsv(rows)}>Export CSV</Button><Button variant="secondary" onClick={()=>exportExcel(rows)}>Export Excel</Button></>}/>
-    <Panel title="Directory filters"><div className="app-form-grid"><TextField id="student-search" label="Search name, student ID, admission ID or mobile" value={filters.q} onChange={e=>setFilters(v=>({...v,q:e.target.value}))}/>
+  return <div className="app-page"><PageHeader title="Student directory" description="Search and filter students, then open a student to see their full record. You can also export the list." actions={<>{can("USER_CREATE")&&<Button onClick={()=>setShowAdd(true)}>Add a student</Button>}{can("USER_BULK_UPLOAD")&&<Button variant={can("USER_CREATE")?"secondary":"primary"} onClick={()=>setShowImport(true)}>Add students from a file</Button>}<Button variant="secondary" onClick={()=>exportCsv(rows)}>Export CSV</Button><Button variant="secondary" onClick={()=>exportExcel(rows)}>Export Excel</Button></>}/>
+    <Panel title="Directory filters"><div className="app-form-grid"><TextField id="student-search" label="Search name, student ID, admission ID or mobile" placeholder="Type a name, ID or mobile number" value={filters.q} onChange={e=>setFilters(v=>({...v,q:e.target.value}))}/>
       <InstitutionPicker id="student-institution" label="Institution" required={false} emptyLabel="All institutions" institutions={institutions} value={filters.institutionId}
         onChange={(id)=>setFilters(v=>v.institutionId===id?v:({...v,institutionId:id,departmentId:"",programId:"",sectionId:""}))}/>
       {departments.length>0&&<SelectField id="student-department" label="Department" value={filters.departmentId} onChange={e=>setFilters(v=>({...v,departmentId:e.target.value,programId:""}))}>
@@ -69,7 +70,7 @@ export function StudentDirectoryPage() {
         <option value="">All programmes</option>{programs.filter(item=>!filters.departmentId||item.departmentId===filters.departmentId).map(item=><option key={item.programId} value={item.programId}>{item.programName}</option>)}</SelectField>}
       {sections.length>0&&<SelectField id="student-section" label="Class / section" value={filters.sectionId} onChange={e=>setFilters(v=>({...v,sectionId:e.target.value}))}>
         <option value="">All classes</option>{sections.map(item=><option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}</SelectField>}
-      <label className="eds-field"><span>Status</span><select value={filters.status} onChange={e=>setFilters(v=>({...v,status:e.target.value}))}><option value="">All</option>{["ACTIVE","SUSPENDED","WITHDRAWN","ALUMNI"].map(s=><option key={s}>{s}</option>)}</select></label>
+      <SelectField id="student-status" label="Status" value={filters.status} onChange={e=>setFilters(v=>({...v,status:e.target.value}))}><option value="">All</option>{["ACTIVE","SUSPENDED","WITHDRAWN","ALUMNI"].map(s=><option key={s}>{s}</option>)}</SelectField>
       <div><Button onClick={apply} busy={busy}>Apply filters</Button></div></div></Panel>
     {error&&<Notice tone="danger">{error}</Notice>}
     <Panel title="Students" description={`${rows.length} records loaded. Select any row to open its student record.`}>
@@ -79,6 +80,7 @@ export function StudentDirectoryPage() {
       </DataTable>
       {next&&<div className="app-toolbar"><Button variant="secondary" onClick={()=>void load(false)} busy={busy}>Load next page</Button></div>}
     </Panel>
+    {tenantId&&<AddStudentModal tenantId={tenantId} isOpen={showAdd} onClose={()=>setShowAdd(false)} onCreated={()=>{void load(true);}}/>}
     {tenantId&&<StudentImportModal tenantId={tenantId} isOpen={showImport} onClose={()=>setShowImport(false)} onImportComplete={()=>{void load(true);}}/>}
   </div>;
 }
@@ -103,6 +105,6 @@ export function StudentDetailPage() {
   </div>;
 }
 
-function AddNoteForm({tenantId,studentId,onSaved}:{tenantId:string;studentId:string;onSaved:()=>void}){const [category,setCategory]=useState("ACADEMIC");const [body,setBody]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);return <form className="app-form-grid" onSubmit={async e=>{e.preventDefault();setBusy(true);setError("");try{await studentApi.addNote(tenantId,studentId,{category,body});setBody("");onSaved();}catch(x){setError(x instanceof Error?x.message:"Could not add note");}finally{setBusy(false);}}}><label className="eds-field"><span>Category</span><select value={category} onChange={e=>setCategory(e.target.value)}>{["ACADEMIC","BEHAVIORAL","MEDICAL","COUNSELING"].map(c=><option key={c}>{c}</option>)}</select></label><label className="eds-field"><span>Note</span><textarea required maxLength={5000} value={body} onChange={e=>setBody(e.target.value)}/></label>{error&&<Notice tone="danger">{error}</Notice>}<div><Button type="submit" busy={busy} disabled={!body.trim()}>Add immutable note</Button></div></form>;}
+function AddNoteForm({tenantId,studentId,onSaved}:{tenantId:string;studentId:string;onSaved:()=>void}){const [category,setCategory]=useState("ACADEMIC");const [body,setBody]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);return <form className="app-form-grid" onSubmit={async e=>{e.preventDefault();setBusy(true);setError("");try{await studentApi.addNote(tenantId,studentId,{category,body});setBody("");onSaved();}catch(x){setError(x instanceof Error?x.message:"Could not add note");}finally{setBusy(false);}}}><SelectField id="student-note-category" label="Category" value={category} onChange={e=>setCategory(e.target.value)}>{["ACADEMIC","BEHAVIORAL","MEDICAL","COUNSELING"].map(c=><option key={c}>{c}</option>)}</SelectField><label className="eds-field"><span>Note</span><textarea required maxLength={5000} value={body} onChange={e=>setBody(e.target.value)}/></label>{error&&<Notice tone="danger">{error}</Notice>}<div><Button type="submit" busy={busy} disabled={!body.trim()}>Add immutable note</Button></div></form>;}
 
 export function StudentSubrecordDetailPage(){const {studentId,recordId}=useParams();const [value,setValue]=useState<Record<string,unknown>|null>(null);const [error,setError]=useState("");const tenantId=useAppSelector(s=>s.auth.user?.tenantId);const path=window.location.pathname;useEffect(()=>{if(!tenantId||!studentId||!recordId)return;const kind=path.includes("/guardians/")?"guardian":path.includes("/notes/")?"note":"hold";const load=async()=>{if(kind==="guardian"){const r=await studentApi.guardians(tenantId,studentId);return r.data.find(x=>x.studentGuardianLinkId===recordId) as unknown as Record<string,unknown>;}if(kind==="note"){const r=await studentApi.notes(tenantId,studentId);return r.data.find(x=>x.student_note_id===recordId) as unknown as Record<string,unknown>;}const r=await studentApi.holds(tenantId,studentId);return r.data.find(x=>x.legalHoldId===recordId) as unknown as Record<string,unknown>;};load().then(v=>setValue(v??null)).catch(e=>setError(e instanceof Error?e.message:"Unable to load record"));},[tenantId,studentId,recordId,path]);return <div className="app-page"><PageHeader title="Student record detail" description="Read-only detail view." actions={<Link to={`/tenants/students/${studentId}`}>Back to student</Link>}/>{error&&<Notice tone="danger">{error}</Notice>}{value&&<Panel title="Record details"><dl className="app-definition-grid">{Object.entries(value).map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{v==null?"—":String(v)}</dd></div>)}</dl></Panel>}</div>;}

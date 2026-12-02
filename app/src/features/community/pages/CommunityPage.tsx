@@ -249,7 +249,7 @@ export default function CommunityPage() {
   const saveAttendance = async () => {
     if(!tenant||!institution||!currentEvent||!selectedAttendee)return;
     setBusy(true);setError("");
-    try{await communityApi.markAttendance(tenant,institution,currentEvent.community_event_id,selectedAttendee,attendanceStatus);setSuccess("Attendance was saved for the confirmed attendee. The event organiser or approver can review it; contact your institution Admin if the record is incorrect.");}
+    try{await communityApi.markAttendance(tenant,institution,currentEvent.community_event_id,selectedAttendee,attendanceStatus as "PRESENT"|"ABSENT"|"EXCUSED");setSuccess("Attendance was saved for the confirmed attendee. The event organiser or approver can review it; contact your institution Admin if the record is incorrect.");}
     catch{setError("Attendance was not saved because the selected person may not have a confirmed RSVP. Next: choose a confirmed attendee and retry. Contact your institution Admin if the RSVP is correct but the update fails.");}
     finally{setBusy(false);}
   };
@@ -284,7 +284,7 @@ export default function CommunityPage() {
       createdGalleryItemId=created.galleryItemId;
       for(const studentId of galleryStudentTags)
         await communityApi.tagGalleryStudent(tenant,institution,created.galleryItemId,studentId);
-      setGalleryItems(await communityApi.gallery(tenant,institution,currentEvent.community_event_id));
+      setGalleryItems((await communityApi.gallery(tenant,institution,currentEvent.community_event_id)).map((item)=>({...item,previewUrl:null})));
       setGalleryFile(null);setGalleryCaption("");setGalleryConsent(false);setGalleryStudentTags([]);
       setSuccess("The gallery photo and selected student tags were saved after the CLEAN file scan. Why: every selected student passed the event-audience and guardian-consent checks. Next: review the gallery to confirm the tags appear. Contact your institution Admin if a permitted tag is missing.");
     } catch {
@@ -345,7 +345,7 @@ export default function CommunityPage() {
         actions={<Button variant="secondary" size="sm" onClick={()=>void load()} disabled={loading||busy}>Refresh</Button>} />
       {error&&<Notice tone={denied?"danger":"warning"} inline>{error}</Notice>}
       {success&&<Notice tone="success" inline>{success}</Notice>}
-      {denied&&<Panel title="Access restricted" description="Your current role cannot open this Community area. Contact your institution Admin to review role access." />}
+      {denied&&<Panel title="Access restricted" description="Your current role cannot open this Community area. Contact your institution Admin to review role access."><span /></Panel>}
       <Tabs items={tabs} activeId={section} onChange={(id)=>setSection(id as Section)} ariaLabel="Community sections" />
       {loading?<Panel title="Loading Community"><Spinner label="Loading posts, audiences and events" /></Panel>:null}
 
@@ -384,7 +384,7 @@ export default function CommunityPage() {
           <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {canDirect&&(!canSubmit||direct)?"Publish post":"Submit for approval"} </Button>
         </Panel>}
         {!canDirect&&!canSubmit&&<Notice tone="info" inline>You can read the posts available to your audience. Publishing is not enabled for your current role; contact your institution Admin if you need it.</Notice>}
-        {posts.length===0?<EmptyState title="No posts yet" description="Posts shared with your permitted audiences will appear here." icon="message-circle" />:
+        {posts.length===0?<EmptyState title="No posts yet" description="Posts shared with your permitted audiences will appear here." icon="users" />:
           posts.map((post)=><Panel key={post.community_post_id} title={post.is_pinned?"Pinned post":"Community post"} description={formatDate(post.published_at)}>
             <p style={{whiteSpace:"pre-wrap"}}>{post.post_text}</p>
             {(post.attachments??[]).length>0&&<div style={{display:"grid",gap:6,marginTop:8}}>
@@ -403,7 +403,7 @@ export default function CommunityPage() {
               </div>}
             </div>
             {expandedPost===post.community_post_id&&<div style={{display:"grid",gap:8,marginTop:12}}>
-              {(postComments[post.community_post_id]??[]).length===0?<EmptyState title="No comments yet" description="Comments for this post will appear here." icon="message-circle"/>:
+              {(postComments[post.community_post_id]??[]).length===0?<EmptyState title="No comments yet" description="Comments for this post will appear here." icon="users"/>:
                 (postComments[post.community_post_id]??[]).map((item)=><div key={item.community_comment_id} style={{padding:"8px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
                   <p>{item.comment_text}</p>
                   <small>{formatDate(item.created_at)}</small>
@@ -509,7 +509,7 @@ export default function CommunityPage() {
       </>}
 
       {!loading&&section==="moderation"&&canModerate&&<Panel title="Moderation queue" description="Configured language matches and reported content are reviewed here. Matching content is flagged, not silently deleted.">
-        {queue.length===0?<EmptyState title="Queue is clear" description="New reports and configured word-filter matches will appear here." icon="shield-check"/>:
+        {queue.length===0?<EmptyState title="Queue is clear" description="New reports and configured word-filter matches will appear here." icon="shield"/>:
           queue.map((item,index)=><div key={`${item.object_type}-${item.object_id}`} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
             <strong>{readable(item.object_type)} awaiting review</strong><p>{item.flag_reason} · {formatDate(item.created_at)}</p>{item.target_type&&<p><strong>Reported content ({readable(item.target_type)}):</strong> {item.content_excerpt?.slice(0,280)||"Content is no longer available."}</p>}
             <TextField id={`moderation-reason-${index}`} label="Moderation decision reason" value={moderationReason} onChange={(e)=>setModerationReason(e.target.value)} maxLength={1000}/>

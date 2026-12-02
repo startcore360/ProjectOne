@@ -112,6 +112,9 @@ public class PlatformTenantController {
         PlatformPrincipal principal = requirePlatformPrincipal(authentication);
         platformPermissionService.authorize(principal, "TENANT_SUSPEND_ARCHIVE");
         String reason = request != null ? request.reason() : null;
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A reason is required to suspend a tenant. Spaces alone are not a reason.");
+        }
         return idempotentExecutor.execute(principal.platformUserId(), "suspendTenant", idempotencyKey,
                 fingerprint(tenantId, reason), HttpStatus.OK, TenantResponse.class,
                 () -> tenantManagementService.suspendTenant(tenantId, reason, principal, ifMatch));

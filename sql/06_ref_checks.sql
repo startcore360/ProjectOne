@@ -9,5 +9,5 @@ UNION ALL SELECT 'feature areas', count(*), 28 FROM ref.feature_area
 UNION ALL SELECT 'modules', count(*), 29 FROM ref.module_catalog
 UNION ALL SELECT 'matrix cells', count(*), 1988 FROM ref.permission_matrix_cell
 UNION ALL SELECT 'sensitive actions', count(*), 101 FROM ref.action_catalog WHERE sensitive_class IS NOT NULL
-UNION ALL SELECT 'role-action pairs', count(*), 1851 FROM ref.standard_role_action
+UNION ALL SELECT 'role-action pairs', count(*), 1857 FROM ref.standard_role_action
 UNION ALL SELECT 'chain steps referencing a non-approval action', count(*), 0 FROM ref.approval_chain_step s JOIN ref.action_catalog a USING (action_code) WHERE a.phase <> 1;

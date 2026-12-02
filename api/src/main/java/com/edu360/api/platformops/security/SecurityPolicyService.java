@@ -74,6 +74,8 @@ public class SecurityPolicyService {
     // so a change reported as saved reverted on refresh.
     public static final int MIN_PASSWORD_LENGTH = 12;
     public static final int MIN_FAILED_LOGINS = 5;
+    /** Same top limit the screen shows; the server enforces it too so the two can never disagree. */
+    public static final int MAX_FAILED_LOGINS = 10;
     public static final int MIN_LOCKOUT_MINUTES = 30;
     public static final int MAX_ROTATION_DAYS = 90;
 

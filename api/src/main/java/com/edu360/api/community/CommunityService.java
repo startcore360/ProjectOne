@@ -197,8 +197,7 @@ public class CommunityService {
             throw new UnauthorizedException("Photo consent was not shown because this account is not an active linked parent or guardian. Next: sign in with the linked guardian account or ask the institution Admin to correct the link.");
         requireInstitution(p,institution);
         return jdbc.queryForList("select sp.student_profile_id,sp.full_name,"+
-                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,?) AS photo_consent
-                   app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,?) AS photo_consent
+                "app.fn_community_has_photo_consent(sp.tenant_id,sp.institution_id,sp.student_profile_id,'COMMUNITY') AS photo_consent "+
                 "from app.guardian_profile gp join app.student_guardian_link gl on gl.tenant_id=gp.tenant_id and gl.guardian_profile_id=gp.guardian_profile_id "+
                 "join app.student_profile sp on sp.tenant_id=gl.tenant_id and sp.student_profile_id=gl.student_profile_id "+
                 "where gp.tenant_id=? and gp.user_account_id=? and gl.status='ACTIVE' and sp.institution_id=? and sp.status='ACTIVE' order by sp.full_name",
@@ -247,7 +246,7 @@ public class CommunityService {
         jdbc.update("insert into app.community_post(tenant_id,community_post_id,institution_id,author_user_id,post_kind,body,post_text,publish_path,status,approval_request_id,audience_kind,audience_target_id,submitted_at,published_at,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 p.tenantId(),id,command.institutionId(),p.userAccountId(),"ANNOUNCEMENT",command.text().trim(),command.text().trim(),
                 command.direct()?"DIRECT":"APPROVAL",status,approvalId,command.audienceKind(),command.audienceTargetId(),
-                command.direct()?null:now,command.direct()?now:null,p.userAccountId(),p.userAccountId());
+                command.direct()?null:com.edu360.api.time.SqlTime.utc(now),command.direct()?com.edu360.api.time.SqlTime.utc(now):null,p.userAccountId(),p.userAccountId());
         if(photoFileCount>0&&command.photoConsentDeclaration()){
             audit.record(new AuditEntry(AuditEventType.CREATE,action,"COMMUNITY_PHOTO_DECLARATION",id,command.institutionId(),
                     null,Map.of("confirmed",true,"photo_consent_declaration",true,"photo_file_count",photoFileCount,
@@ -328,7 +327,7 @@ public class CommunityService {
         permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post pin state was not changed because a reason is required. Next: enter a reason and retry. Contact your institution Admin if you lack approval access.");
         int changed=jdbc.update("update app.community_post set is_pinned=?,pinned_by_user_id=?,pinned_at=?,pin_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED'",
-                pinned,pinned?p.userAccountId():null,pinned?Instant.now():null,reason,p.userAccountId(),p.tenantId(),institution,post);
+                pinned,pinned?p.userAccountId():null,pinned?com.edu360.api.time.SqlTime.nowUtc():null,reason,p.userAccountId(),p.tenantId(),institution,post);
         if(changed==0) throw new ResourceNotFoundException("The pin change was not saved because the post is no longer published or available. Next: refresh the feed and retry on a published post. Contact your Admin if the post should be available.");
     }
 
@@ -363,7 +362,7 @@ public class CommunityService {
         authorize(p,institution,"COMMUNITY_COMMENT_HIDE",comment);
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The comment visibility was not changed because a moderation reason is required. Next: enter the reason and retry. Contact your institution Admin if you lack moderation access.");
         int changed=jdbc.update("update app.community_comment set status=?,hidden_by_user_id=?,hidden_at=?,hide_reason=?,moderation_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_comment_id=?",
-                hidden?"HIDDEN":"VISIBLE",hidden?p.userAccountId():null,hidden?Instant.now():null,hidden?reason:null,reason,p.userAccountId(),p.tenantId(),institution,comment);
+                hidden?"HIDDEN":"VISIBLE",hidden?p.userAccountId():null,hidden?com.edu360.api.time.SqlTime.nowUtc():null,hidden?reason:null,reason,p.userAccountId(),p.tenantId(),institution,comment);
         if(changed==0) throw new ResourceNotFoundException("The comment was not available because it may have changed or is outside your institution. Next: refresh the post and retry. Contact your institution Admin if it should be visible.");
     }
 
@@ -414,9 +413,9 @@ public class CommunityService {
         if(!Set.of("ACTIONED","DISMISSED").contains(decision)||reason==null||reason.isBlank())
             throw new IllegalArgumentException("The report outcome was not saved because an outcome or reason is missing. Next: choose Actioned or Dismissed and enter a reason. Contact your institution Admin if you need help.");
         int n=jdbc.update("update app.community_post_report set status=?,outcome_reason=?,resolved_by_user_id=?,resolved_at=? where tenant_id=? and institution_id=? and community_post_report_id=? and status='OPEN'",
-                decision,reason.trim(),p.userAccountId(),Instant.now(),p.tenantId(),institution,report);
+                decision,reason.trim(),p.userAccountId(),com.edu360.api.time.SqlTime.nowUtc(),p.tenantId(),institution,report);
         if(n==0) n=jdbc.update("update app.community_comment_report set status=?,outcome_reason=?,resolved_by_user_id=?,resolved_at=? where tenant_id=? and institution_id=? and community_comment_report_id=? and status='OPEN'",
-                decision,reason.trim(),p.userAccountId(),Instant.now(),p.tenantId(),institution,report);
+                decision,reason.trim(),p.userAccountId(),com.edu360.api.time.SqlTime.nowUtc(),p.tenantId(),institution,report);
         if(n==0) throw new ResourceNotFoundException("The report outcome was not saved because the report is closed or outside your institution. Next: refresh the moderation queue. Contact your institution Admin if it should remain open.");
     }
 
@@ -428,7 +427,7 @@ public class CommunityService {
         permissions.authorize(p,"COMMUNITY_POST_APPROVE",RbacScope.institution(institution),RbacTarget.of(author));
         if(reason==null||reason.isBlank()) throw new IllegalArgumentException("The post was not rejected because a reason is required. Next: enter the moderation decision reason and retry. Contact your institution Admin if you lack post-approval access.");
         int n=jdbc.update("update app.community_post set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_post_id=? and status='PUBLISHED' and author_user_id<>?",
-                p.userAccountId(),Instant.now(),reason.trim(),p.userAccountId(),p.tenantId(),institution,post,p.userAccountId());
+                p.userAccountId(),com.edu360.api.time.SqlTime.nowUtc(),reason.trim(),p.userAccountId(),p.tenantId(),institution,post,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("The post was not rejected because it is no longer published or your account lacks post-approval authority. Next: refresh the moderation queue and retry if it remains eligible. Contact your institution Admin if access is incorrect.");
     }
 
@@ -518,7 +517,7 @@ public class CommunityService {
         authorize(p,institution,"EVENT_RSVP",event);
         if(!canSeeEvent(p,institution,event)) throw new ResourceNotFoundException("The event is not available to your audience. Next: choose an event in your permitted calendar. Contact your institution Admin if the event should be visible.");
         int n=jdbc.update("update app.event_rsvp set status='CANCELLED',waitlist_position=NULL,cancelled_at=?,updated_at=?,updated_by=? where tenant_id=? and institution_id=? and community_event_id=? and user_id=? and status in('CONFIRMED','WAITLISTED')",
-                Instant.now(),Instant.now(),p.userAccountId(),p.tenantId(),institution,event,p.userAccountId());
+                com.edu360.api.time.SqlTime.nowUtc(),com.edu360.api.time.SqlTime.nowUtc(),p.userAccountId(),p.tenantId(),institution,event,p.userAccountId());
         if(n==0) throw new ResourceNotFoundException("Your registration was not cancelled because no active RSVP was found. Next: refresh the event details and check your registration status. Contact your institution Admin if it is still shown as active.");
         if(messages!=null) messages.enqueue(p.tenantId(),institution,event,"WAITLIST_PROMOTED",p.userAccountId());
     }
@@ -622,7 +621,7 @@ public class CommunityService {
     public void completeEvent(RbacPrincipal p,UUID institution,UUID event){
         authorizeEventManager(p,institution,event);
         int n=jdbc.update("update app.event set status='COMPLETED',completed_at=?,updated_by=?,row_version=row_version+1 where tenant_id=? and institution_id=? and community_event_id=? and status='APPROVED' and ends_at<=?",
-                Instant.now(),p.userAccountId(),p.tenantId(),institution,event,Instant.now());
+                com.edu360.api.time.SqlTime.nowUtc(),p.userAccountId(),p.tenantId(),institution,event,com.edu360.api.time.SqlTime.nowUtc());
         if(n==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_NOT_ENDED","The event was not marked complete because its scheduled end time has not passed. Next: wait until the event ends and retry. Contact your institution Admin if the schedule is incorrect.");
     }
 

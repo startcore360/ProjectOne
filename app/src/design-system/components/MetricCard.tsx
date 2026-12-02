@@ -157,7 +157,8 @@ export const MetricCard = memo(function MetricCard({
     if (clean) numericVal = parseFloat(clean);
   }
 
-  const sparklineData = sparkline ?? (showSparkline ? getDeterministicSeries(label, numericVal) : null);
+  // Only real history is drawn. A made-up series would show trends that never happened.
+  const sparklineData = showSparkline ? (sparkline ?? null) : null;
 
   let autoTrendPct: number | null = null;
   if (!trend && numericVal > 0 && sparklineData && sparklineData.length >= 2) {

@@ -85,7 +85,7 @@ describe("C13 staff attendance screens", () => {
     vi.mocked(api.post).mockResolvedValue({ data: { correctionRequestId: "internal-only" } } as never);
     renderAt("/institutions/:institutionId/check-in", <StaffAttendanceCheckInPage />);
     fireEvent.change(screen.getByLabelText("Correct check-in time"), { target: { value: "08:15" } });
-    fireEvent.change(screen.getByLabelText("Reason for correction"), { target: { value: "The mobile network was unavailable during check-in." } });
+    fireEvent.change(screen.getByLabelText(/Reason for correction/), { target: { value: "The mobile network was unavailable during check-in." } });
     fireEvent.click(screen.getByRole("button", { name: "Submit correction request" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       "/api/tenants/tenant-1/me/attendance-corrections",
@@ -98,7 +98,7 @@ describe("C13 staff attendance screens", () => {
     vi.mocked(api.get).mockRejectedValue({
       isAxiosError: true, response: { status: 403, data: { message: "Access denied" } },
     });
-    renderAt("/institution-1/register", <StaffAttendanceRegisterPage />);
+    renderAt("/institutions/:institutionId/register", <StaffAttendanceRegisterPage />);
     await waitFor(() => expect(screen.getByText("You can't do this")).toBeInTheDocument());
   });
 
@@ -121,7 +121,7 @@ describe("C13 staff attendance screens", () => {
       shiftStart: "08:00", shiftEnd: "16:00", timezone: "Asia/Kolkata",
     } } as never);
     renderAt("/institutions/:institutionId/rules", <StaffAttendanceRulesPage />);
-    await screen.findByDisplayValue("Asia/Kolkata");
+    expect((await screen.findAllByDisplayValue("Asia/Kolkata")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Save attendance rules" }));
     await waitFor(() => expect(api.put).toHaveBeenCalled());
     expect(await screen.findByText("Attendance rules saved.")).toBeInTheDocument();

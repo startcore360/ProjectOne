@@ -65,6 +65,8 @@ export type StaffProfilePayload = {
   fullName: string;
   officialEmail?: string;
   initialRoleCode?: string;
+  /** Institution the new staff member belongs to; needed when the signed-in admin is tenant-wide. */
+  institutionId?: string;
   dateOfBirth?: string;
   personalEmail?: string;
   personalMobile?: string;

@@ -51,6 +51,10 @@ public class RoleAssignmentService {
     private final UserRoleAssignmentRepository userRoleAssignmentRepository;
     private final RoleDefinitionRepository roleDefinitionRepository;
     private final RoleActionRepository roleActionRepository;
+    /** Posts that may hold a TENANT-scope assignment (owner decision 2026-12-02). */
+    static final java.util.Set<String> TENANT_WIDE_ROLE_CODES = java.util.Set.of(
+            "MANAGEMENT", "UNIVERSITY_ADMIN", "VICE_CHANCELLOR", "GOVERNING_BODY_APPROVER", "FINANCE_DIRECTOR");
+
     private final StandardRoleRepository standardRoleRepository;
     private final StandardRoleActionRepository standardRoleActionRepository;
     private final UserAccountRepository userAccountRepository;
@@ -129,6 +133,17 @@ public class RoleAssignmentService {
                     || "COLLEGE_ADMIN".equals(roleDefinition.getRoleCode()))) {
             throw new BusinessRuleViolationException(
                     "ADMIN_ROLE_REQUIRES_INSTITUTION",
+                    roleDefinition.getRoleName() + " is assigned to one institution, not the whole tenant.");
+        }
+
+        // 4a-2. R-9: school and college roles (teachers, accountants, librarians, ...) always belong to one
+        // institution. Only the tenant-wide posts below may hold a TENANT-scope assignment. University and
+        // tenant-level roles keep the scope they have today.
+        if (request.scopeType() == ScopeType.TENANT
+                && (roleDefinition.getRoleLevel() == RoleLevel.SCHOOL || roleDefinition.getRoleLevel() == RoleLevel.COLLEGE)
+                && !TENANT_WIDE_ROLE_CODES.contains(roleDefinition.getRoleCode())) {
+            throw new BusinessRuleViolationException(
+                    "INSTITUTION_SCOPE_REQUIRED",
                     roleDefinition.getRoleName() + " is assigned to one institution, not the whole tenant.");
         }
 

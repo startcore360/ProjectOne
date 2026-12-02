@@ -28,7 +28,7 @@ class DailyModulesC14ContractIT {
         assertRls("attendance_correction_request");
         assertRls("attendance_correction");
         String view=jdbc.queryForObject("SELECT pg_get_viewdef('app.v_attendance_percentage'::regclass,true)",String.class);
-        assertThat(view).containsIgnoringCase("attendance_correction","applied_at","approved");
+        assertThat(view).containsIgnoringCase("attendance_correction").containsIgnoringCase("applied_at").containsIgnoringCase("approved");
         assertAction("ATTENDANCE_CORRECTION_REQUEST");
         assertAction("ATTENDANCE_CORRECTION_APPROVE");
         assertProcess("ATTENDANCE_CORRECTION_SCHOOL");

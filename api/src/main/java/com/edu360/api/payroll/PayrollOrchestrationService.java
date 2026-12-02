@@ -8,6 +8,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -281,7 +282,7 @@ public class PayrollOrchestrationService {
                     rs.getBigDecimal("earnings"), rs.getBigDecimal("deductions"),
                     rs.getBigDecimal("loss_of_pay_amount"), rs.getBigDecimal("gross_amount"),
                     rs.getBigDecimal("net_amount"), rs.getString("calculation_note"), rs.getBoolean("is_run_creator_payee"),
-                    rs.getBoolean("is_current_viewer_payee")),
+                    rs.getBoolean("is_current_viewer_payee"), List.of()),
                 viewerId, tenantId, runId).stream().map(line -> {
                     List<PayrollAdjustmentView> adjustments = jdbc.query("""
                             SELECT adjustment_kind,amount,reason FROM app.payroll_adjustment

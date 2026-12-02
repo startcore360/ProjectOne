@@ -79,13 +79,13 @@ public class IdCardRenderer {
                 int photoW=landscape?104:132;
                 int photoH=landscape?116:148;
                 if(card.photoDataUri()!=null && card.photoDataUri().startsWith("data:image/")) {
-                    svg.append("<image href=\\"").append(card.photoDataUri()).append("\\" x=\\"")
-                        .append(photoX).append("\\" y=\\"").append(photoY).append("\\" width=\\"")
-                        .append(photoW).append("\\" height=\\"").append(photoH).append("\\" preserveAspectRatio=\\"xMidYMid slice\\"/>");
+                    svg.append("<image href=\"").append(card.photoDataUri()).append("\" x=\"")
+                        .append(photoX).append("\" y=\"").append(photoY).append("\" width=\"")
+                        .append(photoW).append("\" height=\"").append(photoH).append("\" preserveAspectRatio=\"xMidYMid slice\"/>");
                 } else {
-                    svg.append("<rect x=\\"").append(photoX).append("\\" y=\\"").append(photoY)
-                        .append("\\" width=\\"").append(photoW).append("\\" height=\\"").append(photoH)
-                        .append("\\" rx=\\"10\\" fill=\\"#e2e8f0\\" stroke=\\"#94a3b8\\"/>");
+                    svg.append("<rect x=\"").append(photoX).append("\" y=\"").append(photoY)
+                        .append("\" width=\"").append(photoW).append("\" height=\"").append(photoH)
+                        .append("\" rx=\"10\" fill=\"#e2e8f0\" stroke=\"#94a3b8\"/>");
                     svg.append(text(photoX+photoW/2-30,photoY+photoH/2+5,14,"#475569",true,"PHOTO"));
                 }
             }
@@ -159,11 +159,11 @@ public class IdCardRenderer {
                                 PDImageXObject photo=PDImageXObject.createFromByteArray(document,photoBytes,"profile-photo");
                                 stream.drawImage(photo,photoX,photoY,photoW,photoH);
                             } catch(Exception ignored) {
-                                stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                                stream.setNonStrokingColor(226 / 255f, 232 / 255f, 240 / 255f);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
                                 drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
                             }
                         } else {
-                            stream.setNonStrokingColor(226,232,240);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
+                            stream.setNonStrokingColor(226 / 255f, 232 / 255f, 240 / 255f);stream.addRect(photoX,photoY,photoW,photoH);stream.fill();
                             drawText(stream,"PHOTO",photoX+22,photoY+55,12,false,71,85,105);
                         }
                     }

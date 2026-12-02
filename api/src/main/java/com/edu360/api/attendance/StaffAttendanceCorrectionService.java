@@ -121,22 +121,22 @@ public class StaffAttendanceCorrectionService {
         String process = institution.getInstitutionType() != null
                 && institution.getInstitutionType().toUpperCase(java.util.Locale.ROOT).contains("SCHOOL")
                     ? PROCESS_SCHOOL : PROCESS_COLLEGE;
+        approvalRequests.saveAndFlush(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, approvalId))
+                .institutionId(institutionId).processCode(process).subjectType(SUBJECT).subjectId(correctionId)
+                .requestedByUserId(requester).requesterActiveRole(activeRole)
+                .status(route.isPresent() ? "PENDING" : "BLOCKED").currentStepNo((short)1)
+                .createdBy(requester).updatedBy(requester).build());
+        route.ifPresent(spec -> approvalSteps.saveAndFlush(ApprovalStep.builder()
+                .id(new ApprovalStepId(tenantId, UUID.randomUUID())).approvalRequestId(approvalId)
+                .stepNo((short)1).approverRoleCode(spec.roleCode()).approverUserId(spec.userId())
+                .decision("PENDING").createdBy(requester).updatedBy(requester).build()));
         jdbc.update("""
             INSERT INTO app.staff_attendance_correction_request
               (tenant_id,correction_request_id,institution_id,staff_user_id,attendance_date,
                requested_check_in_at,requested_check_out_at,reason,approval_request_id,requested_by)
             VALUES (?,?,?,?,?,?,?,?,?,?)
             """, tenantId, correctionId, institutionId, requester, request.attendanceDate(),
-                request.checkInAt(), request.checkOutAt(), request.reason().trim(), approvalId, requester);
-        approvalRequests.save(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId, approvalId))
-                .institutionId(institutionId).processCode(process).subjectType(SUBJECT).subjectId(correctionId)
-                .requestedByUserId(requester).requesterActiveRole(activeRole)
-                .status(route.isPresent() ? "PENDING" : "BLOCKED").currentStepNo((short)1)
-                .createdBy(requester).updatedBy(requester).build());
-        route.ifPresent(spec -> approvalSteps.save(ApprovalStep.builder()
-                .id(new ApprovalStepId(tenantId, UUID.randomUUID())).approvalRequestId(approvalId)
-                .stepNo((short)1).approverRoleCode(spec.roleCode()).approverUserId(spec.userId())
-                .decision("PENDING").createdBy(requester).updatedBy(requester).build()));
+                com.edu360.api.time.SqlTime.utc(request.checkInAt()), com.edu360.api.time.SqlTime.utc(request.checkOutAt()), request.reason().trim(), approvalId, requester);
         return new CorrectionCreated(correctionId, approvalId, route.isPresent() ? "PENDING" : "BLOCKED");
     }
 

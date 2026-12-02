@@ -24,8 +24,8 @@ class ExportManifestDriftTest {
 
     private static final Pattern APP_TABLE = Pattern.compile(
             "(?im)^\\s*CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?app\\.([a-z0-9_]+)");
-    /** Forward migrations: NN_name.sql. Rollbacks (NNr_) and tests (NNt_) never match. */
-    private static final Pattern FORWARD_SQL = Pattern.compile("\\d{2}_[A-Za-z0-9_]+\\.sql");
+    /** Forward migrations: NN_name.sql or NNN_name.sql. Rollbacks (NNr_) and tests (NNt_) never match. */
+    private static final Pattern FORWARD_SQL = Pattern.compile("\\d{2,3}_[A-Za-z0-9_]+\\.sql");
 
     @Test
     void everyAppTableIsExportedOrExcludedExactlyOnce() throws IOException {

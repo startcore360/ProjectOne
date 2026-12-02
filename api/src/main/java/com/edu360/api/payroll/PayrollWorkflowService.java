@@ -56,7 +56,7 @@ public class PayrollWorkflowService {
         String activeRole = activeRole();
         String approverRole = approverRole(tenantId, institutionId, run.institutionType(), activeRole);
         UUID approvalId = UUID.randomUUID();
-        Instant now = Instant.now();
+        java.time.OffsetDateTime now = com.edu360.api.time.SqlTime.nowUtc();
         jdbc.update("""
                 INSERT INTO app.approval_request
                   (tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,
@@ -178,7 +178,7 @@ public class PayrollWorkflowService {
         String activeRole = activeRole();
         String approverRole = approverRole(tenantId, institutionId, run.institutionType(), activeRole);
         UUID unlockId = UUID.randomUUID(), approvalId = UUID.randomUUID();
-        Instant now = Instant.now();
+        java.time.OffsetDateTime now = com.edu360.api.time.SqlTime.nowUtc();
         jdbc.update("""
                 INSERT INTO app.approval_request
                   (tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,

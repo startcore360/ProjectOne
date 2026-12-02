@@ -89,7 +89,7 @@ Production configuration currently defaults to `.edu360.com` **only as a clearly
 
 ## P5. CORS
 
-With P2 and P3 the app and API share an address, so browsers don't apply CORS and production needs no pattern. Leave `app.cors.allowed-origin-patterns` blank in production, as `SecurityConfig` expects. Set `CORS_ALLOWED_ORIGIN` to the real platform address, so the `localhost:5173` default never applies.
+With P2 and P3 the app and API share an address, so browsers don't apply CORS and production needs no pattern. Leave `app.cors.allowed-origin-patterns` blank in production, as `SecurityConfig` expects. Set `CORS_ALLOWED_ORIGIN` to the real platform address, so the `localhost:5273` default never applies.
 
 If the API must ever move to a separate address, come back and decide this again. A wildcard origin is a security decision, so it needs review.
 
@@ -101,6 +101,26 @@ Reserved subdomains are already rejected by `TenantManagementService`. The curre
 
 `KeycloakAdminClient.provisionRealm` now reads `properties.getFrontendRedirectUris()`. The property keeps the three existing HTTP development redirects by default and is configurable through `KEYCLOAK_FRONTEND_REDIRECT_URIS`.
 
+```java
+"redirectUris", List.of(
+        "http://*.edu360.localhost:5273/*",
+        "http://*.edu360.local:5273/*",
+        "http://localhost:5273/*")
+```
+
+Make it configuration:
+
+```java
+// In KeycloakProperties, with the dev value in application-dev.properties:
+// app.keycloak.frontend-redirect-uris=http://*.edu360.localhost:5273/*,http://*.edu360.local:5273/*,http://localhost:5273/*
+// and in application-prod.properties:
+// app.keycloak.frontend-redirect-uris=${KEYCLOAK_FRONTEND_REDIRECT_URIS}
+private List<String> frontendRedirectUris = List.of();
+
+"redirectUris", properties.getFrontendRedirectUris()
+```
+
+Also confirm that existing realms get corrected, not only new ones, and that `KEYCLOAK_BASE_URL` produces the same issuer as the tokens' `iss` claim. `TenantIssuerAuthenticationManagerResolver` rebuilds the issuer from it, so a mismatch rejects every token.
 Production currently uses `https://*.edu360.com/*` as a **placeholder default only**. Replace it with the approved domain and HTTPS redirect URIs before deployment. This change affects newly provisioned realms; existing realms still need a one-time redirect-URI reconciliation. Also confirm that `KEYCLOAK_BASE_URL` produces the same issuer as tokens' `iss` claim.
 
 ## P8. Tenant address on screen
@@ -164,7 +184,7 @@ Check all of these on a real staging environment that matches production:
 
 ## Local development (already working)
 
-- **Addresses:** use `<subdomain>.edu360.localhost:5173`. Browsers send every `*.localhost` name to `127.0.0.1` by themselves, which is the local copy of P1's wildcard DNS. A new tenant opens straight away, with no hosts file and no Administrator step.
+- **Addresses:** use `<subdomain>.edu360.localhost:5273`. Browsers send every `*.localhost` name to `127.0.0.1` by themselves, which is the local copy of P1's wildcard DNS. A new tenant opens straight away, with no hosts file and no Administrator step.
 - **Frontend:** `app/vite.config.ts` allows every `.edu360.localhost`, `.edu360.local` and `.duckdns.org` address.
 - **Older `.edu360.local` style:** still works, but each tenant needs a hosts-file line from `.\docker\dev-hosts-setup.ps1` (as Administrator), because the hosts file doesn't support wildcards.
 

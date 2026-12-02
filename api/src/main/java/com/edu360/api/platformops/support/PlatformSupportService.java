@@ -24,6 +24,7 @@ import com.edu360.api.platformops.support.dto.CreateSupportTicketRequest;
 import com.edu360.api.platformops.support.dto.GrantSupportAccessRequest;
 import com.edu360.api.platformops.support.dto.SupportAccessGrantResponse;
 import com.edu360.api.platformops.support.dto.SupportTicketResponse;
+import com.edu360.api.platformops.support.dto.SupportTicketCommentResponse;
 import com.edu360.api.platformops.support.dto.UpdateSupportTicketRequest;
 import com.edu360.api.platformops.support.dto.EscalateSupportTicketRequest;
 import com.edu360.api.selfservice.InAppNotifier;
@@ -40,6 +41,7 @@ public class PlatformSupportService {
     private SupportSessionService supportSessionService;
     private PlatformNotificationService platformNotificationService;
     private PlatformUserRepository platformUserRepository;
+    private SupportTicketCommentRepository commentRepository;
 
     @org.springframework.beans.factory.annotation.Autowired
     public PlatformSupportService(
@@ -67,6 +69,59 @@ public class PlatformSupportService {
                                                     PlatformUserRepository platformUserRepository) {
         this.platformNotificationService = platformNotificationService;
         this.platformUserRepository = platformUserRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCommentRepository(SupportTicketCommentRepository commentRepository) {
+        this.commentRepository = commentRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportTicketCommentResponse> listComments(UUID ticketId) {
+        requireCommentRepository();
+        if (!ticketRepository.existsById(ticketId)) {
+            throw new ResourceNotFoundException("Support ticket not found: " + ticketId);
+        }
+        return commentRepository.findBySupportTicketIdOrderByCreatedAtAsc(ticketId).stream()
+                .map(SupportTicketCommentResponse::fromEntity).toList();
+    }
+
+    @Transactional
+    public SupportTicketCommentResponse addComment(UUID ticketId, String rawBody, PlatformPrincipal principal) {
+        requireCommentRepository();
+        String body = rawBody == null ? "" : rawBody.trim();
+        if (body.isEmpty() || body.length() > 5000) {
+            throw new IllegalArgumentException("A reply must be between 1 and 5000 characters.");
+        }
+        if (!ticketRepository.existsById(ticketId)) {
+            throw new ResourceNotFoundException("Support ticket not found: " + ticketId);
+        }
+        String authorName = principal.email();
+        if (platformUserRepository != null) {
+            authorName = platformUserRepository.findById(principal.platformUserId())
+                    .map(PlatformUser::getFullName)
+                    .filter(n -> n != null && !n.isBlank())
+                    .orElse(principal.email());
+        }
+        if (authorName == null || authorName.isBlank()) authorName = "Platform staff";
+        if (authorName.length() > 150) authorName = authorName.substring(0, 150);
+        SupportTicketComment saved = commentRepository.save(SupportTicketComment.builder()
+                .supportTicketCommentId(UUID.randomUUID())
+                .supportTicketId(ticketId)
+                .authorPlatformUserId(principal.platformUserId())
+                .authorName(authorName)
+                .body(body)
+                .createdAt(Instant.now())
+                .build());
+        platformAuditWriter.record(principal, "SUPPORT_TICKET_COMMENT_ADDED", "SUPPORT_TICKET_MANAGE",
+                "SUPPORT_TICKET", ticketId);
+        return SupportTicketCommentResponse.fromEntity(saved);
+    }
+
+    private void requireCommentRepository() {
+        if (commentRepository == null) {
+            throw new IllegalStateException("Support ticket replies are unavailable.");
+        }
     }
 
     @Transactional
@@ -121,11 +176,16 @@ public class PlatformSupportService {
             }
             if (("RESOLVED".equals(req.status()) || "CLOSED".equals(req.status()))
                     && (req.resolutionNote() == null || req.resolutionNote().isBlank())) {
-                throw new BusinessRuleViolationException("Rule ck_support_ticket_r1: resolution_note is required when status is RESOLVED or CLOSED.");
+                throw new BusinessRuleViolationException("CLOSED".equals(req.status())
+                        ? "Closing remark is required."
+                        : "Resolution remark is required.");
             }
             ticket.setStatus(req.status());
             if ("CLOSED".equals(req.status())) {
                 ticket.setClosedAt(Instant.now());
+            } else if ("CLOSED".equals(previousStatus)) {
+                // Reopening a closed ticket: it is no longer closed.
+                ticket.setClosedAt(null);
             }
         }
 
@@ -302,6 +362,39 @@ public class PlatformSupportService {
                 ? ticketRepository.findByTenantIdOrderByCreatedAtDesc(tenantId)
                 : ticketRepository.findAllPrioritizedByPriorityThenAge();
         return list.stream().map(SupportTicketResponse::fromEntity).toList();
+    }
+
+    /** Active platform staff a ticket can be assigned to. */
+    @Transactional(readOnly = true)
+    public List<com.edu360.api.platformops.support.dto.SupportAssigneeResponse> listAssignees() {
+        if (platformUserRepository == null) return List.of();
+        return platformUserRepository.findAll().stream()
+                .filter(u -> u.getStatus() == PlatformUserStatus.ACTIVE)
+                .map(u -> new com.edu360.api.platformops.support.dto.SupportAssigneeResponse(
+                        u.getPlatformUserId(), u.getFullName(),
+                        u.getPlatformRole() == null ? null : u.getPlatformRole().name()))
+                .toList();
+    }
+
+    /** Platform side ends an active support access grant (and any open session on it). */
+    @Transactional
+    public SupportAccessGrantResponse withdrawGrantByPlatform(UUID grantId, PlatformPrincipal principal) {
+        SupportAccessGrant grant = grantRepository.findById(grantId)
+                .orElseThrow(() -> new ResourceNotFoundException("Support access grant not found: " + grantId));
+        if (grant.getWithdrawnAt() != null) {
+            throw new BusinessRuleViolationException("Support access grant is already withdrawn.");
+        }
+        Instant now = Instant.now();
+        grant.setWithdrawnAt(now);
+        grant.setUpdatedAt(now);
+        grant.setUpdatedBy(principal.platformUserId());
+        SupportAccessGrant saved = grantRepository.save(grant);
+        if (supportSessionService != null) {
+            supportSessionService.endForGrant(grantId);
+        }
+        platformAuditWriter.record(principal, "SUPPORT_ACCESS_GRANT_WITHDRAWN", "SUPPORT_ACCESS_USE",
+                "SUPPORT_ACCESS_GRANT", grantId);
+        return SupportAccessGrantResponse.fromEntity(saved);
     }
 
     @Transactional(readOnly = true)

@@ -31,16 +31,14 @@ export default function RoleDashboardPage() {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("All");
   const role = roleDashboardByCode(roleCode);
-  const filtered = useMemo(
-    () =>
-      roleDashboardCatalog.filter(
-        (item) =>
-          (level === "All" || item.level === level) &&
-          (item.name.toLowerCase().includes(query.toLowerCase()) ||
-            item.code.toLowerCase().includes(query.toLowerCase()))
-      ),
-    [query, level]
-  );
+  const filtered = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return roleDashboardCatalog.filter(
+      (item) =>
+        (level === "All" || item.level === level) &&
+        (item.name.toLowerCase().includes(search) || item.code.toLowerCase().includes(search))
+    );
+  }, [query, level]);
 
   if (roleCode && !role) {
     return (
@@ -56,7 +54,7 @@ export default function RoleDashboardPage() {
       <section className="role-preview-page">
         <header className="role-preview-heading">
           <div>
-            <p className="app-eyebrow">EDU 360 · V4.0 ROLE CATALOGUE</p>
+            <p className="app-eyebrow">All EDU 360 Roles</p>
             <h1>Dashboard experiences for every role.</h1>
             <p>
               71 source-defined roles, organised into consistent dashboard families. Each role has its own
@@ -78,6 +76,7 @@ export default function RoleDashboardPage() {
             <RoleCard key={item.code} role={item} />
           ))}
         </div>
+        {filtered.length === 0 && <p className="role-preview-empty">No matches</p>}
         <p className="role-preview-footnote">
           Design preview only. Standard-role templates are not active assignments and do not grant access. Live
           permissions remain enforced by the server for the signed-in role, scope and record state.
@@ -95,7 +94,7 @@ export default function RoleDashboardPage() {
             All roles <Icon name="more" size={15} />
           </Link>
         </div>
-        <StudentDashboard name="Student" />
+        <StudentDashboard name="Student" tenantId="" />
       </section>
     );
   }

@@ -156,7 +156,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             String role= "SCHOOL".equalsIgnoreCase(jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",String.class,tenantId,institutionId))
                     ? "Principal" : "Principal";
             Instant now=Instant.now();
-            approvalRequests.save(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
+            approvalRequests.saveAndFlush(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
                     .processCode("ATTENDANCE_BULK_UPLOAD_ADMIN").subjectType("ATTENDANCE_BULK_UPLOAD").subjectId(uploadId)
                     .requestedByUserId(actor.userAccountId()).requesterActiveRole(activeRole).status("PENDING")
                     .currentStepNo((short)1).createdAt(now).createdBy(actor.userAccountId()).updatedAt(now)

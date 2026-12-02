@@ -46,6 +46,11 @@ class UserBulkUploadFileScanTest {
     @Mock private FileScanner fileScanner;
     @InjectMocks private UserBulkUploadService service;
 
+    @org.junit.jupiter.api.BeforeEach
+    void injectScanner() {
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "fileScanner", fileScanner);
+    }
+
     @Test
     void scannerUnavailableStopsImportBeforeStorageOrProcessing() {
         UUID tenantId = UUID.randomUUID();

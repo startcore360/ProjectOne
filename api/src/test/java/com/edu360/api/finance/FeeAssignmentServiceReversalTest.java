@@ -25,6 +25,9 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 class FeeAssignmentServiceReversalTest {
+    // Map.of allows only 10 pairs; the source ledger row has 11 fields.
+    private static Map<String,Object> m(Object... kv){ Map<String,Object> r=new java.util.LinkedHashMap<>(); for(int i=0;i<kv.length;i+=2) r.put((String)kv[i],kv[i+1]); return r; }
+
     @Test
     void repeatedSourceReversalPostsOnlyOneLedgerEntry() {
         NamedParameterJdbcTemplate jdbc = mock(NamedParameterJdbcTemplate.class);
@@ -52,13 +55,13 @@ class FeeAssignmentServiceReversalTest {
                     String sql = invocation.getArgument(0);
                     if (sql.contains("SELECT le.ledger_entry_id")) {
                         String status = sourceChecks.incrementAndGet() == 1 ? "UNPAID" : "CANCELLED";
-                        return Map.of("ledgerId", sourceLedger, "institutionId", institution,
+                        return m("ledgerId", sourceLedger, "institutionId", institution,
                                 "accountId", account, "sessionId", session,
                                 "amount", new BigDecimal("25.00"), "currency", "INR",
                                 "feeHeadId", feeHead, "installmentId", installment, "direction", "DEBIT",
                                 "installmentStatus", status, "paidAmount", new BigDecimal("0.00"));
                     }
-                    if (sql.contains("SELECT narrative")) {
+                    if (sql.contains("entry_type='REVERSAL' AND reverses_entry_id")) {
                         return priorChecks.incrementAndGet() == 1 ? null : Map.of("ledgerId", reversalLedgerId);
                     }
                     throw new AssertionError("Unexpected C8 reversal query");

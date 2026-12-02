@@ -1,5 +1,6 @@
 package com.edu360.api.attendance.staffcheckin;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,10 +10,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.edu360.api.attendance.staffcheckin.dto.CheckInInboxItemResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInReviewDecisionRequest;
+import com.edu360.api.attendance.staffcheckin.dto.CheckInReviewHistoryResponse;
 import com.edu360.api.attendance.staffcheckin.dto.CheckInStatusResponse;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
@@ -40,6 +43,17 @@ public class StaffCheckInReviewController {
             Authentication authentication) {
         TenantPrincipal principal = extractPrincipal(authentication, tenantId);
         return ResponseEntity.ok(service.pendingForApprover(tenantId, principal));
+    }
+
+    @GetMapping({"/v1/tenants/{tenantId}/attendance-checkins/reviewed", "/api/tenants/{tenantId}/attendance-checkins/reviewed"})
+    @Operation(summary = "List decided check-ins the current reviewer decided or may see (newest first, cursor paged)")
+    public ResponseEntity<CheckInReviewHistoryResponse> reviewed(
+            @PathVariable UUID tenantId,
+            @RequestParam(required = false) Instant before,
+            @RequestParam(required = false) Integer limit,
+            Authentication authentication) {
+        TenantPrincipal principal = extractPrincipal(authentication, tenantId);
+        return ResponseEntity.ok(service.reviewedHistory(tenantId, principal, before, limit));
     }
 
     @PostMapping({"/v1/tenants/{tenantId}/attendance-checkins/{checkinId}/approve",
