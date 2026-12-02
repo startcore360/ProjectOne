@@ -36,6 +36,6 @@ class PromotionPreviewServiceSavedPreviewTest {
         assertTrue(response.sections().isEmpty());
         verify(items).existsByIdTenantIdAndPromotionRunId(tenant,runId);
         verify(items,never()).deleteByIdTenantIdAndPromotionRunId(tenant,runId);
-        verify(jdbc).query(contains("FROM app.promotion_run_item"),any(RowMapper.class),any(Object[].class));
+        verify(jdbc).query(contains("JOIN app.promotion_run_item"),any(RowMapper.class),any(Object[].class));
     }
 }

@@ -122,6 +122,14 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
+    @GetMapping("/sign-in-status")
+    @Operation(summary = "Before sign-in: is this address open, a suspended school, or unknown (from the Host header)")
+    public ResponseEntity<Map<String, String>> signInStatus(HttpServletRequest httpRequest) {
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .body(Map.of("status", authService.signInStatus(httpRequest)));
+    }
+
     @PostMapping("/refresh")
     @Operation(summary = "Exchange a refresh token for a new access token")
     public ResponseEntity<AuthTokenResponse> refresh(@Valid @RequestBody RefreshRequest request,

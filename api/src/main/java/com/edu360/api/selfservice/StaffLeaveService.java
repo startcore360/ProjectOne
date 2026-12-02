@@ -457,7 +457,7 @@ public class StaffLeaveService {
                 .status(blocked ? "BLOCKED" : "PENDING")
                 .currentStepNo((short) 1)
                 .createdBy(userId).updatedBy(userId).build();
-        approvalRequests.save(approval);
+        approvalRequests.saveAndFlush(approval);
         if (!blocked) {
             short stepNo = 1;
             for (StepSpec spec : steps) {

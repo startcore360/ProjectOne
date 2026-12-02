@@ -64,7 +64,7 @@ describe("BillingManagerDashboard tile states", () => {
     renderDashboard();
 
     await waitFor(() => expect(screen.getByText("Invoices overdue")).toBeInTheDocument());
-    expect(screen.getByText("INR 1,25,000")).toBeInTheDocument();
+    expect(screen.getByText("₹1,25,000")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getAllByText("1")).toHaveLength(3);
     expect(ops.listInvoices).toHaveBeenCalledTimes(1);
@@ -78,7 +78,7 @@ describe("BillingManagerDashboard tile states", () => {
 
     await waitFor(() => expect(screen.getByText("Revenue this month")).toBeInTheDocument());
     expect(screen.getAllByText("0", { exact: true })).toHaveLength(4);
-    expect(screen.getByText("INR 0")).toBeInTheDocument();
+    expect(screen.getByText("₹0")).toBeInTheDocument();
   });
 
   it("shows errors independently for invoice and report sources", async () => {
@@ -100,7 +100,7 @@ describe("BillingManagerDashboard tile states", () => {
 
     await waitFor(() => expect(screen.getAllByText("Not available for this role")).toHaveLength(3));
     expect(screen.getAllByText("0", { exact: true })).toHaveLength(1);
-    expect(screen.getByText("INR 0")).toBeInTheDocument();
+    expect(screen.getByText("₹0")).toBeInTheDocument();
     expect(ops.listInvoices).not.toHaveBeenCalled();
     expect(ops.listOverdueInvoices).not.toHaveBeenCalled();
     expect(ops.getReport).toHaveBeenCalledTimes(1);

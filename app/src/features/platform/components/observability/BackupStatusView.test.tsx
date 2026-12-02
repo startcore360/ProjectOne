@@ -26,7 +26,7 @@ describe("BackupStatusView", () => {
     render(<BackupStatusView />);
 
     expect(await screen.findByText("Not connected to a real backup system.")).toBeInTheDocument();
-    expect(screen.getByText("No backup/PITR system writes status rows yet.")).toBeInTheDocument();
+    expect(screen.getByText(/not yet backed by live backup records/)).toBeInTheDocument();
     expect(screen.getByText("No backup status rows recorded yet.")).toBeInTheDocument();
   });
 });

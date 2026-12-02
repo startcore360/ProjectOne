@@ -110,7 +110,9 @@ public class SecurityConfig {
                         headers.frameOptions(fo -> fo.deny());
                     }
                 })
+                .exceptionHandling(eh -> eh.authenticationEntryPoint(new JsonAuthenticationEntryPoint()))
                 .oauth2ResourceServer(oauth2 -> oauth2
+                        .authenticationEntryPoint(new JsonAuthenticationEntryPoint())
                         .authenticationManagerResolver(
                                 new JwtIssuerAuthenticationManagerResolver(tenantIssuerAuthenticationManagerResolver)))
                 .addFilterBefore(supportSessionAuthenticationFilter, BearerTokenAuthenticationFilter.class)

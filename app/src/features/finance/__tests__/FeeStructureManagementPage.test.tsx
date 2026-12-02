@@ -46,17 +46,18 @@ describe("FeeStructureManagementPage", () => {
     const user = userEvent.setup();
     render(<FeeStructureManagementPage />);
     await screen.findByRole("option", { name: "Class 5" });
-    await user.selectOptions(screen.getByLabelText("Academic year"), "internal-year-id");
-    await user.selectOptions(screen.getByLabelText("Class"), "internal-class-id");
-    await user.selectOptions(screen.getByLabelText("Fee policy"), "internal-policy-id");
-    await user.selectOptions(screen.getByLabelText("Fee head"), "internal-head-id");
+    await user.selectOptions(screen.getByLabelText(/^Academic year/), "internal-year-id");
+    await user.selectOptions(screen.getByLabelText(/^Class/), "internal-class-id");
+    await user.selectOptions(screen.getByLabelText(/^Fee policy/), "internal-policy-id");
+    await user.selectOptions(screen.getByLabelText(/^Fee head/), "internal-head-id");
     await user.type(screen.getAllByLabelText("Amount")[0], "1000");
     await user.type(screen.getByLabelText("Due date"), "2026-06-01");
     await user.type(screen.getAllByLabelText("Amount")[1], "900");
     expect(screen.getByText("Installments must add up to the total.")).toBeInTheDocument();
     expect(screen.getByText("Running total")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Save draft structure" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Installments must add up to the total.");
+    const save = screen.getByRole("button", { name: "Save draft structure" });
+    expect(save).toBeDisabled();
+    await user.click(save);
     expect(mocks.post).not.toHaveBeenCalledWith("/tenants/tenant-123/fee-structures", expect.anything());
   });
 

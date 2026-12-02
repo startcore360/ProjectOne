@@ -11,7 +11,7 @@ describe("MessageComposerPage",()=>{
   it("shows composer and empty dispatch history",async()=>{
     render(<MessageComposerPage/>);
     expect(screen.getByText("Communications & Dispatch")).toBeInTheDocument();
-    expect(await screen.findByText("No dispatch attempts recorded for this institution.")).toBeInTheDocument();
+    expect(await screen.findByText(/No messages have been sent from this institution yet/)).toBeInTheDocument();
   });
   it("offers parent and staff group targeting with saved templates",async()=>{
     render(<MessageComposerPage/>);

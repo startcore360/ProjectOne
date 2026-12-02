@@ -146,7 +146,7 @@ public class StaffPayoutBankAccountService {
                  WHERE tenant_id=? AND institution_id=? AND staff_profile_id=?
                 """,Integer.class,tenantId,institutionId,staffProfileId);
         UUID revisionId=UUID.randomUUID(),approvalId=UUID.randomUUID();
-        Instant now=Instant.now();
+        java.time.OffsetDateTime now=com.edu360.api.time.SqlTime.nowUtc();
         LocalDate effectiveFrom=command.effectiveFrom()==null?LocalDate.now():command.effectiveFrom();
         BankAccountFieldEncryption.EncryptedValue encrypted = encryption.encrypt(command.accountNumber());
         jdbc.update("""

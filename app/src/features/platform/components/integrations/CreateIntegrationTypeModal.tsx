@@ -1,6 +1,13 @@
 import type { FormEvent } from "react";
 import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
 
+const BLANK_MESSAGE = "Enter a value. Spaces alone are not allowed.";
+
+// Spaces-only input is not a value: show an inline error, and the parent never sends it.
+function isBlankOnly(value: string): boolean {
+  return value.length > 0 && value.trim().length === 0;
+}
+
 export interface CreateIntegrationTypeDraft {
   integrationTypeCode: string;
   description: string;
@@ -44,6 +51,7 @@ export function CreateIntegrationTypeModal({
           value={createDraft.integrationTypeCode}
           onChange={(e) => setCreateDraft({ ...createDraft, integrationTypeCode: e.target.value })}
           placeholder="e.g. SMS_DLT"
+          error={isBlankOnly(createDraft.integrationTypeCode) ? BLANK_MESSAGE : undefined}
         />
         <TextField
           id="integration-description"
@@ -52,6 +60,7 @@ export function CreateIntegrationTypeModal({
           value={createDraft.description}
           onChange={(e) => setCreateDraft({ ...createDraft, description: e.target.value })}
           placeholder="What this integration type covers"
+          error={isBlankOnly(createDraft.description) ? BLANK_MESSAGE : undefined}
         />
         <TextField
           id="integration-providers"

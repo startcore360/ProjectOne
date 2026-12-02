@@ -190,7 +190,8 @@ foreach ($f in @("12d_v41_platform_role_templates.sql", "14_v41_audit_foundation
                  "106_v41_c16_communications_library_transport.sql", "107_v41_c16_certificates_grievances_discipline.sql",
                  "109_v41_c18_community_posts.sql", "110_v41_c18_community_events.sql", "111_v41_c19_engagement.sql",
                  "112_v41_file_purpose_reconcile.sql", "113_v41_staff_checkin_consent_and_retention.sql",
-                 "114_v41_daily_modules_gaps_2.sql")) {
+                 "114_v41_daily_modules_gaps_2.sql", "115_v41_platform_invoice_cancel_and_ticket_comments.sql",
+                 "116_v41_owner_post_grants.sql")) {
     Run-Sql $f
 }
 Write-Host "V4.1 migrations applied (including the term lock and permanent roll-down revocation engines)."

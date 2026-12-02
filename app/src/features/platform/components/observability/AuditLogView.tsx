@@ -14,7 +14,15 @@ import {
 import { ErrorState } from "../../../../components/feedback/ErrorState";
 import { formatTimestamp, titleCaseOutcome, readErrorMessage, type FetchStatus } from "../common/types";
 import api from "../../../../services/axios";
+import { describeAudit, entityLabel, plainPermission } from "./auditWording";
 import { platformTenantService, type TenantItem } from "../../api/platformTenantService";
+
+/** "TENANT_ACTIVATE" -> "Tenant activate": plain words instead of an uppercase code. */
+function plainAction(code: string | null | undefined): string {
+  if (!code) return "—";
+  const words = code.replaceAll("_", " ").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 export type AuditActor = {
   actorUserId: string;
@@ -105,8 +113,11 @@ export function AuditLogView() {
       ?.finally(() => { setActorsLoading(false); });
   };
 
+  // Load the actor list up front (and again when the school changes) so the dropdown is never empty.
   useEffect(() => {
     setActors([]);
+    loadActors();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftFilters.tenantId]);
 
   const params = useMemo(() => requestFilters(filters), [filters]);
@@ -131,6 +142,23 @@ export function AuditLogView() {
       });
     return () => { active = false; };
   }, [retryCount, page, params]);
+
+  // Names for the table, so people see "Asha Rao" and a school name instead of long IDs.
+  const [actorNames, setActorNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    api.get<AuditActor[]>("/platform/audit-logs/actors")
+      ?.then((res) => {
+        if (!active || !Array.isArray(res?.data)) return;
+        setActorNames(Object.fromEntries(res.data.map((a) => [a.actorUserId, a.displayName || a.email || ""])));
+      })
+      ?.catch(() => { /* names are a nicety; IDs still show */ });
+    return () => { active = false; };
+  }, []);
+  const tenantNames = useMemo(
+    () => Object.fromEntries(tenants.map((t) => [t.tenantId, t.tenantName])),
+    [tenants],
+  );
 
   const filtered = useMemo(
     () => events.filter((event) =>
@@ -183,7 +211,7 @@ export function AuditLogView() {
         title="Audit log"
         description="Review the actions taken on the platform. Narrow the list by institution, user, action, result or time period."
       />
-      <Panel title="Platform audit events" description="Only platform.audit_outbox is queried; tenant audit logs remain isolated.">
+      <Panel title="Platform audit events" description="Platform actions only. Each school's own audit log stays private to that school.">
         {status === "error" && (
           <ErrorState
             message={`Could not load audit events: ${errorMessage}`}
@@ -217,7 +245,6 @@ export function AuditLogView() {
               className="app-input"
               aria-label="Actor user ID"
               value={draftFilters.actorUserId}
-              onFocus={loadActors}
               onChange={(e) => updateDraft("actorUserId", e.target.value)}
             >
               <option value="">{actorsLoading ? "Loading actors…" : "All actors"}</option>
@@ -273,16 +300,15 @@ export function AuditLogView() {
                 <tr key={event.auditOutboxId}>
                   <td>{formatTimestamp(event.occurredAt)}</td>
                   <td>
-                    <strong>{event.actorKind}</strong>
-                    {event.actorUserId && <small className="app-cell-sub">{event.actorUserId}</small>}
+                    <strong>{(event.actorUserId && actorNames[event.actorUserId]) || plainAction(event.actorKind)}</strong>
+                    <small className="app-cell-sub">{plainAction(event.actorKind)}</small>
                   </td>
                   <td>
-                    <strong>{event.actionCode ?? event.operation}</strong>
-                    <small className="app-cell-sub">{event.operation}</small>
+                    <strong>{describeAudit(event.eventType, event.operation, event.entityType)}</strong>
                   </td>
                   <td>
-                    {event.entityType ?? "—"}
-                    {event.entityId && <small className="app-cell-sub">{event.entityId}</small>}
+                    {(event.entityType === "TENANT" && event.entityId && tenantNames[event.entityId]) || entityLabel(event.entityType) || "—"}
+                    {entityLabel(event.entityType) && <small className="app-cell-sub">{entityLabel(event.entityType)}</small>}
                   </td>
                   <td><StatusBadge value={titleCaseOutcome(event.outcome)} /></td>
                   <td><Button variant="secondary" size="sm" onClick={() => setSelectedEvent(event)}>Details</Button></td>
@@ -308,11 +334,13 @@ export function AuditLogView() {
       {selectedEvent && (
         <Modal isOpen onClose={() => setSelectedEvent(null)} title="Audit event details" kicker="Platform audit" size="lg">
           <dl className="app-detail-list">
-            <dt>Event type</dt><dd>{selectedEvent.eventType ?? "—"}</dd>
+            <dt>Action</dt><dd>{describeAudit(selectedEvent.eventType, selectedEvent.operation, selectedEvent.entityType)}</dd>
+            <dt>Permission used</dt><dd>{plainPermission(selectedEvent.actionCode)}</dd>
             <dt>Audit ID</dt><dd>{selectedEvent.auditOutboxId}</dd>
             <dt>Correlation ID</dt><dd>{selectedEvent.correlationId ?? "—"}</dd>
+            <dt>School</dt><dd>{(selectedEvent.tenantId && tenantNames[selectedEvent.tenantId]) || "—"}</dd>
             <dt>Tenant ID</dt><dd>{selectedEvent.tenantId ?? "—"}</dd>
-            <dt>Actor</dt><dd>{selectedEvent.actorUserId ?? selectedEvent.actorKind}</dd>
+            <dt>Actor</dt><dd>{(selectedEvent.actorUserId && actorNames[selectedEvent.actorUserId]) || selectedEvent.actorUserId || selectedEvent.actorKind}</dd>
           </dl>
           <h3>Payload</h3>
           <pre style={{ maxHeight: "22rem", overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>

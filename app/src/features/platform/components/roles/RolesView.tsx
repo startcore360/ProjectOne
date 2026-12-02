@@ -25,7 +25,14 @@ import {
 import { RoleEditorModal } from "./RoleEditorModal";
 import { StepInModal } from "./StepInModal";
 
-type PendingConfirm = { title: string; message: string; label: string; run: () => Promise<unknown> };
+type PendingConfirm = {
+  title: string;
+  message: string;
+  label: string;
+  run: () => Promise<unknown>;
+  // Only destructive actions (deactivate, archive) use the red style. Activate is not destructive.
+  tone?: "danger" | "primary";
+};
 const SPLIT_ACTIONS = { display: "flex", gap: "var(--space-2)", flexWrap: "wrap" } as const;
 
 export function RolesView() {
@@ -173,6 +180,7 @@ export function RolesView() {
                                   title: `Activate ${role.roleName}?`,
                                   message: "It can then be assigned, and anyone already holding it gets these permissions.",
                                   label: "Activate",
+                                  tone: "primary",
                                   run: () => platformRoleService.activateRole(role.platformRoleId),
                                 })
                               }
@@ -304,6 +312,7 @@ export function RolesView() {
         title={confirm?.title ?? ""}
         message={confirm?.message ?? ""}
         confirmLabel={confirm?.label}
+        confirmTone={confirm?.tone ?? "danger"}
         busy={busy}
       />
     </div>

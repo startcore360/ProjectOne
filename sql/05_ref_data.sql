@@ -2258,6 +2258,12 @@ INSERT INTO ref.standard_role_action VALUES (1848,'MANAGEMENT','TENANT_OVERSIGHT
 INSERT INTO ref.standard_role_action VALUES (1849,'BILLING_MANAGER','PLATFORM_REPORTS_VIEW','Platform; Billing Manager: revenue, collections, outstanding; Support Manager: ticket volume, resolution time') ON CONFLICT DO NOTHING;
 INSERT INTO ref.standard_role_action VALUES (1850,'SUPPORT_MANAGER','PLATFORM_REPORTS_VIEW','Platform; Billing Manager: revenue, collections, outstanding; Support Manager: ticket volume, resolution time') ON CONFLICT DO NOTHING;
 INSERT INTO ref.standard_role_action VALUES (1851,'SYSTEM_OPERATOR','INTEGRATION_SETTINGS_VIEW','Own institution') ON CONFLICT DO NOTHING;
+INSERT INTO ref.standard_role_action VALUES (1852,'COLLEGE_ADMIN','STAFF_RECORD_MANAGE','Own scope (schools: School Admin)') ON CONFLICT DO NOTHING;
+INSERT INTO ref.standard_role_action VALUES (1853,'UNIVERSITY_ADMIN','STAFF_RECORD_MANAGE','Own scope (schools: School Admin)') ON CONFLICT DO NOTHING;
+INSERT INTO ref.standard_role_action VALUES (1854,'COLLEGE_ADMIN','STAFF_DOCUMENT_VERIFY','Own scope') ON CONFLICT DO NOTHING;
+INSERT INTO ref.standard_role_action VALUES (1855,'UNIVERSITY_ADMIN','STAFF_DOCUMENT_VERIFY','Own scope') ON CONFLICT DO NOTHING;
+INSERT INTO ref.standard_role_action VALUES (1856,'COLLEGE_ADMIN','INSTITUTION_CREATE_DRAFT','Institution ID formats and setup of the owner post') ON CONFLICT DO NOTHING;
+INSERT INTO ref.standard_role_action VALUES (1857,'SCHOOL_ADMIN','INSTITUTION_CREATE_DRAFT','Institution ID formats and setup of the owner post') ON CONFLICT DO NOTHING;
 INSERT INTO ref.permission_matrix_cell VALUES (1,'PRODUCT_OWNER','TENANT','F',NULL) ON CONFLICT DO NOTHING;
 INSERT INTO ref.permission_matrix_cell VALUES (2,'PRODUCT_OWNER','BILLING','F',NULL) ON CONFLICT DO NOTHING;
 INSERT INTO ref.permission_matrix_cell VALUES (3,'PRODUCT_OWNER','FEATURE_CTRL','F',NULL) ON CONFLICT DO NOTHING;

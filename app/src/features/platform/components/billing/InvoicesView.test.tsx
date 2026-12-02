@@ -74,6 +74,7 @@ describe("InvoicesView", () => {
     expect(startInput.value).toBe(getLocalMonthStart());
     expect(endInput.value).toBe(getLocalDateString());
 
+    await user.type(screen.getByLabelText(/Subtotal Amount/i), "50000");
     await user.click(screen.getByRole("button", { name: "Save Draft Invoice" }));
 
     // Verify in-modal error

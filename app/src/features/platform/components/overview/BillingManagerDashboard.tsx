@@ -20,7 +20,8 @@ function formatCurrency(currency: string, amount: unknown): string | null {
   if (typeof amount !== "number" && typeof amount !== "string") return null;
   const value = Number(amount);
   if (!Number.isFinite(value)) return null;
-  return `${currency} ${value.toLocaleString("en-IN")}`;
+  const amountText = value.toLocaleString("en-IN");
+  return currency === "INR" ? `₹${amountText}` : `${currency} ${amountText}`;
 }
 
 type MetricState = {

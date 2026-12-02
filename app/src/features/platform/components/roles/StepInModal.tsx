@@ -26,7 +26,7 @@ export function StepInModal({ actionCode, actionLabel, onClose, onDone }: StepIn
       await platformRoleService.stepIn(actionCode, reason.trim());
       onDone(`You've stepped in on "${actionLabel}" for 30 minutes. This is recorded.`);
     } catch (err) {
-      setError(`${readErrorMessage(err, "We could not start step-in access.")} Try again. If the problem continues, contact your platform administrator.`);
+      setError(`${readErrorMessage(err, "We could not start step-in access.")} Try again. Check that your reason is clear and your role still allows this action. If the problem continues, contact your platform administrator.`);
     } finally {
       setBusy(false);
     }

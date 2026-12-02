@@ -93,6 +93,19 @@ class LoginTenantResolverTest {
                 .state(TenantState.SUSPENDED).build();
         when(tenantRepository.findBySubdomain("old")).thenReturn(Optional.of(suspended));
 
-        assertThatThrownBy(() -> resolve("old-edu360.duckdns.org")).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> resolve("old-edu360.duckdns.org"))
+                .isInstanceOf(TenantSuspendedException.class)
+                .hasMessageContaining("This school is suspended");
+    }
+
+    @Test
+    void archivedTenant_isRefusedAsUnknownAddress() {
+        Tenant archived = Tenant.builder().tenantId(UUID.randomUUID()).subdomain("gone").keycloakRealm("gone-realm")
+                .state(TenantState.ARCHIVED).build();
+        when(tenantRepository.findBySubdomain("gone")).thenReturn(Optional.of(archived));
+
+        assertThatThrownBy(() -> resolve("gone-edu360.duckdns.org"))
+                .isInstanceOf(InvalidCredentialsException.class)
+                .isNotInstanceOf(TenantSuspendedException.class);
     }
 }

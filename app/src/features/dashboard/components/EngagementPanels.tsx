@@ -195,7 +195,8 @@ export function EngagementTeacherPanel({ tenantId, endpoint }: { tenantId: strin
     finally { setLoading(false); }
   }, [endpoint, version]);
   useEffect(() => { void load(); }, [load]);
-  if (disabled) return null;
+  // The streak is a bonus: when it cannot load, stay quiet instead of showing an error card at the top.
+  if (disabled || (error && !denied)) return null;
   return <Panel title="Your teaching streak" description="CONSISTENT ATTENDANCE MARKING AND HOMEWORK REVIEW">
     {loading && <div className="app-dashboard__data-status" role="status" aria-busy="true">Loading your progress…</div>}
     {!loading && error && <div className="app-dashboard__data-status" role="alert"><p>{error}</p>{!denied && <Button size="sm" variant="secondary" onClick={() => setVersion((v) => v + 1)}>Retry</Button>}</div>}

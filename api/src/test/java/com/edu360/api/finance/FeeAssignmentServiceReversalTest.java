@@ -61,7 +61,7 @@ class FeeAssignmentServiceReversalTest {
                                 "feeHeadId", feeHead, "installmentId", installment, "direction", "DEBIT",
                                 "installmentStatus", status, "paidAmount", new BigDecimal("0.00"));
                     }
-                    if (sql.contains("SELECT narrative")) {
+                    if (sql.contains("entry_type='REVERSAL' AND reverses_entry_id")) {
                         return priorChecks.incrementAndGet() == 1 ? null : Map.of("ledgerId", reversalLedgerId);
                     }
                     throw new AssertionError("Unexpected C8 reversal query");

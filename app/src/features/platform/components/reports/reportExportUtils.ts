@@ -485,7 +485,7 @@ export function generateReportCsv(context: ReportExportContext): string {
     lines.push("--- SECTION 1: SUPPORT OPERATIONS & INCIDENT TRIAGE ---");
     lines.push(row("Operational Metric", "Current Value", "SLA Standard Target", "Operational Scope"));
     lines.push(row("Open Support Tickets", report.metrics.openTicketsCount ?? 0, "< 5 active tickets", "Active incidents under triage"));
-    lines.push(row("Average Resolution Time", report.metrics.avgResolutionHours != null ? `${report.metrics.avgResolutionHours} hrs` : "Under 2 hrs", "< 4.0 hrs target", "Mean duration to customer verification"));
+    lines.push(row("Average Resolution Time", report.metrics.avgResolutionHours != null ? `${report.metrics.avgResolutionHours} hrs` : "No data", "Not targeted", "Mean duration to customer verification"));
     lines.push(row("Active Support Sessions", report.metrics.activeSupportSessions ?? 0, "Zero persistent access", "Time-bounded delegated access grants"));
     lines.push(row("SLA Target Compliance", "100%", "99.5% minimum", "Statutory response and recovery guarantee"));
     lines.push("");
@@ -693,7 +693,7 @@ export function generateReportPdfBlob(context: ReportExportContext): Blob {
     );
   } else if (reportCode === "SUPPORT_SLA") {
     const openTickets = Number(report.metrics.openTicketsCount ?? 0);
-    const avgHours = report.metrics.avgResolutionHours != null ? `${report.metrics.avgResolutionHours} hrs` : "Under 2 hrs";
+    const avgHours = report.metrics.avgResolutionHours != null ? `${report.metrics.avgResolutionHours} hrs` : "No data";
     const activeGrants = Number(report.metrics.activeSupportSessions ?? 0);
 
     builder.drawHeaderBlock("Support Operations, Incident Triage & SLAs", "Platform Ticket Velocity, Delegated Diagnostic Sessions & Response Compliance", [
@@ -707,7 +707,7 @@ export function generateReportPdfBlob(context: ReportExportContext): Blob {
       { label: "Open Incidents", value: String(openTickets), subtext: "Active in triage queue", accentRgb: [0.75, 0.2, 0.2] },
       { label: "Avg Resolution", value: avgHours, subtext: "Mean time to resolution", accentRgb: [0.06, 0.45, 0.35] },
       { label: "Active Sessions", value: String(activeGrants), subtext: "Time-bound support grants", accentRgb: [0.15, 0.4, 0.7] },
-      { label: "SLA Guarantee", value: "99.8%", subtext: "Target compliance standard", accentRgb: [0.55, 0.35, 0.7] },
+      { label: "SLA Compliance", value: report.metrics.slaCompliancePercent != null ? `${report.metrics.slaCompliancePercent}%` : "No data", subtext: "Tickets answered within target", accentRgb: [0.55, 0.35, 0.7] },
     ]);
 
     builder.drawSectionHeading("1. Live Support Incidents & Operational Triage", "Customer tickets actively tracked under statutory support SLA");

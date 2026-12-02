@@ -60,6 +60,18 @@ public class UserAccountService {
     private final KeycloakAdminClient keycloakAdminClient;
     private final RoleAssignmentService roleAssignmentService;
     private final AuditLogService auditLogService;
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJdbc(org.springframework.jdbc.core.JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    /** F3: the standard student role depends on the institution type (STUDENT_SCHOOL or STUDENT_COLLEGE). */
+    String studentRoleCode(UUID tenantId, UUID institutionId) {
+        String type = jdbc == null ? null : jdbc.query(
+                "SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",
+                rs -> rs.next() ? rs.getString(1) : null, tenantId, institutionId);
+        return type != null && type.toUpperCase(java.util.Locale.ROOT).contains("SCHOOL") ? "STUDENT_SCHOOL" : "STUDENT_COLLEGE";
+    }
 
     @Autowired(required = false)
     private NotificationEmailPort notificationEmailPort;
@@ -341,7 +353,7 @@ public class UserAccountService {
                 .build());
 
         roleAssignmentService.assignRole(principal, userAccountId,
-                new AssignRoleRequest(null, "STUDENT", ScopeType.INSTITUTION,
+                new AssignRoleRequest(null, studentRoleCode(tenantId, institutionId), ScopeType.INSTITUTION,
                         institutionId, null, null, null));
 
         auditLogService.record(AuditEventType.ACCOUNT_CREATED, null,

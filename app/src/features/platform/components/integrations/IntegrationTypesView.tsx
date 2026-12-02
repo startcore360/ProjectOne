@@ -70,23 +70,34 @@ export function IntegrationTypesView() {
     load();
   }, []);
 
+  const search = query.trim().toLowerCase();
   const filtered = items.filter((i) =>
-    (i.integrationTypeCode + i.description).toLowerCase().includes(query.toLowerCase())
+    (i.integrationTypeCode + i.description).toLowerCase().includes(search)
   );
+
+  const emptyCreateDraft: CreateIntegrationTypeDraft = { integrationTypeCode: "", description: "", allowedProviders: "" };
+
+  // Cancel (and the close button) throws away the typed values and any error.
+  const closeCreate = () => {
+    setShowCreate(false);
+    setCreateDraft(emptyCreateDraft);
+    setCreateError("");
+  };
 
   const submitCreate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!createDraft.integrationTypeCode.trim() || !createDraft.description.trim()) return;
     setCreateError("");
     setCreating(true);
     api
       .post("/platform/integration-types", {
-        integrationTypeCode: createDraft.integrationTypeCode,
-        description: createDraft.description,
+        integrationTypeCode: createDraft.integrationTypeCode.trim(),
+        description: createDraft.description.trim(),
         allowedProviders: parseProviders(createDraft.allowedProviders),
       })
       .then(() => {
         setShowCreate(false);
-        setCreateDraft({ integrationTypeCode: "", description: "", allowedProviders: "" });
+        setCreateDraft(emptyCreateDraft);
         setMessage("Integration type created.");
         return load();
       })
@@ -108,11 +119,13 @@ export function IntegrationTypesView() {
   const submitEdit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editing) return;
+    // Spaces-only description is not a value: the modal shows the inline error, never send it.
+    if (!editDraft.description.trim()) return;
     setEditError("");
     setSaving(true);
     api
       .patch(`/platform/integration-types/${editing.integrationTypeId}`, {
-        description: editDraft.description,
+        description: editDraft.description.trim(),
         status: editDraft.status,
         allowedProviders: parseProviders(editDraft.allowedProviders),
       })
@@ -128,7 +141,7 @@ export function IntegrationTypesView() {
   return (
     <div className="app-page">
       <PageHeader
-        title="Integration types"
+        title="Integrations"
         description="Manage the list of services that an institution can connect, such as SMS or payments. This page shows only the types of service. It never shows an institution’s own keys or settings."
         actions={
           <Button
@@ -149,7 +162,7 @@ export function IntegrationTypesView() {
           action={<Button variant="secondary" onClick={() => void load()}>Retry</Button>}
         />
       )}
-      <Panel title="Allowed integration types" description="platform.integration_type">
+      <Panel title="Allowed integration types">
         <div className="app-toolbar">
           <SearchBox value={query} onChange={setQuery} placeholder="Search by code or description" />
         </div>
@@ -185,7 +198,7 @@ export function IntegrationTypesView() {
 
       <CreateIntegrationTypeModal
         isOpen={showCreate}
-        onClose={() => setShowCreate(false)}
+        onClose={closeCreate}
         onSubmit={submitCreate}
         createDraft={createDraft}
         setCreateDraft={setCreateDraft}

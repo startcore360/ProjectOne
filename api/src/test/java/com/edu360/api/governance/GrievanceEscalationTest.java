@@ -42,7 +42,7 @@ class GrievanceEscalationTest {
                 .thenReturn(List.of(Map.of("caseId", caseId, "caseNumber", "GRV-2026-0001",
                         "dueAt", due, "submittedAt", submitted)));
         when(jdbc.update(org.mockito.ArgumentMatchers.contains("UPDATE app.grievance_case"),
-                org.mockito.ArgumentMatchers.<Object[]>any())).thenReturn(1);
+                any(Object[].class))).thenReturn(1);
 
         GrievanceService service = new GrievanceService(jdbc, permissions, mock(FileService.class), audit);
 
@@ -50,9 +50,7 @@ class GrievanceEscalationTest {
 
         ArgumentCaptor<String> insertSql = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(insertSql.capture(),
-                org.mockito.ArgumentMatchers.<Object[]>argThat(args -> args.length == 6
-                        && args[3].toString().contains("GRV-2026-0001")
-                        && actor.equals(args[4]) && actor.equals(args[5])));
+                any(),any(),any(),org.mockito.ArgumentMatchers.<Object>argThat(a->a.toString().contains("GRV-2026-0001")),eq(actor),eq(actor));
         assertThat(insertSql.getValue()).contains("'ESCALATED'", "INSERT INTO app.grievance_action");
         verify(audit).record(any(com.edu360.api.audit.AuditEntry.class));
     }

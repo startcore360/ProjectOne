@@ -18,8 +18,12 @@ public class PayrollSensitiveAccessAudit {
 
     @Transactional
     public void record(UUID tenantId, UUID institutionId, UUID staffProfileId, UUID viewerId, String viewKind) {
-        if (tenantId == null || institutionId == null || staffProfileId == null || viewerId == null
-                || !java.util.Set.of("SALARY_ASSIGNMENT","PAYROLL_LINE","PAYSLIP","BANK_EXPORT").contains(viewKind)) {
+        boolean structureView = java.util.Set.of("SALARY_COMPONENTS","SALARY_TEMPLATES").contains(viewKind);
+        boolean staffView = java.util.Set.of("SALARY_ASSIGNMENT","PAYROLL_LINE","PAYSLIP","BANK_EXPORT").contains(viewKind);
+        if (tenantId == null || institutionId == null || viewerId == null
+                || (staffView && staffProfileId == null)
+                || (structureView && staffProfileId != null)
+                || !(structureView || staffView)) {
             throw new IllegalArgumentException("A valid salary-view audit context is required.");
         }
         jdbc.update("""
@@ -34,7 +38,16 @@ public class PayrollSensitiveAccessAudit {
         if (!java.util.Set.of("SALARY_COMPONENTS","SALARY_TEMPLATES").contains(viewKind)) {
             throw new IllegalArgumentException("Unsupported salary structure audit view.");
         }
-        record(tenantId,institutionId,null,viewerUserId,viewKind);
+        if (tenantId == null || institutionId == null || viewerUserId == null) {
+            throw new IllegalArgumentException("A valid salary-view audit context is required.");
+        }
+        // Structure views (component catalogue, templates) have no staff-line subject: staff_profile_id is
+        // nullable and both kinds are allowed by app.payroll_salary_view_audit (sql/89, DB-C6-89-16).
+        jdbc.update("""
+                INSERT INTO app.payroll_salary_view_audit
+                  (tenant_id,payroll_salary_view_audit_id,institution_id,staff_profile_id,viewer_user_id,view_kind)
+                VALUES (?,?,?,?,?,?)
+                """, tenantId, UUID.randomUUID(), institutionId, null, viewerUserId, viewKind);
     }
 
     public void recordPayslipView(TenantPrincipal viewer, UUID fileId) {

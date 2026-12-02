@@ -50,7 +50,7 @@ public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
         Instant now=Instant.now();
         if("COMMUNITY_POST".equals(request.getProcessCode())){
             int changed=jdbc.update("update app.community_post set status=?,approved_by_user_id=?,approved_at=?,approval_reason=?,published_at=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_post_id=? and status='PENDING_APPROVAL' and author_user_id<>?",
-                    approved?"PUBLISHED":"REJECTED",actorUserId,now,approved?null:reason,approved?now:null,actorUserId,tenantId,subject,actorUserId);
+                    approved?"PUBLISHED":"REJECTED",actorUserId,com.edu360.api.time.SqlTime.utc(now),approved?null:reason,approved?com.edu360.api.time.SqlTime.utc(now):null,actorUserId,tenantId,subject,actorUserId);
             if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_APPROVAL_STATE","The post was not approved because it is no longer awaiting approval or the requester is its author. Next: refresh the approval inbox and open a pending request. Contact your institution Admin if the request should still be available.");
         } else {
             if(approved){
@@ -70,7 +70,7 @@ public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
                 calendarEvent.setCreatedBy(actorUserId);calendarEvent.setUpdatedBy(actorUserId);
                 calendar.save(calendarEvent);
                 int changed=jdbc.update("update app.event set status='APPROVED',approved_by_user_id=?,approved_at=?,approval_reason=null,calendar_event_id=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
-                        actorUserId,now,calendarEvent.getAcademicCalendarEventId(),actorUserId,tenantId,subject,actorUserId);
+                        actorUserId,com.edu360.api.time.SqlTime.utc(now),calendarEvent.getAcademicCalendarEventId(),actorUserId,tenantId,subject,actorUserId);
                 if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event was not approved because its state changed during the decision. Next: refresh the approval inbox and review the latest event status. Contact your institution Admin if it remains pending.");
                 jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_APPROVED')",
                         tenantId,UUID.randomUUID(),event.institutionId(),subject,request.getRequestedByUserId());
@@ -79,7 +79,7 @@ public class CommunityApprovalOutcomeHandler implements ApprovalOutcomeHandler {
                 if(messages!=null) messages.enqueue(tenantId,event.institutionId(),subject,"EVENT_APPROVED",actorUserId);
             }else{
                 int changed=jdbc.update("update app.event set status='REJECTED',approved_by_user_id=?,approved_at=?,approval_reason=?,updated_by=?,row_version=row_version+1 where tenant_id=? and community_event_id=? and status='PENDING_APPROVAL' and proposed_by_user_id<>?",
-                        actorUserId,now,reason,actorUserId,tenantId,subject,actorUserId);
+                        actorUserId,com.edu360.api.time.SqlTime.utc(now),reason,actorUserId,tenantId,subject,actorUserId);
                 if(changed==0) throw new BusinessRuleViolationException("COMMUNITY_EVENT_APPROVAL_STATE","The event was not rejected because it is no longer awaiting approval or the requester is its organiser. Next: refresh the approval inbox and open a pending event. Contact your institution Admin if the request should still be available.");
                 jdbc.update("insert into app.community_event_notification(tenant_id,notification_id,institution_id,community_event_id,recipient_user_id,notification_kind) values(?,?,?,?,?,'EVENT_REJECTED')",
                         tenantId,UUID.randomUUID(),request.getInstitutionId(),subject,request.getRequestedByUserId());

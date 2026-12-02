@@ -136,7 +136,7 @@ export function CommercialCatalogModal({ isOpen, item, onClose, onSaved }: Comme
               { value: "ONE_TIME", label: "One-time" },
               { value: "RECURRING_FIXED", label: "Recurring fixed" },
               { value: "PER_UNIT", label: "Per unit" },
-              { value: "PER_STUDENT_YEAR", label: "Per student-year" },
+              { value: "PER_STUDENT_YEAR", label: "Per student each year" },
               { value: "PER_MODULE_YEAR", label: "Per module-year" },
             ].filter((option) => draft.category !== "CAPACITY"
               || ["ONE_TIME", "RECURRING_FIXED", "PER_UNIT"].includes(option.value))} />

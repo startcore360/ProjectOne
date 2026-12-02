@@ -818,7 +818,7 @@ public class UserBulkUploadService {
         }
         if (mobile == null) {
             errors.add(new RowValidationError(prefix + "Mobile", "INVALID_PHONE_FORMAT",
-                    label + " mobile must be a valid 10-digit number or full international number. Correct it or contact your Institution Admin."));
+                    label + " mobile must be a valid 10-digit number (for example 9876543210) or full international number. Correct it or contact your Institution Admin."));
             return;
         }
         if (email != null && !EMAIL_PATTERN.matcher(email.toLowerCase()).matches()) {

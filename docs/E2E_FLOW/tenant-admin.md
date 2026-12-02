@@ -492,7 +492,7 @@ denied.
   Known gap, worth flagging to anyone picking this up: the full staff HR module described
   in the design docs — including a staff "service book" (employment history record) and
   credential verification (checking teaching qualifications) — is scoped in
-  `docs/tenant-agent-prompts/T3-staff-hr-leaves-and-appraisals.md` (Migrations 59-60), but
+  the T3 agent prompt (deleted 2026-12-02; Migrations 59-60), but
   this pass only confirmed the appraisal-cycle slice above is actually built. Before
   telling a client "service book and credential verification are live," a developer should
   independently check for those controllers/services; they weren't found and verified in

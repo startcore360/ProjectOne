@@ -47,11 +47,16 @@ public class StudentDocumentService {
     private final FileScanner scanner;
     private final InstitutionRepository institutions;
     private final PermissionEvaluatorService permissions;
+    private com.edu360.api.student.TeacherSectionAccess teacherAccess;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTeacherAccess(com.edu360.api.student.TeacherSectionAccess teacherAccess) { this.teacherAccess = teacherAccess; }
 
     @Transactional
     public List<StudentDocumentResponse> list(UUID tenantId, TenantPrincipal actor, UUID studentId) {
         StudentProfile student = requireStudent(tenantId, studentId);
         authorize(actor, tenantId, student.getInstitutionId(), "STUDENT_SEARCH");
+        if (teacherAccess != null && teacherAccess.isRestricted()) teacherAccess.requireStudent(tenantId, actor.userAccountId(), studentId);
         ensureStudentRows(tenantId, actor.userAccountId(), student);
         return documents.findByTenantIdAndInstitutionIdAndStudentProfileIdOrderByCreatedAtAsc(
                 tenantId, student.getInstitutionId(), studentId).stream()

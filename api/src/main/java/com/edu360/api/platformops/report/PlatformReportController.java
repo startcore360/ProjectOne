@@ -166,6 +166,13 @@ public class PlatformReportController {
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                 metrics.put("totalRevenueYtd", totalRevenueYtd);
                 metrics.put("totalCollectionsThisMonth", totalCollectionsThisMonth);
+                // Unpaid invoices: every Sent invoice (overdue ones are Sent past their due date).
+                List<Invoice> unpaid = invoiceRepository != null
+                        ? invoiceRepository.findByStatusIn(List.of("SENT", "OVERDUE")) : List.of();
+                metrics.put("outstandingInvoicesCount", unpaid.size());
+                metrics.put("outstandingAmount", unpaid.stream()
+                        .map(i -> i.getTotalAmount() == null ? BigDecimal.ZERO : i.getTotalAmount())
+                        .reduce(BigDecimal.ZERO, BigDecimal::add));
             }
             addRevenueMetrics(metrics);
         }

@@ -78,7 +78,7 @@ class FeeAssignmentServiceExtraChargeTest {
                 mock(PermissionEvaluatorService.class),mock(AuditLogService.class));
 
         assertThatThrownBy(()->service.postReversalCredit(tenant,"TRANSPORT_STOP",allocation,allocation,actor))
-                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("already paid");
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("linked installment is paid");
         verify(jdbc,never()).update(anyString(),any(MapSqlParameterSource.class));
     }
 

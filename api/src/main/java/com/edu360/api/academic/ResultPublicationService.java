@@ -120,7 +120,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         if(requiresApproval) {
             approvalId=UUID.randomUUID();
             Instant now=Instant.now();
-            approvalRequests.save(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
+            approvalRequests.saveAndFlush(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
                     .processCode("RESULT_WITHDRAW_STANDALONE").subjectType("RESULT_WITHDRAWAL_REQUEST").subjectId(requestId)
                     .requestedByUserId(actor.userAccountId()).requesterActiveRole(role).status("PENDING").currentStepNo((short)1)
                     .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());

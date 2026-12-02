@@ -45,7 +45,7 @@ class CommunityAudienceResolverTest {
 
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),INSTITUTION))
                 .isInstanceOf(UnauthorizedException.class)
-                .hasMessageContaining("School students do not have access");
+                .hasMessageContaining("School students do not have Community access");
         verifyNoInteractions(jdbc,permissions);
     }
 
@@ -144,7 +144,7 @@ class CommunityAudienceResolverTest {
         CommunityAudienceResolver resolver=new CommunityAudienceResolver(jdbc,permissions);
         assertThatThrownBy(()->resolver.resolve(new RbacPrincipal(TENANT,USER),UUID.randomUUID()))
                 .isInstanceOf(UnauthorizedException.class)
-                .hasMessageContaining("outside your assigned access");
+                .hasMessageContaining("outside your active role scope");
         verifyNoInteractions(jdbc,permissions);
     }
 }

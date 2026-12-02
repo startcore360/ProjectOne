@@ -17,11 +17,49 @@ import { ErrorState } from "../../../../components/feedback/ErrorState";
 import {
   platformOpsService,
   type SupportTicketItem,
+  type SupportTicketCommentItem,
   type SupportAccessGrantItem,
 } from "../../api/platformOpsService";
 import { usePlatformAccess } from "../../platformAccess";
 import { SUPPORT_SESSION_OPENED_TENANT_ORIGIN_KEY } from "../../../../services/axios";
 import { readErrorMessage } from "../common/types";
+import { supportSessionUrl, tenantOriginOnCurrentDomain } from "./supportSessionAddress";
+
+// Internal rule names must never reach the screen.
+function friendlyError(err: unknown, fallback: string): string {
+  const msg = readErrorMessage(err, fallback);
+  if (/ck_support_ticket_r1|resolution_note/i.test(msg)) {
+    return /closed/i.test(msg) && !/resolved/i.test(msg) ? "Closing remark is required." : "Closing or resolution remark is required.";
+  }
+  return msg;
+}
+
+function historyEntries(ticket: SupportTicketItem, comments: SupportTicketCommentItem[]) {
+  const rows: { key: string; at: number; text: string }[] = [
+    { key: "raised", at: new Date(ticket.createdAt).getTime(), text: `Raised on ${new Date(ticket.createdAt).toLocaleString()}` },
+  ];
+  if (ticket.escalatedAt) {
+    rows.push({ key: "escalated", at: new Date(ticket.escalatedAt).getTime(), text: `Escalated on ${new Date(ticket.escalatedAt).toLocaleString()}` });
+  }
+  for (const c of comments) {
+    rows.push({
+      key: c.supportTicketCommentId,
+      at: new Date(c.createdAt).getTime(),
+      text: `${c.authorName} replied on ${new Date(c.createdAt).toLocaleString()}: ${c.body}`,
+    });
+  }
+  if (ticket.resolutionNote) {
+    rows.push({
+      key: "note",
+      at: ticket.closedAt ? new Date(ticket.closedAt).getTime() - 1 : Number.MAX_SAFE_INTEGER - 1,
+      text: `${ticket.status === "CLOSED" ? "Closing remark" : "Resolution remark"}: ${ticket.resolutionNote}`,
+    });
+  }
+  if (ticket.closedAt) {
+    rows.push({ key: "closed", at: new Date(ticket.closedAt).getTime(), text: `Closed on ${new Date(ticket.closedAt).toLocaleString()}` });
+  }
+  return rows.sort((a, b) => a.at - b.at);
+}
 
 export function TicketsView() {
   const { can } = usePlatformAccess();
@@ -49,6 +87,69 @@ export function TicketsView() {
   const [triageCategory, setTriageCategory] = useState("OTHER");
   const [submittingTriage, setSubmittingTriage] = useState(false);
   const [triageError, setTriageError] = useState("");
+
+  const [resolveFieldError, setResolveFieldError] = useState("");
+
+  const [detailTicket, setDetailTicket] = useState<SupportTicketItem | null>(null);
+
+  const [comments, setComments] = useState<SupportTicketCommentItem[]>([]);
+  const [commentsError, setCommentsError] = useState("");
+  const [replyText, setReplyText] = useState("");
+  const [replyError, setReplyError] = useState("");
+  const [postingReply, setPostingReply] = useState(false);
+  const detailTicketId = detailTicket?.supportTicketId;
+
+  useEffect(() => {
+    setComments([]);
+    setCommentsError("");
+    setReplyText("");
+    setReplyError("");
+    if (!detailTicketId) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await platformOpsService.listSupportTicketComments(detailTicketId);
+        if (!cancelled) setComments(Array.isArray(rows) ? rows : []);
+      } catch {
+        if (!cancelled) setCommentsError("Replies could not be loaded. Try again shortly.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [detailTicketId]);
+
+  const handleSubmitComment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!detailTicket) return;
+    const body = replyText.trim();
+    if (!body) {
+      setReplyError("Write a reply before sending.");
+      return;
+    }
+    if (body.length > 5000) {
+      setReplyError("A reply can be at most 5000 characters.");
+      return;
+    }
+    setPostingReply(true);
+    try {
+      const saved = await platformOpsService.addSupportTicketComment(detailTicket.supportTicketId, body);
+      setComments((prev) => [...prev, saved]);
+      setReplyText("");
+      setReplyError("");
+    } catch (err: unknown) {
+      setReplyError(readErrorMessage(err, "Your reply could not be sent. Try again."));
+    } finally {
+      setPostingReply(false);
+    }
+  };
+
+  const [assigningTicket, setAssigningTicket] = useState<SupportTicketItem | null>(null);
+  const [assignees, setAssignees] = useState<{ platformUserId: string; fullName: string; platformRole?: string }[]>([]);
+  const [assigneeId, setAssigneeId] = useState("");
+  const [loadingAssignees, setLoadingAssignees] = useState(false);
+  const [submittingAssign, setSubmittingAssign] = useState(false);
+  const [assignError, setAssignError] = useState("");
 
   const [escalatingTicket, setEscalatingTicket] = useState<SupportTicketItem | null>(null);
   const [escalationTarget, setEscalationTarget] = useState<"ENGINEERING" | "RELEASE_MANAGER">("ENGINEERING");
@@ -103,24 +204,9 @@ export function TicketsView() {
     setResolveTargetStatus(targetStatus);
     setResolutionNote(ticket.resolutionNote || "");
     setResolveError("");
+    setResolveFieldError("");
   };
 
-  const handleUpdateStatus = async (ticket: SupportTicketItem, newStatus: string) => {
-    if (newStatus === "RESOLVED" || newStatus === "CLOSED") {
-      handleOpenResolve(ticket, newStatus as "RESOLVED" | "CLOSED");
-      return;
-    }
-
-    try {
-      await platformOpsService.updateSupportTicket(ticket.supportTicketId, { status: newStatus });
-      const msg = `Ticket ${ticket.ticketNumber} updated to ${newStatus}.`;
-      toast.success("Ticket updated", msg);
-      void loadData();
-    } catch (err: unknown) {
-      const msg = readErrorMessage(err, "Failed to update ticket");
-      toast.error("Update failed", msg);
-    }
-  };
 
   const handleOpenTriage = (ticket: SupportTicketItem) => {
     setTriagingTicket(ticket);
@@ -159,18 +245,80 @@ export function TicketsView() {
     }
   };
 
+  const handleOpenAssign = (ticket: SupportTicketItem) => {
+    setAssigningTicket(ticket);
+    setAssigneeId(ticket.assignedTo ?? "");
+    setAssignError("");
+    if (assignees.length === 0 && typeof platformOpsService.listSupportAssignees === "function") {
+      setLoadingAssignees(true);
+      platformOpsService
+        .listSupportAssignees()
+        .then(setAssignees)
+        .catch((err: unknown) => setAssignError(friendlyError(err, "The list of support staff could not be loaded.")))
+        .finally(() => setLoadingAssignees(false));
+    }
+  };
+
+  const handleConfirmAssign = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!assigningTicket) return;
+    if (!assigneeId) {
+      setAssignError("Choose who this ticket is assigned to.");
+      return;
+    }
+    setSubmittingAssign(true);
+    setAssignError("");
+    try {
+      await platformOpsService.updateSupportTicket(assigningTicket.supportTicketId, {
+        status: "ASSIGNED",
+        assignedTo: assigneeId,
+      });
+      toast.success("Ticket assigned", `Ticket ${assigningTicket.ticketNumber} was assigned.`);
+      setAssigningTicket(null);
+      void loadData();
+    } catch (err: unknown) {
+      setAssignError(friendlyError(err, "The ticket could not be assigned. Try again."));
+    } finally {
+      setSubmittingAssign(false);
+    }
+  };
+
+  const handleReopen = async (ticket: SupportTicketItem) => {
+    try {
+      await platformOpsService.updateSupportTicket(ticket.supportTicketId, {
+        status: ticket.assignedTo ? "ASSIGNED" : "TRIAGED",
+      });
+      toast.success("Ticket reopened", `Ticket ${ticket.ticketNumber} is open again.`);
+      setDetailTicket(null);
+      void loadData();
+    } catch (err: unknown) {
+      toast.error("Could not reopen ticket", friendlyError(err, "The ticket could not be reopened. Try again."));
+    }
+  };
+
+  const handleEndGrant = async (ticketId: string) => {
+    const grant = grants.find((g) => g.ticketId === ticketId);
+    if (!grant) return;
+    try {
+      await platformOpsService.withdrawSupportGrant(grant.supportAccessGrantId);
+      toast.success("Support access ended", "The tenant can grant access again if more help is needed.");
+      void loadData();
+    } catch (err: unknown) {
+      toast.error("Could not end support access", friendlyError(err, "Support access could not be ended. Try again."));
+    }
+  };
+
   const handleConfirmResolve = async (e: FormEvent) => {
     e.preventDefault();
     if (!resolvingTicket) return;
     const note = resolutionNote.trim();
     if (!note) {
-      setResolveError(
-        resolveTargetStatus === "CLOSED"
-          ? "A closing note is required before closing this ticket."
-          : "A resolution note is required before marking this ticket as resolved."
+      setResolveFieldError(
+        resolveTargetStatus === "CLOSED" ? "Closing remark is required." : "Resolution remark is required."
       );
       return;
     }
+    setResolveFieldError("");
     setSubmittingResolve(true);
     setResolveError("");
     try {
@@ -183,7 +331,7 @@ export function TicketsView() {
       setResolvingTicket(null);
       void loadData();
     } catch (err: unknown) {
-      const msg = readErrorMessage(
+      const msg = friendlyError(
         err,
         `Failed to ${resolveTargetStatus === "CLOSED" ? "close" : "resolve"} ticket. Check that a valid note is provided.`
       );
@@ -231,15 +379,9 @@ export function TicketsView() {
     }
     try {
       const res = await platformOpsService.assumeSupportSession(ticketId);
-      const tenantOrigin = new URL(res.tenantLoginAddress).origin;
+      const tenantOrigin = tenantOriginOnCurrentDomain(res.tenantLoginAddress);
       window.sessionStorage.setItem(SUPPORT_SESSION_OPENED_TENANT_ORIGIN_KEY, tenantOrigin);
-      const fragment = new URLSearchParams({
-        support_session: res.token,
-        expires_at: res.expiresAt,
-        ticket_number: ticketNumber,
-        platform_origin: window.location.origin,
-      });
-      opened.location.replace(`${tenantOrigin}/support#${fragment.toString()}`);
+      opened.location.replace(supportSessionUrl(tenantOrigin, res, ticketNumber));
       toast.success(
         "Support session opened",
         `Opened a read-only session for ticket ${ticketNumber}. It expires at ${new Date(res.expiresAt).toLocaleTimeString()}.`
@@ -270,7 +412,8 @@ export function TicketsView() {
   });
 
   const openTickets = tickets.filter((t) => ["NEW", "TRIAGED", "ASSIGNED", "ESCALATED"].includes(t.status)).length;
-  const resolvedTickets = tickets.filter((t) => t.status === "RESOLVED" || t.status === "CLOSED").length;
+  const resolvedTickets = tickets.filter((t) => t.status === "RESOLVED").length;
+  const closedTickets = tickets.filter((t) => t.status === "CLOSED").length;
 
   return (
     <div className="app-page">
@@ -293,9 +436,9 @@ export function TicketsView() {
       )}
 
       <div className="kpi-grid">
-        <MetricCard label="Total Tickets" value={loadError ? "—" : tickets.length} note={loadError ? "Unavailable" : "app-wide"} mark="book" />
+        <MetricCard label="Total Tickets" value={loadError ? "—" : tickets.length} note={loadError ? "Unavailable" : "Across all schools"} mark="book" />
         <MetricCard label="Open Tickets" value={loadError ? "—" : openTickets} note={loadError ? "Unavailable" : "Awaiting resolution"} mark="alert" />
-        <MetricCard label="Resolved Tickets" value={loadError ? "—" : resolvedTickets} note={loadError ? "Unavailable" : "SLA satisfied"} mark="check-circle" />
+        <MetricCard label="Resolved Tickets" value={loadError ? "—" : resolvedTickets} note={loadError ? "Unavailable" : `Resolved on time · ${closedTickets} closed`} mark="check-circle" />
         <MetricCard label="Active Grants" value={grantsError ? "—" : grants.length} note={grantsError ? "Verification unavailable" : "Tenant approved sessions"} mark="shield" />
       </div>
 
@@ -371,7 +514,23 @@ export function TicketsView() {
                     </small>
                   </td>
                   <td style={{ maxWidth: "260px" }}>
-                    <strong>{t.subject}</strong>
+                    <button
+                      type="button"
+                      onClick={() => setDetailTicket(t)}
+                      aria-label={`Open ticket ${t.ticketNumber}: ${t.subject}`}
+                      style={{
+                        background: "none",
+                        border: 0,
+                        padding: 0,
+                        cursor: "pointer",
+                        font: "inherit",
+                        fontWeight: "bold",
+                        color: "var(--color-text-link, var(--color-brand-primary))",
+                        textAlign: "left",
+                      }}
+                    >
+                      {t.subject}
+                    </button>
                     <small className="app-cell-sub">{t.description}</small>
                     <small className="app-cell-sub">Category: {t.category || "Not triaged"}</small>
                     {t.resolutionNote && (
@@ -412,14 +571,24 @@ export function TicketsView() {
                           Assume Session
                         </Button>
                       )}
+                      {hasGrant && canUseSupportSession && (
+                        <Button size="sm" variant="secondary" onClick={() => void handleEndGrant(t.supportTicketId)}>
+                          End access
+                        </Button>
+                      )}
                       {t.status === "NEW" && canManageTickets && (
                         <Button size="sm" variant="secondary" onClick={() => handleOpenTriage(t)}>
                           Triage
                         </Button>
                       )}
                       {t.status === "TRIAGED" && canManageTickets && (
-                        <Button size="sm" variant="secondary" onClick={() => handleUpdateStatus(t, "ASSIGNED")}>
+                        <Button size="sm" variant="secondary" onClick={() => handleOpenAssign(t)}>
                           Assign
+                        </Button>
+                      )}
+                      {t.status === "CLOSED" && canManageTickets && (
+                        <Button size="sm" variant="secondary" onClick={() => void handleReopen(t)}>
+                          Reopen
                         </Button>
                       )}
                       {(t.status === "TRIAGED" || t.status === "ASSIGNED") && canManageTickets && (
@@ -458,8 +627,8 @@ export function TicketsView() {
         titleId="resolve-ticket-title"
         description={
           resolveTargetStatus === "CLOSED"
-            ? "Mandatory closing remarks required to close this ticket (Rule ck_support_ticket_r1)."
-            : "Mandatory resolution remark required per Rule ck_support_ticket_r1."
+            ? "A closing remark is required to close this ticket."
+            : "A resolution remark is required to resolve this ticket."
         }
         size="sm"
         footer={
@@ -484,13 +653,139 @@ export function TicketsView() {
             label={resolveTargetStatus === "CLOSED" ? "Closing note" : "Resolution note"}
             rows={4}
             value={resolutionNote}
-            onChange={(e) => setResolutionNote(e.target.value)}
+            onChange={(e) => {
+              setResolutionNote(e.target.value);
+              if (resolveFieldError) setResolveFieldError("");
+            }}
+            error={resolveFieldError || undefined}
             placeholder={
               resolveTargetStatus === "CLOSED"
                 ? "Describe any final closing remarks, confirmation from user, or resolution outcome..."
                 : "Describe the diagnostics performed and fix applied..."
             }
             required
+          />
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!detailTicket}
+        onClose={() => setDetailTicket(null)}
+        kicker="SUPPORT TICKET"
+        title={detailTicket ? `${detailTicket.ticketNumber} · ${detailTicket.subject}` : ""}
+        titleId="ticket-detail-title"
+        size="lg"
+        footer={
+          <>
+            {detailTicket?.status === "CLOSED" && canManageTickets && (
+              <Button variant="secondary" onClick={() => detailTicket && void handleReopen(detailTicket)}>
+                Reopen
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setDetailTicket(null)}>Close panel</Button>
+          </>
+        }
+      >
+        {detailTicket && (
+          <div style={{ display: "grid", gap: "var(--space-4)" }}>
+            <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center" }}>
+              <StatusBadge value={detailTicket.status} />
+              <span>Priority: <strong>{detailTicket.priority}</strong></span>
+              <span>Category: <strong>{detailTicket.category || "Not triaged"}</strong></span>
+            </div>
+            <div>
+              <strong>Description</strong>
+              <p style={{ margin: "var(--space-1) 0 0", whiteSpace: "pre-wrap" }}>{detailTicket.description}</p>
+            </div>
+            <div style={{ display: "grid", gap: "var(--space-1)" }}>
+              <span>Raised by: <strong>{detailTicket.raisedByName}</strong></span>
+              <span>
+                Assigned to:{" "}
+                <strong>
+                  {detailTicket.assignedTo
+                    ? assignees.find((a) => a.platformUserId === detailTicket.assignedTo)?.fullName ?? "Assigned"
+                    : "Nobody yet"}
+                </strong>
+              </span>
+            </div>
+            <div>
+              <strong>History</strong>
+              <ul style={{ margin: "var(--space-1) 0 0", paddingLeft: "var(--space-5)" }}>
+                {historyEntries(detailTicket, comments).map((entry) => (
+                  <li key={entry.key}>{entry.text}</li>
+                ))}
+              </ul>
+              {commentsError && (
+                <Notice tone="warning">{commentsError}</Notice>
+              )}
+            </div>
+            {canManageTickets && (
+              <form
+                onSubmit={(e) => void handleSubmitComment(e)}
+                style={{ display: "grid", gap: "var(--space-2)" }}
+                noValidate
+              >
+                <TextAreaField
+                  id="ticket-reply"
+                  label="Reply"
+                  rows={3}
+                  value={replyText}
+                  onChange={(e) => {
+                    setReplyText(e.target.value);
+                    if (replyError) setReplyError("");
+                  }}
+                  error={replyError || undefined}
+                  placeholder="Write a reply for the team..."
+                />
+                <div>
+                  <Button type="submit" disabled={postingReply}>
+                    {postingReply ? "Sending..." : "Send reply"}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        isOpen={!!assigningTicket}
+        onClose={() => setAssigningTicket(null)}
+        kicker="SUPPORT TICKET"
+        title={`Assign · ${assigningTicket?.ticketNumber ?? ""}`}
+        titleId="assign-ticket-title"
+        description="Choose the support staff member who will handle this ticket."
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setAssigningTicket(null)} disabled={submittingAssign}>
+              Cancel
+            </Button>
+            <Button form="assign-ticket-form" type="submit" busy={submittingAssign}>
+              Assign ticket
+            </Button>
+          </>
+        }
+      >
+        <form id="assign-ticket-form" onSubmit={handleConfirmAssign}>
+          {assignError && (
+            <div style={{ marginBottom: "var(--space-3)" }}>
+              <Notice tone="danger" onDismiss={() => setAssignError("")}>{assignError}</Notice>
+            </div>
+          )}
+          <SelectField
+            id="assign-assignee"
+            label="Assign to"
+            value={assigneeId}
+            disabled={loadingAssignees}
+            onChange={(e) => setAssigneeId(e.target.value)}
+            options={[
+              { value: "", label: loadingAssignees ? "Loading staff..." : "Choose a person" },
+              ...assignees.map((a) => ({
+                value: a.platformUserId,
+                label: a.platformRole ? `${a.fullName} (${a.platformRole.replace(/_/g, " ").toLowerCase()})` : a.fullName,
+              })),
+            ]}
           />
         </form>
       </Modal>

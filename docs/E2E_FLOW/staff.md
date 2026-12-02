@@ -154,8 +154,8 @@ Frontend wiring: route `app/src/routes/Routes.tsx:314` (inside `TenantUserRoute`
   whichever action codes `MarksEntryRequest`/`ExaminationService`
   (per the graph hub list) actually grant to the `SUBJECT_TEACHER`/`CLASS_TEACHER` role in
   `app.role_action` — not independently re-verified in this pass.
-- **KPI appraisals (T3 agent prompt scope):** `docs/tenant-agent-prompts/
-  T3-staff-hr-leaves-and-appraisals.md` describes the full staff HR module (service book,
+- **KPI appraisals (T3 agent prompt scope):** `T3-staff-hr-leaves-and-appraisals.md` (deleted 2026-12-02, in git history)
+  describes the full staff HR module (service book,
   credential verification, leaves, delegations D-001, KPI appraisals) as part of Migrations
   59-60 — the `StaffAppraisalController` endpoints above are the real, partial slice of
   this that exists; the service-book and credential-verification parts of that module

@@ -101,7 +101,8 @@ public class StaffDirectoryService {
     public StaffProfileResponse create(RbacPrincipal actor, StaffProfileRequest request, UUID userAccountId) {
         var active = permissions.activeAssignment(actor)
                 .orElseThrow(() -> new com.edu360.api.exception.UnauthorizedException("An active staff role is required."));
-        UUID institutionId = active.getScopeType() == ScopeType.TENANT ? null : active.getInstitutionId();
+        // A tenant-wide actor names the institution in the request (R-9); everyone else uses their own.
+        UUID institutionId = active.getScopeType() == ScopeType.TENANT ? (request == null ? null : request.institutionId()) : active.getInstitutionId();
         RbacScope scope = activeScope(active.getScopeType(), institutionId,
                 active.getScopeType() == ScopeType.DEPARTMENT ? active.getDepartmentId() : null);
         permissions.authorize(actor, "STAFF_RECORD_MANAGE", scope, RbacTarget.NONE);

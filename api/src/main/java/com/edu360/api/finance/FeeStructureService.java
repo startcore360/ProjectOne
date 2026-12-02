@@ -213,7 +213,7 @@ public class FeeStructureService {
                 .updatedAt(now).updatedBy(actor.userAccountId())
                 .rowVersion(1)
                 .build();
-        approvalRequests.save(approval);
+        approvalRequests.saveAndFlush(approval);
 
         jdbc.update("""
             UPDATE app.fee_structure

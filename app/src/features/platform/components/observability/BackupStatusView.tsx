@@ -59,10 +59,10 @@ export function BackupStatusView() {
       )}
       {data && !data.wiredToRealBackupSystem && (
         <Notice tone="info">
-          <strong>Not connected to a real backup system.</strong> {data.note}
+          <strong>Not connected to a real backup system.</strong> The rows below are not yet backed by live backup records.
         </Notice>
       )}
-      <Panel title="Tenant backup status" description="platform.tenant_backup_status">
+      <Panel title="Tenant backup status">
         <DataTable
           headers={[
             "Tenant",

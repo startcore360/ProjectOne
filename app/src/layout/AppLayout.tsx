@@ -219,11 +219,24 @@ export default function AppLayout() {
   const roleProfile = effectiveRoleCode ? roleDashboardByCode(effectiveRoleCode) : undefined;
   const roleLevel = roleProfile?.level;
 
+  // Labels (footer role, sidebar scope, top-bar context) always describe the signed-in user.
+  // A role preview changes the navigation only, never these labels.
+  const ownRoleCode = user?.roleCode;
+  const ownRoleProfile = ownRoleCode ? roleDashboardByCode(ownRoleCode) : undefined;
+  const ownRoleLevel = ownRoleProfile?.level;
+  const labelIsUniversity =
+    ownRoleLevel === "University" || ownRoleLevel === "Tenant" ||
+    ownRoleCode === "UNIVERSITY_ADMIN" || ownRoleCode === "VICE_CHANCELLOR";
+  const labelIsCollege =
+    ownRoleLevel === "College" || ownRoleCode === "COLLEGE_ADMIN" || ownRoleCode === "PRINCIPAL_COLLEGE";
+  const labelIsSchool =
+    ownRoleLevel === "School" || ownRoleCode === "SCHOOL_ADMIN" || ownRoleCode === "SCHOOL_PRINCIPAL";
+
   const role = isSupportSession
     ? (session?.ticketNumber ? `Support (${session.ticketNumber})` : "Support Operator")
     : (customRoleName ??
        user?.roleName ??
-       (roleProfile ? roleProfile.name : null) ??
+       (ownRoleProfile ? ownRoleProfile.name : null) ??
        (user?.roleCode ? user.roleCode.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase()) : null) ??
        ((user?.platformRole ?? user?.userType)?.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Member"));
 
@@ -284,28 +297,30 @@ export default function AppLayout() {
     ? "PLATFORM"
     : isStudent
       ? "STUDENT SPACE"
-      : isUniversityLevel
+      : labelIsUniversity
         ? "UNIVERSITY"
-        : isCollegeLevel
+        : labelIsCollege
           ? "COLLEGE"
-          : isSchoolLevel
+          : labelIsSchool
             ? "SCHOOL"
             : location.pathname.startsWith("/university")
               ? "UNIVERSITY"
               : "WORKSPACE";
 
+  // Only admins are labelled "admin"; a teacher or principal sees just the institution kind.
+  const isOwnAdmin = ownRoleCode === "UNIVERSITY_ADMIN" || ownRoleCode === "COLLEGE_ADMIN" || ownRoleCode === "SCHOOL_ADMIN" || !ownRoleCode;
   const contextLabel = isSupportSession
     ? (session?.ticketNumber ? `Ticket ${session.ticketNumber}` : "Support diagnostic")
     : isPlatformConsole
     ? "Platform console"
     : isStudent
       ? "Student space"
-      : isUniversityLevel
-        ? previewRoleCode ? "University admin (Preview)" : "University admin"
-        : isCollegeLevel
-          ? previewRoleCode ? "College admin (Preview)" : "College admin"
-          : isSchoolLevel
-            ? previewRoleCode ? "School admin (Preview)" : "School admin"
+      : labelIsUniversity
+        ? (isOwnAdmin ? "University admin" : "University")
+        : labelIsCollege
+          ? (isOwnAdmin ? "College admin" : "College")
+          : labelIsSchool
+            ? (isOwnAdmin ? "School admin" : "School")
             : location.pathname.startsWith("/university")
               ? "University admin"
               : "Workspace";
@@ -407,14 +422,6 @@ export default function AppLayout() {
     return () => document.removeEventListener("keydown", handleKey);
   }, [moreOpen, DRAWER_FOCUSABLE, closeMoreDrawer]);
 
-  const scrollNavDown = () => {
-    const el = navRef.current;
-    if (el) el.scrollTop += Math.max(el.clientHeight * 0.75, 88);
-  };
-  const scrollNavUp = () => {
-    const el = navRef.current;
-    if (el) el.scrollTop -= Math.max(el.clientHeight * 0.75, 88);
-  };
 
   const importantNav = navigation.filter((item) => item.important).slice(0, 4);
   const moreNav = navigation.filter((item) => !importantNav.includes(item));
@@ -449,9 +456,9 @@ export default function AppLayout() {
         <Icon name={sidebarCollapsed ? "chevron-right" : "chevron-left"} size={12} />
       </button>
       <div className="app-brand-row">
-        <button type="button" className="app-brand__logo-btn" onClick={toggleSidebar} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+        <span className="app-brand__logo-btn" aria-hidden="true">
           <Edu360Logo variant="mark" className={`app-brand__mark${logoSpin === "cw" ? " app-brand__mark--spin-cw" : logoSpin === "ccw" ? " app-brand__mark--spin-ccw" : ""}`} />
-        </button>
+        </span>
         <NavLink className="app-brand__name" to={isPlatformConsole ? "/platform" : "/dashboard"}>EDU <strong>360</strong></NavLink>
         {tenantLogoUrl && !sidebarCollapsed && (
           <img
@@ -503,8 +510,6 @@ export default function AppLayout() {
         </nav>
         {/* Mouse affordance only: keyboard and screen-reader users already reach every link by
             tabbing, which scrolls the list itself, so these buttons stay out of the tab order. */}
-        {navOverflow.above && <button type="button" className="app-nav__more app-nav__more--up" tabIndex={-1} aria-hidden="true" title="Show items above" onClick={scrollNavUp}><Icon name="chevron-down" size={16} style={{transform:"rotate(180deg)"}}/><span>Up</span></button>}
-        {navOverflow.below && <button type="button" className="app-nav__more" tabIndex={-1} aria-hidden="true" title="Show more menu options" onClick={scrollNavDown}><span>More</span><Icon name="chevron-down" size={16}/></button>}
       </div>
       <div className="app-sidebar__bottom">
         {sidebarCollapsed ? (
@@ -520,7 +525,7 @@ export default function AppLayout() {
           <div className="app-user-card" ref={userMenuRef}>
             <NavLink to="/profile" className="app-user" title="View profile" onClick={() => setUserMenuOpen(false)}>
               {avatar}
-              <span className="app-user__details"><strong>{name}</strong><small>{role}</small></span>
+              <span className="app-user__details" title={`${name} · ${role}`}><strong title={name}>{name}</strong><small title={role}>{role}</small></span>
             </NavLink>
             <button type="button" className="app-user-card__more" onClick={() => setUserMenuOpen((v) => !v)} aria-label="Account options" aria-expanded={userMenuOpen}>
               <Icon name="more" size={16}/>
@@ -565,7 +570,7 @@ export default function AppLayout() {
         {/* Mobile has no sidebar, so the signed-in identity + profile link live here too. */}
         <NavLink to="/profile" className="app-user app-user--drawer" onClick={() => setMoreOpen(false)}>
           {avatar}
-          <span className="app-user__details"><strong>{name}</strong><small>{role}</small></span>
+          <span className="app-user__details" title={`${name} · ${role}`}><strong>{name}</strong><small>{role}</small></span>
           <span className="app-user__cta">View profile</span>
         </NavLink>
         {/* On mobile the top-bar role switcher is hidden (no room beside the breadcrumb), so it

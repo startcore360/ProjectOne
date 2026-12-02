@@ -1,7 +1,12 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { PlatformLandingCmsPage } from "./PlatformLandingCmsView";
 import { landingApi } from "../../../landing/api/landingApi";
+
+vi.mock("../../platformAccess", () => ({
+  usePlatformAccess: () => ({ can: () => true, canAny: () => true, role: "PRODUCT_OWNER" }),
+}));
 
 vi.mock("../../../landing/api/landingApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../landing/api/landingApi")>();
@@ -67,7 +72,7 @@ describe("PlatformLandingCmsPage", () => {
   });
 
   it("loads CMS overview and allows toggling tenant directory visibility", async () => {
-    render(<PlatformLandingCmsPage />);
+    render(<MemoryRouter><PlatformLandingCmsPage /></MemoryRouter>);
 
     expect(await screen.findByLabelText(/hero headline/i)).toHaveValue("Title");
 
@@ -81,7 +86,7 @@ describe("PlatformLandingCmsPage", () => {
   });
 
   it("resets landing page copy and media to defaults when confirmed", async () => {
-    render(<PlatformLandingCmsPage />);
+    render(<MemoryRouter><PlatformLandingCmsPage /></MemoryRouter>);
 
     expect(await screen.findByLabelText(/hero headline/i)).toHaveValue("Title");
 

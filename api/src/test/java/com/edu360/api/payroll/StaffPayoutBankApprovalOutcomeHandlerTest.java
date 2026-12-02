@@ -74,7 +74,7 @@ class StaffPayoutBankApprovalOutcomeHandlerTest {
         handler.apply(tenant,approval,false,reviewer);
 
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.staff_payout_bank_decision"),
-                org.mockito.ArgumentMatchers.<Object[]>argThat(args->args.length==8 && "REJECTED".equals(args[5])));
+                org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.eq("REJECTED"),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any());
     }
 
     private static ApprovalRequest request(String subject,String process) {

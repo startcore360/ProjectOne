@@ -137,7 +137,7 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
                staff_user_id,attendance_date,revision_no,check_in_at,check_out_at,worked_minutes,status,created_by)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, tenantId, UUID.randomUUID(), base.dailyId(), request.id(), request.institutionId(),
-                request.staffUserId(), request.day(), revision, checkIn, checkOut, minutes, calculated.name(), actorUserId);
+                request.staffUserId(), request.day(), revision, com.edu360.api.time.SqlTime.utc(checkIn), com.edu360.api.time.SqlTime.utc(checkOut), minutes, calculated.name(), actorUserId);
     }
 
     static void assertNotSelfApprover(UUID requester, UUID approver) {

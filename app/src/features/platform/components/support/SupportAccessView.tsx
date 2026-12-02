@@ -10,6 +10,8 @@ import {
 } from "../../api/platformOpsService";
 import { usePlatformAccess } from "../../platformAccess";
 import { SUPPORT_SESSION_OPENED_TENANT_ORIGIN_KEY } from "../../../../services/axios";
+import { supportSessionUrl, tenantOriginOnCurrentDomain } from "./supportSessionAddress";
+import { readErrorMessage } from "../common/types";
 
 export function SupportAccessView() {
   const { can } = usePlatformAccess();
@@ -59,6 +61,22 @@ export function SupportAccessView() {
     return () => window.removeEventListener("message", onSupportSessionEnd);
   }, []);
 
+  const [endingGrantId, setEndingGrantId] = useState<string | null>(null);
+
+  const handleEndGrant = async (grantId: string) => {
+    setEndingGrantId(grantId);
+    setError("");
+    try {
+      await platformOpsService.withdrawSupportGrant(grantId);
+      setMessage("Support access was ended. The tenant can grant it again if more help is needed.");
+      await loadGrants();
+    } catch (err: unknown) {
+      setError(readErrorMessage(err, "Support access could not be ended. Try again."));
+    } finally {
+      setEndingGrantId(null);
+    }
+  };
+
   const handleAssume = async (ticketId: string, ticketNumber: string) => {
     const opened = window.open("about:blank", "_blank");
     if (!opened) {
@@ -67,15 +85,9 @@ export function SupportAccessView() {
     }
     try {
       const res = await platformOpsService.assumeSupportSession(ticketId);
-      const tenantOrigin = new URL(res.tenantLoginAddress).origin;
+      const tenantOrigin = tenantOriginOnCurrentDomain(res.tenantLoginAddress);
       window.sessionStorage.setItem(SUPPORT_SESSION_OPENED_TENANT_ORIGIN_KEY, tenantOrigin);
-      const fragment = new URLSearchParams({
-        support_session: res.token,
-        expires_at: res.expiresAt,
-        ticket_number: ticketNumber,
-        platform_origin: window.location.origin,
-      });
-      opened.location.replace(`${tenantOrigin}/support#${fragment.toString()}`);
+      opened.location.replace(supportSessionUrl(tenantOrigin, res, ticketNumber));
       setMessage(`Opened a read-only session for ${ticketNumber}. It expires at ${new Date(res.expiresAt).toLocaleTimeString()}.`);
     } catch (err: unknown) {
       opened.close();
@@ -137,13 +149,23 @@ export function SupportAccessView() {
                   </td>
                   <td>
                     {!isExpired && canUseSupportSession && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => handleAssume(g.ticketId, ticket?.ticketNumber ?? g.ticketId)}
-                      >
-                        Assume Session
-                      </Button>
+                      <div style={{ display: "flex", gap: "var(--space-1)", flexWrap: "wrap" }}>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => handleAssume(g.ticketId, ticket?.ticketNumber ?? g.ticketId)}
+                        >
+                          Assume Session
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          busy={endingGrantId === g.supportAccessGrantId}
+                          onClick={() => void handleEndGrant(g.supportAccessGrantId)}
+                        >
+                          End access
+                        </Button>
+                      </div>
                     )}
                   </td>
                 </tr>

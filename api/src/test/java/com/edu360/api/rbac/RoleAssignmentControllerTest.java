@@ -440,7 +440,8 @@ class RoleAssignmentControllerTest {
                 .roleCode("OFFICE_STAFF")
                 .roleName("Office Staff")
                 .roleOrigin(RoleOrigin.STANDARD)
-                .roleLevel(RoleLevel.COLLEGE)
+                // TENANT level so this exercises MX-04, not the newer R-9 school/college scope rule.
+                .roleLevel(RoleLevel.TENANT)
                 .status(RoleDefinitionStatus.ACTIVE)
                 .build();
         when(roleDefinitionRepository.findById(new RoleDefinitionId(TENANT_ID, ROLE_DEF_ID)))

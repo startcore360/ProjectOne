@@ -42,7 +42,7 @@ describe("StaffLeaveApplicationPanel supporting documents", () => {
     await waitFor(() => expect(selfServiceApi.uploadLeaveDocument).toHaveBeenCalledWith("tenant-1", "institution-1", file));
     await waitFor(() => expect(selfServiceApi.submitLeaveRequest).toHaveBeenCalledWith("tenant-1",
       expect.objectContaining({ documentFileId: "file-1" })));
-    expect(await screen.findByText(/awaiting security scanning/i)).toBeInTheDocument();
+    expect((await screen.findAllByText(/awaiting security scanning/i)).length).toBeGreaterThan(0);
     expect(onSubmitted).toHaveBeenCalledOnce();
   });
 

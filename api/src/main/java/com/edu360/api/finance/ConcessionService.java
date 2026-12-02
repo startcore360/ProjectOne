@@ -111,7 +111,7 @@ public class ConcessionService {
                 .updatedAt(now).updatedBy(actor.userAccountId())
                 .rowVersion(1)
                 .build();
-        approvalRequests.save(approval);
+        approvalRequests.saveAndFlush(approval);
 
         jdbc.update("""
             INSERT INTO app.concession

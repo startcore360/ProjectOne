@@ -21,8 +21,8 @@ class PayrollCalculationServiceTest {
     @DisplayName("Half-day attendance pays half the scheduled day and calculates the remaining loss of pay")
     void halfDayIsCountedAsHalfPaidDay() {
         var result = service.calculate(input(30, 30, 10, 1, 0));
-        assertNumber("19.50", result.paidDays());
-        assertNumber("10.50", result.lossOfPayDays());
+        assertNumber("10.50", result.paidDays());
+        assertNumber("19.50", result.lossOfPayDays());
     }
 
     @Test

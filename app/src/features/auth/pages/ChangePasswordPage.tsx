@@ -100,9 +100,14 @@ export default function ChangePasswordPage() {
           </Button>
         </form>
         {!mustChangePassword && (
-          <LinkButton className="auth-cancel-link" onClick={() => void logout()}>
-            Cancel and sign out
-          </LinkButton>
+          <>
+            <LinkButton className="auth-cancel-link" onClick={() => navigate("/profile")}>
+              Back to profile
+            </LinkButton>
+            <LinkButton className="auth-cancel-link" onClick={() => void logout()}>
+              Cancel and sign out
+            </LinkButton>
+          </>
         )}
       </section>
       <footer className="auth-footer">

@@ -37,6 +37,7 @@ class DashboardSummaryControllerTest {
 
     @Test
     void summary_returnsActiveUserAndSectionCounts() {
+        TenantContext.set(TENANT_ID, null, null, "ALL", Set.of(), "SCHOOL_ADMIN", ScopeType.TENANT);
         UserAccountService userAccountService = mock(UserAccountService.class);
         SectionRepository sectionRepository = mock(SectionRepository.class);
         DashboardSummaryController controller = new DashboardSummaryController(userAccountService, sectionRepository);

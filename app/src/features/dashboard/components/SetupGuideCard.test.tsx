@@ -40,11 +40,11 @@ describe("SetupGuideCard", () => {
   it("shows progress and points at the first open step", () => {
     renderCard();
     expect(screen.getByText(/1 of 13 steps done/i)).toBeInTheDocument();
-    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(screen.queryByText("Done")).not.toBeInTheDocument(); // finished steps fold away until all steps are shown
     expect(screen.getByText("Next")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: /setup progress/i })).toHaveAttribute("aria-valuenow", "8");
     expect(screen.getAllByRole("button", { name: "Do this next" })).toHaveLength(1);
-    expect(screen.getByText("Upload one file.")).toBeInTheDocument();
+    expect(screen.getByText("Create a programme.")).toBeInTheDocument();
   });
 
   it("opens the right screen from the next incomplete step", () => {
@@ -56,10 +56,10 @@ describe("SetupGuideCard", () => {
   it("shows only the next step until all steps are asked for", () => {
     renderCard();
     expect(screen.queryByText("Academic year")).not.toBeInTheDocument();
-    expect(screen.queryByText("Fees")).not.toBeInTheDocument();
+    expect(screen.queryByText("First fee structure")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
     expect(screen.getByText("Academic year")).toBeInTheDocument();
-    expect(screen.getByText("Fees")).toBeInTheDocument();
+    expect(screen.getByText("First fee structure")).toBeInTheDocument();
   });
 
   it("says the school is ready when every step is done, and can be dismissed", () => {

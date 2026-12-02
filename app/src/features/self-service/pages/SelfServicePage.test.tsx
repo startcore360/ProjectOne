@@ -151,10 +151,10 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Leave Balances & History/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Apply for leave" })).toBeInTheDocument());
 
-    fireEvent.change(screen.getByLabelText(/Leave type/), { target: { value: "lt-1" } });
+    fireEvent.change(await screen.findByLabelText(/Leave type/), { target: { value: "lt-1" } });
     fireEvent.change(screen.getByLabelText(/Start date/), { target: { value: "2026-12-10" } });
     fireEvent.change(screen.getByLabelText(/End date/), { target: { value: "2026-12-10" } });
-    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "Personal appointment" } });
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: "Personal appointment" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit leave request" }));
 
     await waitFor(() => {

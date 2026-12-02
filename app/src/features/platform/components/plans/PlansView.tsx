@@ -2,6 +2,7 @@
 import {
   Button,
   CheckboxField,
+  ConfirmDialog,
   Kicker,
   MetricCard,
   Notice,
@@ -32,12 +33,13 @@ import { CommercialCatalogModal } from "./CommercialCatalogModal";
 import { BillingEstimateShareModal } from "../billing/BillingEstimateShareModal";
 import type { EstimateData, EstimateLineItem } from "../billing/estimateExportUtils";
 import api from "../../../../services/axios";
+import { plainError } from "./plainError";
 
 const formatPricingCadence = (type?: string, cycleMonths?: number) => {
   const cycleText = cycleMonths && cycleMonths !== 12 ? ` (${cycleMonths}m term)` : "";
   switch (type) {
     case "PER_STUDENT_YEAR":
-      return `/ student / year${cycleText}`;
+      return `per student each year${cycleText}`;
     case "FLAT":
       return `/ year flat fee${cycleText}`;
     case "PER_MODULE":
@@ -331,6 +333,31 @@ export function PlansView() {
     });
   };
 
+  const [statusPlan, setStatusPlan] = useState<PlanItem | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusError, setStatusError] = useState("");
+  const confirmStatusChange = async () => {
+    if (!statusPlan) return;
+    const retiring = (statusPlan.status ?? "ACTIVE") === "ACTIVE";
+    setStatusBusy(true);
+    setStatusError("");
+    try {
+      await platformTenantService.updatePlan(
+        statusPlan.planId,
+        { status: retiring ? "INACTIVE" : "ACTIVE" },
+        statusPlan.rowVersion as number,
+      );
+      setMessage(`Plan "${statusPlan.planName}" was ${retiring ? "retired" : "reactivated"}.`);
+      setStatusPlan(null);
+      void loadPlans();
+    } catch (err: unknown) {
+      setStatusPlan(null);
+      setStatusError(plainError(err, "We could not change the plan status. Please try again."));
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
   const loadPlans = async () => {
     setLoading(true);
     setLoadError("");
@@ -342,7 +369,7 @@ export function PlansView() {
       setPlans(Array.isArray(plansResponse?.data) ? plansResponse.data : []);
       setTenants(Array.isArray(tenantsResponse?.data?.items) ? tenantsResponse.data.items : []);
     } catch (err: unknown) {
-      setLoadError(err instanceof Error ? err.message : "Unable to load plans and tenant allocations. Please retry.");
+      setLoadError(plainError(err, "Unable to load plans and tenant allocations. Please retry."));
     } finally {
       setLoading(false);
     }
@@ -564,10 +591,8 @@ export function PlansView() {
         void loadPlans();
       }
       const msg = savedPlan
-        ? `Plan saved, but its package items were not saved: ${err instanceof Error ? err.message : "Unknown error"}`
-        : err instanceof Error
-        ? err.message
-        : "Failed to create subscription plan.";
+        ? `Plan saved, but its package items were not saved: ${plainError(err, "Unknown error")}`
+        : plainError(err, "Failed to save the subscription plan.");
       setCreateError(msg);
     } finally {
       setCreating(false);
@@ -601,7 +626,7 @@ export function PlansView() {
         const computed = computeLocalCustomerQuote(plans, quoteNeeds);
         setQuoteResult(computed);
       } else {
-        setQuoteError(msg || "Unable to generate a customer quote.");
+        setQuoteError(plainError(err, "Unable to generate a customer quote."));
         setQuoteResult(null);
       }
     } finally {
@@ -614,11 +639,16 @@ export function PlansView() {
 
   // Filtered plans
   const filteredPlans = useMemo(() => {
+    const term = searchQuery.trim().toLowerCase();
+    const priceTerm = term.replace(/[₹,\s]/g, "");
     return plans.filter((plan) => {
       const matchesSearch =
-        !searchQuery ||
-        plan.planName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (plan.pricingType && plan.pricingType.toLowerCase().includes(searchQuery.toLowerCase()));
+        !term ||
+        plan.planName.toLowerCase().includes(term) ||
+        (plan.pricingType && plan.pricingType.replaceAll("_", " ").toLowerCase().includes(term)) ||
+        (priceTerm !== "" &&
+          typeof plan.priceAmount === "number" &&
+          String(plan.priceAmount).includes(priceTerm));
 
       const matchesStatus =
         statusFilter === "ALL" ||
@@ -636,7 +666,7 @@ export function PlansView() {
   const totalSubscribersCount = useMemo(() => tenants.length, [tenants]);
   const minActivePrice = useMemo(() => {
     const active = plans.filter((p) => (p.status ?? "ACTIVE") === "ACTIVE" && typeof p.priceAmount === "number");
-    if (!active.length) return 0;
+    if (!active.length) return null;
     return Math.min(...active.map((p) => p.priceAmount));
   }, [plans]);
 
@@ -709,6 +739,21 @@ export function PlansView() {
       />
 
       {message && <Notice tone="success">{message}</Notice>}
+      {statusError && <Notice tone="danger">{statusError}</Notice>}
+      <ConfirmDialog
+        isOpen={statusPlan !== null}
+        onClose={() => setStatusPlan(null)}
+        onConfirm={() => void confirmStatusChange()}
+        title={statusPlan && (statusPlan.status ?? "ACTIVE") === "ACTIVE" ? "Retire this plan?" : "Reactivate this plan?"}
+        message={
+          statusPlan && (statusPlan.status ?? "ACTIVE") === "ACTIVE"
+            ? "New schools will no longer be able to pick this plan. Schools already on it keep it."
+            : "This plan will be available to pick again."
+        }
+        kicker={statusPlan && (statusPlan.status ?? "ACTIVE") === "ACTIVE" ? "RETIRE PLAN" : "REACTIVATE PLAN"}
+        confirmLabel={statusPlan && (statusPlan.status ?? "ACTIVE") === "ACTIVE" ? "Retire plan" : "Reactivate plan"}
+        busy={statusBusy}
+      />
       {loadError && !loading && (
         <ErrorState
           message={loadError}
@@ -727,7 +772,7 @@ export function PlansView() {
         <MetricCard label="Enrolled Tenants" value={totalSubscribersCount} note="Allocated institutions" mark="users" />
         <MetricCard
           label="Starting Tier"
-          value={minActivePrice > 0 ? `₹${minActivePrice.toLocaleString("en-IN")}` : "Custom"}
+          value={minActivePrice !== null ? `₹${minActivePrice.toLocaleString("en-IN")}` : "No active plan"}
           note="Base active plan rate"
           mark="wallet"
         />
@@ -785,7 +830,7 @@ export function PlansView() {
               onChange={(e) => setPricingTypeFilter(e.target.value)}
             >
               <option value="ALL">All pricing models</option>
-              <option value="PER_STUDENT_YEAR">Per Student / Year</option>
+              <option value="PER_STUDENT_YEAR">Per student each year</option>
               <option value="FLAT">Flat Fee</option>
               <option value="PER_MODULE">Per Module</option>
               <option value="COMBO">Combo Package</option>
@@ -864,7 +909,7 @@ export function PlansView() {
                   </div>
                   {/* Backward compatible text for tests / screen readers */}
                   <p style={{ margin: "var(--space-1) 0 0", fontSize: "var(--fs-body-xs)", color: "var(--color-text-muted)" }}>
-                    ₹{plan.priceAmount} · {plan.pricingType}
+                    ₹{Number(plan.priceAmount).toLocaleString("en-IN")} {formatPricingCadence(plan.pricingType, plan.billingCycleMonths)}
                   </p>
                 </div>
 
@@ -977,6 +1022,11 @@ export function PlansView() {
                   >
                     Edit plan
                   </Button>
+                  {canConfigurePricing && (
+                    <Button variant="secondary" size="sm" onClick={() => setStatusPlan(plan)}>
+                      {isActive ? "Retire plan" : "Reactivate plan"}
+                    </Button>
+                  )}
                   {canToggleFeatures && (
                     <Button variant="secondary" size="sm" onClick={() => setEntitlementPlan(plan)}>
                       Modules &amp; features

@@ -301,7 +301,7 @@ instructions being carried out. No code was written or modified as part of this 
   - Every view of an individual salary is written to the audit log with who and when.
   - Teachers and other staff see only their own payslip. Platform staff never see tenant salary data.
   - A locked payroll month cannot change without an unlock request.
-- **Implementation:** planned in chunk C6 of `docs/OWNER_LIFECYCLE_PLAN.md`. Change `PermissionEvaluatorService.LOCKED_ACTIONS` and the gained-action list at the same time as the payroll tables, with tests.
+- **Implementation:** planned in chunk C6 of the owner lifecycle plan (deleted 2026-12-02; see `docs/OPEN_ITEMS_AND_DECISIONS.md`). Change `PermissionEvaluatorService.LOCKED_ACTIONS` and the gained-action list at the same time as the payroll tables, with tests.
 - **Status:** Decided. Not implemented yet.
 
 ## Decisions in this round — 2026-12-01

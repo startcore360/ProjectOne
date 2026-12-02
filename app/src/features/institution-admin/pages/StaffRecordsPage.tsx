@@ -240,6 +240,7 @@ export default function StaffRecordsPage() {
         personalMobile: draft.personalMobile?.trim() || undefined,
         nationalIdLast4: draft.nationalIdLast4?.trim() || undefined,
         dateOfBirth: draft.dateOfBirth || undefined, joinedOn: draft.joinedOn || undefined,
+        institutionId: importInstitutionId || institutions[0]?.institutionId || undefined,
       });
       setCreateOpen(false);
       setDraft({ fullName: "", officialEmail: "", employmentStatus: "ACTIVE", joinedOn: today() });

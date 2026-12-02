@@ -55,7 +55,7 @@ class StaffPayoutBankAccountServiceTest {
             return List.of(mapper.mapRow(rs,0));
         });
         var encryptedAccount = encryption.encrypt("123456789012");
-        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("SELECT b.account_holder_name")),
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql!=null && sql.contains("SELECT b.account_holder_name")),
                 any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff))).thenAnswer(invocation->{
             @SuppressWarnings("unchecked") ResultSetExtractor<Object> extractor=invocation.getArgument(1);
             ResultSet rs=mock(ResultSet.class);
@@ -70,7 +70,7 @@ class StaffPayoutBankAccountServiceTest {
             when(rs.getDate("effective_from")).thenReturn(java.sql.Date.valueOf("2026-01-01"));
             return extractor.extractData(rs);
         });
-        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql.contains("CASE WHEN ar.status")),
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql->sql!=null && sql.contains("CASE WHEN ar.status")),
                 any(ResultSetExtractor.class),eq(tenant),eq(institution),eq(staff))).thenReturn("NONE");
 
         var rows=service.ownAccounts(tenant,principal);
@@ -130,7 +130,7 @@ class StaffPayoutBankAccountServiceTest {
     @Test
     void payrollRunChecklistMasksEncryptedAccountUsingStoredLastFour() throws Exception {
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),staff=UUID.randomUUID(),run=UUID.randomUUID();
-        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql -> sql.contains("COALESCE(b.account_number_last4,right(b.account_number,4))")),
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat(sql -> sql!=null && sql.contains("COALESCE(b.account_number_last4,right(b.account_number,4))")),
                 any(RowMapper.class),eq(tenant),eq(institution),eq(run))).thenAnswer(invocation->{
             @SuppressWarnings("unchecked") RowMapper<Object> mapper=invocation.getArgument(1);
             ResultSet rs=mock(ResultSet.class);

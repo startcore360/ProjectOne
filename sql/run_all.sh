@@ -204,6 +204,10 @@ run edu360_v4_test 101_v41_daily_modules_gaps.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/101t_v41_daily_modules_gaps.sql" > /dev/null
 run edu360_v4_test 114_v41_daily_modules_gaps_2.sql > /dev/null  # renumbered from a second 102
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/114t_v41_daily_modules_gaps_2.sql" > /dev/null
+run edu360_v4_test 115_v41_platform_invoice_cancel_and_ticket_comments.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/115t_v41_platform_invoice_cancel_and_ticket_comments.sql" > /dev/null
+run edu360_v4_test 116_v41_owner_post_grants.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/116t_v41_owner_post_grants.sql" > /dev/null
 run edu360_v4_test 103_v41_promotion_execution_and_undo.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
 run edu360_v4_test 104_v41_academic_year_rollover.sql > /dev/null
@@ -289,6 +293,10 @@ run edu360_v4_ref 101_v41_daily_modules_gaps.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/101t_v41_daily_modules_gaps.sql" > /dev/null
 run edu360_v4_ref 114_v41_daily_modules_gaps_2.sql > /dev/null  # renumbered from a second 102
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/114t_v41_daily_modules_gaps_2.sql" > /dev/null
+run edu360_v4_ref 115_v41_platform_invoice_cancel_and_ticket_comments.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/115t_v41_platform_invoice_cancel_and_ticket_comments.sql" > /dev/null
+run edu360_v4_ref 116_v41_owner_post_grants.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/116t_v41_owner_post_grants.sql" > /dev/null
 run edu360_v4_ref 103_v41_promotion_execution_and_undo.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
 run edu360_v4_ref 104_v41_academic_year_rollover.sql > /dev/null
@@ -315,7 +323,7 @@ $PSQL -At -d edu360_v4_ref >> "$OUT" <<'SQL'
 -- grant-adding migration applied above inserts. A new migration that adds actions or grants and is
 -- applied above this point must add its share here (counts measured per file on a real build).
 SELECT 'REFCHECK | V4.0 actions (280 + 2 roll-down 10d + 1 add-on 54 + 1 landing CMS 75 + 3 check-in 76 + 6 appraisal 59 + 1 check-in retention purge 78)|'||count(*)||'|294' FROM ref.action_catalog;
-SELECT 'REFCHECK | role-action pairs (1851 + 12 roll-down 10d + 3 HR 31 + 4 leadership 33 + 3 add-on 54 + 6 fee 70 + 2 landing CMS 75 + 65 check-in 76 + 24 appraisal 59)|'||count(*)||'|1970' FROM ref.standard_role_action;
+SELECT 'REFCHECK | role-action pairs (1851 + 12 roll-down 10d + 3 HR 31 + 4 leadership 33 + 3 add-on 54 + 6 fee 70 + 2 landing CMS 75 + 65 check-in 76 + 24 appraisal 59 + 6 owner-post grants 116)|'||count(*)||'|1976' FROM ref.standard_role_action;
 SELECT 'REFCHECK | roll-down default rows|'||count(*)||'|182' FROM ref.role_rolldown_default;
 SELECT 'REFCHECK | roles with a roll-down|'||count(DISTINCT missing_role_code)||'|52' FROM ref.role_rolldown_default;
 SELECT 'REFCHECK | roll-down stand-ins that are personal / platform / GBA roles|'||count(*)||'|0' FROM ref.role_rolldown_default d JOIN ref.standard_role r ON r.role_code = d.stand_in_role_code WHERE r.role_level IN ('PLATFORM','EXTERNAL') OR d.stand_in_role_code IN ('GOVERNING_BODY_APPROVER','STUDENT_COLLEGE','PARENT_COLLEGE','STUDENT_SCHOOL','PARENT_SCHOOL');

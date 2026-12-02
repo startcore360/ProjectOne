@@ -74,7 +74,7 @@ describe("GuardianChildSwitcher", () => {
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="college-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("heading", { name: "Mira Rao" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Program notices" })).toBeInTheDocument();
-    expect(screen.getByText(/PUBLISHED TO PARENTS OF THIS PROGRAM AND SEMESTER/i)).toBeInTheDocument();
+    expect(screen.getByText(/PUBLISHED TO THIS CHILD'S PROGRAM AND SEMESTER/i)).toBeInTheDocument();
   });
 
   it("links to C8 payment and receipt screens only when payment permission exists", async () => {

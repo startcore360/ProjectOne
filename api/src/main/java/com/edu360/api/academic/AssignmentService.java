@@ -217,7 +217,7 @@ public class AssignmentService {
                 (tenant_id, submission_id, assignment_id, student_profile_id, submitted_at, file_id, file_sha256,
                  is_late, late_penalty_marks, status, created_by, updated_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, ?)
-                """, tenantId, submissionId, assignmentId, studentProfileId, now, file.fileId(),
+                """, tenantId, submissionId, assignmentId, studentProfileId, com.edu360.api.time.SqlTime.utc(now), file.fileId(),
                 file.sha256(), late, penalty, student.userAccountId(), student.userAccountId());
         return jdbc.queryForMap("""
                 SELECT submission_id, assignment_id, student_profile_id, submitted_at, is_late,

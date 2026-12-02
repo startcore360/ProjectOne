@@ -246,6 +246,26 @@ class SessionServiceTest {
     }
 
     @Test
+    @DisplayName("Opening Devices never signs out the caller: the current session is kept even if Keycloak's list misses it")
+    void listSessions_platform_currentSessionMissingFromKeycloak_isNotRevoked() {
+        when(jwt.getSubject()).thenReturn("kc-plat");
+        when(jwt.getClaimAsString("sid")).thenReturn("sid-p1");
+        when(keycloakAdminClient.listUserSessions(PLATFORM_REALM, "kc-plat")).thenReturn(List.of());
+        PlatformUserDevice current = PlatformUserDevice.builder()
+                .platformUserDeviceId(UUID.randomUUID()).platformUserId(PLATFORM_USER_ID)
+                .keycloakSessionId("sid-p1").build();
+        when(platformUserDeviceRepository.findByPlatformUserIdAndRevokedAtIsNull(PLATFORM_USER_ID))
+                .thenReturn(List.of(current));
+
+        List<SessionResponse> sessions = sessionService.listSessions(platformUser, jwt);
+
+        assertThat(sessions).hasSize(1);
+        assertThat(sessions.get(0).current()).isTrue();
+        assertThat(current.getRevokedAt()).isNull();
+        verify(platformUserDeviceRepository, never()).save(any());
+    }
+
+    @Test
     void listSessions_lastActiveIsTheLatestApiCall_whenNewerThanKeycloaksRecord() {
         when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant()));
         when(jwt.getSubject()).thenReturn("kc-sub");

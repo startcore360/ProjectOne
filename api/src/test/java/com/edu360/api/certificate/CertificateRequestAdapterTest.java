@@ -26,6 +26,7 @@ class CertificateRequestAdapterTest {
         NoDuesVerificationService noDues=mock(NoDuesVerificationService.class);
         PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
         CertificateService certificates=mock(CertificateService.class);
+        doReturn(institution).when(jdbc).query(contains("student_profile"),any(ResultSetExtractor.class),any(Object[].class));
         doReturn(template).when(jdbc).query(contains("certificate_template"),any(ResultSetExtractor.class),any(Object[].class));
         when(certificates.request(any(),eq(student),eq(template),eq("Year-end transfer")))
                 .thenReturn(new CertificateService.Request(requestId,institution,student,template,"Year-end transfer",
@@ -48,6 +49,7 @@ class CertificateRequestAdapterTest {
         NoDuesVerificationService noDues=mock(NoDuesVerificationService.class);
         PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
         CertificateService certificates=mock(CertificateService.class);
+        doReturn(institution).when(jdbc).query(contains("student_profile"),any(ResultSetExtractor.class),any(Object[].class));
         doReturn(template).when(jdbc).query(contains("certificate_template"),any(ResultSetExtractor.class),any(Object[].class));
         when(certificates.request(any(),eq(student),eq(template),eq("Year-end transfer")))
                 .thenReturn(new CertificateService.Request(requestId,institution,student,template,"Year-end transfer",

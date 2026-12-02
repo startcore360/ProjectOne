@@ -34,7 +34,7 @@ describe("MyPayslipsPage",()=>{
       staffName:"Staff member",month:"2026-11",institutionId:"inst-1",
     }]);
     renderPage();
-    expect(await screen.findByText("Staff member")).toBeInTheDocument();
+    expect(await screen.findByRole("cell",{name:"Staff member"})).toBeInTheDocument();
     expect(screen.getByRole("button",{name:"Download PDF"})).toBeInTheDocument();
   });
 

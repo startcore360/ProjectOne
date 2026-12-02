@@ -354,27 +354,29 @@ export function PlatformUsersView() {
                 <td>{formatLastLogin(u.lastLoginAt)}</td>
                 <td>
                   {canManage && u.platformUserId !== myId ? (
-                    <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                      <Button variant="secondary" size="sm" onClick={() => setChangingRole(u)}>
-                        Change role
-                      </Button>
-                      <Button variant="secondary" size="sm" onClick={() => setStatusTarget(u)}>
-                        {u.status === "ACTIVE" ? "Deactivate" : "Reactivate"}
-                      </Button>
-                      {u.status === "ACTIVE" && (
-                        <>
-                          <Button variant="secondary" size="sm" onClick={() => setPasswordTarget(u)}>
-                            Reset password
-                          </Button>
-                          <Button variant="secondary" size="sm" onClick={() => { setMfaError(""); setMfaTarget(u); }}>
-                            Reset two-step login
-                          </Button>
-                          <Button variant="secondary" size="sm" onClick={() => setUnlockTarget(u)}>
-                            Unlock sign-in
-                          </Button>
-                        </>
-                      )}
-                    </div>
+                    <details className="app-more-menu">
+                      <summary
+                        className="eds-button eds-button--secondary eds-button--sm"
+                        aria-label={`More actions for ${u.fullName}`}
+                        title="More actions"
+                      >
+                        ⋯
+                      </summary>
+                      <div className="app-more-menu__list">
+                        {/* Every action closes the menu first, then opens its own dialog. */}
+                        <button type="button" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setChangingRole(u); }}>Change role</button>
+                        <button type="button" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setStatusTarget(u); }}>
+                          {u.status === "ACTIVE" ? "Deactivate" : "Reactivate"}
+                        </button>
+                        {u.status === "ACTIVE" && (
+                          <>
+                            <button type="button" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setPasswordTarget(u); }}>Reset password</button>
+                            <button type="button" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setMfaError(""); setMfaTarget(u); }}>Reset two-step login</button>
+                            <button type="button" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); setUnlockTarget(u); }}>Unlock sign-in</button>
+                          </>
+                        )}
+                      </div>
+                    </details>
                   ) : (
                     u.platformUserId === myId && <small className="app-cell-sub">This is you</small>
                   )}
@@ -415,7 +417,12 @@ export function PlatformUsersView() {
       />
       <CreatePlatformUserModal
         isOpen={showCreate}
-        onClose={() => setShowCreate(false)}
+        onClose={() => {
+          // Cancel throws away the typed details and any error, so the next invite starts clean.
+          setShowCreate(false);
+          setDraft(EMPTY_DRAFT);
+          setCreateError("");
+        }}
         onSubmit={submit}
         draft={draft}
         setDraft={setDraft}

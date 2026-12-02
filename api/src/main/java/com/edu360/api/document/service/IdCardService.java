@@ -193,7 +193,7 @@ public class IdCardService {
               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id
                 AND pr.program_id=py.program_id
              WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
-               AND sp.user_account_id IS NOT NULL AND """+predicate+"""
+               AND sp.user_account_id IS NOT NULL AND\s"""+predicate+"""
                AND NOT EXISTS(SELECT 1 FROM app.id_card_issuance i
                  WHERE i.tenant_id=sp.tenant_id AND i.institution_id=sp.institution_id
                    AND i.user_id=sp.user_account_id AND i.status='ACTIVE')
@@ -232,7 +232,7 @@ public class IdCardService {
         List<Card> result = ids.stream().map(id -> card(principal.tenantId(), id)).toList();
         String auditAction = canIssue ? "ID_CARD_ISSUE" : canExport ? "ID_CARD_EXPORT" : "ID_CARD_REPLACEMENT_REQUEST";
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, auditAction,
-                "ID_CARD_ISSUANCE", null, institutionId, null,
+                "ID_CARD_ISSUANCE", institutionId, institutionId, null,
                 Map.of("recordCount", result.size()), result.size(), "P", "SUCCESS"));
         return result;
     }

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,9 +56,9 @@ class CommunicationGroupTargetingTest {
         assertThat(query.getValue()).contains("student_guardian_link", "gl.status='ACTIVE'",
                 "gp.user_account_id", "sp.institution_id=?", "se.institution_id=sp.institution_id",
                 "se.outcome='IN_PROGRESS'", "sec.class_id=?");
-        verify(jdbc).queryForObject(org.mockito.ArgumentMatchers.contains("communication_opt_out"),
+        verify(jdbc, times(2)).queryForObject(org.mockito.ArgumentMatchers.contains("communication_opt_out"),
                 eq(Boolean.class), any(Object[].class));
-        verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.message_dispatch"),
+        verify(jdbc, times(2)).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.message_dispatch"),
                 any(Object[].class));
     }
 

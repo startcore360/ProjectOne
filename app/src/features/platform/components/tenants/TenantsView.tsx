@@ -1,5 +1,6 @@
 ﻿import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Button,
   ConfirmDialog,
@@ -208,7 +209,7 @@ import {
   type TenantActivationReadiness,
 } from "../../api/platformTenantService";
 import { usePlatformAccess } from "../../platformAccess";
-import { CreateTenantModal, type CreateTenantDraft } from "./CreateTenantModal";
+import { CreateTenantModal, planForType, type CreateTenantDraft } from "./CreateTenantModal";
 import { TenantCredentialsNotice, type CreatedTenantCredentials } from "./TenantCredentialsNotice";
 import { ActivateTenantModal } from "./ActivateTenantModal";
 import { SuspendTenantModal, ArchiveTenantModal } from "./TenantLifecycleModals";
@@ -220,6 +221,36 @@ import { TenantBrandingModal } from "./TenantBrandingModal";
 import { EntitlementEditor } from "../entitlements/EntitlementEditor";
 import { tenantLoginAddress } from "./tenantAddress";
 
+export interface EnquiryPrefill {
+  institutionName: string;
+  institutionType?: string | null;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string | null;
+}
+
+function enquiryToDraft(e: EnquiryPrefill): Partial<CreateTenantDraft> {
+  const kind = (e.institutionType ?? "").toLowerCase();
+  const tenantType: TenantType = kind.includes("univ")
+    ? "UNIVERSITY_GROUP"
+    : kind.includes("college")
+      ? "STANDALONE_COLLEGE"
+      : "STANDALONE_SCHOOL";
+  const subdomain = e.institutionName
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+  return {
+    tenantName: e.institutionName,
+    tenantType,
+    subdomain,
+    firstAdminName: e.contactName ?? "",
+    firstAdminEmail: e.contactEmail ?? "",
+    firstAdminMobile: e.contactPhone ?? "",
+  };
+}
+
 export function TenantsView() {
   const { can, role: platformRole } = usePlatformAccess();
   const canViewUsage = can("USAGE_COUNTS_VIEW");
@@ -228,6 +259,8 @@ export function TenantsView() {
   const canManageLifecycle = can("TENANT_SUSPEND_ARCHIVE");
   const canEditSettings = can("TENANT_SETTINGS");
   const canCreate = can("TENANT_CREATE");
+  const location = useLocation();
+  const navigate = useNavigate();
   // E1-S3: going above the plan's limits is the Product Owner's decision only.
   const [settingsPlan, setSettingsPlan] = useState<TenantPlanLimits | null>(null);
   // E1-S2: the tenant whose setup steps are open.
@@ -265,6 +298,7 @@ export function TenantsView() {
   const [showSuspend, setShowSuspend] = useState(false);
   const [suspendReason, setSuspendReason] = useState("");
   const [suspending, setSuspending] = useState(false);
+  const [suspendError, setSuspendError] = useState("");
 
   const [showArchive, setShowArchive] = useState(false);
   const [archiveReason, setArchiveReason] = useState("");
@@ -356,7 +390,7 @@ export function TenantsView() {
       const availablePlans = Array.isArray(res?.data) ? res.data : [];
       setPlans(availablePlans);
       if (availablePlans.length > 0) {
-        setDraft((prev) => ({ ...prev, planId: prev.planId || availablePlans[0].planId }));
+        setDraft((prev) => ({ ...prev, planId: prev.planId || planForType(availablePlans, prev.tenantType)?.planId || availablePlans[0].planId }));
       }
     } catch (err: unknown) {
       setPlansError(err instanceof Error ? err.message : "Unable to load subscription plans. Please retry.");
@@ -428,10 +462,59 @@ export function TenantsView() {
     }));
   };
 
+  const buildEmptyDraft = (): CreateTenantDraft => ({
+    tenantName: "",
+    tenantType: "STANDALONE_SCHOOL",
+    planId: planForType(plans, "STANDALONE_SCHOOL")?.planId ?? plans[0]?.planId ?? "",
+    subdomain: "",
+    isolationMode: "SHARED",
+    firstUserRole: "ADMIN",
+    firstAdminName: "",
+    firstAdminEmail: "",
+    firstAdminMobile: "",
+    firstAdminNationalIdLast4: "",
+    retentionMonths: "",
+    backupRetentionDays: "",
+  });
+
+  const closeCreate = () => {
+    setShowCreate(false);
+    setCreateError("");
+    setDraft(buildEmptyDraft());
+  };
+
+  // "Convert to tenant" from Landing & leads: the enquiry arrives in router state (never in the URL).
+  // We only pre-fill the form and open it; the user still reviews and saves.
+  useEffect(() => {
+    const incoming = (location.state as { fromEnquiry?: EnquiryPrefill } | null)?.fromEnquiry;
+    if (!incoming) return;
+    navigate(location.pathname, { replace: true, state: null });
+    if (!canCreate) return;
+    setMessage("");
+    setCreateError("");
+    const prefill = { ...buildEmptyDraft(), ...enquiryToDraft(incoming) };
+    setDraft({ ...prefill, planId: planForType(plans, prefill.tenantType)?.planId ?? prefill.planId });
+    setShowCreate(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state]);
+
+  // Ref (not state) so a double-click cannot start a second request before the first re-render.
+  const createInFlight = useRef(false);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (createInFlight.current) return;
     setCreateError("");
     setMessage("");
+    const subdomainValue = draft.subdomain.trim();
+    if (draft.tenantName.trim().length < 2 || draft.tenantName.trim().length > 200) {
+      setCreateError("Institution name: enter between 2 and 200 characters.");
+      return;
+    }
+    if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(subdomainValue)) {
+      setCreateError("Assigned subdomain: use 2 to 63 lowercase letters, numbers or hyphens. It cannot start or end with a hyphen.");
+      return;
+    }
     if (draft.retentionMonths === "" || draft.retentionMonths < 1 || draft.retentionMonths > 240) {
       setCreateError("Enter data retention between 1 and 240 months.");
       return;
@@ -445,6 +528,7 @@ export function TenantsView() {
       setCreateError("No subscription plan is available. Create or enable a plan before creating a tenant.");
       return;
     }
+    createInFlight.current = true;
     setCreating(true);
 
     try {
@@ -476,27 +560,18 @@ export function TenantsView() {
             }
           : null,
       );
-      setShowCreate(false);
-      setDraft({
-        tenantName: "",
-        tenantType: "STANDALONE_SCHOOL",
-        planId: plans[0]?.planId ?? "",
-        subdomain: "",
-        isolationMode: "SHARED",
-        firstUserRole: "ADMIN",
-        firstAdminName: "",
-        firstAdminEmail: "",
-        firstAdminMobile: "",
-        firstAdminNationalIdLast4: "",
-        retentionMonths: "",
-        backupRetentionDays: "",
-      });
+      closeCreate();
       void loadTenants();
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } }; message?: string };
-      const errDetail = e.response?.data?.error || e.message || "Failed to create tenant";
+      const e = err as { response?: { data?: { error?: string; fieldErrors?: Record<string, string> } }; message?: string };
+      // Bean-validation failures arrive as a generic "Validation failed" plus per-field messages; show those instead.
+      const fieldMessages = Object.values(e.response?.data?.fieldErrors ?? {}).filter(Boolean);
+      const errDetail = fieldMessages.length > 0
+        ? fieldMessages.join(" ")
+        : e.response?.data?.error || e.message || "Failed to create tenant";
       setCreateError(errDetail);
     } finally {
+      createInFlight.current = false;
       setCreating(false);
     }
   };
@@ -554,21 +629,29 @@ export function TenantsView() {
   const handleOpenSuspend = (tenant: Tenant) => {
     setSelectedTenant(tenant);
     setSuspendReason("");
+    setSuspendError("");
     setShowSuspend(true);
   };
 
   const handleConfirmSuspend = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!selectedTenant) return;
+    const reason = suspendReason.trim();
+    if (!reason) {
+      setSuspendError("Enter a reason for suspending this tenant. Spaces alone are not a reason.");
+      return;
+    }
+    setSuspendError("");
     setSuspending(true);
     try {
-      await platformTenantService.suspendTenant(selectedTenant.id, suspendReason.trim() || undefined, selectedTenant.rowVersion);
+      await platformTenantService.suspendTenant(selectedTenant.id, reason, selectedTenant.rowVersion);
       setMessage(`Tenant "${selectedTenant.name}" has been SUSPENDED.`);
       setShowSuspend(false);
       void loadTenants();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { error?: string } }; message?: string };
-      setCreateError(e.response?.data?.error || e.message || "Failed to suspend tenant");
+      // Shown inside the suspend dialog so the user sees why nothing happened.
+      setSuspendError(e.response?.data?.error || e.message || "Unable to suspend this tenant. Please try again.");
     } finally {
       setSuspending(false);
     }
@@ -727,15 +810,15 @@ export function TenantsView() {
     }
   };
 
-  const filtered = useMemo(
-    () =>
-      tenants.filter(
-        (t) =>
-          (status === "All" || t.status === status) &&
-          (t.name + t.id + t.type).toLowerCase().includes(query.toLowerCase())
-      ),
-    [tenants, status, query]
-  );
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return tenants.filter(
+      (t) =>
+        (status === "All" || t.status === status) &&
+        (needle === "" ||
+          [t.name, t.id, t.type, t.subdomain ?? ""].some((field) => field.toLowerCase().includes(needle)))
+    );
+  }, [tenants, status, query]);
 
   return (
     <div className="app-page">
@@ -789,9 +872,12 @@ export function TenantsView() {
           mark="clock"
         />
       </div>
+      <Notice tone="info" style={{ marginBottom: "var(--space-4)" }}>
+        <strong>How a new school goes live:</strong> 1. Create the school (it starts as a 30-day trial). 2. Record the plan payment and invoice. 3. The school's admin signs in and assigns the Principal's leave approver in Institutions. 4. Activate the school here.
+      </Notice>
       <Panel
         title="Tenant register"
-        description="A app-level register. Tenant academic records are not shown here."
+        description="List of all schools and colleges. Their academic records are not shown here."
       >
         <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", marginBottom: "var(--space-4)" }}>
           <div className="app-filter-tabs" role="tablist" aria-label="Filter tenants by status">
@@ -813,7 +899,7 @@ export function TenantsView() {
           </div>
         </div>
         <div className="app-toolbar">
-          <SearchBox value={query} onChange={setQuery} placeholder="Search by institution or ID" />
+          <SearchBox value={query} onChange={setQuery} placeholder="Search by institution, subdomain or ID" />
           <label className="app-select-label" style={{ display: "none" }}>
             Status{" "}
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -860,7 +946,7 @@ export function TenantsView() {
                 <td>{tenant.suspendedAt ? new Date(tenant.suspendedAt).toLocaleString() : "—"}</td>
                 <td>{tenant.archivedAt ? new Date(tenant.archivedAt).toLocaleString() : "—"}</td>
                 <td>
-                  <div style={{ display: "flex", gap: "var(--space-1)", alignItems: "center" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)", alignItems: "center", minWidth: 0 }}>
                     {tenant.status === "Setup failed" && (canCreate || canEditSettings) && (
                       <Button size="sm" variant="secondary" onClick={() => setSetupTarget(tenant)}>Setup</Button>
                     )}
@@ -907,7 +993,7 @@ export function TenantsView() {
 
       <CreateTenantModal
         isOpen={showCreate}
-        onClose={() => setShowCreate(false)}
+        onClose={closeCreate}
         onSubmit={submit}
         draft={draft}
         setDraft={setDraft}
@@ -944,6 +1030,7 @@ export function TenantsView() {
         suspendReason={suspendReason}
         setSuspendReason={setSuspendReason}
         suspending={suspending}
+        error={suspendError}
       />
 
       <ArchiveTenantModal

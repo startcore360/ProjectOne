@@ -458,15 +458,18 @@ class PermissionEvaluatorServiceTest {
                         .status(RoleDefinitionStatus.ACTIVE).build()));
     }
 
+    // USER_CREATE is now a top-post gained action (F4), so these use an ordinary role-granted action.
+    private static final String ROLE_GRANTED_ACTION = "SECTION_CREATE";
+
     @Test
     void ownerAdminAtTenantScopeActsAtInstitutionScopeWhenTheRoleHoldsTheAction() {
         for (String roleCode : List.of("SCHOOL_ADMIN", "COLLEGE_ADMIN")) {
-            configureOwnerAdmin(roleCode, USER_CREATE, true);
+            configureOwnerAdmin(roleCode, ROLE_GRANTED_ACTION, true);
             when(roleActionRepository.existsByIdTenantIdAndRoleDefinitionIdAndActionCode(
-                    TENANT_ID, ROLE_DEFINITION_ID, USER_CREATE)).thenReturn(true);
+                    TENANT_ID, ROLE_DEFINITION_ID, ROLE_GRANTED_ACTION)).thenReturn(true);
 
             PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
-                    USER_CREATE, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+                    ROLE_GRANTED_ACTION, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
 
             assertThat(decision.allowed()).as(roleCode).isTrue();
         }
@@ -474,12 +477,12 @@ class PermissionEvaluatorServiceTest {
 
     @Test
     void ownerAdminAtTenantScopeStillNeedsTheActionToBeGranted() {
-        configureOwnerAdmin("SCHOOL_ADMIN", USER_CREATE, true);
+        configureOwnerAdmin("SCHOOL_ADMIN", ROLE_GRANTED_ACTION, true);
         when(roleActionRepository.existsByIdTenantIdAndRoleDefinitionIdAndActionCode(
-                TENANT_ID, ROLE_DEFINITION_ID, USER_CREATE)).thenReturn(false);
+                TENANT_ID, ROLE_DEFINITION_ID, ROLE_GRANTED_ACTION)).thenReturn(false);
 
         PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
-                USER_CREATE, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+                ROLE_GRANTED_ACTION, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
 
         assertThat(decision.allowed()).isFalse();
         assertThat(decision.reasonCode()).isEqualTo("ACTION_NOT_GRANTED");

@@ -234,7 +234,7 @@ class StaffCheckInServiceTest {
         // ~1.1 km away from a 200 m radius; liveness doubt must not turn this into PROVISIONAL.
         assertThatThrownBy(() -> service.submit(tenantId, principal, request(new BigDecimal("12.981600"), BigDecimal.TEN, 0.1)))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("geofence");
+                .hasMessageContaining("outside the institution attendance area");
         verify(checkins, never()).saveAndFlush(any());
         verify(approvalRequests, never()).save(any());
         // The refusal is audited through the separate REQUIRES_NEW auditor, with numbers only.

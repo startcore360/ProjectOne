@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import type { FormEvent } from "react";
 import { Button, Modal, Notice, PhoneField, SelectField, TextField, validateNationalIdLast4 } from "../../../../design-system/components";
 import { useFormErrors } from "../../../../hooks";
@@ -37,6 +38,18 @@ function firstUserRoleHint(tenantType: TenantType) {
   }
   const place = tenantType === "STANDALONE_COLLEGE" ? "college" : "school";
   return `This person is the owner. They run the ${place}, create staff and hire the Principal.`;
+}
+
+/** The plan whose name matches the institution type ("Standard School Plan" for a school), if there is one. */
+export function planForType(plans: PlanItem[], tenantType: TenantType): PlanItem | undefined {
+  const word = tenantType === "STANDALONE_SCHOOL" ? "school" : tenantType === "STANDALONE_COLLEGE" ? "college" : "university";
+  const match = plans.find((p) => p.planName.toLowerCase().includes(word));
+  if (match) return match;
+  // A School must never fall back to the Enterprise plan; pick the first non-Enterprise plan instead.
+  if (tenantType === "STANDALONE_SCHOOL") {
+    return plans.find((p) => !p.planName.toLowerCase().includes("enterprise"));
+  }
+  return undefined;
 }
 
 export interface CreateTenantModalProps {
@@ -103,7 +116,11 @@ export function CreateTenantModal({
             id="tenant-type"
             label="Institution type"
             value={draft.tenantType}
-            onChange={(e) => setDraft({ ...draft, tenantType: e.target.value as TenantType })}
+            onChange={(e) => {
+              const tenantType = e.target.value as TenantType;
+              const match = planForType(plans, tenantType);
+              setDraft({ ...draft, tenantType, planId: match?.planId ?? draft.planId });
+            }}
             options={[
               { value: "STANDALONE_SCHOOL", label: "School" },
               { value: "STANDALONE_COLLEGE", label: "College" },

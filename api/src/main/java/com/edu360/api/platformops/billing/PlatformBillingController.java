@@ -169,6 +169,13 @@ public class PlatformBillingController {
         }
     }
 
+    @PostMapping({"/{id}/cancellation", "/{id}/cancel"})
+    public ResponseEntity<InvoiceResponse> cancelInvoice(@PathVariable UUID id, Authentication auth) {
+        PlatformPrincipal principal = (PlatformPrincipal) auth.getPrincipal();
+        permissionService.authorize(principal, "INVOICE_MANAGE");
+        return ResponseEntity.ok(billingService.cancelInvoice(id, principal));
+    }
+
     @PostMapping({"/{id}/send", "/{id}/sending"})
     public ResponseEntity<InvoiceResponse> sendInvoice(
             @PathVariable UUID id,

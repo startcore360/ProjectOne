@@ -49,7 +49,7 @@ describe("C16 screen copy and state contract", () => {
     expect(discipline).toContain("severityLabel(row.severity)");
     expect(grievances).not.toContain("{c.category}");
     expect(discipline).not.toContain("{row.severity}");
-    expect(grievances).not.toMatch(/\{(?:row|selected)\.(?:grievanceCaseId|institutionId|accusedUserId)\}/);
-    expect(discipline).not.toMatch(/\{(?:row|selected)\.(?:incidentId|studentId|institutionId)\}/);
+    expect(grievances).not.toMatch(/(?<!key=)\{(?:row|selected)\.(?:grievanceCaseId|institutionId|accusedUserId)\}/);
+    expect(discipline).not.toMatch(/(?<!key=)\{(?:row|selected)\.(?:incidentId|studentId|institutionId)\}/);
   });
 });

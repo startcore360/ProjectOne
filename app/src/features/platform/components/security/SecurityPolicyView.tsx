@@ -1,4 +1,4 @@
-ï»¿import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import {
   Button,
@@ -125,7 +125,7 @@ export function SecurityPolicyView() {
           `Saved, but ${failedRealms.length} sign-in ${failedRealms.length === 1 ? "area" : "areas"} did not accept the new rules and still use the old ones: ${failedRealms.join(", ")}. Use "Preview Realm Sync" and then "Apply to Previewed Realms" in the section below to try again.`,
         );
       } else {
-        setMessage("Platform security policy updated and applied to every sign-in area.");
+        setMessage("Security policy saved. It is now being applied to every school's sign-in in the background.");
       }
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Failed to save security policy");
@@ -153,6 +153,7 @@ export function SecurityPolicyView() {
     setActionError("");
     try {
       setRealmSyncRun(await platformOpsService.applySecurityPolicyRealmSync(realmPreview.previewId));
+      setMessage("Security rules applied. See the results below.");
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "Failed to apply realm security policy");
     } finally {
@@ -174,6 +175,14 @@ export function SecurityPolicyView() {
   };
 
   const failedRealmCount = realmSyncRun?.results.filter((result) => !result.applied).length ?? 0;
+
+  const closeIncidentModal = () => {
+    setShowIncidentModal(false);
+    setIncidentTitle("");
+    setIncidentSeverity("MEDIUM");
+    setIncidentExternalNotify(false);
+    setIncidentModalError("");
+  };
 
   const handleCreateIncident = async (e: FormEvent) => {
     e.preventDefault();
@@ -235,19 +244,19 @@ export function SecurityPolicyView() {
       <div className="kpi-grid">
         <MetricCard
           label="MFA Enforcement"
-          value={policy ? (policy.mfaRequiredForPrivileged ? "Active" : "Optional") : "â€”"}
+          value={policy ? (policy.mfaRequiredForPrivileged ? "Active" : "Optional") : "—"}
           note="Privileged staff accounts"
           mark="shield"
         />
         <MetricCard
           label="Lockout Threshold"
-          value={policy ? `${policy.maxFailedLogins} attempts` : "â€”"}
+          value={policy ? `${policy.maxFailedLogins} attempts` : "—"}
           note={policy ? `Lockout for ${policy.lockoutMinutes} mins` : "Pending policy load"}
           mark="lock"
         />
         <MetricCard
           label="Session Timeout"
-          value={policy ? `${policy.idleSessionTimeoutMinutes} mins` : "â€”"}
+          value={policy ? `${policy.idleSessionTimeoutMinutes} mins` : "—"}
           note="Idle automatic sign-out"
           mark="clock"
         />
@@ -261,7 +270,7 @@ export function SecurityPolicyView() {
 
       {canEditPolicy && (
         <Panel
-          title="Realm Security Policy Re-application"
+          title="Apply security rules to all schools"
           description="Preview target realms and policy values before making changes. Credentials and client secrets are never displayed."
         >
           <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", marginBottom: "var(--space-3)" }}>
@@ -281,7 +290,7 @@ export function SecurityPolicyView() {
           </div>
           {realmPreview && (
             <div style={{ marginBottom: "var(--space-4)" }}>
-              <p><strong>Read-only preview</strong> Â· {realmPreview.realms.length} realm(s) targeted</p>
+              <p><strong>Read-only preview</strong> · {realmPreview.realms.length} realm(s) targeted</p>
               <p>
                 Password length: {realmPreview.settings.minPasswordLength}; digits: {realmPreview.settings.requireDigit ? "required" : "not required"}; special character: {realmPreview.settings.requireSpecialChar ? "required" : "not required"}; lockout: {realmPreview.settings.maxFailedLogins} failures / {realmPreview.settings.lockoutMinutes} min; idle timeout: {realmPreview.settings.idleSessionTimeoutMinutes} min.
               </p>
@@ -294,13 +303,13 @@ export function SecurityPolicyView() {
           )}
           {realmSyncRun && (
             <div>
-              <p><strong>Execution results</strong> Â· {realmSyncRun.results.length - failedRealmCount} applied Â· {failedRealmCount} failed</p>
+              <p><strong>Execution results</strong> · {realmSyncRun.results.length - failedRealmCount} applied · {failedRealmCount} failed</p>
               <DataTable headers={["Realm", "Result", "Safe error code"]}>
                 {realmSyncRun.results.map((result) => (
                   <tr key={result.realm} style={!result.applied ? { background: "var(--color-status-danger-bg)" } : undefined}>
                     <td>{result.realm}</td>
                     <td><StatusBadge value={result.applied ? "APPLIED" : "FAILED"} /></td>
-                    <td>{result.error ?? "â€”"}</td>
+                    <td>{result.error ?? "—"}</td>
                   </tr>
                 ))}
               </DataTable>
@@ -310,7 +319,7 @@ export function SecurityPolicyView() {
         </Panel>
       )}
 
-      <div className="app-two-col">
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "var(--space-4)" }}>
         {/* Policy Configuration Form */}
         <Panel title="Platform Security Rules" description="Set security baseline enforced across realms">
           {loading && !policy ? (
@@ -492,7 +501,7 @@ export function SecurityPolicyView() {
       {/* New Incident Modal */}
       <Modal
         isOpen={showIncidentModal}
-        onClose={() => setShowIncidentModal(false)}
+        onClose={closeIncidentModal}
         kicker="SECURITY"
         title="Log Security Incident"
         titleId="log-incident-title"
@@ -534,7 +543,7 @@ export function SecurityPolicyView() {
             />
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-5)" }}>
-            <Button variant="secondary" onClick={() => setShowIncidentModal(false)} type="button">
+            <Button variant="secondary" onClick={closeIncidentModal} type="button">
               Cancel
             </Button>
             <Button type="submit" busy={submittingIncident}>

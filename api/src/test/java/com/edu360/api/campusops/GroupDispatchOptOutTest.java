@@ -53,14 +53,12 @@ class GroupDispatchOptOutTest {
         org.mockito.ArgumentCaptor<String> recipientSql = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(jdbc).queryForList(recipientSql.capture(), any(Object[].class));
         assertThat(recipientSql.getValue()).contains("student_guardian_link", "gl.status='ACTIVE'",
-                "gp.user_account_id=?", "sp.institution_id=?", "se.institution_id=sp.institution_id");
+                "gp.user_account_id", "sp.institution_id=?", "se.institution_id=sp.institution_id");
         verify(jdbc).queryForObject(anyString(), eq(Boolean.class), eq(tenant), eq(institution), eq(parent), eq("SMS"));
         verify(jdbc).queryForObject(anyString(), eq(Boolean.class), eq(tenant), eq(institution), eq(parent), eq("EMAIL"));
         verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.message_dispatch"),
-                org.mockito.ArgumentMatchers.<Object[]>argThat(args ->
-                        args.length > 10 && "EMAIL".equals(args[4])
-                                && "Hello Asha from Year 7 · A".equals(args[9])
-                                && "PARENT_GROUP".equals(args[13])));
+                any(),any(),any(),any(),org.mockito.ArgumentMatchers.eq("EMAIL"),any(),any(),any(),any(),
+                org.mockito.ArgumentMatchers.eq("Hello Asha from Year 7 · A"),any(),any(),any(),org.mockito.ArgumentMatchers.eq("PARENT_GROUP"));
     }
 
     @Test

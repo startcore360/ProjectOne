@@ -99,6 +99,35 @@ public final class ExportManifest {
         groups.put("transport", List.of("vehicle", "transport_route", "route_stop", "transport_allocation"));
         groups.put("timetable_rooms", List.of("room", "online_session_access_log", "attendance_threshold_policy", "attendance_medical_exemption"));
         groups.put("analytics", List.of("usage_metric_daily", "report_definition", "report_execution"));
+        // Later migrations (sql/77 onward): tables added after the groups above were reviewed (2026-12-02).
+        groups.put("payroll", List.of("salary_component", "salary_template", "salary_template_component",
+                "staff_salary_assignment", "staff_salary_assignment_component", "staff_salary_assignment_decision",
+                "payroll_run", "payroll_run_decision", "payroll_line", "payroll_adjustment", "payroll_payslip",
+                "payroll_ledger_entry", "payroll_unlock_request", "payroll_salary_view_audit",
+                "staff_payout_bank_revision", "staff_payout_bank_decision", "staff_payout_bank_access_audit"));
+        groups.put("engagement", List.of("engagement_badge_award", "engagement_class_goal", "engagement_daily_activity"));
+        groups.put("academic_rollover", List.of("academic_year_rollover", "academic_year_rollover_item",
+                "academic_year_dues_carry"));
+        groups.put("class_groups", List.of("class_group", "class_group_member"));
+        groups.put("timetable_planning", List.of("period_structure", "period_slot", "subject_weekly_requirement",
+                "teacher_availability", "timetable_pin", "timetable_generation_run", "timetable_substitute_suggestion"));
+        groups.put("student_documents", List.of("student_document_type", "student_document"));
+        groups.put("hall_tickets", List.of("hall_ticket_override", "hall_ticket_check_policy"));
+        groups.put("admissions_extra", List.of("admission_enquiry", "admission_document_checklist"));
+        groups.put("community_extra", List.of("community_comment", "community_comment_report", "community_post_attachment",
+                "community_post_report", "community_post_reaction", "community_post_student_tag", "community_word_filter",
+                "community_moderation_queue", "community_moderation_log", "community_photo_consent_event",
+                "community_event_attendance", "community_event_gallery_item", "community_event_gallery_student_tag",
+                "community_event_notification"));
+        groups.put("library_extra", List.of("library_fine_waiver", "library_member_fine_policy"));
+        groups.put("transport_extra", List.of("transport_fee_link"));
+        groups.put("communication_extra", List.of("communication_opt_out"));
+        groups.put("staff_extra", List.of("staff_onboarding_checklist", "staff_daily_attendance",
+                "staff_daily_attendance_revision", "staff_attendance_rule", "staff_attendance_correction_request",
+                "staff_attendance_correction_decision", "staff_leave_policy", "staff_leave_credit_run",
+                "staff_leave_credit_audit", "leave_balance_duplicate_report"));
+        groups.put("governance_extra", List.of("grievance_escalation_policy", "disciplinary_status_timeline",
+                "certificate_no_dues_override_audit"));
         return Collections.unmodifiableMap(groups);
     }
 
@@ -112,6 +141,8 @@ public final class ExportManifest {
         excluded.put("background_job", "Transient background queue, lease and execution state.");
         excluded.put("idempotency_key", "Request replay keys and transient request metadata.");
         excluded.put("outbox_event", "Event-delivery queue and retry state; not tenant business records.");
+        excluded.put("email_outbox", "Transient email delivery queue and retry state; not tenant business records.");
+        excluded.put("import_sign_in_sheet", "One-time sign-in sheet availability and consumption state; the PDF is never stored.");
         return Collections.unmodifiableMap(excluded);
     }
 

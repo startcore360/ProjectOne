@@ -68,7 +68,7 @@ export type InvoiceItem = {
   discountAmount: number;
   totalAmount: number;
   currencyCode: string;
-  status: "DRAFT" | "APPROVED" | "SENT" | "PAID";
+  status: "DRAFT" | "APPROVED" | "SENT" | "PAID" | "CANCELLED";
   approvedBy?: string;
   approvedAt?: string;
   dueAt?: string;
@@ -124,6 +124,7 @@ export type ReleaseItem = {
   isHotfix: boolean;
   status: "UPLOADED" | "STAGING_TESTED" | "DEPLOYED" | "ROLLED_BACK";
   deployedAt?: string;
+  scheduledAt?: string | null;
   rolledBackAt?: string;
   schemaVersion: string;
   createdAt: string;
@@ -200,7 +201,17 @@ export type SupportTicketItem = {
   status: "NEW" | "TRIAGED" | "ASSIGNED" | "ESCALATED" | "RESOLVED" | "CLOSED";
   assignedTo?: string;
   escalatedAt?: string;
+  closedAt?: string;
   resolutionNote?: string;
+  createdAt: string;
+};
+
+export type SupportTicketCommentItem = {
+  supportTicketCommentId: string;
+  supportTicketId: string;
+  authorPlatformUserId: string;
+  authorName: string;
+  body: string;
   createdAt: string;
 };
 
@@ -314,6 +325,11 @@ export const platformOpsService = {
     return res.data;
   },
 
+  async cancelInvoice(invoiceId: string): Promise<InvoiceItem> {
+    const res = await api.post<InvoiceItem>(`/platform/invoices/${invoiceId}/cancellation`);
+    return res.data;
+  },
+
   async sendInvoice(invoiceId: string): Promise<InvoiceItem> {
     const res = await api.post<InvoiceItem>(`/platform/invoices/${invoiceId}/send`);
     return res.data;
@@ -352,8 +368,16 @@ export const platformOpsService = {
     return res.data;
   },
 
-  async transitionRelease(releaseId: string, targetStatus: string): Promise<ReleaseItem> {
-    const res = await api.post<ReleaseItem>(`/platform/releases/${releaseId}/transitions`, { targetStatus });
+  // reason: only for a Product Owner deploying before (or without) a due schedule.
+  async transitionRelease(releaseId: string, targetStatus: string, reason?: string): Promise<ReleaseItem> {
+    const body = reason ? { targetStatus, reason } : { targetStatus };
+    const res = await api.post<ReleaseItem>(`/platform/releases/${releaseId}/transitions`, body);
+    return res.data;
+  },
+
+  // Plans the deployment time (must be in the future). Deploy is allowed without a reason once it is due.
+  async scheduleRelease(releaseId: string, at: string): Promise<ReleaseItem> {
+    const res = await api.post<ReleaseItem>(`/platform/releases/${releaseId}/schedule`, { at });
     return res.data;
   },
 
@@ -380,8 +404,14 @@ export const platformOpsService = {
   },
 
   async applySecurityPolicyRealmSync(previewId: string): Promise<RealmSyncRunItem> {
-    const res = await api.post<RealmSyncRunItem>("/platform/security-policy/realm-sync", { previewId });
-    return res.data;
+    await api.post("/platform/security-policy/realm-sync", { previewId });
+    // The server applies in the background; poll for the finished run (about 2 minutes at most).
+    for (let i = 0; i < 60; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const res = await api.get<RealmSyncRunItem>("/platform/security-policy/realm-sync/latest");
+      if (res.status === 200 && res.data) return res.data;
+    }
+    throw new Error("The rules are still being applied. Check again in a minute.");
   },
 
   async retryFailedSecurityPolicyRealms(runId: string): Promise<RealmSyncRunItem> {
@@ -421,6 +451,16 @@ export const platformOpsService = {
     return res.data;
   },
 
+  async listSupportTicketComments(ticketId: string): Promise<SupportTicketCommentItem[]> {
+    const res = await api.get<SupportTicketCommentItem[]>(`/platform/support-tickets/${ticketId}/comments`);
+    return res.data;
+  },
+
+  async addSupportTicketComment(ticketId: string, body: string): Promise<SupportTicketCommentItem> {
+    const res = await api.post<SupportTicketCommentItem>(`/platform/support-tickets/${ticketId}/comments`, { body });
+    return res.data;
+  },
+
   async escalateSupportTicket(ticketId: string, payload: { to: "ENGINEERING" | "RELEASE_MANAGER"; note: string }): Promise<SupportTicketItem> {
     const res = await api.post<SupportTicketItem>(`/platform/support-tickets/${ticketId}/escalation`, payload);
     return res.data;
@@ -436,6 +476,15 @@ export const platformOpsService = {
 
   async endCurrentSupportSession(): Promise<void> {
     await api.delete("/platform/support-sessions/current");
+  },
+
+  async listSupportAssignees(): Promise<{ platformUserId: string; fullName: string; platformRole?: string }[]> {
+    const res = await api.get<{ platformUserId: string; fullName: string; platformRole?: string }[]>("/platform/support-ticket-assignees");
+    return res.data;
+  },
+
+  async withdrawSupportGrant(grantId: string): Promise<void> {
+    await api.delete(`/platform/support-access-grants/${grantId}`);
   },
 
   async listActiveGrants(): Promise<SupportAccessGrantItem[]> {

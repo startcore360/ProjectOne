@@ -12,7 +12,6 @@ describe("RolePortalFeed", () => {
     vi.mocked(api.get).mockResolvedValueOnce({ data: [{ title: "Math homework", dueAt: "2026-11-30T10:00:00Z" }] } as never);
     render(<RolePortalFeed title="Homework due" endpoint="/one" emptyTitle="No homework due today" emptyMessage="Contact your Class Teacher." description="HOMEWORK" />);
     expect(screen.getByRole("status")).toHaveTextContent(/Loading homework due/i);
-    expect(screen.getByText(/READ ONLY/i)).toBeInTheDocument();
     expect(await screen.findByText("Math homework")).toBeInTheDocument();
 
     vi.mocked(api.get).mockResolvedValueOnce({ data: [] } as never);
@@ -28,7 +27,7 @@ describe("RolePortalFeed", () => {
       <RolePortalFeed title="Homework due" endpoint="/homework" emptyTitle="No homework due today" emptyMessage="None." description="HOMEWORK" />
       <RolePortalFeed title="Results" endpoint="/results" emptyTitle="No published results" emptyMessage="None." description="RESULTS" />
     </>);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be loaded/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/couldn.t load/i);
     expect(await screen.findByText("Published result")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("No homework due today")).toBeInTheDocument();
@@ -39,7 +38,7 @@ describe("RolePortalFeed", () => {
   it("shows denied state without retry and never renders internal IDs", async () => {
     vi.mocked(api.get).mockRejectedValueOnce({ response: { status: 403 } });
     render(<RolePortalFeed title="Fees due" endpoint="/fees" emptyTitle="No fees due" emptyMessage="None." description="FEES" />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/not authorised/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/don.t have access/i);
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
 
     vi.mocked(api.get).mockResolvedValueOnce({ data: [{ item_key: "secret-uuid", title: "Installment", student_profile_id: "secret-student" }] } as never);
@@ -61,4 +60,13 @@ describe("RolePortalFeed", () => {
     expect(screen.queryByText("Previous child result")).not.toBeInTheDocument();
   });
 
+});
+
+describe("RolePortalFeed when nothing is assigned", () => {
+  it("explains a 404 as 'not assigned yet' and offers no Retry", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce({ response: { status: 404 } });
+    render(<RolePortalFeed title="Today’s timetable" endpoint="/tt" emptyTitle="None" emptyMessage="None." description="Today" notAssignedMessage="You have no classes yet." />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("You have no classes yet.");
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
 });

@@ -150,8 +150,6 @@ class CommunityServiceTest {
     void eventAttendanceUsesTheOrganiserIdentityAsTheApprovalTarget(){
         UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),organiser=UUID.randomUUID(),institution=UUID.randomUUID(),event=UUID.randomUUID(),attendee=UUID.randomUUID();
         doReturn(List.of(organiser)).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
-        when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_PROPOSE"),eq(RbacScope.institution(institution)),eq(RbacTarget.NONE)))
-                .thenReturn(com.edu360.api.rbac.PermissionDecision.allow());
         when(permissions.can(eq(new RbacPrincipal(tenant,user)),eq("EVENT_APPROVE"),eq(RbacScope.institution(institution)),eq(RbacTarget.of(organiser))))
                 .thenReturn(com.edu360.api.rbac.PermissionDecision.allow());
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any(),any(),any())).thenReturn(1);
@@ -256,7 +254,6 @@ class CommunityServiceTest {
         com.edu360.api.tenant.TenantContext.set(tenant,com.edu360.api.tenant.IsolationMode.SHARED,null,
                 "LIST",java.util.Set.of(institution),"COLLEGE_ADMIN",com.edu360.api.rbac.ScopeType.INSTITUTION);
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
-        when(audiences.canSee(any(),eq(institution),eq("INSTITUTION"),eq(null))).thenReturn(true);
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
         try{
             var result=service().createPost(new RbacPrincipal(tenant,user),
@@ -274,7 +271,6 @@ class CommunityServiceTest {
                 "LIST",java.util.Set.of(institution),"CLASS_TEACHER",com.edu360.api.rbac.ScopeType.INSTITUTION);
         when(jdbc.queryForObject(anyString(),eq(Integer.class),any(),any())).thenReturn(1);
         when(jdbc.queryForObject(anyString(),eq(String.class),any(),any())).thenReturn("SCHOOL");
-        when(audiences.canSee(any(),eq(institution),eq("INSTITUTION"),eq(null))).thenReturn(true);
         when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(List.of(Map.of("step_no",1,"approver_rule","Principal")));
         when(jdbc.update(anyString(),any(Object[].class))).thenReturn(1);
         try{
@@ -285,8 +281,8 @@ class CommunityServiceTest {
                     RbacScope.institution(institution),RbacTarget.NONE);
             ArgumentCaptor<String> sql=ArgumentCaptor.forClass(String.class);
             verify(jdbc,atLeast(3)).update(sql.capture(),any(Object[].class));
-            assertThat(sql.getAllValues().stream().anyMatch(value->value.contains("insert into app.approval_request")
-                    &&value.contains("COMMUNITY_POST"))).isTrue();
+            assertThat(sql.getAllValues().stream().anyMatch(value->value.contains("insert into app.approval_request"))).isTrue();
+            verify(jdbc).queryForList(contains("ref.approval_chain_step"),eq("COMMUNITY_POST"));
         }finally{com.edu360.api.tenant.TenantContext.clear();}
     }
 

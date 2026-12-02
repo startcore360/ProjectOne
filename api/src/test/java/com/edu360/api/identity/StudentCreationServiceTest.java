@@ -110,7 +110,6 @@ class StudentCreationServiceTest {
     @Test
     void persistsOptionalOnboardingAndSensitiveProfileFields() {
         arrangeCollege();
-        when(idFormats.nextStudentCode(tenantId, institutionId, 2026)).thenReturn("COL/2026/022");
         when(students.saveAndFlush(any(StudentProfile.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 

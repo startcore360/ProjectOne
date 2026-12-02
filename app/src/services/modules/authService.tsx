@@ -66,4 +66,6 @@ export const authService = {
     api.post<AuthUserResponse>("/auth/change-password", { currentPassword, newPassword }),
   logout: () => api.post<void>("/auth/logout"),
   me: () => api.get<AuthUserResponse>("/auth/me"),
+  // Before sign-in: is this web address open, a suspended school, or unknown (from the hostname).
+  signInStatus: () => api.get<{ status: "OPEN" | "SUSPENDED" | "UNKNOWN" }>("/auth/sign-in-status"),
 };

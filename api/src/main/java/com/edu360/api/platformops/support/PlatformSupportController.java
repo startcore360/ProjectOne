@@ -20,6 +20,8 @@ import com.edu360.api.config.PlatformPrincipal;
 import com.edu360.api.platformops.PlatformPermissionService;
 import com.edu360.api.platformops.support.dto.SupportTicketResponse;
 import com.edu360.api.platformops.support.dto.SupportSessionResponse;
+import com.edu360.api.platformops.support.dto.SupportTicketCommentResponse;
+import com.edu360.api.platformops.support.dto.AddSupportTicketCommentRequest;
 import com.edu360.api.platformops.support.dto.OpenSupportSessionRequest;
 import com.edu360.api.platformops.support.dto.UpdateSupportTicketRequest;
 import com.edu360.api.platformops.support.dto.EscalateSupportTicketRequest;
@@ -71,6 +73,22 @@ public class PlatformSupportController {
         return ResponseEntity.ok(supportService.escalateTicket(id, request, principal));
     }
 
+    @GetMapping("/support-tickets/{id}/comments")
+    public ResponseEntity<List<SupportTicketCommentResponse>> listComments(@PathVariable UUID id, Authentication auth) {
+        PlatformPrincipal principal = (PlatformPrincipal) auth.getPrincipal();
+        permissionService.authorize(principal, "SUPPORT_TICKET_MANAGE");
+        return ResponseEntity.ok(supportService.listComments(id));
+    }
+
+    @PostMapping("/support-tickets/{id}/comments")
+    public ResponseEntity<SupportTicketCommentResponse> addComment(@PathVariable UUID id,
+            @RequestBody AddSupportTicketCommentRequest request, Authentication auth) {
+        PlatformPrincipal principal = (PlatformPrincipal) auth.getPrincipal();
+        permissionService.authorize(principal, "SUPPORT_TICKET_MANAGE");
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(supportService.addComment(id, request == null ? null : request.body(), principal));
+    }
+
     @PostMapping("/support-sessions")
     public ResponseEntity<SupportSessionResponse> assumeSupportSession(
             @Valid @RequestBody OpenSupportSessionRequest request,
@@ -87,6 +105,24 @@ public class PlatformSupportController {
         permissionService.authorize(principal, "SUPPORT_ACCESS_USE");
         supportSessionService.endCurrent(principal);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/support-ticket-assignees")
+    public ResponseEntity<List<com.edu360.api.platformops.support.dto.SupportAssigneeResponse>> listAssignees(
+            Authentication auth
+    ) {
+        PlatformPrincipal principal = (PlatformPrincipal) auth.getPrincipal();
+        permissionService.authorize(principal, "SUPPORT_TICKET_MANAGE");
+        return ResponseEntity.ok(supportService.listAssignees());
+    }
+
+    @DeleteMapping("/support-access-grants/{grantId}")
+    public ResponseEntity<com.edu360.api.platformops.support.dto.SupportAccessGrantResponse> withdrawGrant(
+            @PathVariable UUID grantId, Authentication auth
+    ) {
+        PlatformPrincipal principal = (PlatformPrincipal) auth.getPrincipal();
+        permissionService.authorize(principal, "SUPPORT_ACCESS_USE");
+        return ResponseEntity.ok(supportService.withdrawGrantByPlatform(grantId, principal));
     }
 
     @GetMapping("/support-access-grants")

@@ -129,14 +129,20 @@ public class CampusOperationsService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> noticeAudienceOptions(UUID tenant,TenantPrincipal p,UUID institution,String kind) {
         allowAny(tenant,p.userAccountId(),institution,"NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY");
+        if("INSTITUTION".equals(kind)) {
+            // R-5: the institution audience is the institution itself; no scope list to choose from.
+            return jdbc.queryForList("SELECT institution_id AS value,institution_name AS label FROM app.institution WHERE tenant_id=? AND institution_id=?",tenant,institution);
+        }
+        if("STAFF".equals(kind)||"PARENTS".equals(kind)) return List.of();
         String sql=switch(kind==null?"":kind) {
             case "CLASS" -> "SELECT class_id AS value,class_name AS label FROM app.school_class WHERE tenant_id=? AND institution_id=? ORDER BY class_name";
             case "SECTION" -> "SELECT section_id AS value,section_name AS label FROM app.section WHERE tenant_id=? AND institution_id=? ORDER BY section_name";
             case "DEPARTMENT" -> "SELECT department_id AS value,department_name AS label FROM app.department WHERE tenant_id=? AND institution_id=? ORDER BY department_name";
             case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? ORDER BY program_name";
             case "SEMESTER" -> "SELECT semester_id AS value,label FROM app.semester WHERE tenant_id=? AND institution_id=? ORDER BY label";
-            default -> "SELECT NULL::uuid AS value,NULL::text AS label WHERE false";
+            default -> null;
         };
+        if(sql==null) return List.of();
         return jdbc.queryForList(sql,tenant,institution);
     }
 
@@ -206,7 +212,7 @@ public class CampusOperationsService {
         jdbc.update("""
           INSERT INTO app.notice_bulletin(id,tenant_id,institution_id,title,body,target_roles_json,is_urgent,
             requires_acknowledgment,status,created_by,audience_kind,audience_id,approval_required,expires_at)
-          VALUES (?,?,?,?,?,?,?,?,'DRAFT',?,?,?, ?,?)
+          VALUES (?,?,?,?,?,?::jsonb,?,?,'DRAFT',?,?,?, ?,?)
           """,id,tenant,r.institutionId(),r.title().trim(),r.body().trim(),targetRolesJson,
           r.urgent(),r.requiresAcknowledgment(),p.userAccountId(),kind,audienceId,r.approvalRequired(),
           r.expiresAt()==null?null:r.expiresAt());
@@ -344,8 +350,9 @@ public class CampusOperationsService {
             case "DEPARTMENT" -> "SELECT department_id AS value,department_name AS label FROM app.department WHERE tenant_id=? AND institution_id=? ORDER BY department_name";
             case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? ORDER BY program_name";
             case "SEMESTER" -> "SELECT semester_id AS value,label FROM app.semester WHERE tenant_id=? AND institution_id=? ORDER BY label";
-            default -> "SELECT NULL::uuid AS value,NULL::text AS label WHERE false";
+            default -> null;
         };
+        if(sql==null) return List.of();
         return jdbc.queryForList(sql,tenant,institution);
     }
 
@@ -433,7 +440,7 @@ public class CampusOperationsService {
                   LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
                   LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
                  WHERE gl.tenant_id=? AND gl.status='ACTIVE' AND sp.institution_id=?
-                   AND """+audiencePredicate+"""
+                   AND\s"""+audiencePredicate+"""
                  ORDER BY gp.user_account_id,child_name
                 """,tenant,r.institutionId(),r.audienceId());
         } else if("CLASS".equals(r.audienceKind())||"SECTION".equals(r.audienceKind())) {
@@ -451,13 +458,13 @@ public class CampusOperationsService {
                       WHERE cta.tenant_id=sa.tenant_id AND cta.institution_id=sa.institution_id
                         AND cta.staff_assignment_id=sa.staff_assignment_id AND cta.effective_from<=current_date
                         AND (cta.effective_to IS NULL OR cta.effective_to>=current_date)
-                        AND """+audiencePredicate+"""
+                        AND\s"""+audiencePredicate+"""
                      )
                      OR EXISTS(SELECT 1 FROM app.subject_allocation al
                        JOIN app.section sec ON sec.tenant_id=al.tenant_id AND sec.institution_id=al.institution_id AND sec.section_id=al.section_id
                       WHERE al.tenant_id=sa.tenant_id AND al.institution_id=sa.institution_id
                         AND al.staff_assignment_id=sa.staff_assignment_id AND al.status='ACTIVE'
-                        AND """+audiencePredicate+"""
+                        AND\s"""+audiencePredicate+"""
                      )
                    )
                  ORDER BY sp.user_account_id
@@ -475,7 +482,7 @@ public class CampusOperationsService {
                   LEFT JOIN app.semester sem ON sem.tenant_id=py.tenant_id AND sem.institution_id=py.institution_id AND sem.program_year_id=py.program_year_id
                  WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.status='ACTIVE'
                    AND sa.effective_from<=current_date AND (sa.effective_to IS NULL OR sa.effective_to>=current_date)
-                   AND """+audiencePredicate+"""
+                   AND\s"""+audiencePredicate+"""
                  ORDER BY sp.user_account_id
                 """,tenant,r.institutionId(),r.audienceId());
         }

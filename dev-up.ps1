@@ -69,6 +69,17 @@ if ([string]::IsNullOrWhiteSpace($eduPlatformPassword)) {
     exit 1
 }
 
+# Dev-only payout bank-account encryption key (F-env). Created once into the gitignored .env.local and
+# read here; it is never committed and the prod profile reads its own key from the environment.
+$bankKeyMatch = Get-Content $envFile | Select-String '^DEV_BANK_ACCOUNT_KEY=(.*)$'
+if (-not $bankKeyMatch) {
+    $keyBytes = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($keyBytes)
+    Add-Content -Path $envFile -Value ("DEV_BANK_ACCOUNT_KEY=" + [Convert]::ToBase64String($keyBytes))
+    $bankKeyMatch = Get-Content $envFile | Select-String '^DEV_BANK_ACCOUNT_KEY=(.*)$'
+}
+$devBankKey = $bankKeyMatch.Matches[0].Groups[1].Value
+
 $logsDir = Join-Path $root 'logs'
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 $backendLog = Join-Path $logsDir 'backend.log'
@@ -81,6 +92,8 @@ $backendCmd = @"
 `$env:SPRING_DATASOURCE_PASSWORD = '$eduAppPassword'
 `$env:PLATFORM_ADMIN_DATASOURCE_PASSWORD = '$eduPlatformPassword'
 `$env:SPRING_PROFILES_ACTIVE = 'dev'
+`$env:EDU360_BANK_ACCOUNT_ACTIVE_KEY_ID = 'dev-1'
+`$env:EDU360_BANK_ACCOUNT_KEYS = 'dev-1:$devBankKey'
 .\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=dev' 2>&1 | Tee-Object -FilePath '$backendLog'
 "@
 $backendProc = Start-Process powershell -ArgumentList '-NoExit', '-Command', $backendCmd -WorkingDirectory (Join-Path $root 'api') -PassThru

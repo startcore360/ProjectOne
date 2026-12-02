@@ -131,7 +131,7 @@ public class SalaryAssignmentService {
                 SELECT COALESCE(max(revision_no),0)+1 FROM app.staff_salary_assignment
                  WHERE tenant_id=? AND institution_id=? AND staff_profile_id=?
                 """, Integer.class, tenantId, command.institutionId(), command.staffProfileId());
-        Instant now = Instant.now();
+        java.time.OffsetDateTime now = com.edu360.api.time.SqlTime.nowUtc();
         jdbc.update("""
                 INSERT INTO app.staff_salary_assignment
                   (tenant_id,staff_salary_assignment_id,institution_id,staff_profile_id,revision_no,

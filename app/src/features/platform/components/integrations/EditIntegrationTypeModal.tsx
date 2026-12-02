@@ -1,6 +1,13 @@
 ﻿import type { FormEvent } from "react";
 import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 
+const BLANK_MESSAGE = "Enter a value. Spaces alone are not allowed.";
+
+// Spaces-only input is not a value: show an inline error, and the parent never sends it.
+function isBlankOnly(value: string): boolean {
+  return value.length > 0 && value.trim().length === 0;
+}
+
 export type IntegrationTypeStatusValue = "ALLOWED" | "DISALLOWED";
 
 export interface IntegrationTypeItem {
@@ -56,6 +63,7 @@ export function EditIntegrationTypeModal({
           id="integration-edit-description"
           label="Description"
           required
+          error={isBlankOnly(editDraft.description) ? BLANK_MESSAGE : undefined}
           value={editDraft.description}
           onChange={(e) => setEditDraft({ ...editDraft, description: e.target.value })}
         />

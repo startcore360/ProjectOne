@@ -39,7 +39,7 @@ export function UsageCountsView() {
   return (
     <div className="app-page">
       <PageHeader
-        title="Usage counts"
+        title="Usage & metrics"
         description="See combined usage numbers for the whole platform, updated every night. To protect privacy, figures for individual institutions or users are not shown."
       />
       {status === "error" && (
@@ -62,7 +62,7 @@ export function UsageCountsView() {
               {data.metrics.map((m) => (
                 <MetricCard
                   key={m.metricCode}
-                  label={USAGE_METRIC_LABELS[m.metricCode] ?? m.metricCode}
+                  label={USAGE_METRIC_LABELS[m.metricCode] ?? humanizeCode(m.metricCode)}
                   value={m.value ?? "Not available"}
                   note={m.asOfDate ? `As of ${m.asOfDate}` : "No value computed yet"}
                   mark="clock"
@@ -76,6 +76,12 @@ export function UsageCountsView() {
       )}
     </div>
   );
+}
+
+// Turns an internal code such as "ACTIVE_USER_COUNT" into "Active user count" for display.
+function humanizeCode(code: string): string {
+  const words = code.replace(/[_\s]+/g, " ").trim().toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Metric";
 }
 
 // Export alias

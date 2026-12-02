@@ -21,5 +21,14 @@ public record StaffProfileRequest(
         String employmentStatus,
         String staffCategory,
         LocalDate joinedOn,
-        LocalDate leftOn
-) {}
+        LocalDate leftOn,
+        UUID institutionId
+) {
+    /** Existing 13-argument form: no institution chosen (the actor's own institution scope applies). */
+    public StaffProfileRequest(String staffCode, String fullName, LocalDate dateOfBirth, String officialEmail,
+            String initialRoleCode, String personalEmail, String personalMobile, String nationalIdLast4,
+            UUID photoFileId, String employmentStatus, String staffCategory, LocalDate joinedOn, LocalDate leftOn) {
+        this(staffCode, fullName, dateOfBirth, officialEmail, initialRoleCode, personalEmail, personalMobile,
+                nationalIdLast4, photoFileId, employmentStatus, staffCategory, joinedOn, leftOn, null);
+    }
+}

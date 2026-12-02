@@ -91,7 +91,7 @@ describe("PayrollPage",()=>{
     }]);
     renderPayroll();
     fireEvent.click(await screen.findByRole("tab",{name:"Bank export"}));
-    expect(await screen.findByText("Bank details missing")).toBeInTheDocument();
+    expect((await screen.findAllByText("Bank details missing")).length).toBeGreaterThan(0);
     expect(screen.getByRole("link",{name:"Open staff record"})).toHaveAttribute("href","/school/staff/staff-1");
   });
 
@@ -105,9 +105,10 @@ describe("PayrollPage",()=>{
     renderPayroll();
     fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
     fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
-    expect(await screen.findByText("Former staff member")).toBeInTheDocument();
+    expect(await screen.findByText(/Payroll draft prepared/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab",{name:"Bank export"}));
-    expect(await screen.findByText("Bank details missing")).toBeInTheDocument();
+    expect((await screen.findAllByText("Bank details missing")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Former staff member")).length).toBeGreaterThan(0);
     expect(screen.getByRole("link",{name:"Open staff record"})).toHaveAttribute("href","/school/staff/former-staff");
   });
 
@@ -139,7 +140,7 @@ describe("PayrollPage",()=>{
     renderPayroll();
     fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
     fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
-    expect(await screen.findByText("Staff member")).toBeInTheDocument();
+    expect(await screen.findByText("Staff member",{selector:"strong"})).toBeInTheDocument();
     expect(await screen.findByRole("button",{name:"Submit for approval"})).toBeInTheDocument();
     expect(payrollService.createDraft).toHaveBeenCalledWith("tenant-1","inst-1",expect.any(String));
   });

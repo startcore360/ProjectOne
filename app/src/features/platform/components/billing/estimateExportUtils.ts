@@ -26,6 +26,10 @@ export interface EstimateData {
   currencyCode?: string;
   billingCycle?: string;
   statusBadge?: string;
+  /** Heading for the document, e.g. "INVOICE". Leave unset for the tax invoice default. */
+  documentLabel?: string;
+  /** Text shown where the subscription term is shown, e.g. the real billing period. */
+  termLabel?: string;
   lines: EstimateLineItem[];
   subtotal: number;
   taxPercent?: number;
@@ -204,7 +208,7 @@ export function formatEstimateShareText(data: EstimateData): string {
         scope.colleges ? `• Colleges: ${scope.colleges}` : "",
         scope.schools ? `• Schools: ${scope.schools}` : "",
         scope.staff ? `• Teachers & Faculty: ${scope.staff.toLocaleString("en-IN")}` : "",
-        scope.termMonths ? `• Term Duration: ${scope.termMonths} Months` : "",
+        data.termLabel ? `• Period: ${data.termLabel}` : scope.termMonths ? `• Term Duration: ${scope.termMonths} Months` : "",
         "",
       ]
         .filter(Boolean)
@@ -213,7 +217,7 @@ export function formatEstimateShareText(data: EstimateData): string {
 
   return [
     `*EDU 360 · EDUCATION DRIVEN BY UNITY*`,
-    `*TAX INVOICE & COMMERCIAL BILL*`,
+    `*${data.documentLabel ?? "TAX INVOICE & COMMERCIAL BILL"}*`,
     `=========================================`,
     `*Document:* ${data.title.toUpperCase()}`,
     `*Invoice / Ref #:* ${data.referenceNumber}`,
@@ -276,7 +280,7 @@ export async function renderInvoiceCanvas(data: EstimateData): Promise<HTMLCanva
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not initialize 2D canvas context");
 
-  const curPrefix = "INR ";
+  const curPrefix = "₹";
   const institution = data.institutionName || data.recipientName || "Valued Academic Institution";
 
   // Crisp White Document background
@@ -344,7 +348,7 @@ export async function renderInvoiceCanvas(data: EstimateData): Promise<HTMLCanva
   ctx.fillStyle = "#047857";
   ctx.font = "bold 12px system-ui, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText(data.statusBadge || "TAX INVOICE - ORIGINAL", metaRightX - 90, logoY + 20);
+  ctx.fillText(data.statusBadge || (data.documentLabel ? data.documentLabel.toUpperCase() : "TAX INVOICE - ORIGINAL"), metaRightX - 90, logoY + 20);
   ctx.textAlign = "left";
 
   ctx.textAlign = "right";
@@ -457,7 +461,7 @@ export async function renderInvoiceCanvas(data: EstimateData): Promise<HTMLCanva
   const collegesCount = scope?.colleges ? `${scope.colleges} ${scope.colleges === 1 ? "Campus" : "Campuses"}` : "1 Campus";
   const schoolsCount = scope?.schools ? `${scope.schools} ${scope.schools === 1 ? "School/Dept" : "Schools/Depts"}` : "Standard Units";
   const staffCount = scope?.staff ? `${scope.staff.toLocaleString("en-IN")} Faculty` : "Full Access";
-  const termLabel = scope?.termMonths ? `${scope.termMonths} Months Subscription Term` : "Annual Subscription Term";
+  const termLabel = data.termLabel ? data.termLabel : scope?.termMonths ? `${scope.termMonths} Months Subscription Term` : "Annual Subscription Term";
 
   // Term duration in header (right-aligned)
   ctx.textAlign = "right";
@@ -678,7 +682,7 @@ export async function renderInvoiceCanvas(data: EstimateData): Promise<HTMLCanva
     btmY
   );
   ctx.textAlign = "right";
-  ctx.fillText("Official Computer-Generated Tax Document", width - padding, btmY);
+  ctx.fillText(data.documentLabel ? "Official Computer-Generated Document" : "Official Computer-Generated Tax Document", width - padding, btmY);
   ctx.textAlign = "left";
 
   return canvas;

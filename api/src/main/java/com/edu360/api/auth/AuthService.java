@@ -108,6 +108,10 @@ public class AuthService {
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final StudentProfileRepository studentProfileRepository;
     private final TenantUserLookup tenantUserLookup;
+    private com.edu360.api.guardian.GuardianLinkActivator guardianLinks;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setGuardianLinks(com.edu360.api.guardian.GuardianLinkActivator guardianLinks) { this.guardianLinks = guardianLinks; }
     private final KeycloakAdminClient keycloakAdminClient;
     private final KeycloakAuthClient keycloakAuthClient;
     private final KeycloakProperties keycloakProperties;
@@ -622,6 +626,22 @@ public class AuthService {
         return AuthUserResponse.fromTenant(principal, principal.displayName(), role.roleCode(), role.roleName(), photoUrl, mfaRequired);
     }
 
+    /**
+     * What the sign-in page at this address should say before anyone types a password:
+     * OPEN (school or platform sign-in works), SUSPENDED (the school is suspended), or UNKNOWN
+     * (no school uses this address, or it is closed). Reads only the Host header, like login.
+     */
+    public String signInStatus(HttpServletRequest httpRequest) {
+        try {
+            loginTenantResolver.resolve(httpRequest);
+            return "OPEN";
+        } catch (com.edu360.api.tenant.TenantSuspendedException ex) {
+            return "SUSPENDED";
+        } catch (InvalidCredentialsException ex) {
+            return "UNKNOWN";
+        }
+    }
+
     public AuthTokenResponse refresh(HttpServletRequest httpRequest, String refreshToken) {
         Resolution resolution = loginTenantResolver.resolve(httpRequest);
         KeycloakAuthClient.TokenResult tokens = keycloakAuthClient.refresh(realmOf(resolution), refreshToken);
@@ -750,6 +770,7 @@ public class AuthService {
                     "Rule R2-35: Printed first-login password has expired after 7 days. Please request an administrator reset.");
         }
 
+        if (guardianLinks != null) guardianLinks.activateFor(tenant.getTenantId(), resolved.account().getId().getUserAccountId());
         TenantPrincipal principal = new TenantPrincipal(tenant.getTenantId(),
                 resolved.account().getId().getUserAccountId(), resolved.account().getUserType(),
                 resolved.account().getDisplayName(), tokens.mustChangePassword());

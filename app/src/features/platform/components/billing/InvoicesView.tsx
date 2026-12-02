@@ -2,6 +2,7 @@
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import {
   Button,
+  ConfirmDialog,
   DataTable,
   MetricCard,
   Modal,
@@ -25,7 +26,16 @@ import { platformTenantService, type TenantItem } from "../../api/platformTenant
 import { usePlatformAccess } from "../../platformAccess";
 import { getLocalDateString, getLocalMonthStart } from "../../../../utils/dateUtils";
 import { BillingEstimateShareModal } from "./BillingEstimateShareModal";
+import { plainError } from "../plans/plainError";
 import type { EstimateData, EstimateLineItem } from "./estimateExportUtils";
+
+function formatInvoiceDate(value?: string): string {
+  if (!value) return "";
+  const d = new Date(`${value.split("T")[0]}T00:00:00`);
+  return Number.isNaN(d.getTime())
+    ? value
+    : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+}
 
 function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoiceNumber?: string }) {
   const [open, setOpen] = useState(false);
@@ -202,9 +212,33 @@ export function InvoicesView() {
     tenantId: "",
     periodStart: getLocalMonthStart(),
     periodEnd: getLocalDateString(),
-    subtotalAmount: 50000,
+    subtotalAmount: 0,
     currencyCode: "INR",
   });
+  const [createAmount, setCreateAmount] = useState("");
+
+  const closeCreate = () => {
+    setShowCreate(false);
+    setCreateError("");
+    setCreateAmount("");
+    setCreateDraft((prev) => ({
+      ...prev,
+      periodStart: getLocalMonthStart(),
+      periodEnd: getLocalDateString(),
+      subtotalAmount: 0,
+    }));
+  };
+
+  const closeBillingCycle = () => {
+    setShowBillingCycle(false);
+    setCycleError("");
+    setCyclePeriodStart(getLocalMonthStart());
+    setCyclePeriodEnd(getLocalDateString());
+  };
+
+  // Cancel (void) invoice
+  const [cancelTarget, setCancelTarget] = useState<InvoiceItem | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   // Record Payment Modal
   const [payInvoice, setPayInvoice] = useState<InvoiceItem | null>(null);
@@ -256,7 +290,9 @@ export function InvoicesView() {
     }
     const tenant = tenants.find((t) => t.tenantId === inv.tenantId);
     setShareEstimate({
-      title: `Tax Invoice · ${inv.invoiceNumber}`,
+      title: `Invoice · ${inv.invoiceNumber}`,
+      documentLabel: "INVOICE",
+      termLabel: `${formatInvoiceDate(inv.periodStart)} to ${formatInvoiceDate(inv.periodEnd)}`,
       referenceNumber: inv.invoiceNumber,
       institutionName: tenant ? tenant.tenantName : inv.tenantId,
       recipientName: tenant ? `${tenant.tenantName} (${tenant.subdomain})` : inv.tenantId,
@@ -268,13 +304,8 @@ export function InvoicesView() {
       currencyCode: "INR",
       lines,
       scope: {
-        planName: tenant?.planName || "Enterprise Academic Cloud Tier",
-        universityType: tenant?.tenantType ? String(tenant.tenantType).replaceAll("_", " ") : "Higher Education Institution",
-        students: tenant?.userLimit || 1000,
-        colleges: 1,
-        schools: 1,
-        staff: Math.round((tenant?.userLimit || 1000) * 0.1),
-        termMonths: 12,
+        planName: tenant?.planName || "Platform subscription",
+        universityType: tenant?.tenantType ? String(tenant.tenantType).replaceAll("_", " ") : undefined,
       },
       subtotal: Number(inv.subtotalAmount) || Number(inv.totalAmount),
       discount: inv.discountAmount && Number(inv.discountAmount) > 0 ? Number(inv.discountAmount) : undefined,
@@ -304,7 +335,7 @@ export function InvoicesView() {
       }
     } catch (err: unknown) {
       if (loadDataReqIdRef.current !== reqId) return;
-      const msg = err instanceof Error ? err.message : "Failed to load invoices";
+      const msg = plainError(err, "Could not load invoices. Please try again.");
       setLoadError(msg);
     } finally {
       if (loadDataReqIdRef.current === reqId) {
@@ -336,7 +367,7 @@ export function InvoicesView() {
       setShowBillingCycle(false);
       void loadData();
     } catch (err: unknown) {
-      setCycleError(err instanceof Error ? err.message : "Failed to run billing cycle");
+      setCycleError(plainError(err, "Could not run the billing cycle. Please try again."));
     } finally {
       setRunningBillingCycle(false);
     }
@@ -344,17 +375,56 @@ export function InvoicesView() {
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    setCreating(true);
     setCreateError("");
+    const amountText = createAmount.trim();
+    if (amountText === "") {
+      setCreateError("Enter the invoice amount.");
+      return;
+    }
+    const amount = Number(amountText);
+    if (!Number.isFinite(amount)) {
+      setCreateError("Enter the amount as a number, for example 50000.");
+      return;
+    }
+    if (amount < 0) {
+      setCreateError("The amount cannot be negative. Enter an amount above zero.");
+      return;
+    }
+    if (amount === 0) {
+      setCreateError("The amount must be more than zero.");
+      return;
+    }
+    if (createDraft.periodEnd < createDraft.periodStart) {
+      setCreateError("The period end date cannot be before the start date.");
+      return;
+    }
+    setCreating(true);
     try {
-      await platformOpsService.createInvoice(createDraft);
+      await platformOpsService.createInvoice({ ...createDraft, subtotalAmount: amount });
       setMessage("Invoice created successfully.");
-      setShowCreate(false);
+      closeCreate();
       void loadData();
     } catch (err: unknown) {
-      setCreateError(err instanceof Error ? err.message : "Failed to create invoice");
+      setCreateError(plainError(err, "Could not create the invoice. Please try again."));
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleCancelInvoice = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    setActionError("");
+    try {
+      await platformOpsService.cancelInvoice(cancelTarget.invoiceId);
+      setMessage(`Invoice ${cancelTarget.invoiceNumber} was cancelled.`);
+      setCancelTarget(null);
+      void loadData();
+    } catch (err: unknown) {
+      setCancelTarget(null);
+      setActionError(plainError(err, "Could not cancel the invoice. Please try again."));
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -365,7 +435,7 @@ export function InvoicesView() {
       setMessage(`Invoice ${inv.invoiceNumber} approved.`);
       void loadData();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to approve invoice");
+      setActionError(plainError(err, "Could not approve the invoice. Please try again."));
     }
   };
 
@@ -376,7 +446,7 @@ export function InvoicesView() {
       setMessage(`Invoice ${inv.invoiceNumber} marked as SENT.`);
       void loadData();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to send invoice");
+      setActionError(plainError(err, "Could not send the invoice. Please try again."));
     }
   };
 
@@ -387,7 +457,7 @@ export function InvoicesView() {
       setMessage(`Invoice ${inv.invoiceNumber} flagged for suspension review.`);
       void loadData();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to flag overdue");
+      setActionError(plainError(err, "Could not flag the invoice. Please try again."));
     }
   };
 
@@ -406,7 +476,7 @@ export function InvoicesView() {
       setPaymentRef("");
       void loadData();
     } catch (err: unknown) {
-      setPayError(err instanceof Error ? err.message : "Failed to record payment");
+      setPayError(plainError(err, "Could not record the payment. Please try again."));
     } finally {
       setRecordingPay(false);
     }
@@ -430,7 +500,7 @@ export function InvoicesView() {
       setDiscountInvoice(null);
       void loadData();
     } catch (err: unknown) {
-      setDiscountError(err instanceof Error ? err.message : "Failed to apply discount");
+      setDiscountError(plainError(err, "Could not apply the discount. Please try again."));
     } finally {
       setApplyingDiscount(false);
     }
@@ -444,7 +514,7 @@ export function InvoicesView() {
     try {
       setInvoiceLines(await platformOpsService.listInvoiceLines(invoice.invoiceId));
     } catch (err: unknown) {
-      setLineError(err instanceof Error ? err.message : "Failed to load invoice lines");
+      setLineError(plainError(err, "Could not load the invoice lines."));
     } finally {
       setLoadingLines(false);
     }
@@ -468,7 +538,7 @@ export function InvoicesView() {
       setLineUnitAmount("0");
       void loadData();
     } catch (err: unknown) {
-      setLineError(err instanceof Error ? err.message : "Failed to add invoice line");
+      setLineError(plainError(err, "Could not add the invoice line."));
     } finally {
       setSavingLine(false);
     }
@@ -484,7 +554,7 @@ export function InvoicesView() {
       setInvoiceLines(await platformOpsService.listInvoiceLines(lineInvoice.invoiceId));
       void loadData();
     } catch (err: unknown) {
-      setLineError(err instanceof Error ? err.message : "Failed to remove invoice line");
+      setLineError(plainError(err, "Could not remove the invoice line."));
     } finally {
       setSavingLine(false);
     }
@@ -493,10 +563,10 @@ export function InvoicesView() {
   const filteredInvoices = useMemo(() => {
     return invoices.filter((inv) => {
       const tenant = tenants.find((t) => t.tenantId === inv.tenantId);
-      const tenantMatch = tenant ? tenant.tenantName.toLowerCase().includes(query.toLowerCase()) || tenant.subdomain.toLowerCase().includes(query.toLowerCase()) : false;
+      const tenantMatch = tenant ? tenant.tenantName.toLowerCase().includes(query.trim().toLowerCase()) || tenant.subdomain.toLowerCase().includes(query.trim().toLowerCase()) : false;
       const matchesQuery =
-        inv.invoiceNumber.toLowerCase().includes(query.toLowerCase()) ||
-        inv.tenantId.toLowerCase().includes(query.toLowerCase()) ||
+        inv.invoiceNumber.toLowerCase().includes(query.trim().toLowerCase()) ||
+        inv.tenantId.toLowerCase().includes(query.trim().toLowerCase()) ||
         tenantMatch;
       const matchesStatus =
         statusFilter === "All" || (statusFilter === "OVERDUE" ? inv.overdue : inv.status === statusFilter);
@@ -504,7 +574,7 @@ export function InvoicesView() {
     });
   }, [invoices, tenants, query, statusFilter]);
 
-  const totalInvoiced = useMemo(() => invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0), [invoices]);
+  const totalInvoiced = useMemo(() => invoices.filter((i) => i.status !== "CANCELLED").reduce((sum, i) => sum + Number(i.totalAmount || 0), 0), [invoices]);
   const totalPaid = useMemo(
     () => invoices.filter((i) => i.status === "PAID").reduce((sum, i) => sum + Number(i.totalAmount || 0), 0),
     [invoices]
@@ -547,6 +617,16 @@ export function InvoicesView() {
       />
 
       {message && <Notice tone="success">{message}</Notice>}
+      <ConfirmDialog
+        isOpen={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={() => void handleCancelInvoice()}
+        title="Cancel this invoice?"
+        message="The invoice will be voided and can no longer be paid. This cannot be undone."
+        kicker="CANCEL INVOICE"
+        confirmLabel="Cancel invoice"
+        busy={cancelling}
+      />
       {actionError && <Notice tone="danger">{actionError}</Notice>}
       {loadError && (
         <ErrorState
@@ -652,6 +732,7 @@ export function InvoicesView() {
               <option value="SENT">Sent</option>
               <option value="OVERDUE">Overdue</option>
               <option value="PAID">Paid</option>
+              <option value="CANCELLED">Cancelled</option>
             </select>
           </label>
         </div>
@@ -716,7 +797,7 @@ export function InvoicesView() {
                     {inv.status === "APPROVED" && canManageInvoice && (
                       <MenuAction onClick={() => handleSend(inv)}>Send</MenuAction>
                     )}
-                    {inv.status !== "PAID" && canManageInvoice && (
+                    {(inv.status === "APPROVED" || inv.status === "SENT") && canManageInvoice && (
                       <MenuAction
                         onClick={() => {
                           setPayInvoice(inv);
@@ -729,6 +810,9 @@ export function InvoicesView() {
                     )}
                     {inv.overdue && canFlagOverdue && !inv.overdueFlaggedAt && (
                       <MenuAction onClick={() => handleFlagOverdue(inv)}>Flag for suspension review</MenuAction>
+                    )}
+                    {(inv.status === "DRAFT" || inv.status === "APPROVED" || inv.status === "SENT") && canManageInvoice && (
+                      <MenuAction onClick={() => setCancelTarget(inv)}>Cancel invoice</MenuAction>
                     )}
                     {isProductOwner && (inv.status === "DRAFT" || inv.status === "APPROVED") && canApplyDiscount && (
                       <MenuAction
@@ -754,7 +838,7 @@ export function InvoicesView() {
       {/* Run Billing Cycle Modal */}
       <Modal
         isOpen={showBillingCycle}
-        onClose={() => setShowBillingCycle(false)}
+        onClose={closeBillingCycle}
         kicker="BILLING"
         title="Run billing cycle"
         titleId="run-billing-cycle-title"
@@ -786,7 +870,7 @@ export function InvoicesView() {
             />
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-            <Button variant="secondary" type="button" onClick={() => setShowBillingCycle(false)}>
+            <Button variant="secondary" type="button" onClick={closeBillingCycle}>
               Cancel
             </Button>
             <Button type="submit" busy={runningBillingCycle}>
@@ -799,7 +883,7 @@ export function InvoicesView() {
       {/* Create Invoice Modal */}
       <Modal
         isOpen={showCreate}
-        onClose={() => setShowCreate(false)}
+        onClose={closeCreate}
         kicker="BILLING"
         title="Create Tenant Invoice"
         titleId="create-invoice-title"
@@ -846,13 +930,13 @@ export function InvoicesView() {
               id="invoice-subtotal"
               label="Subtotal Amount (₹ INR)"
               type="number"
-              value={String(createDraft.subtotalAmount)}
-              onChange={(e) => setCreateDraft({ ...createDraft, subtotalAmount: Number(e.target.value) })}
+              value={createAmount}
+              onChange={(e) => setCreateAmount(e.target.value)}
               required
             />
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-            <Button variant="secondary" onClick={() => setShowCreate(false)} type="button">
+            <Button variant="secondary" onClick={closeCreate} type="button">
               Cancel
             </Button>
             <Button type="submit" busy={creating}>

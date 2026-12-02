@@ -40,12 +40,13 @@ describe("StudentFamilyImportModal", () => {
     await waitFor(() => expect(userManagementService.getStudentFamilyTemplate).toHaveBeenCalledWith("tenant-1", "college-1"));
   });
 
-  it("requires an institution before pre-validation", async () => {
+  it("keeps pre-validation disabled until an institution is chosen", async () => {
     vi.mocked(institutionService.listInstitutions).mockResolvedValueOnce({ items: [] } as never);
     render(<StudentFamilyImportModal tenantId="tenant-1" isOpen onClose={vi.fn()} onImportComplete={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Or paste CSV text"), { target: { value: "studentName\nA Student" } });
-    fireEvent.click(screen.getByRole("button", { name: "Pre-validate rows" }));
-    expect(await screen.findByText(/Choose the institution for these students/i)).toBeInTheDocument();
+    const submit = await screen.findByRole("button", { name: "Pre-validate rows" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
     expect(userManagementService.createUserImport).not.toHaveBeenCalled();
   });
 });

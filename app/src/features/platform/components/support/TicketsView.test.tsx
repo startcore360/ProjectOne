@@ -18,6 +18,8 @@ vi.mock("../../api/platformOpsService", () => ({
     listActiveGrants: vi.fn(),
     updateSupportTicket: vi.fn(),
     escalateSupportTicket: vi.fn(),
+    listSupportTicketComments: vi.fn().mockResolvedValue([]),
+    addSupportTicketComment: vi.fn(),
     assumeSupportSession: vi.fn(),
     endCurrentSupportSession: vi.fn(),
   },
@@ -73,6 +75,49 @@ describe("TicketsView", () => {
     expect(screen.getByRole("heading", { name: /Resolve · TICK-101/i })).toBeInTheDocument();
     expect((resolutionInput as HTMLTextAreaElement).value).toBe("Applied permissions update");
   }, 15000);
+
+  it("shows replies in the ticket panel, validates the reply box and posts a reply", async () => {
+    const user = userEvent.setup();
+    vi.mocked(platformOpsService.listSupportTickets).mockResolvedValueOnce([mockTicket]);
+    vi.mocked(platformOpsService.listActiveGrants).mockResolvedValueOnce([]);
+    vi.mocked(platformOpsService.listSupportTicketComments).mockResolvedValueOnce([
+      {
+        supportTicketCommentId: "c-1",
+        supportTicketId: "ticket-1",
+        authorPlatformUserId: "u-9",
+        authorName: "Asha Rao",
+        body: "Looking into the permissions now",
+        createdAt: "2026-03-01T11:00:00Z",
+      },
+    ]);
+    vi.mocked(platformOpsService.addSupportTicketComment).mockResolvedValueOnce({
+      supportTicketCommentId: "c-2",
+      supportTicketId: "ticket-1",
+      authorPlatformUserId: "u-1",
+      authorName: "Me",
+      body: "Fix is rolling out",
+      createdAt: "2026-03-01T12:00:00Z",
+    });
+
+    render(<TicketsView />);
+    await waitFor(() => expect(screen.getByText("TICK-101")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /Open ticket TICK-101/i }));
+
+    await waitFor(() => expect(screen.getByText(/Asha Rao replied/)).toBeInTheDocument());
+    expect(screen.queryByText(/not available yet/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Send reply" }));
+    expect(screen.getByText("Write a reply before sending.")).toBeInTheDocument();
+    expect(platformOpsService.addSupportTicketComment).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Reply"), { target: { value: "  Fix is rolling out  " } });
+    await user.click(screen.getByRole("button", { name: "Send reply" }));
+
+    await waitFor(() => {
+      expect(platformOpsService.addSupportTicketComment).toHaveBeenCalledWith("ticket-1", "Fix is rolling out");
+    });
+    await waitFor(() => expect(screen.getByText(/Me replied/)).toBeInTheDocument());
+  });
 
   it("renders escalate modal with SelectField and TextAreaField with proper labels", async () => {
     const user = userEvent.setup();

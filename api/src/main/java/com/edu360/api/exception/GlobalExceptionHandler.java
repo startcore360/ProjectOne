@@ -143,6 +143,13 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", "Account provisioning is temporarily unavailable", request);
     }
 
+    /** Sign-in to a SUSPENDED school: a clear reason instead of "Unknown sign-in address". */
+    @ExceptionHandler(com.edu360.api.tenant.TenantSuspendedException.class)
+    public ResponseEntity<Map<String, Object>> handleTenantSuspended(com.edu360.api.tenant.TenantSuspendedException ex,
+                                                                     HttpServletRequest request) {
+        return buildResponse(HttpStatus.FORBIDDEN, com.edu360.api.tenant.TenantSuspendedException.CODE, ex.getMessage(), request);
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<Map<String, Object>> handleInvalidCredentials(InvalidCredentialsException ex, HttpServletRequest request) {
         return buildResponse(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", ex.getMessage(), request);
@@ -191,7 +198,14 @@ public class GlobalExceptionHandler {
         if (request != null) {
             body.put("path", request.getRequestURI());
         }
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body);
+    }
+
+    /** F8/F9: a client that asks for JSON from a pdf/svg endpoint gets a clear 406, not a 500. */
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<Map<String, Object>> handleNotAcceptable(org.springframework.web.HttpMediaTypeNotAcceptableException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.NOT_ACCEPTABLE, "NOT_ACCEPTABLE",
+                "This address returns a different file type. Send Accept: */* or the file type it returns.", request);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -221,7 +235,7 @@ public class GlobalExceptionHandler {
         if (request != null) {
             body.put("path", request.getRequestURI());
         }
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body);
     }
 
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
@@ -260,6 +274,7 @@ public class GlobalExceptionHandler {
         String msg = message == null ? "" : message.toLowerCase(java.util.Locale.ROOT);
         if (msg.contains("self_approval")) return buildResponse(HttpStatus.FORBIDDEN,"SELF_APPROVAL","You cannot approve this request.",request);
         if (msg.contains("approval_immutable")) return buildResponse(HttpStatus.CONFLICT,"APPROVAL_IMMUTABLE","A decided approval step cannot be changed.",request);
+        if (msg.contains("ex_academic_session_nonoverlap")) return buildResponse(HttpStatus.CONFLICT,"ACADEMIC_SESSION_OVERLAP","These dates overlap another academic session in the same scope. Change the dates or close the other session first.",request);
         if (msg.contains("term_locked")) return buildResponse(HttpStatus.CONFLICT,"TERM_LOCKED","The term is locked for this date.",request);
         if (msg.contains("ex_timetable_teacher_no_overlap")) return buildResponse(HttpStatus.CONFLICT,"TEACHER_DOUBLE_BOOKED","The teacher already has a timetable slot during this period.",request);
         if (msg.contains("ex_timetable_room_no_overlap")) return buildResponse(HttpStatus.CONFLICT,"ROOM_OCCUPIED","The room is already booked during this period.",request);
@@ -334,7 +349,7 @@ public class GlobalExceptionHandler {
         if (request != null) {
             body.put("path", request.getRequestURI());
         }
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body);
     }
 
     private ResponseEntity<Map<String, Object>> buildResponse(HttpStatus status, String code, String message, HttpServletRequest request) {
@@ -347,6 +362,6 @@ public class GlobalExceptionHandler {
         if (request != null) {
             body.put("path", request.getRequestURI());
         }
-        return ResponseEntity.status(status).body(body);
+        return ResponseEntity.status(status).contentType(org.springframework.http.MediaType.APPLICATION_JSON).body(body);
     }
 }

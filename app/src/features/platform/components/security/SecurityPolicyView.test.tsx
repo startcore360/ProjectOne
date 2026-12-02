@@ -99,7 +99,7 @@ describe("SecurityPolicyView", () => {
 
     expect(await screen.findByText(/did not accept the new rules/i)).toBeInTheDocument();
     expect(screen.getByText(/abc-university/)).toBeInTheDocument();
-    expect(screen.queryByText(/applied to every sign-in area/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/being applied to every school/i)).not.toBeInTheDocument();
   });
 
   it("says the policy was applied only when every realm accepted it", async () => {
@@ -124,7 +124,7 @@ describe("SecurityPolicyView", () => {
     render(<SecurityPolicyView />);
     await user.click(await screen.findByRole("button", { name: "Update Security Policy" }));
 
-    expect(await screen.findByText(/applied to every sign-in area/i)).toBeInTheDocument();
+    expect(await screen.findByText(/being applied to every school/i)).toBeInTheDocument();
   });
 
   it("displays in-modal error when creating an incident fails without closing modal", async () => {

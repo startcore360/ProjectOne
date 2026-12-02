@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { Button, Modal, TextField } from "../../../../design-system/components";
+import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
 import type { Tenant } from "../common/types";
 
 export interface SuspendTenantModalProps {
@@ -10,6 +10,7 @@ export interface SuspendTenantModalProps {
   suspendReason: string;
   setSuspendReason: (val: string) => void;
   suspending: boolean;
+  error?: string;
 }
 
 export function SuspendTenantModal({
@@ -20,6 +21,7 @@ export function SuspendTenantModal({
   suspendReason,
   setSuspendReason,
   suspending,
+  error = "",
 }: SuspendTenantModalProps) {
   return (
     <Modal
@@ -42,6 +44,7 @@ export function SuspendTenantModal({
             placeholder="e.g. Non-payment, regulatory investigation, policy violation"
           />
         </div>
+        {error && <Notice tone="danger">{error}</Notice>}
         <footer style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
           <Button type="button" variant="secondary" onClick={onClose} disabled={suspending}>
             Cancel

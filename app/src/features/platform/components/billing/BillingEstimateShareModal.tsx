@@ -78,6 +78,8 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      // Close first so the toast (bottom-right) never covers the Close button.
+      onClose();
       toast.success("PDF ready", "Official PDF invoice downloaded successfully.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to generate PDF.";
@@ -101,6 +103,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      onClose();
       toast.success("Image ready", "Official invoice image downloaded successfully.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to generate image.";
@@ -117,6 +120,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
       const blob = await generateEstimateImageBlob(currentEstimate);
       if (navigator.clipboard && typeof ClipboardItem !== "undefined") {
         await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        onClose();
         toast.success("Image copied", "Invoice image copied to clipboard with official EDU 360 logo.");
       } else {
         throw new Error("Direct image copying not supported on this browser.");
@@ -132,8 +136,9 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
     try {
       await navigator.clipboard.writeText(shareText);
       setCopied(true);
-      toast.success("Text copied", "Formatted quotation summary copied to clipboard.");
       setTimeout(() => setCopied(false), 2500);
+      onClose();
+      toast.success("Text copied", "Formatted quotation summary copied to clipboard.");
     } catch {
       toast.error("Copy failed", "Could not copy summary to clipboard.");
     }
@@ -161,6 +166,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
           text: shareText,
         });
       }
+      onClose();
       toast.success("Shared", "Quotation sent via share sheet.");
     } catch (err) {
       if (err instanceof Error && err.name !== "AbortError") {
@@ -621,9 +627,9 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
                 <span style={{ color: "#047857", fontWeight: "700", fontSize: "10.5px" }}>
                   ACADEMIC LICENSING CAPACITY & SCOPE
                 </span>
-                {currentEstimate.scope.termMonths && (
+                {(currentEstimate.termLabel || (currentEstimate.scope.termMonths ?? 0) > 0) && (
                   <span style={{ color: "#059669", fontWeight: "600", fontSize: "10px" }}>
-                    {currentEstimate.scope.termMonths} Months Term
+                    {currentEstimate.termLabel ?? `${currentEstimate.scope.termMonths} Months Term`}
                   </span>
                 )}
               </div>
@@ -643,15 +649,15 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
                     borderTop: "1px solid #dcfce7",
                   }}
                 >
-                  {currentEstimate.scope.students && (
+                  {(currentEstimate.scope.students ?? 0) > 0 && (
                     <div>
                       <span style={{ color: "#64748b", fontSize: "9.5px", display: "block" }}>STUDENTS</span>
                       <strong style={{ color: "#047857", fontSize: "12px" }}>
-                        {currentEstimate.scope.students.toLocaleString("en-IN")}
+                        {currentEstimate.scope.students?.toLocaleString("en-IN")}
                       </strong>
                     </div>
                   )}
-                  {currentEstimate.scope.colleges && (
+                  {(currentEstimate.scope.colleges ?? 0) > 0 && (
                     <div>
                       <span style={{ color: "#64748b", fontSize: "9.5px", display: "block" }}>COLLEGES</span>
                       <strong style={{ color: "#047857", fontSize: "12px" }}>
@@ -659,7 +665,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
                       </strong>
                     </div>
                   )}
-                  {currentEstimate.scope.schools && (
+                  {(currentEstimate.scope.schools ?? 0) > 0 && (
                     <div>
                       <span style={{ color: "#64748b", fontSize: "9.5px", display: "block" }}>SCHOOLS / DEPTS</span>
                       <strong style={{ color: "#047857", fontSize: "12px" }}>
@@ -667,11 +673,11 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
                       </strong>
                     </div>
                   )}
-                  {currentEstimate.scope.staff && (
+                  {(currentEstimate.scope.staff ?? 0) > 0 && (
                     <div>
                       <span style={{ color: "#64748b", fontSize: "9.5px", display: "block" }}>FACULTY & STAFF</span>
                       <strong style={{ color: "#047857", fontSize: "12px" }}>
-                        {currentEstimate.scope.staff.toLocaleString("en-IN")}
+                        {currentEstimate.scope.staff?.toLocaleString("en-IN")}
                       </strong>
                     </div>
                   )}
@@ -694,6 +700,20 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
               </strong>
             </div>
           </div>
+
+          {/* Discount summary (only when a discount applies) */}
+          {currentEstimate.discount && currentEstimate.discount > 0 ? (
+            <div style={{ display: "grid", gap: "2px", marginBottom: "8px", color: "#334155" }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <span>Subtotal</span>
+                <strong>{currentEstimate.currencySymbol || "₹"}{Number(currentEstimate.subtotal).toLocaleString("en-IN")}</strong>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", color: "#dc2626" }}>
+                <span>Discount</span>
+                <strong>-{currentEstimate.currencySymbol || "₹"}{Number(currentEstimate.discount).toLocaleString("en-IN")}</strong>
+              </div>
+            </div>
+          ) : null}
 
           {/* Line items list */}
           <div style={{ display: "grid", gap: "4px" }}>

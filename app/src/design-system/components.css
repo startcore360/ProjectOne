@@ -4362,3 +4362,73 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
     transition: stroke-dashoffset 420ms ease, width 420ms ease;
   }
 }
+
+/* Sidebar scroll hints ("More" / "Up"): reserve a strip for the pill so it never covers menu labels. */
+.app-nav--more-below { padding-bottom: 30px; }
+.app-nav--more-above { padding-top: 30px; }
+.app-nav--more-below {
+  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 30px), transparent);
+  mask-image: linear-gradient(to bottom, black calc(100% - 30px), transparent);
+}
+.app-nav--more-above {
+  -webkit-mask-image: linear-gradient(to top, black calc(100% - 30px), transparent);
+  mask-image: linear-gradient(to top, black calc(100% - 30px), transparent);
+}
+.app-nav--more-above.app-nav--more-below {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 30px, black calc(100% - 30px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black 30px, black calc(100% - 30px), transparent);
+}
+
+/* Long names and emails are cut with an ellipsis in the sidebar footer; the full text is in the title tooltip. */
+.app-user__details { min-width: 0; }
+.app-user__details strong,
+.app-user__details small {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Small "More" menu for secondary row actions (native <details>, no script needed). */
+.app-more-menu { position: relative; display: inline-block; }
+.app-more-menu > summary { list-style: none; cursor: pointer; }
+.app-more-menu > summary::-webkit-details-marker { display: none; }
+.app-more-menu__list {
+  position: absolute;
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 12rem;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  box-shadow: var(--elevation-card);
+}
+.app-more-menu__list button {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.app-more-menu__list button:hover,
+.app-more-menu__list button:focus-visible { background: var(--color-bg-brand-soft); }
+
+/* Dashboard feed and engagement panels put their content straight inside the panel. Give that content the same
+   side inset as the panel header so text never touches the card edge. */
+.app-panel > :is(.app-dashboard__data-status, .app-dashboard__feed-list, [class*="app-engagement"]) {
+  margin-left: var(--space-5);
+  margin-right: var(--space-5);
+}
+.app-panel > :is(.app-dashboard__data-status, .app-dashboard__feed-list, [class*="app-engagement"]):last-child {
+  margin-bottom: var(--space-5);
+}
+.app-dashboard__data-status > p { margin: 0; }
+.app-dashboard__data-status strong { display: block; color: var(--color-text); }

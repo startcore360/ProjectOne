@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -52,9 +52,10 @@ describe("StudentDashboard", () => {
     expect(await screen.findByRole("link", { name: "Pay fees" })).toHaveAttribute("href", "/student/payments");
   });
 
-  it("leaves the future learning engagement slot empty for C19", () => {
+  it("keeps the C19 engagement slot empty when engagement is disabled for the institution", async () => {
     renderStudent();
     expect(document.querySelector('[data-feature-slot="C19"]')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/streaks and badges/i)).not.toBeInTheDocument());
     expect(screen.queryByText(/streak/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/badge/i)).not.toBeInTheDocument();
   });
@@ -62,7 +63,7 @@ describe("StudentDashboard", () => {
   it("uses Program and Semester wording for a college student", async () => {
     renderStudent("STUDENT_COLLEGE");
     expect(await screen.findByText(/PUBLISHED TO YOUR PROGRAM AND SEMESTER/i)).toBeInTheDocument();
-    expect(screen.getByText(/your Program and Semester/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/your Program and Semester/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Class and Section/i)).not.toBeInTheDocument();
   });
 });

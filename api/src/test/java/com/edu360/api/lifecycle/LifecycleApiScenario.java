@@ -90,7 +90,7 @@ final class LifecycleApiScenario {
         step(24, "Accrue library fine and verify one-time fee-account posting", List.of(5), this::verifyLibraryFinePosting);
         writeFooter();
         assertTrue(results.stream().allMatch(r -> r.status.equals("PASS")),
-                "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/agent-progress/C11.md");
+                "C11 has FAIL/BLOCKED steps; review " + evidencePath + " and docs/OPEN_ITEMS_AND_DECISIONS.md");
     }
 
     private void initialiseEvidence() throws IOException {
