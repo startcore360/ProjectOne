@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **404 / 746** (54.16%), reconciled from unique file-inventory statuses; includes staff employment details, CSV import, salary/bank/leave panels, onboarding checklist and attendance overview components with tests.
-- Findings logged: **59** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003 and FE-STAFF-004); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/institution-admin/components/staff/StaffOverviewTab.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/institution-admin/pages/AcademicStructurePage.tsx`.
+- Fully read: **412 / 746** (55.23%), reconciled from unique file-inventory statuses; includes institution detail frames, admin/role screens and the 3,943-line institution setup workflow with its 1,256-line test suite.
+- Findings logged: **66** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003 and FE-STATE-019); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/institution-admin/pages/LeavePolicyEntryPage.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -466,14 +466,14 @@
 | `app/src/features/institution-admin/lib/roleOptions.test.ts` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
 | `app/src/features/institution-admin/lib/roleOptions.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
 | `app/src/features/institution-admin/lib/sectionLabel.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
-| `app/src/features/institution-admin/pages/AcademicSessionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/DepartmentDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/DetailPageFrame.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/InstitutionAdminPages.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/InstitutionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/InstitutionSetupPages.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/AcademicSessionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
+| `app/src/features/institution-admin/pages/DepartmentDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
+| `app/src/features/institution-admin/pages/DetailPageFrame.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
+| `app/src/features/institution-admin/pages/InstitutionAdminPages.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
+| `app/src/features/institution-admin/pages/InstitutionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
+| `app/src/features/institution-admin/pages/InstitutionSetupPages.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Findings logged | FE-PERF-007 / FE-STATE-018 / FE-ERROR-007 / FE-STAFF-005 / FE-APPROVAL-002 / FE-APPROVAL-003 / FE-STATE-019 |
 | `app/src/features/institution-admin/pages/LeavePolicyEntryPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
 | `app/src/features/institution-admin/pages/LeavePolicyEntryPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
 | `app/src/features/institution-admin/pages/ProgramDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
