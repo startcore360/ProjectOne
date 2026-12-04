@@ -2824,3 +2824,113 @@ This was a targeted workflow pass, not a complete line-by-line review of every i
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. One additional provisional Medium role-configuration finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application code changed.  
 **Next review slice:** Complete the remaining role-screen permission comparison and then proceed with academic/staff workflow requirements traceability.
+
+
+## 65. V4.0 RP-01 through RP-08 screen traceability — role catalogue, assignment and delegation gaps
+
+### Source baseline
+
+Compared the current frontend against the exact rows in workbook sheet **Roles & Permissions Screens** (RP-01 to RP-08), plus **Custom Role Governance**, **Template Governance**, **Role Lifecycle & Audit**, **Delegation & SoD Rules**, and **Permission Codes** in `EDU360_V4.0_03_Master_Roles_and_Permission_Specification.xlsx`.
+
+Relevant implementation inspected:
+- `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx` (RolesPermissionsPage, MissingRolesPage; targeted)
+- `app/src/features/institution-admin/components/roles/PermissionPicker.tsx` (full, 63 lines)
+- `app/src/features/institution-admin/components/roles/RolePermissionsModal.tsx` (full, 110 lines)
+- `app/src/features/institution-admin/components/roles/CreateCustomRoleModal.tsx` (full, 196 lines)
+- `app/src/features/institution-admin/components/roles/RetireCustomRoleModal.tsx` (full, 76 lines)
+- `app/src/features/institution-admin/components/roles/RolldownOverrideModal.tsx` (full, 191 lines)
+- `app/src/features/institution-admin/api/roleAssignmentService.ts` (full, 135 lines)
+- `app/src/features/institution-admin/api/approvalDelegationService.ts` (full, 144 lines)
+- `app/src/features/user-management/pages/UserManagementPages.tsx` (UserListPage and UserDetailPage targeted)
+- `app/src/components/common/PersonRolesCard.tsx` (full, 86 lines)
+- `app/src/features/approvals/pages/ApprovalInboxPage.tsx` (full, 220 lines)
+
+### FE-UX-047 — Tenant role catalogue and detail screens omit required V4.0 information
+
+- **Severity:** Medium (administrative visibility and role-governance completeness)
+- **Status:** Open; requirements traceability gap
+- **Files:** `InstitutionAdminPages.tsx`, `RolePermissionsModal.tsx`, `PermissionPicker.tsx`
+- **Workbook requirements:**
+  - RP-01 requires every standard and custom role to show name, level, origin, status, holder count and sensitive flag, with filters for level, status and sensitivity.
+  - RP-02 requires role actions grouped by module with phase, “Limited to”, sensitive flag and “Never allowed”; it also requires the matrix-letter summary and holders.
+- **Implementation evidence:**
+  - The tenant RolesPermissionsPage table renders role name, level, standard/custom type, status, “Who can assign it”, and actions. It filters by text and level only. It does not render holder count or sensitive flag and does not provide status or sensitive filters.
+  - The list empty state is “No roles yet” with a school-oriented description, rather than the RP-01 specified “No custom roles yet” state; verify intended standard-role catalogue semantics for a tenant with no custom roles before changing copy.
+  - RolePermissionsModal passes selected action codes into PermissionPicker. PermissionPicker groups codes by `permissionGroup` and shows labels, search and selected counts. It does not render phase, “Limited to”, sensitive flag, “Never allowed” explanations, matrix-letter summaries or role holders.
+  - StandardRoleDetail exposes holderCount, but the modal uses it only in the save/reset confirmation message; the tenant role list does not show it. Custom-role detail response is typed as actionCodes without the RP-02 metadata.
+- **Impact:** Administrators cannot use the tenant role screens to perform the full comparison and governance review specified by RP-01/RP-02. The action picker is useful for editing, but it is not a substitute for the required role-detail governance view.
+- **Recommended remediation:** Extend the role list/detail view model and UI from the authoritative Action List metadata. Add RP-01 holder/sensitive fields and filters; show the RP-02 action metadata and matrix summary, while preserving the Action List as the controlling permission source (D-003/RL-05). Do not infer missing metadata from action-code labels.
+- **Verification required:** Fixture tests for role rows with mixed sensitivity/status/holder counts; detail tests proving metadata and Never-allowed state are visible and not editable; tests that all required filters compose correctly.
+
+### FE-UX-048 — Tenant custom-role lifecycle does not expose the separate activation operation
+
+- **Severity:** Medium (role lifecycle / access governance)
+- **Status:** Open; implementation gap against V4.0 baseline recommendation
+- **Files:** `InstitutionAdminPages.tsx`, `CreateCustomRoleModal.tsx`, `RetireCustomRoleModal.tsx`, `roleAssignmentService.ts`
+- **Workbook requirements:**
+  - RP-03: “save draft → activate are separate”; every change audited.
+  - CR-08: saving, activating and assigning a role are separate audited operations (V4.0 recommendation; referenced Role and Permission Management Rules source was not supplied).
+  - Template Governance: activation and assignment are separate operations and require their own authorization and audit events.
+  - Role Lifecycle & Audit recommends Draft → Active → Inactive → Archived; it notes the current data model today holds ACTIVE / RETIRED and marks the broader lifecycle as a V4.0 recommendation.
+- **Implementation evidence:**
+  - CreateCustomRoleModal calls `createCustomRole` and immediately reports the new role as created; it does not present a draft-save/activation sequence.
+  - RolesPermissionsPage offers Create role and Retire for active custom roles. It does not expose an activation action for a DRAFT custom role.
+  - `roleAssignmentService.ts` exposes create, get/update actions and retire methods, but no tenant custom-role activate or deactivate method.
+  - `RoleDefinitionStatus` includes DRAFT, ACTIVE, INACTIVE, RETIRED and ARCHIVED, but the tenant UI's lifecycle actions do not cover those states.
+- **Qualification:** The workbook labels CR-08 and the fuller lifecycle states as V4.0 recommendations, not all as already-approved requirements. The separately referenced Role and Permission Management Rules document was not among the supplied sources. This is therefore recorded as a V4.0 baseline/recommendation gap, not a claim that an approved backend contract is violated.
+- **Impact:** The tenant UI cannot demonstrate the specified separation between saving a draft role and activating it. A role returned in DRAFT state may have no available activation path in this screen.
+- **Recommended remediation:** Confirm with product/governance owners whether CR-08 and the recommended lifecycle are in scope for this release. If adopted, add explicit activation/deactivation service operations and state-aware UI with confirmation and audit evidence; do not conflate activation with assignment.
+- **Verification required:** Tests for DRAFT → ACTIVE, ACTIVE → INACTIVE, historical retention and assignment denial for non-active roles, plus audit-event assertions at the API/integration layer.
+
+### FE-UX-049 — Person-level role assignment UI hard-codes institution scope and omits effective dates
+
+- **Severity:** Medium (assignment scope and lifecycle completeness)
+- **Status:** Open; requirements traceability gap
+- **Files:** `app/src/components/common/PersonRolesCard.tsx`, `app/src/features/institution-admin/api/roleAssignmentService.ts`
+- **Workbook requirements:**
+  - RP-04 requires user, role, scope (tenant / institution / department), effective dates and current assignments.
+  - RP-04 action codes are ROLE_ASSIGN, ROLE_ASSIGN_NON_SENSITIVE and USER_DEACTIVATE; nobody changes their own roles; IT roles see only non-sensitive roles (MX-04).
+  - SD-06 requires delegation only for set dates, and is a separate workflow.
+- **Implementation evidence:**
+  - PersonRolesCard displays active assignments with role, “Where” and start date, and allows ending an assignment.
+  - Its Give another role action always submits `scopeType: "INSTITUTION"`; the UI has no tenant or department scope selection and no effective-from/effective-to inputs.
+  - The component does not display effectiveTo or ended assignments; its visible table filters to ACTIVE only.
+  - `AssignRoleRequest` and `UserRoleAssignmentItem` types support tenant/institution/department scopes and effective dates, but the component does not expose those fields.
+  - The card's local UI does not itself check whether the target user is the signed-in user or filter non-sensitive roles for IT users; the inspected source does not establish whether the backend enforces these restrictions.
+- **Impact:** The visible person-level assignment path is narrower than RP-04 and does not let an administrator configure the full scope/date tuple or review historical/current assignment lifecycle in one place.
+- **Recommended remediation:** Build assignment controls from the active role's authorized scopes and assignment contract; expose effective dates and assignment history. Confirm and test server-side enforcement of self-role-change and IT non-sensitive-role restrictions. Do not treat frontend hiding as authorization.
+- **Verification required:** Tests for all supported scopes, effective date boundaries, ended assignment history, self-assignment denial and IT non-sensitive-role restrictions.
+
+### RP-07 delegation workflow — implementation not located in the inspected frontend
+
+- Workbook RP-07 specifies an approver-facing delegation screen, date-bounded delegation, same-or-higher role or designated deputy, no re-delegation and merit-list exclusion.
+- `approvalDelegationService.ts` exposes listEligibleDelegates, listDelegations, createDelegation and cancelDelegation API methods, but the current frontend tree search and inspected approval inbox did not locate a corresponding delegation-management component or route. ApprovalInboxPage supports decision handling and explains that the server rechecks delegation, but it is not a delegation management screen.
+- This is an **unverified UI coverage gap**, not yet assigned a new FE finding. A route-level audit is still needed to confirm there is no implementation under a generic route/component name.
+- SD-06 to SD-08 remain mandatory requirements for the eventual UI and server validation: date-bounded delegation, same-or-higher/designated deputy, no re-delegation, merit-list exclusion; DPO-specific restrictions also apply.
+
+### RP-05 and RP-08 remain open for dedicated traceability
+
+- UserDetailPage includes PersonRolesCard, which lists a user's active role assignments, but the inspected component does not present a consolidated “what this user can do now” view of effective actions, delegations and roll-down rights with a source for each right as RP-05 requires.
+- The inspected tree includes platform audit-log UI, but that alone does not establish the tenant DPO/Audit Officer read-only RBAC mapping and role/assignment/roll-down history review specified by RP-08.
+- No finding is added for RP-05/RP-08 until their routes, permissions and any shared audit components are traced end-to-end.
+
+### RP-06 cross-check against existing findings
+
+- The current MissingRolesPage shows default stand-in role, context, work kind, preference and override state; it also states that live role-holder assignments are not included in this view.
+- RP-06 requires unresolved rows first with a warning, per-institution and university-wide missing-role coverage, who acts now, the path and how the coverage is handled. The visible screen does not present the full acting path/holder resolution model in the inspected component.
+- FE-UX-044 already records the approval-withhold transition defect; FE-UX-045 records the stale tenant/request loader race. Keep these IDs and avoid creating duplicate findings for the same issues.
+
+### Updated progress
+
+- [x] Reopened the V4.0 role/permission workbook and extracted RP-01 through RP-08 and supporting governance rules.
+- [x] Compared tenant role catalogue, permission detail, custom-role create/retire, person-level assignment and role coverage UI against RP-01/RP-02/RP-03/RP-04/RP-06.
+- [x] Recorded FE-UX-047, FE-UX-048 and FE-UX-049; existing FE-UX-044/045/046 retained.
+- [ ] Complete route-level search for RP-07 delegation UI.
+- [ ] Trace RP-05 effective user access and RP-08 DPO/Audit Officer review screens end-to-end.
+- [ ] Verify server-side enforcement and audit events for role lifecycle, assignment, delegation and self-role-change constraints.
+- [ ] Continue academic/staff workflow requirements traceability.
+- [ ] Reconcile finding IDs and aggregate totals before revising report summary.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. Three additional Medium requirements-traceability findings recorded; RP-07 is an unverified UI coverage gap; RP-05/RP-08 require dedicated route-level tracing. No application code changed. No tests run in this pass.  
+**Next review slice:** Complete route-level RP-05/RP-07/RP-08 tracing, then continue academic and staff workflow comparisons.
