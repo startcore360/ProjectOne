@@ -6836,3 +6836,90 @@ No application code was changed.
 **Findings logged:** 150.  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 122 — Remaining user-management flows, shared hooks, application shell and navigation (LAYOUT-01)
+
+### Files reviewed
+
+Twenty-five files were fetched from `sprint-3-development` and inspected line by line:
+
+- `app/src/features/user-management/components/index.ts`
+- `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx`
+- `app/src/features/user-management/components/users/UserLimitBanner.test.tsx`
+- `app/src/features/user-management/components/users/UserLimitBanner.tsx`
+- `app/src/features/user-management/pages/UserManagementPages.test.tsx`
+- `app/src/features/user-management/pages/UserManagementPages.tsx`
+- `app/src/hooks/index.ts`
+- `app/src/hooks/useClickOutside.ts`
+- `app/src/hooks/useDebounce.ts`
+- `app/src/hooks/useDocumentTitle.ts`
+- `app/src/hooks/useFormErrors.ts`
+- `app/src/hooks/useUrlFilters.ts`
+- `app/src/index.css`
+- `app/src/layout/AppLayout.test.tsx`
+- `app/src/layout/AppLayout.tsx`
+- `app/src/layout/AuthLayout.tsx`
+- `app/src/layout/NavSearch.tsx`
+- `app/src/layout/navFeatures.ts`
+- `app/src/layout/navSearch.test.tsx`
+- `app/src/layout/navigationConfig.ts`
+- `app/src/layout/usePinnedNav.ts`
+- `app/src/lib/tenantHost.test.ts`
+- `app/src/lib/tenantHost.ts`
+- `app/src/lib/theme.ts`
+- `app/src/lib/trimInputs.test.tsx`
+
+No application code was changed.
+
+### New findings
+
+**FE-USERMGMT-005 — Medium–High — student-family import work can outlive the modal and write stale state**
+
+- **File:** `components/users/StudentFamilyImportModal.tsx`.
+- **Evidence:** The FileReader callback writes CSV content without checking whether the modal is still open or whether the selected tenant/institution has changed. The pre-validation request and subsequent row-error request have no request identity guard. The import start handler creates a repeating `getImportJob` interval and clears it only when `startImport` resolves or rejects; it does not clear the interval on modal close or component unmount. Poll responses can call `setJob` after the component has been closed or the tenant context has changed.
+- **Impact:** Import status and row errors can be associated with an old tenant/institution context; polling may continue after the user leaves the modal while the start request remains pending.
+- **Recommendation:** Tie file-read, validation, row-error and poll operations to a modal-session/tenant/institution request identity. Store the interval handle in a ref and clear it on close, context change and unmount; stop polling on terminal job states. Add delayed-response and close-during-import tests.
+
+**FE-USERMGMT-006 — Medium–High — user register responses and displayed rows are not isolated by tenant/scope request identity**
+
+- **File:** `pages/UserManagementPages.tsx`.
+- **Evidence:** `UserListPage.load()` has no abort or request-sequence guard and commits both success and failure state unconditionally. The `users` collection is not cleared when tenant or acting scope changes. Multiple loads can overlap; an older response can overwrite a newer scope's results. On a tenant context change, previously loaded rows remain in state until another load completes.
+- **Impact:** The user register can temporarily display data from a prior tenant or scope and an older request can overwrite the latest results. This is a client-side context-isolation defect; it does not establish a backend authorization bypass.
+- **Recommendation:** Clear users and reset load state when tenant/scope identity changes; capture tenant and full scope in a request key and commit results only if the key remains current. Abort superseded requests where supported. Test tenant switch and overlapping scope requests with reversed response order.
+
+**FE-LAYOUT-001 — Medium — pinned navigation state is not reloaded when the signed-in user changes**
+
+- **File:** `layout/usePinnedNav.ts` (used by `AppLayout.tsx`).
+- **Evidence:** The storage key is derived from `userId`, but `useState(read)` reads only on the hook's initial mount. When the same mounted layout receives a different user ID, the callback begins writing to the new user's key while the in-memory `pinned` array still contains the previous user's pins. The hook tests cover separate hook instances per user but not changing userId in one mounted instance.
+- **Impact:** A second user signing in without a full application remount can see the previous user's pinned pages, and toggling pins can write the stale list into the second user's storage namespace. This is a navigation preference leak, not an authorization control.
+- **Recommendation:** Rehydrate pinned state when userId changes (or key the hook-owning subtree by user ID); ensure toggles use the current user's list. Add a rerender test changing userId in the same hook instance and assert no prior user's pins are shown or copied.
+
+### Positive controls and observations
+
+- StudentFamilyImportModal selects the institution-specific template and uses the explicit `STUDENT_FAMILIES` import type; it displays row-level errors and communicates that credentials are handed off through an in-memory sign-in-sheet flow rather than shown in the modal. Its current tests cover college template selection and institution-required pre-validation.
+- UserLimitBanner uses an effect-local active flag to prevent stale usage responses from committing after unmount/tenant change; it hides below 90% and when the tenant has no limit. Tests cover threshold, full-limit and upgrade-request behavior.
+- The user-management page tests cover tenant-only access, scoped list requests, 403 handling, create-authorization checks and account actions. UserListPage defaults its scope from the active permission assignment rather than always assuming tenant-wide scope.
+- Shared hooks are small and generally clean up their resources: useClickOutside removes its pointer listener, useDebounce clears its timeout, and useDocumentTitle restores the previous title. useFormErrors centralizes backend field errors and avoids a generic banner when field-specific errors exist.
+- AppLayout removes its resize/scroll/key/pointer listeners and clears the logo animation timeout; it preserves sidebar scroll position across shell remounts and has broad navigation tests for role filtering, grouped menus, support-session exclusions, mobile/desktop behavior and keyboard search.
+- Navigation configuration reuses tenant route action codes for visibility, and searchNav filters actions by the pages available in the active menu. The server remains the authorization boundary.
+- tenantHost validates institution slugs against a DNS-label pattern, uses explicit URL builders for tenant/platform/tunnel navigation, and treats the remembered institution slug as a non-sensitive preference. Tests cover local, production, DuckDNS and Cloudflare tunnel URL construction and corrupted localStorage values.
+- Theme preference falls back to system preference when localStorage is unavailable. Global input trimming skips numeric/date/file/checkbox controls, read-only/disabled fields and explicit `data-no-trim` fields; tests cover text, textarea, password and opt-out behavior.
+- The batch did not execute tests. The NavSearch implementation's displayed highlighting expression was not assigned a finding because the fetched representation was not sufficient to establish a source defect.
+
+### Progress and verification
+
+- [x] Twenty-five files fully fetched and inspected line by line.
+- [x] Three new findings recorded: FE-USERMGMT-005, FE-USERMGMT-006 and FE-LAYOUT-001.
+- [x] Tracker inventory, progress, finding references, batch log and next-file pointer updated.
+- [ ] Add close/unmount and tenant-context tests for student-family import polling.
+- [ ] Add stale-response and tenant/scope-switch tests for the user register.
+- [ ] Add a same-hook-instance userId-change test for pinned navigation.
+- [ ] Continue with the next shared utility file.
+
+**Last file finished:** `app/src/lib/trimInputs.test.tsx`  
+**Next file:** `app/src/lib/trimInputs.ts`  
+**Unique inventory progress:** 580 / 746 files (77.75%).  
+**Findings logged:** 153.  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
