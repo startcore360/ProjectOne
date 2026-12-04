@@ -4941,3 +4941,71 @@ Twenty-one files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 380 / 746 files (50.94%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 97 — Institution lifecycle, governance and role controls (INST-ROLE-01)
+
+### Files reviewed
+Fifteen files were fetched and inspected in full on `sprint-3-development`:
+
+- Barrel export: `institution-admin/components/index.ts`.
+- Institution lifecycle: `institutions/BlockRequestModal.tsx`, `CreateInstitutionModal.test.tsx`, `CreateInstitutionModal.tsx`, `GovernanceDecisionModal.tsx`, `InstitutionIdFormatsModal.tsx`.
+- Leave approvers: `PrincipalLeaveApproverModal.tsx`, `ViceChancellorModal.tsx`.
+- Role management: `roles/CreateCustomRoleModal.tsx`, `PermissionPicker.tsx`, `RetireCustomRoleModal.tsx`, `RolePermissionsModal.tsx`, `RolldownOverrideModal.tsx`.
+- Step-in history: `StepInHistoryPanel.test.tsx`, `StepInHistoryPanel.tsx`.
+
+### New findings
+
+**FE-INST-001 — Medium — block request and decision notes can carry over when the selected institution changes**
+
+- **Files:** `BlockRequestModal.tsx`, `GovernanceDecisionModal.tsx`.
+- **Evidence:** Both modals receive the currently selected institution as a prop and keep the reason/decision notes in local state. The state is cleared on close/cancel or successful submit, but there is no effect that resets it when `institution.institutionId` changes while the modal remains mounted.
+- **Impact:** A reason entered for one institution can remain in the modal after the parent switches to another institution. The reviewer may submit the old reason against the new institution, creating a misleading governance record.
+- **Recommendation:** Reset reason/notes and the approval decision whenever the selected institution ID changes. Consider keying the modal by institution ID so its state cannot be reused across institutions. Add an institution-switch regression test.
+- **Status:** Open; report-only.
+
+**FE-SECURITY-002 — Medium — custom-role permission picker does not lock permissions outside the administrator's own allowed action set**
+
+- **Files:** `CreateCustomRoleModal.tsx`, `RolePermissionsModal.tsx`, `PermissionPicker.tsx`.
+- **Evidence:** `PermissionPicker` supports `lockUnavailable`, but both custom-role creation and custom-role editing render it without that prop. In non-read-only mode, its displayed codes are the union of `available` and `selected`; without `lockUnavailable`, selected permissions not in the current user's `availableActions` remain editable. The create modal's template helper filters copied actions, but the initialActions prop is assigned directly and the picker does not lock unavailable selected codes.
+- **Impact:** The UI can allow an administrator to retain or reselect permissions that the current administrator does not hold, contrary to the screen's “only permissions you hold yourself” rule. The backend must reject such grants, but the client-side permission boundary is inconsistent.
+- **Recommendation:** Pass `lockUnavailable` for custom-role create/edit pickers and filter all initial/copy actions against the current user's allowed actions before rendering/submitting. Keep backend permission-subset validation authoritative. Add tests for preselected unavailable permissions.
+- **Status:** Open; security/authorization remediation.
+
+**FE-STATE-017 — Low — StepInHistoryPanel remains hidden after a 403 when the tenant changes**
+
+- **File:** `StepInHistoryPanel.tsx`.
+- **Evidence:** The request effect sets `hidden=true` on a 403 response, but does not reset `hidden=false` when a new tenant ID is supplied. The effect does rerun on tenant ID or refresh key changes.
+- **Impact:** If a user switches from a tenant where they cannot view step-in history to one where they can, the component continues returning null without making the successful new-tenant history visible.
+- **Recommendation:** Reset `hidden` and error state at the start of a new tenant-scoped request. Keep the active flag so old responses cannot change the new tenant's state.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `CreateInstitutionModal.tsx` loads tenant type and limits institution kind choices for standalone school/college tenants. If the lookup fails, the UI falls back to both kinds and relies on backend validation. Confirm that this fail-open convenience is acceptable; a safer option is to disable submission until tenant type is known.
+- The institution-create test covers required-field blur validation, invalid principal email and standalone school/college kind restrictions. It does not cover tenant-type lookup failure, parent tenant switching while open, duplicate institution code, or ID format validation parity with the backend.
+- `InstitutionIdFormatsModal.tsx` guards stale lookup results with an active flag and disables locked formats after the first student/staff ID has been created. The child `IdFormatField` has a local custom-mode flag; validate that it resets correctly when the parent loads a different institution's format.
+- Principal leave approver and Vice-Chancellor approver candidate lookups use cancellation flags and clear selected users when the institution/approver kind changes. Confirm that the server validates candidate eligibility again at save time and prevents self-approval or incompatible tenant types.
+- `RolePermissionsModal.tsx` correctly uses `lockUnavailable` for standard-role edits and filters copied standard-role permissions to those the current user holds. Custom-role paths should use the same guard; see FE-SECURITY-002.
+- `CreateCustomRoleModal.tsx` resets its permission list when opening and applies role templates by intersecting with the current user's allowed actions. Its effect depends on the `initialActions` array identity; callers should memoize that prop or the component should derive a stable key to avoid resetting user edits when a parent supplies a fresh array on rerender.
+- `PermissionPicker.tsx` maintains its search query locally. When the same modal remains open and the selected role changes, the prior search term can continue filtering the new role's permissions. Clear or key the search state when role identity changes if the modal is reused.
+- `RetireCustomRoleModal.tsx` correctly describes retirement as a non-deleting operation and preserves historical assignments. Verify that the backend refuses retirement while active critical assignments or protected approval steps depend on the role.
+- `RolldownOverrideModal.tsx` prevents withholding approval work, requires an active role and a reason, and only shows a stand-in role for ASSIGN mode. Backend checks must still validate eligible stand-in roles, override scope, effective dates and audit immutability.
+- `StepInHistoryPanel.tsx` intentionally renders nothing on a 403 and shows a maximum 50-record immutable history. Its tests cover success, empty state and 403; they do not cover tenant switch after 403, request errors or refresh races.
+- `BlockRequestModal` and `GovernanceDecisionModal` use local state for high-impact institution blocking decisions. In addition to resetting on institution switch, verify the server enforces the two-person request/decision process and records decision notes and actor metadata.
+- The institution components use mixed direct styling and design-system primitives. A follow-up consistency pass should align modal field spacing, form reset behaviour, button variants and error placement after correctness issues are addressed.
+
+### Progress and verification
+
+- [x] Fifteen institution governance/role files fully fetched and inspected.
+- [x] Three new findings recorded: FE-INST-001, FE-SECURITY-002 and FE-STATE-017.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for institution-switch note isolation, unavailable role permissions and tenant-switch after a 403.
+- [ ] Continue staff profile/import/leave components.
+
+**Last file finished:** `app/src/features/institution-admin/components/roles/StepInHistoryPanel.tsx`  
+**Next file:** `app/src/features/institution-admin/components/staff/StaffEmploymentDetails.test.tsx`  
+**Unique inventory progress:** 395 / 746 files (52.95%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
