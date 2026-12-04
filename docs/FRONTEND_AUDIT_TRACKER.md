@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **58 / 746** (7.77%); includes five additional design-system files in batch DS-09.
+- Fully read: **68 / 746** (9.12%); includes ten additional files in batch ROOT-01.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
-- Last file finished: `app/src/design-system/components/toastRegistry.ts`.
-- Next file in the prioritized design-system sequence: `app/src/design-system/index.ts`.
+- Last file finished: `app/.prettierrc.json`.
+- Next file in the prioritized frontend sequence: `app/README.md`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -28,21 +28,21 @@
 | DS-06 | 6 | Notice, Pagination, PhoneField test/component, ReasonDialog and SampleNote reviewed; no new confirmed finding. |
 | DS-07 | 10 | SearchBox, SelectField, ShareMenu test/component, Skeleton CSS/test/component, Spinner and StatusBadge test/component reviewed; keyboard focus restoration in ShareMenu flagged for consumer validation. |
 | DS-08 | 8 | Tabs, TextAreaField, TextField and Toast/ToastHost implementations and tests reviewed; Toast manual-dismiss timer lifecycle and Tabs active-disabled state flagged for validation. |
-| DS-09 | 5 | Form control tests, validation helpers, component barrel exports, phone validation and toast registry reviewed; validation coverage and toast eviction/dismissal lifecycle flagged for follow-up. |
+| DS-09 | 5 | Form control tests, validation helpers, component barrel exports, phone validation and toast registry reviewed; validation coverage and toast eviction/dismissal lifecycle flagged for follow-up. |\n| ROOT-01 | 10 | Design-system root export and nine app-root environment/tooling files reviewed; API-host configuration and Lighthouse thresholds documented; no confirmed defects. |
 
 ## File inventory
 
 | path | purpose | module | type | status | finding IDs |
 |---|---|---|---|---|---|
-| `app/.audit-login.example.json` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.env` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.env.development` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.env.example` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.env.production` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.gitignore` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.lighthouserc.cjs` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.prettierignore` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/.prettierrc.json` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.audit-login.example.json` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.env` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.env.development` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.env.example` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.env.production` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.gitignore` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.lighthouserc.cjs` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.prettierignore` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/.prettierrc.json` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
 | `app/README.md` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
 | `app/edu360-playwright-audit.mjs` | Application source/support file; exact responsibility to be established during full read | app-root | logic | Not started | — |
 | `app/eslint.config.js` | Build, tooling or package configuration | app-root | logic | Not started | — |
@@ -268,7 +268,7 @@
 | `app/src/design-system/components/index.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/phoneUtils.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/toastRegistry.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/index.ts` | Shared design-system tokens, components or utilities | design-system/index.ts | logic | Not started | — |
+| `app/src/design-system/index.ts` | Shared design-system tokens, components or utilities | design-system/index.ts | logic | Read fully | — |
 | `app/src/design-system/tokens.css` | Shared design-system tokens, components or utilities | design-system/tokens.css | style | Read fully | — |
 | `app/src/features/academic/__tests__/AttendanceRegisterPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
 | `app/src/features/academic/__tests__/MarksEntrySheetPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
