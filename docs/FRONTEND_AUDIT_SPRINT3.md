@@ -1699,8 +1699,8 @@ The findings remain provisional pending complete UI, backend contract, and test 
 
 - **Severity:** Medium (camera privacy/resource lifecycle)
 - **Status:** Open; no remediation applied
-- **File:** `app/src/features/staff/pages/StaffAttendancePages.tsx`
-- **Evidence:** The component's `stopCamera` callback stops tracks held in `streamRef`, and an unmount effect invokes it. However, `startCamera` awaits `navigator.mediaDevices.getUserMedia()` and only then assigns the returned stream to `streamRef.current`. If the user navigates away while the permission prompt/request is pending, the unmount cleanup can run while the ref is still null; a later successful permission resolution can then assign a live stream after cleanup, with no subsequent cleanup.
+- **Files:** `app/src/features/staff/pages/StaffAttendancePages.tsx`, `app/src/features/staff-checkin/pages/StaffCheckInPage.tsx`
+- **Evidence:** In `StaffAttendancePages.tsx`, the component's `stopCamera` callback stops tracks held in `streamRef`, and an unmount effect invokes it. However, `startCamera` awaits `navigator.mediaDevices.getUserMedia()` and only then assigns the returned stream to `streamRef.current`. If the user navigates away while the permission prompt/request is pending, the unmount cleanup can run while the ref is still null; a later successful permission resolution can then assign a live stream after cleanup, with no subsequent cleanup. The separate `StaffCheckInPage.tsx` flow has the same lifecycle ordering: `startCapture` awaits `openCamera()` before assigning `streamRef.current`, while the unmount cleanup calls `stopCamera` on the current ref. If the page unmounts while camera acquisition is pending, the acquired stream can likewise arrive after cleanup.
 - **Impact:** The camera can remain active after the attendance page is no longer mounted, until the browser or operating system stops the stream. This is a privacy and device-resource lifecycle issue; no remote transmission occurs from the stream merely because it remains active.
 - **Recommended remediation:** Track an active/mounted generation around the permission request. If the request resolves after unmount or after the camera panel is closed, immediately stop every returned track instead of storing the stream. Also handle the case where `video.play()` rejects after stream acquisition.
 - **Verification required:** Mock a deferred `getUserMedia` promise, unmount before resolving it, then assert all returned tracks are stopped and no camera-ready state is committed. Add a separate test for play rejection.
@@ -1887,6 +1887,18 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### Staff check-in and privacy review extension
+
+- `StaffCheckInPage.tsx` stores consent per institution/notice version on the server, requires the current consent version before submission, records check-in history and shows GPS distance/accuracy and reviewer notes. The camera is normally stopped on cancel and unmount; the asynchronous acquisition race is included in FE-SEC-008.
+- `StaffCheckInReviewPage.tsx` separates pending and reviewed queues, requires a reason for rejection, displays GPS/liveness evidence and uses a keyed selfie preview that revokes its object URL on cleanup. The reviewed queue supports cursor pagination. Request-generation behavior for changing tenant/unmount during queue loads remains to be verified.
+- `CheckInLocationSettingsPage.tsx` validates the campus point/radius and uses optimistic row versioning for location configuration. Address lookup uses AbortController and aborts on unmount; this is a positive cancellation pattern. Place search itself is not debounced or generation-scoped, so rapid searches can display stale result sets.
+- The staff check-in workflow's explicit consent, selfie purge messaging, clean-scan evidence visibility, rejection reason and reviewer history are positive privacy/transparency controls. Backend consent-version enforcement, selfie retention/purge jobs, file access logs, liveness verification and GPS spoofing defenses remain server/deployment verification items.
+- `StaffCheckInPage.tsx` and `StaffCheckInReviewPage.tsx` have dedicated test suites. The review page's selfie component needs a deferred-download/unmount test; the camera lifecycle needs the pending-`getUserMedia` regression test recorded under FE-SEC-008.
+
+
+
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 20 provisional findings (two High, eleven Medium, seven Low). No application code changed.  
-**Next review slice:** Inspect remaining institution-admin setup workflows and continue finance/payroll/platform/support feature audits.
+**Next review slice:** Continue platform detail/actions, grievance/disciplinary, self-service, messaging and campus-operations data flows.
