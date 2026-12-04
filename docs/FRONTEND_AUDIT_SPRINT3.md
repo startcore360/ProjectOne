@@ -1864,7 +1864,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-SEC-011 — Platform tenant detail data is not isolated by route-parameter request generation
+### FE-SEC-019 — Platform tenant detail data is not isolated by route-parameter request generation
 
 - **Severity:** Medium (cross-tenant administrative data display risk)
 - **Status:** Open; no remediation applied
@@ -1882,7 +1882,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-SEC-012 — Confidential grievance and disciplinary case details are not bound to the currently selected case/institution
+### FE-SEC-020 — Confidential grievance and disciplinary case details are not bound to the currently selected case/institution
 
 - **Severity:** Medium (confidential case display/isolation risk)
 - **Status:** Open; no remediation applied
@@ -1903,7 +1903,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-PERF-002 — Library catalogue search reloads every institution library dataset on each keystroke
+### FE-PERF-005 — Library catalogue search reloads every institution library dataset on each keystroke
 
 - **Severity:** Low
 - **Status:** Open; no remediation applied
@@ -1972,7 +1972,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 - [ ] Verify backend support-session, tenant export/deletion and security-policy realm-sync contracts.
 
 
-### FE-UX-013 — Entitlement editor retains unsaved switches when the target plan/tenant changes
+### FE-UX-032 — Entitlement editor retains unsaved switches when the target plan/tenant changes
 
 - **Severity:** Medium (commercial configuration integrity)
 - **Status:** Open; no remediation applied
@@ -1990,7 +1990,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-UX-014 — Invoice line details are not protected against out-of-order invoice selection
+### FE-UX-033 — Invoice line details are not protected against out-of-order invoice selection
 
 - **Severity:** Medium (billing record integrity and operator-confusion risk)
 - **Status:** Open; no remediation applied
@@ -2015,7 +2015,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-PERF-004 — Calendar page duplicates its initial session, master-event and local-event requests
+### FE-PERF-006 — Calendar page duplicates its initial session, master-event and local-event requests
 
 - **Severity:** Low
 - **Status:** Open; no remediation applied
@@ -2041,7 +2041,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-UX-015 — Academic Structure retains program/curriculum selections across institution changes
+### FE-UX-034 — Academic Structure retains program/curriculum selections across institution changes
 
 - **Severity:** Medium (institution-scoped academic configuration integrity)
 - **Status:** Open; no remediation applied
@@ -2059,7 +2059,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-SEC-013 — Leave supporting-document reference is retained when the leave type/institution changes
+### FE-SEC-021 — Leave supporting-document reference is retained when the leave type/institution changes
 
 - **Severity:** Medium (sensitive attachment association risk)
 - **Status:** Open; no remediation applied
@@ -2098,7 +2098,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-UX-018 — Certificate and ID-card issuance can succeed before a later preview/read failure is reported as issuance failure
+### FE-UX-035 — Certificate and ID-card issuance can succeed before a later preview/read failure is reported as issuance failure
 
 - **Severity:** Medium (duplicate-issuance and operator-recovery risk)
 - **Status:** Open; no remediation applied
@@ -2179,7 +2179,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-UX-019 — Attendance register exposes marking controls to correction approvers without ATTENDANCE_MARK
+### FE-UX-036 — Attendance register exposes marking controls to correction approvers without ATTENDANCE_MARK
 
 - **Severity:** Low (unauthorized action affordance; backend must deny)
 - **Status:** Open; no remediation applied
@@ -2214,7 +2214,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-UX-020 — User detail exposes edit and account-security controls without per-action UI gating
+### FE-UX-037 — User detail exposes edit and account-security controls without per-action UI gating
 
 - **Severity:** Low (unauthorized action affordance; backend must deny)
 - **Status:** Open; no backend bypass established
@@ -2228,7 +2228,7 @@ Finding counts in earlier checkpoints are superseded by the consolidated registe
 
 
 
-### FE-UX-021 — One-time credential dialog reports a successful copy before clipboard write completes
+### FE-UX-038 — One-time credential dialog reports a successful copy before clipboard write completes
 
 - **Severity:** Medium (one-time credential delivery/recovery risk)
 - **Status:** Open; no remediation applied
@@ -2284,7 +2284,7 @@ The following issues were discovered while validating frontend action boundaries
 
 
 
-### FE-UX-022 — Reason dialog promise is not resolved when its owning component unmounts
+### FE-UX-039 — Reason dialog promise is not resolved when its owning component unmounts
 
 - **Severity:** Low
 - **Status:** Open; no remediation applied
@@ -2298,7 +2298,7 @@ The following issues were discovered while validating frontend action boundaries
 
 
 
-### FE-UX-023 — Component stylesheet uses many undocumented responsive breakpoints outside the canonical token scale
+### FE-UX-040 — Component stylesheet uses many undocumented responsive breakpoints outside the canonical token scale
 
 - **Severity:** Low (responsive consistency and maintenance)
 - **Status:** Open; no remediation applied
@@ -2425,8 +2425,30 @@ The targeted UserListPage review confirms the existing FE-SEC-017 finding: overl
 
 The rolling audit had earlier checkpoint sections that reused some finding IDs as additional page slices were appended. Those duplicate descriptions have now been reconciled: repeated attendance-register, camera-stream, student-detail, public-certificate and user-register observations are treated as corroborating evidence for their existing findings, not counted as new defects.
 
-**Consolidated register at this checkpoint:** 51 distinct frontend findings — 3 High, 33 Medium and 15 Low — plus 2 cross-layer API/backend observations (one High, one Low). The API observations are not included in the frontend finding total. This is a unique-ID count, not a validated defect count or release-readiness score. The finding register remains provisional pending reproduction tests and backend contract verification.
+**Consolidated register at this checkpoint:** 65 distinct frontend findings — 3 High, 41 Medium and 21 Low — plus 2 cross-layer API/backend observations (one High, one Low). The API observations are not included in the frontend finding total. This is a unique-ID count, not a validated defect count or release-readiness score. The finding register remains provisional pending reproduction tests and backend contract verification.
 
 **New unique findings added in the latest continuation:** FE-UX-030 (leave carry-forward preview/apply scope mismatch), FE-SEC-018 (confidential grievance detail scope race) and FE-UX-031 (immediate evidence object-URL revocation). All remain open; no fixes applied.
 
 **Branch and change control:** All report updates are on `sprint-3-development`. Application source files have not been modified by this audit.
+
+
+## 57. Finding identifier reconciliation — duplicate IDs in earlier checkpoints
+
+A second reconciliation pass identified distinct findings that had been assigned the same identifier in earlier rolling sections. The following later entries have been assigned unique identifiers without changing their evidence or severity:
+
+- FE-SEC-019 — platform tenant detail route-parameter isolation
+- FE-SEC-020 — grievance/disciplinary case detail scope isolation
+- FE-PERF-005 — library catalogue repeated dataset loading
+- FE-UX-032 — entitlement editor stale unsaved state
+- FE-UX-033 — invoice line detail out-of-order selection
+- FE-PERF-006 — duplicate calendar initialization requests
+- FE-UX-034 — academic structure stale selections
+- FE-SEC-021 — leave supporting-document reference scope
+- FE-UX-035 — certificate/ID-card issuance followed by preview/read failure
+- FE-UX-036 — attendance correction approver marking controls
+- FE-UX-037 — user detail action controls without per-action UI gating
+- FE-UX-038 — credential copy success state before clipboard completion
+- FE-UX-039 — reason-dialog promise on owner unmount
+- FE-UX-040 — undocumented responsive breakpoint proliferation
+
+**Reconciled unique-ID count:** 65 frontend findings (3 High, 41 Medium, 21 Low), plus 2 cross-layer API/backend observations (one High, one Low). This count excludes duplicate headings now corrected and excludes corroborating evidence blocks. All findings remain provisional pending validation.
