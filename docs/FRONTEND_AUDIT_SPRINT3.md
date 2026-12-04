@@ -2656,3 +2656,61 @@ This was a targeted workflow pass, not a complete line-by-line review of every i
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. One additional provisional Medium accessibility finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application or design-system code changed.  
 **Next review slice:** Continue remaining institution setup workflows and complete representative keyboard/screen-reader and responsive checks across shared components and high-risk administration pages.
+
+
+## 62. Role coverage override guard — work type can change after selecting Withhold
+
+### Files and requirements retrieved in this pass
+
+- `app/src/features/institution-admin/components/roles/RolldownOverrideModal.tsx` (190 lines; full component retrieved)
+- `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx` (899 lines; MissingRolesPage loader, override entry points and revoke flow targeted)
+- `app/src/features/institution-admin/pages/InstitutionAdminPages.test.tsx` (746 lines; role-coverage tests targeted)
+- `app/src/features/institution-admin/components/roles/StepInHistoryPanel.tsx` (60 lines; full component retrieved)
+- `app/src/features/institution-admin/components/roles/CreateCustomRoleModal.tsx` (196 lines; full component retrieved)
+- `app/src/features/institution-admin/components/roles/RolePermissionsModal.tsx` (110 lines; load/save flow targeted)
+- `app/src/features/institution-admin/components/roles/PermissionPicker.tsx` (63 lines; full component retrieved)
+- The role coverage UI was compared with the V4.0 role/permission workbook.
+
+### FE-UX-044 — Role coverage form can submit WITHHOLD for an approval action after a work-type change
+
+- **Severity:** Medium (policy guard and workflow integrity)
+- **Status:** Open; provisional; no remediation applied
+- **File:** `app/src/features/institution-admin/components/roles/RolldownOverrideModal.tsx`
+- **Requirements evidence:**
+  - `EDU360_V4.0_03_Master_Roles_and_Permission_Specification.xlsx`, sheet **Roll-down Rules**, row 17 (SET-4), limits University Admin changes to **OTHER (non-approval) actions only**.
+  - The same workbook, sheet **Roles & Permissions Screens**, row 7 (RP-06), specifies that withholding is available for **non-approval only**.
+  - The component's own dialog description at line 101 says approval responsibilities must always be assigned and only eligible operational work can be withheld.
+- **Implementation evidence:**
+  - Lines 36–37 hold `permissionKind` and `mode` independently.
+  - Lines 128–129 allow the operator to choose Approval or Operational work.
+  - Lines 137–140 disable the Withhold option only while `permissionKind === "APPROVE"`.
+  - If the operator first chooses Operational work and selects Withhold, then changes Work type back to Approval, `mode` remains `"WITHHOLD"`. The selected option is disabled, but no change handler resets the selected mode and no validation rejects the combination.
+  - Lines 74–80 submit the current `permissionKind` and `mode` directly to `rolldownService.createOverride`; there is no guard against `permissionKind === "APPROVE" && mode === "WITHHOLD"`.
+  - The 746-line `InstitutionAdminPages.test.tsx` covers a normal role coverage override creation, but does not cover the invalid work-type transition. No colocated `RolldownOverrideModal.test.tsx` exists in the retrieved tree.
+- **Reproduction:** Open Set role coverage override → select Operational work → select Withhold operational work → change Work type to Approval → enter a valid reason → submit. The frontend constructs and sends an Approval + WITHHOLD request.
+- **Impact:** The UI can submit a role coverage configuration that contradicts the explicit policy rule that approval responsibilities cannot be withheld. Server-side validation must reject it, but the frontend should not offer or submit the prohibited combination. If the server accepts it, this is a substantive governance control failure; server behavior was not tested in this frontend pass.
+- **Recommended remediation:** Enforce the invariant in the state transition and again at submit: when `permissionKind` changes to `APPROVE`, set `mode` to `ASSIGN`; also block submission if the combination is invalid. Prefer a derived disabled state plus an explicit submit guard, rather than relying only on a disabled option. Keep backend validation authoritative.
+- **Verification required:** Add a component test for the exact transition above and assert `createOverride` is not called with `APPROVE/WITHHOLD`. Also test direct initial props with `initialPermissionKind="APPROVE"`, switching between work types, and the valid `OTHER/WITHHOLD` path. Verify the server independently rejects invalid combinations.
+
+### Additional observations from the same role-administration slice
+
+- `StepInHistoryPanel.tsx` uses an active cleanup flag for its tenant/refresh-key request and suppresses the panel on HTTP 403; this is a positive access-display and stale-response control.
+- `RolePermissionsModal.tsx` clears selection/standard-role/confirmation state when its role identity changes and uses an active flag for the detail fetch. Save/reset handlers still need dedicated tests for closing or switching roles while a mutation is pending; this is already called out in section 9 and is not duplicated.
+- `CreateCustomRoleModal.applyTemplate()` filters copied actions against the current user's allowed action set, but overlapping template lookups are not generation-scoped. A delayed response for an earlier selected template could overwrite the action selection/note for the latest template. This remains a candidate pending a focused deferred-promise test.
+- `MissingRolesPage.fetchRolldown()` commits map and override results without a request-generation guard. Tenant changes or overlapping reloads may allow stale data to commit; this is queued for a separate scope/reachability check and was not added as a duplicate of existing cross-module stale-request findings in this pass.
+- No application code was changed and no tests were run in this source-inspection pass.
+
+### Updated progress
+
+- [x] Retrieved and targeted-reviewed the institution register/governance page, role permissions page, Missing Roles page and related role modals.
+- [x] Compared the role coverage UI against the V4.0 role/permission workbook's Roll-down Rules and RP-06 requirements.
+- [x] Documented the prohibited Approval + WITHHOLD state transition as FE-UX-044.
+- [ ] Complete remaining line-by-line review of InstitutionAdminPages and its four exported page workflows.
+- [ ] Complete full review of institution creation, governance decision, ID-format and leave-approver modal validation/async behavior.
+- [ ] Test role editor, role permissions, step-in and custom role flows against the full role/action workbook and server permission evaluator.
+- [ ] Continue keyboard/screen-reader and responsive verification for high-risk administration workflows.
+- [ ] Reconcile all finding IDs and aggregate totals before revising the report summary.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. One additional provisional Medium policy/workflow finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application code changed.  
+**Next review slice:** Finish InstitutionAdminPages and its remaining governance/creation workflows, then compare the academic/staff forms and route actions against the V4.0 product and permission specifications.
