@@ -193,6 +193,99 @@ The completed report will include:
 
 ---
 
+
+
+## 9. Authentication, token lifecycle, and authorization review — second pass
+
+### Files retrieved and targeted-reviewed in this pass
+
+- `app/src/services/tokenStorage.ts`
+- `app/src/services/sessionCleanup.ts`
+- `app/src/services/bootstrapAuth.tsx`
+- `app/src/services/authManager.tsx`
+- `app/src/services/axios.ts`
+- `app/src/services/axiosInterceptor.ts`
+- `app/src/services/apiHelper.ts`
+- `app/src/services/modules/authService.tsx`
+- `app/src/routes/PrivateRoute.tsx`
+- `app/src/routes/PublicRoute.tsx`
+- `app/src/routes/ActionGate.tsx`
+- `app/src/routes/TenantUserRoute.tsx`
+- `app/src/routes/PlatformConsoleRoute.tsx`
+- `app/src/routes/PlatformOwnerRoute.tsx`
+- `app/src/routes/Routes.tsx` (route-tree review; detailed route-by-route authorization matrix pending)
+- `app/src/routes/tenantRouteActions.ts`
+- `app/src/store/slices/authSlice.ts`
+- `app/src/store/slices/tenantPermissionsSlice.ts`
+- `app/src/store/slices/platformPermissionsSlice.ts`
+- `app/src/features/profile/api/tenantPermissionsService.ts`
+- `app/src/features/profile/hooks/useTenantAccess.ts`
+- `app/src/features/platform/platformAccess.ts`
+- `app/src/features/support/supportSessionKeys.ts`
+- `app/src/features/support/useSupportSession.ts`
+- `app/src/features/platform/components/support/supportSessionAddress.ts`
+- `app/src/features/support/SupportSessionBanner.tsx`
+- `app/src/features/support/SupportSessionDashboard.tsx`
+- Related tests: `authManager.test.ts`, `platformAccess.test.ts`, `ActionGate.test.tsx`, `SupportSessionBanner.test.tsx`, `tenantPermissionsSlice.test.ts`, and `authSlice.test.ts`.
+
+This is a targeted security/control-flow review, not yet a full line-by-line audit of every listed file.
+
+### FE-SEC-002 — Access and refresh bearer tokens are stored in sessionStorage
+
+- **Severity:** High
+- **Status:** Open; no remediation applied
+- **File:** `app/src/services/tokenStorage.ts`
+- **Evidence:** Lines 1–4 define access/refresh token keys and explicitly acknowledge that the values remain readable by same-origin JavaScript. Lines 7–15 write both tokens into sessionStorage. Lines 17–20 return the stored values to application code. Lines 22–25 remove them on clear.
+- **Impact:** Any successful same-origin script execution (including XSS or a compromised dependency/script) can read and exfiltrate bearer credentials. A refresh token can extend the impact beyond the access-token lifetime. Tab scoping and sessionStorage cleanup reduce persistence but do not protect credentials from injected JavaScript.
+- **Existing mitigation/evidence:** The file comment correctly recognizes the limitation and recommends Secure, HttpOnly, SameSite cookies, but that requires coordinated backend changes. Axios sets `withCredentials: false` and explicitly attaches bearer headers.
+- **Recommended remediation:** Plan a coordinated server/client migration to HttpOnly, Secure, SameSite refresh/session cookies with CSRF protection appropriate to the deployment model. Until then, reduce token lifetime and scope, strengthen CSP and dependency controls, and ensure tokens are never placed in URLs/logs. Do not independently switch to cookies without backend and CSRF design.
+- **Verification required:** Auth refresh/logout/revocation integration tests, cross-site request/CSRF tests, cookie-flag verification in deployed responses, and XSS/CSP validation.
+
+### FE-UX-001 — Malformed support-session expiry can leave stale support-session UI state
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `app/src/features/support/useSupportSession.ts`, `app/src/services/axios.ts`, `app/src/services/axiosInterceptor.ts`
+- **Evidence:**
+  - `useSupportSession.ts` lines 60–70 parses `expiresAt` with `new Date(...).getTime()`, schedules a timer, and considers a session expired only when `expiredAtMs === expiresAtMs`.
+  - An invalid date produces `NaN`; equality with `NaN` is always false, so the hook can continue reporting `isSupportSession: true`.
+  - `axios.ts` lines 90–107 treats a non-future expiry as inactive and removes support-session storage. It does not dispatch the `edu360:support-session-ended` event listened for by the hook.
+  - `axiosInterceptor.ts` lines 21–26 independently considers a missing expiry active, while an invalid non-empty expiry is inactive.
+- **Impact:** UI support-session state and request authorization state can diverge for malformed or invalid expiry metadata. The page can continue displaying the read-only support banner / bypassing client-side route gates after the request interceptor has discarded the support token. If a normal access token is present in the tab, subsequent requests can fall through to that token, which needs explicit session-isolation verification.
+- **Recommended remediation:** Validate the expiry value once when reading the support session; reject malformed or absent expiry unless the signed token's validated expiry is used as the authoritative source. Centralize active/expired determination and dispatch a single end-session event whenever storage is cleared. Consider validating JWT expiry only as a UX hint; server verification remains authoritative.
+- **Verification required:** Add tests for malformed date, missing expiry, already-expired expiry, expiry transition, storage cleanup event propagation, and a tab containing both support and normal session credentials. Verify that no regular bearer token is attached after a support-session handoff unless explicitly intended.
+
+### Authorization architecture observations
+
+- `PrivateRoute.tsx` uses Redux authentication state and separately permits a detected support session. Its comment correctly states that the forced password-change redirect is a UX convenience; backend enforcement is the security boundary.
+- `ActionGate.tsx` denies rendering while tenant permissions are loading or failed, and denies confidential grievance workflows during support sessions even if the general support bypass is enabled. The route-action table also marks check-in, identity-card, certificate, grievance, and disciplinary routes with explicit support-session restrictions. This is a positive control, but the backend must continue enforcing every action independently.
+- `tenantPermissionsService.reload()` fetches `/me/permissions`, clears state for non-tenant identities, and fails closed by clearing current permissions on error. The Redux slice has tests for loading, clearing, and failure.
+- `axios.ts` blocks absolute requests to a different origin before adding the EDU 360 bearer token. This is a positive credential-exfiltration mitigation. The API base URL is same-origin in production and the development override is explicit.
+- `axiosInterceptor.ts` coalesces concurrent refresh attempts through a shared in-flight promise, marks a request as retried, excludes login/refresh/public requests, and avoids treating expected support-session 401s as ordinary login expiry. These are positive controls; race/replay behavior still requires dedicated interceptor tests.
+- `authManager.tsx` intentionally starts tenant permission reload without awaiting it after login and hydration; `AppLayout.tsx` contains a follow-up permission-context check. The end-to-end race and duplicate-request behavior still needs measurement.
+- `platformAccess.ts` uses role-derived standard actions until the server permission response is stored, while the navigation itself is built from `serverActions`. The platform route gate can therefore use role defaults before the authoritative permission response. Backend authorization remains decisive, but this is a potential transient UI/control mismatch that requires review against custom-role and step-in flows.
+- `SupportSessionDashboard.tsx` launches one platform-tenant name lookup plus four tenant diagnostic requests. The name lookup uses `/platform/tenants/{id}`, whereas the support token request interceptor only attaches its token to `/tenants/{id}/...`; the platform lookup can therefore fail in a support-only tab and is silently ignored. This appears to be a diagnostic display inefficiency, not evidence of data access. Confirm whether a separate permitted lookup is intended.
+- The support dashboard uses `Promise.allSettled` and an `isCurrent` cleanup flag to avoid committing stale diagnostic results after unmount. Its countdown interval is cleaned up on expiry change/unmount.
+
+### Test coverage observations
+
+- Existing tests cover basic tenant permission load/failure/clear behavior, action-gate denied/loading/error states, confidential grievance support-session denial, support banner end action, and platform permission fetch failure.
+- Current support-session tests seed only a valid future ISO expiry. They do not cover malformed/missing/expired expiry values or the stale hook/storage divergence described in FE-UX-001.
+- No dedicated `tokenStorage.ts` test file appears in the frontend tree inventory.
+- No dedicated `axiosInterceptor.ts` or `axios.ts` test file appears in the frontend tree inventory. This is a coverage gap to verify against integration-level tests elsewhere; it is not proof that the behavior is untested globally.
+
+## 10. Updated audit tracker
+
+- [x] Authentication/session/token/permission core files identified and targeted-reviewed.
+- [x] Support-session flow and route-gate tests retrieved.
+- [x] Two additional findings recorded (FE-SEC-002, FE-UX-001).
+- [ ] Full line-by-line authentication module review, including all tests and edge cases.
+- [ ] Verify backend authorization enforcement for every frontend route action and support-session endpoint boundary.
+- [ ] Inspect all remaining API services and their request/response/error handling.
+- [ ] Inspect all React hooks/effects/subscriptions and async cleanup across the application.
+- [ ] UI/UX, forms, design-system, responsive, accessibility, performance and bundle analysis.
+- [ ] Reconcile all 607 frontend-relevant files to a final inspected/partial/excluded status.
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Early pass; 10 initial files retrieved, 8 configuration/entry/security files targeted-reviewed, 1 confirmed high-severity finding, 607 frontend-relevant files still require systematic coverage.  
-**Next review slice:** Authentication/session services, route guards, API client/interceptors, permission gates, and auth-related storage/tests.
+**Current audit state:** Early-to-intermediate targeted review; no app code changed. Three findings recorded (two High, one Medium).  
+**Next review slice:** Complete authentication edge-case review and API-service inventory, then proceed systematically by feature area.
