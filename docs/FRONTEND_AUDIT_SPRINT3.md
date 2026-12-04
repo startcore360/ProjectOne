@@ -5728,3 +5728,99 @@ Twenty-five files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 474 / 746 files (63.54%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 107 — Platform observability and role dashboards (PLATFORM-DASH-01)
+
+### Files reviewed
+Sixteen files were fetched and inspected in full on `sprint-3-development`:
+
+- Audit log: `observability/AuditLogView.css`, `AuditLogView.test.tsx`, `AuditLogView.tsx`, `auditWording.ts`.
+- Backup/usage: `BackupStatusView.test.tsx`, `BackupStatusView.tsx`, `UsageCountsView.tsx`.
+- Billing Manager: `overview/BillingManagerDashboard.test.tsx`, `BillingManagerDashboard.tsx`.
+- DPO: `DataProtectionOfficerDashboard.test.tsx`, `DataProtectionOfficerDashboard.tsx`.
+- Platform Admin: `PlatformAdminDashboard.test.tsx`, `PlatformAdminDashboard.tsx`.
+- Overview/router: `PlatformOverviewView.tsx`.
+- Product Owner: `ProductOwnerDashboard.test.tsx`, `ProductOwnerDashboard.tsx`.
+
+### New findings
+
+**FE-PLATFORM-006 — Medium — platform tenant filters and legacy overview counts do not load all tenants**
+
+- **Files:** `AuditLogView.tsx`, `PlatformOverviewView.tsx`.
+- **Evidence:** AuditLogView requests tenants with `getTenants(0, 100)` once and does not expose pagination for the filter dropdown. The legacy overview calls `getTenants()` with the service default page size of 50 and uses the returned array length as the total tenant count.
+- **Impact:** Platforms with more than 100 tenants cannot filter audit events by tenants beyond the first page. The legacy overview can undercount tenants and active/trial totals because it treats the first page as the complete directory.
+- **Recommendation:** Use the same cursor/page-aware tenant loader already used by ProductOwnerDashboard and PlatformAdminDashboard. For the audit filter, use server-side tenant search/pagination rather than loading a fixed first page.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-007 — High — DPO dashboard treats failed data-protection requests as an empty queue**
+
+- **File:** `DataProtectionOfficerDashboard.tsx`.
+- **Evidence:** Each of the three requests (exports, deletions and retention changes) catches its own error and substitutes `{data: []}`. The outer catch therefore does not see these failures and the dashboard clears its error state while showing zero pending requests.
+- **Impact:** A network/permission/server failure for one request category can make the DPO dashboard say “All clear” even though the queue was not successfully read. This can cause statutory requests to be missed.
+- **Recommendation:** Preserve independent loading/success/error states for each queue. Never convert a failed queue request into an empty successful list. Show a visible warning that the total is incomplete and link to retry the failed category.
+- **Status:** Open; high-priority compliance remediation.
+
+**FE-PLATFORM-008 — Medium — Billing Manager dashboard displays generated sparkline values as financial trends**
+
+- **File:** `BillingManagerDashboard.tsx`.
+- **Evidence:** The KPI tile uses `getDeterministicSeries(title, currentValue)` to generate sparkline values. The dashboard fetches only current invoice counts and current-month revenue/renewal metrics; it does not fetch historical series for those tiles. The sparkline is labelled as a trend/financial telemetry.
+- **Impact:** Users can interpret a synthetic deterministic curve as a real financial trend, even though the chart is not backed by historical data.
+- **Recommendation:** Remove the sparkline until a real historical series is available, or fetch and display actual dated values from the revenue report. Label any placeholder as illustrative rather than telemetry.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-009 — Medium — Platform Admin dashboard does not check whether the backup system is connected before reporting backup alerts**
+
+- **File:** `PlatformAdminDashboard.tsx`.
+- **Evidence:** The backup API response includes `wiredToRealBackupSystem`, and the standalone BackupStatusView explicitly warns when it is false. PlatformAdminDashboard casts the response to a type containing only `tenants` and counts `stale === true` without checking the connection flag.
+- **Impact:** If the backup integration is not wired but returns placeholder tenant rows with `stale=false`, the dashboard can show zero backup alerts and present that as an operational metric.
+- **Recommendation:** Include `wiredToRealBackupSystem` in the response type and render “Not measured” whenever it is false. Only show a zero alert count when the live backup source is connected and the status data is complete.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-011 — Medium — Platform Admin dashboard assigns incorrect meanings to tenant lifecycle states**
+
+- **File:** `PlatformAdminDashboard.tsx`.
+- **Evidence:** The “Tenants pending activation” tile counts tenants in `TRIAL`, while “Failed setups” counts every tenant in `CREATED`. ProductOwnerDashboard distinguishes `CREATED` as “Setup not finished” and calls the provisioning endpoint to identify which created tenants actually failed. It treats `TRIAL` as an active trial with an end date.
+- **Impact:** The Platform Admin dashboard can label trial tenants as pending activation and every not-yet-finished tenant as a failed setup, even if its provisioning state is still in progress. The KPI labels therefore misrepresent operational state.
+- **Recommendation:** Align lifecycle semantics with the tenant state/provisioning contract. Count CREATED tenants as pending setup; count failed setups only when the provisioning status is FAILED; treat TRIAL as a live trial and show its expiry separately.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-013 — Medium — Product Owner dashboard performs an unbounded parallel provisioning lookup for every CREATED tenant**
+
+- **File:** `ProductOwnerDashboard.tsx`.
+- **Evidence:** After loading all tenants, the dashboard filters every `CREATED` tenant and executes `Promise.all(created.map(getProvisioning))`. There is no concurrency limit or batch endpoint.
+- **Impact:** A large platform with many incomplete tenant setups can issue hundreds or thousands of simultaneous provisioning requests on initial load and every refresh, increasing API/database load and risking rate limits/timeouts.
+- **Recommendation:** Add a server-side aggregate endpoint returning failed setup tenant IDs/statuses, or batch the lookups with bounded concurrency and pagination. Only fetch provisioning details for the small set actually displayed in the attention list.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `ProductOwnerDashboard` has a robust per-source `useSource` hook that keeps old successful data while refreshing and ignores responses after cleanup. Its tenant loader correctly pages through all tenant records.
+- The Product Owner dashboard uses actual `monthlyRevenue` values for its six-month chart and labels missing metrics as “Not measured yet”. This is a better data-integrity pattern than the synthetic Billing Manager sparkline.
+- `ProductOwnerDashboard` fetches recent audit activity with a six-item limit and filters denied attempts server-side. Its attention list separates actions for the current role from items waiting on the DPO.
+- `PlatformAdminDashboard` correctly pages through tenants in batches of 200. Its support ticket count uses an unpaginated list helper; verify that endpoint returns the full set or add a server-side count.
+- `BillingManagerDashboard` calls the full invoice list and overdue invoice list to calculate counts. Confirm these endpoints return complete datasets; if they are paginated, the KPI counts must use server-side aggregates or cursor traversal.
+- `DataProtectionOfficerDashboard` uses a single loading/error state for three independent queues. Even after fixing the silent-empty behaviour, per-queue state will allow partial availability and more precise retry feedback.
+- `AuditLogView.tsx` uses server-side pagination for audit events and an active flag for the event-list request. The tenant list is limited to 100 and the actor lookup does not guard out-of-order tenant-filter changes.
+- `AuditLogView.tsx` fetches the full actor-name directory once for table labels and separately fetches actor choices when the draft tenant filter changes. Confirm the actor endpoint is scoped appropriately and does not expose users outside the platform audit audience.
+- The audit detail drawer renders the full event payload as JSON. Confirm the server redacts credentials, secrets, tokens and unnecessary personal data before storing/returning payloads.
+- `BackupStatusView.tsx` and `UsageCountsView.tsx` use active flags to prevent updates after unmount and display “Not measured”/not-connected states honestly. Reuse these patterns in role dashboards.
+- The Platform Admin test currently asserts that CREATED tenants count as failed setups and TRIAL tenants count as pending activation. Update these tests with the correct provisioning-state semantics when FE-PLATFORM-011 is remediated.
+- The DPO dashboard tests cover empty and pending queues only. Add a test for each queue endpoint failing independently and assert the dashboard never displays “All clear” while a queue is unreadable.
+- The Billing Manager tests assert counts and revenue values but do not validate that sparkline data comes from a real historical series.
+- The Product Owner tests cover role-based access, per-block retry, attention ordering, setup failures, trial expiry, revenue history and audit filtering. They do not stress-test a large number of CREATED tenants or verify bounded provisioning concurrency.
+
+### Progress and verification
+
+- [x] Sixteen platform observability/dashboard files fully fetched and inspected.
+- [x] Six new findings recorded: FE-PLATFORM-006, FE-PLATFORM-007, FE-PLATFORM-008, FE-PLATFORM-009, FE-PLATFORM-011 and FE-PLATFORM-013.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for partial DPO failures, real backup wiring state, tenant lifecycle semantics, historical sparkline data and bounded provisioning concurrency.
+- [ ] Continue plan management, roles, security, support, tenants and platform users.
+
+**Last file finished:** `app/src/features/platform/components/overview/ProductOwnerDashboard.tsx`  
+**Next file:** `app/src/features/platform/components/plans/PlanEditorModal.test.tsx`  
+**Unique inventory progress:** 490 / 746 files (65.68%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
