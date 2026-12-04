@@ -4827,3 +4827,117 @@ No new confirmed defect was assigned in this service-only batch.
 **Unique inventory progress:** 359 / 746 files (48.12%).  
 **Tests:** Service files inspected; no tests executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 96 — Institution administration components and academic workflows (INST-COMP-01)
+
+### Files reviewed
+Twenty-one files were fetched and inspected in full on `sprint-3-development`:
+
+- ID format: `IdFormatField.test.tsx`, `IdFormatField.tsx`.
+- Institution selection: `InstitutionPicker.test.tsx`, `InstitutionPicker.tsx`.
+- Role/staff selection: `RoleChecklist.tsx`, `RoleSelect.test.tsx`, `RoleSelect.tsx`, `StaffPicker.tsx`.
+- Academic schedule: `AcademicSchedulePanel.tsx`, `AcademicYearRolloverWizard.tsx`.
+- Setup modals: `AddAcademicSessionModal.tsx`, `AddDepartmentModal.tsx`, `AddMasterEventModal.tsx`, `AddProgramModal.tsx`, `AllocateSubjectModal.tsx`.
+- Promotion: `PromotionRunModal.tsx`, `PromotionWorkflowPanel.tsx`.
+- Governance controls: `SetGradingSchemeModal.tsx`, `SetProgramRulesModal.tsx`, `TermLockModal.test.tsx`, `UnlockTermModal.tsx`.
+
+### New findings
+
+**FE-ROLE-001 — Medium — RoleChecklist failure message does not match the role codes actually submitted**
+
+- **File:** `RoleChecklist.tsx`.
+- **Evidence:** If role lookup fails, the component displays “Roles could not be loaded, so this notice will go to everyone.” The failure handler clears the displayed role options but does not call `onChange([])` or otherwise clear the existing `value` prop.
+- **Impact:** When editing an existing notice with a non-empty role selection, the UI can say the notice will go to everyone while the parent still holds the previous restricted role codes. The submitted audience may therefore differ from the message shown to the user.
+- **Recommendation:** On lookup failure, do not claim “everyone” unless the payload is actually reset to an empty role list. Prefer disabling save until roles load successfully, or explicitly clear the role selection with a clear warning and require confirmation.
+- **Status:** Open; report-only.
+
+**FE-STAFF-001 — Low — StaffPicker keeps previous search results selectable while a new query is pending**
+
+- **File:** `StaffPicker.tsx`.
+- **Evidence:** When `query` changes, the effect waits 300 ms before setting `loading=true` and starting the request. It does not clear the old `rows` immediately. While the new query is debouncing or loading, the select continues rendering choices from the previous query.
+- **Impact:** A user can select a staff member who does not match the text currently entered, especially during the debounce/network window.
+- **Recommendation:** Clear or disable the previous choices immediately when the query changes. Keep the selected value visible separately if needed, and only enable selection from results whose query key matches the current input.
+- **Status:** Open; report-only.
+
+**FE-STATE-015 — Medium — AcademicSchedulePanel can apply a previous institution's schedule response after a scope switch**
+
+- **File:** `AcademicSchedulePanel.tsx`.
+- **Evidence:** The `load` callback fetches sessions, period structures and rooms for the current institution, then unconditionally writes all three arrays and the selected session. The effect reruns when institution ID changes, but the loader has no cancellation or request identity.
+- **Impact:** A slower request for the previous institution can overwrite the new institution's academic sessions, period structures and rooms. The panel may then display or edit data from the wrong institution scope.
+- **Recommendation:** Use an AbortController or request ID keyed by tenant/institution. Apply the three result arrays and selected session only if the request still matches the current scope.
+- **Status:** Open; report-only.
+
+**FE-ROLLOVER-001 — High — academic-year rollover can be opened using values that were changed after the preview**
+
+- **File:** `AcademicYearRolloverWizard.tsx`.
+- **Evidence:** `runPreview` stores a preview, but changing the session label, academic year, start date or end date does not clear that preview. The Open button remains enabled whenever `preview` exists, and `open()` submits the current form values without verifying that they match the values used for the preview.
+- **Impact:** The user can review a preview for one set of year dates/label and then open a different academic year without seeing a matching preview. The preview is the user's confirmation checkpoint for a bulk copy operation, so this breaks the UI's stated review-before-open flow.
+- **Recommendation:** Store the exact preview request payload alongside the preview. Invalidate the preview whenever any source/target field changes, and require a fresh preview whose payload exactly matches the submission before enabling Open.
+- **Status:** Open; high-priority data-integrity remediation. Report-only.
+
+**FE-UX-004 — Low — cancelling AddDepartmentModal leaves the auto-code generator disabled**
+
+- **File:** `AddDepartmentModal.tsx`.
+- **Evidence:** Typing a short code sets `codeEdited=true`. The Cancel button and modal close handler clear `deptCode` and `deptName`, but neither resets `codeEdited`. Only the successful submit path resets it.
+- **Impact:** After a user manually edits the code, cancels, and reopens the modal, typing a new department name no longer generates the suggested short code.
+- **Recommendation:** Reset `codeEdited` whenever the modal is cancelled or closed, along with the field values. Add a cancel/reopen regression test.
+- **Status:** Open; report-only.
+
+**FE-DATA-014 — Medium — AddMasterEventModal can retain an academic-session ID from a previous institution/session list**
+
+- **File:** `AddMasterEventModal.tsx`.
+- **Evidence:** `targetSessionId` is initialized from `sessions[0]` only once. If the parent replaces the `sessions` prop after institution/session context changes, the component does not reconcile the stored ID. The form continues using the non-empty old ID instead of falling back to the first session.
+- **Impact:** A calendar event can be submitted with a session ID that is no longer in the current institution's session options. The server should reject the mismatch, but the UI can present an invalid or blank selection and submit stale context.
+- **Recommendation:** Synchronize the selected session when the sessions collection changes, preserving the current value only if it still exists. Otherwise select the first available session or clear the value.
+- **Status:** Open; report-only.
+
+**FE-DATA-015 — Medium — AddProgramModal can retain a department ID after the available department list changes**
+
+- **File:** `AddProgramModal.tsx`.
+- **Evidence:** `deptId` is initialized from the first department only on mount. If the modal remains mounted and the parent changes `departments` (for example after switching institutions), the stored ID is not reconciled. The form uses the stale non-empty ID rather than the new first department.
+- **Impact:** A program can be submitted with a department that is not in the current institution's department list, resulting in a failed request or misleading scope.
+- **Recommendation:** When the department options change, preserve the current ID only if it still exists; otherwise reset to the first available department or empty. Add a test for institution/department list changes while the modal remains mounted.
+- **Status:** Open; report-only.
+
+**FE-STATE-016 — Medium — PromotionWorkflowPanel can display a preview from a previously selected promotion run**
+
+- **File:** `PromotionWorkflowPanel.tsx`.
+- **Evidence:** The `load` callback fetches the preview for `runId` and writes it unconditionally. The effect reruns when `runId` changes, but an earlier request is not cancelled or guarded by a request identity.
+- **Impact:** If the user changes the selected promotion run while a preview is loading, the older response can arrive last and replace the preview for the currently selected run. Individual student decisions could then be reviewed against the wrong run context.
+- **Recommendation:** Key preview state by run ID and ignore responses that do not match the latest run. Clear the previous preview immediately when `runId` changes and disable override/apply/undo actions until the matching preview loads.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `AcademicSchedulePanel.tsx` validates required session/name/scope/working days and prevents empty structures, but does not validate slot time ordering, end-after-start, overlap, duplicate period numbers or slot chronology before sending the structure. Backend validation remains essential; add client-side validation to provide actionable feedback before saving.
+- `AcademicSchedulePanel.tsx` has separate effects for program years and semesters with active guards. The primary sessions/structures/rooms loader does not have the same protection; align the patterns.
+- `AcademicYearRolloverWizard.tsx` correctly separates preview and open endpoints, requires a valid year/date range before preview and describes draft-only fee structure copying. The preview-payload mismatch is the principal issue; server-side preview binding must also be enforced.
+- `PromotionWorkflowPanel.tsx` requires a reason for individual overrides and only exposes apply for APPROVED runs and undo for executed runs. Applying or undoing a bulk promotion run is a high-impact action; consider an explicit confirmation step that repeats the run ID and expected scope before the mutation.
+- `StaffPicker.tsx` debounces lookup by 300 ms and uses an active flag to ignore responses after cleanup. The old-results issue is independent of stale network completion; the options should be tied to the current query.
+- `RoleChecklist.tsx` and `RoleSelect.tsx` fetch tenant roles and tenant type concurrently and use active flags. The failure fallback should remain fail-safe and accurately describe the payload that will be submitted.
+- `IdFormatField.tsx` keeps a local `customChosen` flag. If its parent replaces a custom value with a preset while the component remains mounted, the flag can keep the custom input visible. Validate parent-driven value changes and reset local mode when the value matches a preset.
+- `AddMasterEventModal.tsx` does not validate that end date is on/after start date, and `AddAcademicSessionModal.tsx` has the same missing client-side date-order constraint. Validate these ranges in the form as well as on the server.
+- `AddProgramModal.tsx` accepts duration years and semesters per year as numeric state without explicit integer/range validation. Add positive integer constraints consistent with supported programme rules.
+- `UnlockTermModal.tsx` fixes the temporary unlock at 72 hours and requires a trimmed 20-character rationale. The current test covers this rule. The parent/server must still enforce the maximum duration and automatically re-lock the term at expiry.
+- `PromotionRunModal.tsx` uses active guards for institution and academic-session lookups, and prevents selecting the same source and target session. It does not check chronological ordering of source/target sessions; confirm this is a backend invariant or add a date-based guard.
+- `AllocateSubjectModal.tsx` uses cancellation flags for institution and institution-dependent lookups, filters active sections and computes eligible sections from the selected course offering. Its lookup uses Promise.all, so one failed lookup makes all required choices unavailable; consider partial error reporting if the lookup contracts can fail independently.
+- `AddDepartmentModal.tsx`, `AddProgramModal.tsx` and `AddMasterEventModal.tsx` have differing close/reset behaviour. Standardize form lifecycle so reopening a modal starts from a deliberate clean state or explicitly restores a draft.
+- `InstitutionPicker` intentionally hides the selector when exactly one institution is available and exposes the institution name to screen readers. Tests cover single/multiple institution and kind-filter behaviour.
+- `IdFormatField` tests cover presets, examples, custom patterns, staff manual entry and locked formats. The component's local custom-mode state should be tested when the parent changes the value.
+- The promotion/term-lock controls need backend integration verification for separation of duties, approval state, immutable execution history, seven-day undo conditions, lock expiry and statutory rationale audit.
+
+### Progress and verification
+
+- [x] Twenty-one institution-admin component/modal files fully fetched and inspected.
+- [x] Eight new findings recorded: FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015 and FE-STATE-016.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for role fallback, staff search options, rollover preview invalidation, institution switching, department code reset and modal option reconciliation.
+- [ ] Continue institution lifecycle and role management components.
+
+**Last file finished:** `app/src/features/institution-admin/components/academic/UnlockTermModal.tsx`  
+**Next file:** `app/src/features/institution-admin/components/index.ts`  
+**Unique inventory progress:** 380 / 746 files (50.94%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
