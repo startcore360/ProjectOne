@@ -2608,3 +2608,51 @@ This was a targeted workflow pass, not a complete line-by-line review of every i
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. Two additional provisional Medium findings recorded; aggregate severity totals remain unchanged pending the existing finding-ID/count reconciliation. No application code changed.  
 **Next review slice:** Continue through remaining institution-admin setup screens and shared design-system components, then complete keyboard/screen-reader and responsive validation.
+
+
+## 61. Shared DataTable mobile-card keyboard semantics
+
+### Files retrieved and reviewed in this pass
+
+- `app/src/design-system/components/DataTable.tsx` (206 lines; full component retrieved)
+- `app/src/design-system/components/DataTable.test.tsx` (186 lines; full test file retrieved)
+- `app/src/design-system/components/Modal.tsx` and `Modal.test.tsx` (focus trap and test coverage targeted)
+- `app/src/design-system/components/Tabs.tsx` and `Tabs.test.tsx` (full component/test retrieved)
+- `app/src/design-system/components/ActionMenu.tsx` and `ActionMenu.test.tsx` (full component/test retrieved)
+- `app/src/design-system/components/DateField.tsx`, `TextField.tsx`, `SelectField.tsx`, `Button.tsx`, `components.css` and `tokens.css` (targeted review of semantics, focus, responsive and reduced-motion rules)
+
+### FE-A11Y-003 — Clickable mobile DataTable cards are focusable but not keyboard-operable by default
+
+- **Severity:** Medium (keyboard and assistive-technology accessibility)
+- **Status:** Open; provisional; no remediation applied
+- **File:** `app/src/design-system/components/DataTable.tsx`
+- **Evidence:**
+  - The mobile card renderer at lines 158–164 creates each card as `<article role="listitem">`. When the source table row has an `onClick`, the article receives the click handler, a positive `tabIndex`, and the row's accessible label.
+  - The card renderer copies the row's `onKeyDown` only if the caller supplied one. It does not itself implement Enter or Space activation, and it does not expose the interactive card as `role="button"`.
+  - A source row with only an `onClick` therefore becomes a focusable list item that activates with pointer input but has no built-in keyboard activation. Screen readers are also told it is a list item rather than an actionable control.
+  - The mobile-card test at lines 156–166 renders exactly this shape: a row with `aria-label` and `onClick`, then verifies only that clicking the list item invokes the callback. It does not assert button semantics or keyboard activation.
+  - This is distinct from the previously recorded row-details-mode observation (section 8), which concerns the optional `rowDetails` dialog behavior in the desktop table path.
+- **Impact:** Keyboard-only users may tab to a mobile record card but cannot activate it using the standard Enter/Space interaction. Screen-reader users may not be informed that the card is actionable.
+- **Recommended remediation:** Render an appropriate interactive element for clickable mobile rows, or add button semantics and equivalent Enter/Space handling with correct prevention of Space scrolling. Preserve nested interactive controls and avoid double activation when a row contains links or buttons. Prefer a semantic button/link in the card structure where the design permits.
+- **Verification required:** Extend the mobile DataTable test to assert the actionable role/name and verify Enter and Space invoke the row action exactly once. Also verify nested links/buttons retain their own action and do not trigger the row action.
+
+### Additional shared-component observations
+
+- `Modal.tsx` implements Escape dismissal, Tab/Shift+Tab focus wrapping, initial focus and focus restoration. Its current test file verifies accessible name/description, size and close-button activation, but does not exercise focus wrapping, Escape or restoration; add dedicated keyboard regression tests.
+- `Tabs.tsx` implements horizontal ArrowLeft/ArrowRight and Home/End navigation, skips disabled tabs, and exposes tablist/tab/selected/controls semantics. The current test exercises ArrowRight and button-mode semantics; Home/End, reverse navigation, disabled-tab skipping and scroll-into-view remain untested.
+- `ActionMenu.tsx` implements ArrowUp/ArrowDown, Escape and outside-click dismissal. It does not handle Tab/Shift+Tab dismissal or move focus to the first menu item on opening; the existing audit observation in section 8 already calls for full APG menu-button verification, so this remains a validation item rather than a duplicate finding in this pass.
+- Shared CSS contains a global `:focus-visible` ring, field-specific focus/error styling, coarse-pointer adjustments and `prefers-reduced-motion: reduce` handling. This is positive baseline coverage, not proof of complete WCAG conformance across all pages.
+- No application code or design-system implementation was changed. No tests were run during this source-inspection pass.
+
+### Updated progress
+
+- [x] Core shared component implementations and their colocated tests retrieved.
+- [x] Mobile clickable DataTable card semantics documented as FE-A11Y-003.
+- [ ] Complete APG keyboard verification for Modal, Tabs and ActionMenu using automated and manual keyboard testing.
+- [ ] Validate representative mobile/tablet/desktop workflows with keyboard and screen-reader tooling.
+- [ ] Continue remaining institution setup and academic/staff administration review.
+- [ ] Reconcile the report's finding identifiers and aggregate counts before changing summary totals.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. One additional provisional Medium accessibility finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application or design-system code changed.  
+**Next review slice:** Continue remaining institution setup workflows and complete representative keyboard/screen-reader and responsive checks across shared components and high-risk administration pages.
