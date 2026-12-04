@@ -28,7 +28,10 @@
 | DS-06 | 6 | Notice, Pagination, PhoneField test/component, ReasonDialog and SampleNote reviewed; no new confirmed finding. |
 | DS-07 | 10 | SearchBox, SelectField, ShareMenu test/component, Skeleton CSS/test/component, Spinner and StatusBadge test/component reviewed; keyboard focus restoration in ShareMenu flagged for consumer validation. |
 | DS-08 | 8 | Tabs, TextAreaField, TextField and Toast/ToastHost implementations and tests reviewed; Toast manual-dismiss timer lifecycle and Tabs active-disabled state flagged for validation. |
-| DS-09 | 5 | Form control tests, validation helpers, component barrel exports, phone validation and toast registry reviewed; validation coverage and toast eviction/dismissal lifecycle flagged for follow-up. |\n| ROOT-01 | 10 | Design-system root export and nine app-root environment/tooling files reviewed; API-host configuration and Lighthouse thresholds documented; no confirmed defects. |\n| ROOT-02 | 15 | README, Playwright audit script, ESLint, HTML shell, full 5,789-line lockfile, package manifest, ZIP report archive and eight PNGs reviewed; audit script's documented sign-out is not invoked; binary limitations recorded. |\n| ROOT-03 | 25 | Next 25 Playwright PNG assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review, no pixel-level conclusions. |
+| DS-09 | 5 | Form control tests, validation helpers, component barrel exports, phone validation and toast registry reviewed; validation coverage and toast eviction/dismissal lifecycle flagged for follow-up. |
+| ROOT-01 | 10 | Design-system root export and nine app-root environment/tooling files reviewed; API-host configuration and Lighthouse thresholds documented; no confirmed defects. |
+| ROOT-02 | 15 | README, Playwright audit script, ESLint, HTML shell, full 5,789-line lockfile, package manifest, ZIP report archive and eight PNGs reviewed; audit script's documented sign-out is not invoked; binary limitations recorded. |
+| ROOT-03 | 25 | Next 25 Playwright PNG assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review, no pixel-level conclusions. |
 
 ## File inventory
 
