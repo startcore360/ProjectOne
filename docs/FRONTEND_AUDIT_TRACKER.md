@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **321 / 746** (43.03%), reconciled from unique file-inventory statuses; includes tenant data-protection export/deletion workflow, service contracts, styles and tests.
-- Findings logged: **31** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009 and FE-STATE-009); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/dataprotection/tenantDataProtectionService.ts`.
-- Next file in the prioritized frontend sequence: `app/src/features/documents/api/documentsApi.ts`.
+- Fully read: **327 / 746** (43.83%), reconciled from unique file-inventory statuses; includes certificate requests/issuance, ID card issuance/replacement, public verification and printable document components.
+- Findings logged: **36** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011 and FE-UX-003); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/finance/__tests__/FeePaymentPortalPage.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -375,12 +375,12 @@
 | `app/src/features/dataprotection/TenantDataProtectionPage.test.tsx` | Automated tests for adjacent feature/component | features/dataprotection | util | Read fully | — |
 | `app/src/features/dataprotection/TenantDataProtectionPage.tsx` | Feature implementation: dataprotection | features/dataprotection | UI | Findings logged | FE-STATE-009 |
 | `app/src/features/dataprotection/tenantDataProtectionService.ts` | Feature implementation: dataprotection | features/dataprotection | logic | Read fully | — |
-| `app/src/features/documents/api/documentsApi.ts` | Feature implementation: documents | features/documents | logic | Not started | — |
-| `app/src/features/documents/components/PrintableCertificate.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
-| `app/src/features/documents/components/PrintableIdCard.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
-| `app/src/features/documents/pages/CertificateRequestPage.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
-| `app/src/features/documents/pages/IdCardManagementPage.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
-| `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
+| `app/src/features/documents/api/documentsApi.ts` | Feature implementation: documents | features/documents | logic | Findings logged | FE-API-001 |
+| `app/src/features/documents/components/PrintableCertificate.tsx` | Feature implementation: documents | features/documents | UI | Read fully | — |
+| `app/src/features/documents/components/PrintableIdCard.tsx` | Feature implementation: documents | features/documents | UI | Read fully | — |
+| `app/src/features/documents/pages/CertificateRequestPage.tsx` | Feature implementation: documents | features/documents | UI | Findings logged | FE-ERROR-006 / FE-STATE-010 |
+| `app/src/features/documents/pages/IdCardManagementPage.tsx` | Feature implementation: documents | features/documents | UI | Findings logged | FE-UX-003 |
+| `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx` | Feature implementation: documents | features/documents | UI | Findings logged | FE-STATE-011 |
 | `app/src/features/finance/__tests__/FeePaymentPortalPage.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
 | `app/src/features/finance/__tests__/FeeStructureManagementPage.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
 | `app/src/features/finance/__tests__/PrintableFeeReceipt.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
