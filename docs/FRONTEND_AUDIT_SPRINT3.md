@@ -6460,3 +6460,72 @@ No new confirmed finding was recorded in this batch.
 **Unique inventory progress:** 496 / 746 files (66.49%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 117 — Staff self-check-in, campus location and reviewer workflows (CHECKIN-01)
+
+### Files reviewed
+
+Thirteen files were fetched and inspected in full on `sprint-3-development`:
+
+- Styling: `staff-checkin/StaffCheckIn.css`.
+- API: `staff-checkin/api/staffCheckInApi.ts`.
+- Map component: `staff-checkin/components/LocationMap.tsx`.
+- Capture, presentation and map helpers: `staff-checkin/lib/deviceCapture.ts`, `checkInPresentation.ts` and `mapProvider.ts`.
+- Pages: `staff-checkin/pages/StaffCheckInPage.tsx`, `StaffCheckInReviewPage.tsx` and `CheckInLocationSettingsPage.tsx`.
+- Tests: `staff-checkin/__tests__/StaffCheckInPage.test.tsx`, `StaffCheckInReviewPage.test.tsx`, `CheckInLocationSettingsPage.test.tsx` and `mapProvider.test.ts`.
+
+### New findings
+
+**FE-CHECKIN-001 — High — self-check-in history and consent responses are not isolated across tenant changes**
+
+- **File:** `staff-checkin/pages/StaffCheckInPage.tsx` (lines 149–190; consent mutation at 192–203).
+- **Evidence:** `loadHistory` and `loadConsent` capture the current `tenantId`, but their asynchronous completions write to shared component state without checking that the tenant is still current. The effects rerun when the callbacks change, but the old request is not cancelled or invalidated, and tenant-scoped history/consent state is not cleared before the new request. `acceptConsent` likewise writes its result/error after awaiting a request made for the tenant captured at invocation.
+- **Impact:** If the page remains mounted while the active tenant/account changes, a slower response for the previous tenant can overwrite the new tenant's history or consent state. Previous-tenant attendance information can remain visible in the new context. A consent response for the old tenant can also make the current page appear consented when it is not.
+- **Recommendation:** Clear tenant-scoped history, consent, denial and submission state immediately on identity change. Guard each completion with a tenant/request identity or abort the prior request. Apply the same guard to consent recording and check-in submission/upload so an operation started in one tenant cannot update the next tenant's UI. Add deferred-promise tests that switch tenant and resolve the old requests last.
+- **Status:** Open; high-priority tenant-context isolation issue. Backend authorization remains authoritative.
+
+**FE-CHECKIN-002 — High — reviewer inbox and reviewed-history state can survive a tenant switch**
+
+- **File:** `staff-checkin/pages/StaffCheckInReviewPage.tsx` (lines 152–177 and 179–211; decision action at 238–268).
+- **Evidence:** `load` and `loadReviewed` request data using the captured `tenantId`, then write `items`, `reviewed`, selection IDs, pagination cursor and load states without checking that the tenant is still current. The effects rerun for the new tenant but do not invalidate the earlier requests or clear the old tenant's lists. The decision handler uses the current render's `tenantId` with the selected item ID, while the selected item may still be from the previous tenant.
+- **Impact:** A mounted reviewer page can temporarily display another tenant's staff identities, check-in metadata and review notes after a tenant switch. If a user acts on a retained selection, the client can submit the old check-in ID against the new tenant path; server-side tenant checks should reject it, but the UI state and action context are inconsistent.
+- **Recommendation:** Reset pending/reviewed lists, selected IDs, cursors, errors and decision state when tenant identity changes. Ignore stale request completions using a tenant/request key. Before approve/reject, ensure the selected item's institution/tenant context matches the current page context. Add tests for tenant changes during pending and reviewed list loads and for a retained selection.
+- **Status:** Open; high-priority reviewer-context isolation issue. Server-side authorization must continue to enforce the tenant boundary.
+
+**FE-CHECKIN-003 — Medium–High — location settings can apply a stale institution response to the currently selected institution**
+
+- **File:** `staff-checkin/pages/CheckInLocationSettingsPage.tsx` (load at lines 128–159; save at 226–253).
+- **Evidence:** `load` is recreated when `tenantId` or `institutionId` changes and the effect starts a new request, but an earlier `getLocationConfig` request is not cancelled or guarded. Any response unconditionally updates `saved`, `form`, `errors` and `loadState`. The save handler also commits its response to those same states after awaiting a request for the institution captured at submit time, without verifying that the selected institution is still the same.
+- **Impact:** For a tenant-wide role using the institution picker, switching institutions while a request is pending can cause the old institution's coordinates, geofence, timezone, retention and approver settings to appear under the newly selected institution. A late save response can similarly replace the currently displayed form with another institution's saved configuration.
+- **Recommendation:** Key every load/save operation by tenant and institution identity; cancel or ignore responses whose key no longer matches the current selection. Clear the prior institution's form and saved row version while the new selection loads. Disable institution switching while saving if that is the intended UX, or otherwise guard save completion. Add deferred-response tests for both load and save across institution changes.
+- **Status:** Open; report-only.
+
+### Positive patterns and observations
+
+- Camera access is requested only after the user starts capture, uses the front-facing camera with audio disabled, and stops the stream on page cleanup or after successful/duplicate submission. Captured frames are taken from the live video rather than a file picker.
+- Geolocation requests a fresh high-accuracy fix (`maximumAge: 0`), includes the browser-reported accuracy and refreshes fixes older than one minute before submission.
+- The capture flow separates camera, location, capture, upload and submission phases, gives actionable permission/device guidance, and avoids calling the liveness score identity verification.
+- The UI requires consent for the displayed consent-text version and the API sends that version to the server. The page explains photo retention and the distinction between retained attendance records and deleted photos.
+- Location settings validate latitude/longitude, integer radius and accuracy limits, time zone, retention and address length before sending. The API includes `expectedRowVersion`, and the page handles version conflicts by disabling save until settings are reloaded.
+- Principal reviewer configuration exposes the documented Management and Governing Body Approver options, warns when no reviewer is configured and surfaces the number of blocked check-ins.
+- Map-provider access is centralised. Place search runs only after explicit user action, limits results, URL-encodes the query and retains OpenStreetMap attribution. The map component cleans up its Leaflet instance and ResizeObserver.
+- Review decisions require a reason for rejection, enforce the client-side remark limit, display the server's final authorization check and refresh the pending list after success or a conflict/not-reviewable response.
+- Reviewer selfie previews use the authenticated file-download endpoint, revoke object URLs on cleanup and show a distinct message when the photo has been purged or is inaccessible.
+- Tests cover location form limits, geofence configuration creation/version conflicts, permission denial, place search/map selection, capture and consent paths, review decisions, and map-provider helpers. The inspected tests do not cover tenant/institution switches while requests are pending.
+- The settings page's place search has no request identity: if two explicit searches overlap, an earlier response may replace the newer results. This is retained as a lower-priority validation candidate and was not promoted to a separate finding in this batch.
+
+### Progress and verification
+
+- [x] Thirteen staff check-in files fully fetched and inspected.
+- [x] Three new findings recorded: FE-CHECKIN-001, FE-CHECKIN-002 and FE-CHECKIN-003.
+- [x] Tracker inventory statuses, finding IDs and batch log updated.
+- [ ] Add tenant-switch race tests for self-check-in history/consent and reviewer pending/reviewed lists.
+- [ ] Add institution-switch race tests for location-config load/save.
+- [ ] Continue with staff appraisal and staff-management workflows.
+
+**Last file finished:** `app/src/features/staff-checkin/pages/StaffCheckInReviewPage.tsx`  
+**Next file:** `app/src/features/staff/pages/StaffAppraisalPage.tsx`  
+**Unique inventory progress:** 509 / 746 files (68.23%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
