@@ -1,0 +1,768 @@
+# EDU 360 Frontend Audit Tracker
+
+**Repository:** `startcore360/ProjectOne`  
+**Branch:** `sprint-3-development` (exclusive; no other branch is in scope)  
+**Baseline head:** `e492759a117266ea841ad9ade4e9c7707fed0a68`  
+**Scope:** every blob under `app/`, including source, tests, CSS, config, assets, scripts and lockfiles.  
+**Mode:** REPORT ONLY. No application code, tests, configuration, assets or lockfiles will be modified.  
+**Status rule:** `Read fully` means the complete file content was fetched and inspected line by line. `Findings logged` means that full review is complete and all applicable findings are recorded. File metadata or excerpts alone do not qualify.
+
+## Progress
+
+- Total tracked files: **746**.
+- Fully read: **0** at tracker initialization; previously reviewed files are not retroactively marked complete without re-verification against this branch snapshot.
+- Findings logged: **0** in this tracker at initialization.
+- Last file finished in this new tracker sequence: **None**.
+- Next file: `app/.audit-login.example.json`.
+- Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
+
+## File inventory
+
+| path | purpose | module | type | status | finding IDs |
+|---|---|---|---|---|---|
+| `app/.audit-login.example.json` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.env` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.env.development` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.env.example` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.env.production` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.gitignore` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.lighthouserc.cjs` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.prettierignore` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/.prettierrc.json` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/README.md` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/edu360-playwright-audit.mjs` | Application source/support file; exact responsibility to be established during full read | app-root | logic | Not started | — |
+| `app/eslint.config.js` | Build, tooling or package configuration | app-root | logic | Not started | — |
+| `app/index.html` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
+| `app/package-lock.json` | Build, tooling or package configuration | app-root | config | Not started | — |
+| `app/package.json` | Build, tooling or package configuration | app-root | config | Not started | — |
+| `app/playwright-report/edu360-audit.zip` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary zip asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_audit-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_audit-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_audit-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_audit-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_audit-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_audit-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_backup-status-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_backup-status-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_backup-status-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_backup-status-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_backup-status-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_backup-status-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_data-protection-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_data-protection-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_data-protection-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_data-protection-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_data-protection-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_data-protection-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_integration-types-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_integration-types-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_integration-types-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_integration-types-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_integration-types-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_integration-types-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_invoices-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_invoices-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_invoices-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_invoices-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_invoices-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_invoices-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_plans-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_plans-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_plans-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_plans-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_plans-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_plans-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_releases-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_releases-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_releases-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_releases-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_releases-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_releases-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_role-templates-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_role-templates-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_role-templates-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_role-templates-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_role-templates-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_role-templates-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_roles-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_roles-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_roles-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_roles-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_roles-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_roles-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_security-policy-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_security-policy-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_security-policy-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_security-policy-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_security-policy-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_security-policy-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tenants-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tenants-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tenants-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tenants-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tenants-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tenants-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tickets-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tickets-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tickets-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tickets-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tickets-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tickets-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_usage-counts-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_usage-counts-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_usage-counts-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_usage-counts-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_usage-counts-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_usage-counts-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.json` | Application source/support file; exact responsibility to be established during full read | playwright-report | config | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.md` | Application source/support file; exact responsibility to be established during full read | playwright-report | config | Not started | — |
+| `app/playwright-report/edu360-audit/latest/report.json` | Application source/support file; exact responsibility to be established during full read | playwright-report | util | Not started | — |
+| `app/playwright-report/edu360-audit/latest/report.md` | Application source/support file; exact responsibility to be established during full read | playwright-report | util | Not started | — |
+| `app/postcss.config.ts` | Build, tooling or package configuration | app-root | logic | Not started | — |
+| `app/public/favicon.ico` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary ico asset has no source lines | public | style | Not started | — |
+| `app/public/favicon.svg` | Binary/static asset; inspect metadata and references; bytes not line-readable | public | style | Not started | — |
+| `app/public/robots.txt` | Application source/support file; exact responsibility to be established during full read | public | logic | Not started | — |
+| `app/public/vite.svg` | Binary/static asset; inspect metadata and references; bytes not line-readable | public | style | Not started | — |
+| `app/src/App.css` | Application styling | App.css | style | Not started | — |
+| `app/src/App.tsx` | Application source/support file; exact responsibility to be established during full read | App.tsx | UI | Not started | — |
+| `app/src/assets/Edu360Logo.tsx` | Application source/support file; exact responsibility to be established during full read | assets/Edu360Logo.tsx | UI | Not started | — |
+| `app/src/assets/platform-previews/login-dark.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
+| `app/src/assets/platform-previews/login-light.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
+| `app/src/assets/platform-previews/platform-dark.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
+| `app/src/assets/platform-previews/platform-light.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
+| `app/src/assets/react.svg` | Binary/static asset; inspect metadata and references; bytes not line-readable | assets/react.svg | style | Not started | — |
+| `app/src/components/README.md` | Shared application component | components/README.md | config | Not started | — |
+| `app/src/components/common/DiffTable.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/EmergencyContactPanel.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/FileDrop.test.tsx` | Automated tests for adjacent feature/component | components/common | util | Not started | — |
+| `app/src/components/common/FileDrop.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/PendingCredentials.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/PercentBars.css` | Shared application component | components/common | style | Not started | — |
+| `app/src/components/common/PercentBars.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/PersonPicker.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/PersonRolesCard.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/SectionPicker.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/SignInAccountCard.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/StatusToggleRoster.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/SubjectAllocationPicker.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/WarningsPanel.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/WeekGrid.test.tsx` | Automated tests for adjacent feature/component | components/common | util | Not started | — |
+| `app/src/components/common/WeekGrid.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/components.test.tsx` | Automated tests for adjacent feature/component | components/common | util | Not started | — |
+| `app/src/components/common/exportList.ts` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/common/index.ts` | Shared application component | components/common | UI | Not started | — |
+| `app/src/components/feedback/EmptyState.tsx` | Shared application component | components/feedback | UI | Not started | — |
+| `app/src/components/feedback/ErrorState.tsx` | Shared application component | components/feedback | UI | Not started | — |
+| `app/src/components/feedback/NoStaffProfileNotice.tsx` | Shared application component | components/feedback | UI | Not started | — |
+| `app/src/components/feedback/index.ts` | Shared application component | components/feedback | UI | Not started | — |
+| `app/src/components/feedback/noStaffProfile.ts` | Shared application component | components/feedback | UI | Not started | — |
+| `app/src/components/index.ts` | Shared application component | components/index.ts | UI | Not started | — |
+| `app/src/components/layout/PageHeader.tsx` | Shared application component | components/layout | UI | Not started | — |
+| `app/src/components/layout/RoleSwitcher.test.tsx` | Automated tests for adjacent feature/component | components/layout | util | Not started | — |
+| `app/src/components/layout/RoleSwitcher.tsx` | Shared application component | components/layout | UI | Not started | — |
+| `app/src/components/layout/index.ts` | Shared application component | components/layout | UI | Not started | — |
+| `app/src/components/ui/Badge.tsx` | Shared application component | components/ui | UI | Not started | — |
+| `app/src/components/ui/Button.test.tsx` | Automated tests for adjacent feature/component | components/ui | util | Not started | — |
+| `app/src/components/ui/Button.tsx` | Shared application component | components/ui | UI | Not started | — |
+| `app/src/components/ui/Icon.tsx` | Shared application component | components/ui | UI | Not started | — |
+| `app/src/components/ui/Spinner.tsx` | Shared application component | components/ui | UI | Not started | — |
+| `app/src/components/ui/ThemeToggle.tsx` | Shared application component | components/ui | UI | Not started | — |
+| `app/src/components/ui/index.ts` | Shared application component | components/ui | UI | Not started | — |
+| `app/src/design-system/components.css` | Shared design-system tokens, components or utilities | design-system/components.css | style | Not started | — |
+| `app/src/design-system/components/ActionMenu.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/ActionMenu.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/AppLoader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Badge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Button.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/CheckboxField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/ConfirmDialog.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/ConfirmDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/DataTable.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/DataTable.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/DateField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/DateField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/DateTimeField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/EmptyState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/ErrorState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/JsonDocumentBuilder.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Kicker.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/LinkButton.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/MetricCard.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/MetricCard.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Modal.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/Modal.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Notice.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/PageHeader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Pagination.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Panel.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/PasswordField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/PermissionDeniedState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/PhoneField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/PhoneField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/ReasonDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/SampleNote.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/SearchBox.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/SelectField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/ShareMenu.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/ShareMenu.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Skeleton.css` | Shared design-system tokens, components or utilities | design-system/components | style | Not started | — |
+| `app/src/design-system/components/Skeleton.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/Skeleton.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Spinner.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/StatusBadge.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/StatusBadge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Tabs.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/Tabs.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/TextAreaField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/TextField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/TextField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Toast.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/Toast.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/ToastHost.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/__tests__/FormFields.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/formValidation.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/index.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/phoneUtils.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/toastRegistry.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/index.ts` | Shared design-system tokens, components or utilities | design-system/index.ts | logic | Not started | — |
+| `app/src/design-system/tokens.css` | Shared design-system tokens, components or utilities | design-system/tokens.css | style | Not started | — |
+| `app/src/features/academic/__tests__/AttendanceRegisterPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
+| `app/src/features/academic/__tests__/MarksEntrySheetPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
+| `app/src/features/academic/components/ClashWarningToast.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/components/MedicalExemptionModal.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/components/PublishGateBlockModal.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/components/StepInDialog.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
+| `app/src/features/academic/components/StepInDialog.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/components/TimetableGenerationPanel.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
+| `app/src/features/academic/components/TimetableGenerationPanel.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/components/TimetableGenerationReview.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
+| `app/src/features/academic/components/TimetableGenerationWizard.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
+| `app/src/features/academic/pages/AssignmentManagementPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/AssignmentSubmissionReviewPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/AttendanceBulkUploadPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/AttendanceCorrectionRequestPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/AttendanceOversightPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/AttendanceRegisterPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/AttendanceShortagePage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/DailyAttendanceSheetPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/ExamSchedulePage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/HallTicketManagementPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/HomeworkCompliancePage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/MarksEntrySheetPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/MedicalExemptionReviewPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/ReportCardViewerPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/StudentMedicalExemptionPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/StudentRecordsCorrectionPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/TimetableGridPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/TimetableGridView.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
+| `app/src/features/academic/pages/TimetableGridView.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
+| `app/src/features/admissions/__tests__/ApplicantPortalPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
+| `app/src/features/admissions/__tests__/MeritListGenerationPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
+| `app/src/features/admissions/components/AdmissionEnquiryPanel.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
+| `app/src/features/admissions/components/MeritApprovalModal.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
+| `app/src/features/admissions/pages/AdmissionCyclesPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
+| `app/src/features/admissions/pages/ApplicantPortalPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
+| `app/src/features/admissions/pages/ApplicationScrutinyPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
+| `app/src/features/admissions/pages/MeritListGenerationPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
+| `app/src/features/approvals/pages/ApprovalInboxPage.tsx` | Feature implementation: approvals | features/approvals | UI | Not started | — |
+| `app/src/features/auth/components/AuthenticatorSetup.css` | Feature implementation: auth | features/auth | style | Not started | — |
+| `app/src/features/auth/components/AuthenticatorSetup.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
+| `app/src/features/auth/components/AuthenticatorSetup.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
+| `app/src/features/auth/components/BackupCodes.css` | Feature implementation: auth | features/auth | style | Not started | — |
+| `app/src/features/auth/components/BackupCodes.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
+| `app/src/features/auth/components/BackupCodesSection.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
+| `app/src/features/auth/components/MfaRecovery.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
+| `app/src/features/auth/components/MfaResetDialog.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
+| `app/src/features/auth/components/authenticatorLink.ts` | Feature implementation: auth | features/auth | UI | Not started | — |
+| `app/src/features/auth/pages/ChangePasswordPage.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
+| `app/src/features/auth/pages/ChangePasswordPage.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
+| `app/src/features/auth/pages/LoginPage.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
+| `app/src/features/auth/pages/LoginPage.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
+| `app/src/features/auth/serverMessage.ts` | Feature implementation: auth | features/auth | logic | Not started | — |
+| `app/src/features/branding/TrialExpiredBanner.test.tsx` | Automated tests for adjacent feature/component | features/branding | util | Not started | — |
+| `app/src/features/branding/TrialExpiredBanner.tsx` | Feature implementation: branding | features/branding | UI | Not started | — |
+| `app/src/features/branding/useTenantBranding.test.ts` | Automated tests for adjacent feature/component | features/branding | util | Not started | — |
+| `app/src/features/branding/useTenantBranding.ts` | Feature implementation: branding | features/branding | logic | Not started | — |
+| `app/src/features/campus-operations/api/campusOperationsApi.ts` | Feature implementation: campus-operations | features/campus-operations | logic | Not started | — |
+| `app/src/features/campus-operations/pages/C16ScreenCopyAndStateContract.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
+| `app/src/features/campus-operations/pages/ExecutiveDashboardPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
+| `app/src/features/campus-operations/pages/ExecutiveDashboardPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
+| `app/src/features/campus-operations/pages/LibraryCatalogPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
+| `app/src/features/campus-operations/pages/LibraryCatalogPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
+| `app/src/features/campus-operations/pages/MessageComposerPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
+| `app/src/features/campus-operations/pages/MessageComposerPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
+| `app/src/features/campus-operations/pages/NoticeBulletinPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
+| `app/src/features/campus-operations/pages/NoticeBulletinPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
+| `app/src/features/campus-operations/pages/TransportRoutePage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
+| `app/src/features/campus-operations/pages/TransportRoutePage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
+| `app/src/features/community/api/communityApi.ts` | Feature implementation: community | features/community | logic | Not started | — |
+| `app/src/features/community/pages/CommunityPage.test.tsx` | Automated tests for adjacent feature/component | features/community | util | Not started | — |
+| `app/src/features/community/pages/CommunityPage.tsx` | Feature implementation: community | features/community | UI | Not started | — |
+| `app/src/features/dashboard/api/dashboardService.ts` | Feature implementation: dashboard | features/dashboard | logic | Not started | — |
+| `app/src/features/dashboard/components/AdminOverview.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/DashboardPanel.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/EngagementPanels.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
+| `app/src/features/dashboard/components/EngagementPanels.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/GenericWorkspace.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/RolePortalFeed.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
+| `app/src/features/dashboard/components/RolePortalFeed.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/RoleWorkspace.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
+| `app/src/features/dashboard/components/RoleWorkspace.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/SetupGuideCard.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
+| `app/src/features/dashboard/components/SetupGuideCard.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/StudentDashboard.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
+| `app/src/features/dashboard/components/StudentDashboard.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/components/index.ts` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dashboard/pages/DashboardPage.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/dataprotection/TenantDataProtectionPage.css` | Feature implementation: dataprotection | features/dataprotection | style | Not started | — |
+| `app/src/features/dataprotection/TenantDataProtectionPage.test.tsx` | Automated tests for adjacent feature/component | features/dataprotection | util | Not started | — |
+| `app/src/features/dataprotection/TenantDataProtectionPage.tsx` | Feature implementation: dataprotection | features/dataprotection | UI | Not started | — |
+| `app/src/features/dataprotection/tenantDataProtectionService.ts` | Feature implementation: dataprotection | features/dataprotection | logic | Not started | — |
+| `app/src/features/documents/api/documentsApi.ts` | Feature implementation: documents | features/documents | logic | Not started | — |
+| `app/src/features/documents/components/PrintableCertificate.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
+| `app/src/features/documents/components/PrintableIdCard.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
+| `app/src/features/documents/pages/CertificateRequestPage.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
+| `app/src/features/documents/pages/IdCardManagementPage.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
+| `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
+| `app/src/features/finance/__tests__/FeePaymentPortalPage.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
+| `app/src/features/finance/__tests__/FeeStructureManagementPage.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
+| `app/src/features/finance/__tests__/PrintableFeeReceipt.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
+| `app/src/features/finance/__tests__/RazorpayCheckoutModal.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
+| `app/src/features/finance/__tests__/StudentFeeInvoicesPage.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
+| `app/src/features/finance/components/FeeHandoverPanel.test.tsx` | Automated tests for adjacent feature/component | features/finance | util | Not started | — |
+| `app/src/features/finance/components/FeeHandoverPanel.tsx` | Feature implementation: finance | features/finance | UI | Not started | — |
+| `app/src/features/finance/components/PrintableFeeReceipt.tsx` | Feature implementation: finance | features/finance | UI | Not started | — |
+| `app/src/features/finance/components/RazorpayCheckoutModal.tsx` | Feature implementation: finance | features/finance | UI | Not started | — |
+| `app/src/features/finance/components/StaffInvoiceList.tsx` | Feature implementation: finance | features/finance | UI | Not started | — |
+| `app/src/features/finance/pages/FeePaymentPortalPage.tsx` | Feature implementation: finance | features/finance | UI | Not started | — |
+| `app/src/features/finance/pages/FeeStructureManagementPage.tsx` | Feature implementation: finance | features/finance | UI | Not started | — |
+| `app/src/features/finance/pages/StudentFeeInvoicesPage.tsx` | Feature implementation: finance | features/finance | UI | Not started | — |
+| `app/src/features/governance/__tests__/GrievanceCaseManagementPage.test.tsx` | Automated tests for adjacent feature/component | features/governance | util | Not started | — |
+| `app/src/features/governance/api/governanceApi.ts` | Feature implementation: governance | features/governance | logic | Not started | — |
+| `app/src/features/governance/components/HearingMinutesModal.tsx` | Feature implementation: governance | features/governance | UI | Not started | — |
+| `app/src/features/governance/pages/DisciplinaryIncidentManagementPage.tsx` | Feature implementation: governance | features/governance | UI | Not started | — |
+| `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx` | Feature implementation: governance | features/governance | UI | Not started | — |
+| `app/src/features/institution-admin/api/academicHierarchyApi.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/academicService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/academicYearRolloverService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/approvalDelegationService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/institutionService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/leaveApproverService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/roleAssignmentService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/rolldownService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/staffImportService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/staffLeaveCalendarService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/staffLeavePolicyService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/staffReadinessService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/staffService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/api/termLockService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/components/IdFormatField.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/IdFormatField.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/InstitutionPicker.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/InstitutionPicker.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/RoleChecklist.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/RoleSelect.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/RoleSelect.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/StaffPicker.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/AcademicSchedulePanel.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/AcademicYearRolloverWizard.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/AddAcademicSessionModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/AddDepartmentModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/AddMasterEventModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/AddProgramModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/AllocateSubjectModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/PromotionRunModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/PromotionWorkflowPanel.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/SetGradingSchemeModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/SetProgramRulesModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/academic/TermLockModal.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/academic/UnlockTermModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/index.ts` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/institutions/BlockRequestModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/institutions/CreateInstitutionModal.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/institutions/CreateInstitutionModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/institutions/GovernanceDecisionModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/institutions/InstitutionIdFormatsModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/institutions/PrincipalLeaveApproverModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/institutions/ViceChancellorModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/roles/CreateCustomRoleModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/roles/PermissionPicker.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/roles/RetireCustomRoleModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/roles/RolePermissionsModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/roles/RolldownOverrideModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/roles/StepInHistoryPanel.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/roles/StepInHistoryPanel.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffEmploymentDetails.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffEmploymentDetails.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffImportModal.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffImportModal.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffLeaveTab.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffMoneyTabs.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffOnboardingChecklistPanel.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffOnboardingChecklistPanel.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/components/staff/StaffOverviewTab.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/hooks/useActiveInstitutionId.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/hooks/useActiveInstitutionId.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/lib/idFormat.test.ts` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/lib/idFormat.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/lib/permissionLabels.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/lib/roleOptions.test.ts` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/lib/roleOptions.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/lib/sectionLabel.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/pages/AcademicSessionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/DepartmentDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/DetailPageFrame.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/InstitutionAdminPages.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/InstitutionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/InstitutionSetupPages.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/LeavePolicyEntryPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/LeavePolicyEntryPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/ProgramDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/SectionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/StaffLeaveCalendarPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/StaffLeaveCalendarPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/StaffLeavePolicyPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/StaffLeavePolicyPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/StaffRecordsPage.css` | Feature implementation: institution-admin | features/institution-admin | style | Not started | — |
+| `app/src/features/institution-admin/pages/StaffRecordsPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/StaffRecordsPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/TenantSupportPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/institution-admin/pages/TenantSupportPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/YearEndOperationsPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/__tests__/AcademicCalendarPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
+| `app/src/features/landing/LandingPage.css` | Feature implementation: landing | features/landing | style | Not started | — |
+| `app/src/features/landing/LandingPage.test.tsx` | Automated tests for adjacent feature/component | features/landing | util | Not started | — |
+| `app/src/features/landing/LandingPage.tsx` | Feature implementation: landing | features/landing | UI | Not started | — |
+| `app/src/features/landing/api/landingApi.ts` | Feature implementation: landing | features/landing | logic | Not started | — |
+| `app/src/features/landing/components/InstitutionSelectorModal.tsx` | Feature implementation: landing | features/landing | UI | Not started | — |
+| `app/src/features/live/liveSocket.test.tsx` | Automated tests for adjacent feature/component | features/live | util | Not started | — |
+| `app/src/features/live/liveSocket.ts` | Feature implementation: live | features/live | logic | Not started | — |
+| `app/src/features/notifications/api/notificationsApi.ts` | Feature implementation: notifications | features/notifications | logic | Not started | — |
+| `app/src/features/notifications/components/NotificationBell.test.tsx` | Automated tests for adjacent feature/component | features/notifications | util | Not started | — |
+| `app/src/features/notifications/components/NotificationBell.tsx` | Feature implementation: notifications | features/notifications | UI | Not started | — |
+| `app/src/features/notifications/hooks/useNotifications.test.tsx` | Automated tests for adjacent feature/component | features/notifications | util | Not started | — |
+| `app/src/features/notifications/hooks/useNotifications.ts` | Feature implementation: notifications | features/notifications | logic | Not started | — |
+| `app/src/features/notifications/utils/timeAgo.ts` | Feature implementation: notifications | features/notifications | logic | Not started | — |
+| `app/src/features/payroll/api/payrollService.ts` | Feature implementation: payroll | features/payroll | logic | Not started | — |
+| `app/src/features/payroll/pages/MyBankAccountSection.tsx` | Feature implementation: payroll | features/payroll | UI | Not started | — |
+| `app/src/features/payroll/pages/MyPayslipsPage.test.tsx` | Automated tests for adjacent feature/component | features/payroll | util | Not started | — |
+| `app/src/features/payroll/pages/MyPayslipsPage.tsx` | Feature implementation: payroll | features/payroll | UI | Not started | — |
+| `app/src/features/payroll/pages/PayrollPage.css` | Feature implementation: payroll | features/payroll | style | Not started | — |
+| `app/src/features/payroll/pages/PayrollPage.test.tsx` | Automated tests for adjacent feature/component | features/payroll | util | Not started | — |
+| `app/src/features/payroll/pages/PayrollPage.tsx` | Feature implementation: payroll | features/payroll | UI | Not started | — |
+| `app/src/features/platform/api/platformDataProtectionService.ts` | Feature implementation: platform | features/platform | logic | Not started | — |
+| `app/src/features/platform/api/platformNotificationsApi.ts` | Feature implementation: platform | features/platform | logic | Not started | — |
+| `app/src/features/platform/api/platformOpsService.ts` | Feature implementation: platform | features/platform | logic | Not started | — |
+| `app/src/features/platform/api/platformRoleService.ts` | Feature implementation: platform | features/platform | logic | Not started | — |
+| `app/src/features/platform/api/platformTenantService.ts` | Feature implementation: platform | features/platform | logic | Not started | — |
+| `app/src/features/platform/api/platformUserService.ts` | Feature implementation: platform | features/platform | logic | Not started | — |
+| `app/src/features/platform/components/billing/BillingEstimateShareModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/billing/InvoicesView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/billing/InvoicesView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/billing/estimateExportUtils.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/common/types.test.ts` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/common/types.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/dataprotection/DataProtectionWorkspaceView.css` | Feature implementation: platform | features/platform | style | Not started | — |
+| `app/src/features/platform/components/dataprotection/DataProtectionWorkspaceView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/dataprotection/DataProtectionWorkspaceView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/dataprotection/RbacMappingCheckView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/entitlements/EntitlementEditor.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/entitlements/EntitlementEditor.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/integrations/CreateIntegrationTypeModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/integrations/EditIntegrationTypeModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/integrations/IntegrationTypesView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/landing/PlatformLandingCmsView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/landing/PlatformLandingCmsView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/notifications/PlatformNotificationBell.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/notifications/PlatformNotificationBell.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/observability/AuditLogView.css` | Feature implementation: platform | features/platform | style | Not started | — |
+| `app/src/features/platform/components/observability/AuditLogView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/observability/AuditLogView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/observability/BackupStatusView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/observability/BackupStatusView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/observability/UsageCountsView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/observability/auditWording.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/overview/BillingManagerDashboard.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/overview/BillingManagerDashboard.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/overview/DataProtectionOfficerDashboard.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/overview/DataProtectionOfficerDashboard.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/overview/PlatformAdminDashboard.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/overview/PlatformAdminDashboard.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/overview/PlatformOverviewView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/overview/ProductOwnerDashboard.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/overview/ProductOwnerDashboard.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/plans/CommercialCatalogModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/plans/CreatePlanModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/plans/PlansView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/plans/plainError.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/release/ReleasesView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/release/ReleasesView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/reports/ReportsView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/reports/ReportsView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/reports/reportExportUtils.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/roles/PermissionPicker.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/roles/PermissionPicker.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/roles/RoleEditorModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/roles/RoleEditorModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/roles/RolesView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/roles/StepInModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/roles/StepInModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/roles/TemplatesView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/security/SecurityPolicyView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/security/SecurityPolicyView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/support/SupportAccessView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/support/TicketsView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/support/TicketsView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/support/supportSessionAddress.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/ActivateTenantModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/ActivateTenantModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/CreateTenantModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/CreateTenantModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantBrandingModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/TenantBrandingModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantCredentialsNotice.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantDataProtectionModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/TenantDataProtectionModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantLifecycleModals.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantSettingsModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/TenantSettingsModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantSetupModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/TenantSetupModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantUsageModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/TenantUsageModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/TenantsView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/tenants/tenantAddress.test.ts` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/components/tenants/tenantAddress.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/users/CreatePlatformUserModal.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/users/PlatformUsersView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/pages/PlatformDetailPages.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/pages/PlatformPages.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/pages/PlatformPages.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/pages/PlatformRoles.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/platformAccess.test.ts` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
+| `app/src/features/platform/platformAccess.ts` | Feature implementation: platform | features/platform | logic | Not started | — |
+| `app/src/features/profile/api/meService.ts` | Feature implementation: profile | features/profile | logic | Not started | — |
+| `app/src/features/profile/api/profileService.ts` | Feature implementation: profile | features/profile | logic | Not started | — |
+| `app/src/features/profile/api/tenantPermissionsService.ts` | Feature implementation: profile | features/profile | logic | Not started | — |
+| `app/src/features/profile/components/ProfileAvatarSection.tsx` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/components/ProfileDetailsTab.test.tsx` | Automated tests for adjacent feature/component | features/profile | util | Not started | — |
+| `app/src/features/profile/components/ProfileDetailsTab.tsx` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/components/ProfileDevicesTab.test.tsx` | Automated tests for adjacent feature/component | features/profile | util | Not started | — |
+| `app/src/features/profile/components/ProfileDevicesTab.tsx` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/components/ProfileHeader.test.tsx` | Automated tests for adjacent feature/component | features/profile | util | Not started | — |
+| `app/src/features/profile/components/ProfileHeader.tsx` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/components/ProfileIcons.tsx` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/components/ProfileSecurityTab.tsx` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/components/index.ts` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/components/profileFormatting.ts` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/profile/hooks/useProfilePhoto.test.ts` | Automated tests for adjacent feature/component | features/profile | util | Not started | — |
+| `app/src/features/profile/hooks/useProfilePhoto.ts` | Feature implementation: profile | features/profile | logic | Not started | — |
+| `app/src/features/profile/hooks/useTenantAccess.ts` | Feature implementation: profile | features/profile | logic | Not started | — |
+| `app/src/features/profile/pages/ProfilePage.test.tsx` | Automated tests for adjacent feature/component | features/profile | util | Not started | — |
+| `app/src/features/profile/pages/ProfilePage.tsx` | Feature implementation: profile | features/profile | UI | Not started | — |
+| `app/src/features/role-previews/RoleDashboardPage.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
+| `app/src/features/role-previews/components/RoleCard.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
+| `app/src/features/role-previews/components/RoleDirectoryTools.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
+| `app/src/features/role-previews/components/RoleHero.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
+| `app/src/features/role-previews/components/index.ts` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
+| `app/src/features/role-previews/roleDashboardCatalog.test.ts` | Automated tests for adjacent feature/component | features/role-previews | util | Not started | — |
+| `app/src/features/role-previews/roleDashboardCatalog.ts` | Feature implementation: role-previews | features/role-previews | logic | Not started | — |
+| `app/src/features/self-service/api/selfServiceApi.ts` | Feature implementation: self-service | features/self-service | logic | Not started | — |
+| `app/src/features/self-service/components/StaffLeaveApplicationPanel.test.tsx` | Automated tests for adjacent feature/component | features/self-service | util | Not started | — |
+| `app/src/features/self-service/components/StaffLeaveApplicationPanel.tsx` | Feature implementation: self-service | features/self-service | UI | Not started | — |
+| `app/src/features/self-service/pages/SelfServicePage.test.tsx` | Automated tests for adjacent feature/component | features/self-service | util | Not started | — |
+| `app/src/features/self-service/pages/SelfServicePage.tsx` | Feature implementation: self-service | features/self-service | UI | Not started | — |
+| `app/src/features/sessions/api/sessionsService.ts` | Feature implementation: sessions | features/sessions | logic | Not started | — |
+| `app/src/features/sessions/components/SessionDeviceCard.tsx` | Feature implementation: sessions | features/sessions | UI | Not started | — |
+| `app/src/features/sessions/components/deviceLabels.test.ts` | Automated tests for adjacent feature/component | features/sessions | util | Not started | — |
+| `app/src/features/sessions/components/deviceLabels.ts` | Feature implementation: sessions | features/sessions | UI | Not started | — |
+| `app/src/features/sessions/components/index.ts` | Feature implementation: sessions | features/sessions | UI | Not started | — |
+| `app/src/features/sessions/pages/SessionsPage.css` | Feature implementation: sessions | features/sessions | style | Not started | — |
+| `app/src/features/sessions/pages/SessionsPage.test.tsx` | Automated tests for adjacent feature/component | features/sessions | util | Not started | — |
+| `app/src/features/sessions/pages/SessionsPage.tsx` | Feature implementation: sessions | features/sessions | UI | Not started | — |
+| `app/src/features/staff-checkin/StaffCheckIn.css` | Feature implementation: staff-checkin | features/staff-checkin | style | Not started | — |
+| `app/src/features/staff-checkin/__tests__/CheckInLocationSettingsPage.test.tsx` | Automated tests for adjacent feature/component | features/staff-checkin | util | Not started | — |
+| `app/src/features/staff-checkin/__tests__/StaffCheckInPage.test.tsx` | Automated tests for adjacent feature/component | features/staff-checkin | util | Not started | — |
+| `app/src/features/staff-checkin/__tests__/StaffCheckInReviewPage.test.tsx` | Automated tests for adjacent feature/component | features/staff-checkin | util | Not started | — |
+| `app/src/features/staff-checkin/__tests__/mapProvider.test.ts` | Automated tests for adjacent feature/component | features/staff-checkin | util | Not started | — |
+| `app/src/features/staff-checkin/api/staffCheckInApi.ts` | Feature implementation: staff-checkin | features/staff-checkin | logic | Not started | — |
+| `app/src/features/staff-checkin/components/LocationMap.tsx` | Feature implementation: staff-checkin | features/staff-checkin | UI | Not started | — |
+| `app/src/features/staff-checkin/lib/checkInPresentation.ts` | Feature implementation: staff-checkin | features/staff-checkin | logic | Not started | — |
+| `app/src/features/staff-checkin/lib/deviceCapture.ts` | Feature implementation: staff-checkin | features/staff-checkin | logic | Not started | — |
+| `app/src/features/staff-checkin/lib/mapProvider.ts` | Feature implementation: staff-checkin | features/staff-checkin | logic | Not started | — |
+| `app/src/features/staff-checkin/pages/CheckInLocationSettingsPage.tsx` | Feature implementation: staff-checkin | features/staff-checkin | UI | Not started | — |
+| `app/src/features/staff-checkin/pages/StaffCheckInPage.tsx` | Feature implementation: staff-checkin | features/staff-checkin | UI | Not started | — |
+| `app/src/features/staff-checkin/pages/StaffCheckInReviewPage.tsx` | Feature implementation: staff-checkin | features/staff-checkin | UI | Not started | — |
+| `app/src/features/staff/pages/StaffAppraisalPage.tsx` | Feature implementation: staff | features/staff | UI | Not started | — |
+| `app/src/features/staff/pages/StaffAttendancePages.css` | Feature implementation: staff | features/staff | style | Not started | — |
+| `app/src/features/staff/pages/StaffAttendancePages.test.tsx` | Automated tests for adjacent feature/component | features/staff | util | Not started | — |
+| `app/src/features/staff/pages/StaffAttendancePages.tsx` | Feature implementation: staff | features/staff | UI | Not started | — |
+| `app/src/features/students/api/studentApi.ts` | Feature implementation: students | features/students | logic | Not started | — |
+| `app/src/features/students/components/AddStudentModal.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/students/components/GuardianManagerModal.test.tsx` | Automated tests for adjacent feature/component | features/students | util | Not started | — |
+| `app/src/features/students/components/GuardianManagerModal.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/students/components/StudentAcademicTabs.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/students/components/StudentFeesTab.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/students/components/StudentImportModal.test.tsx` | Automated tests for adjacent feature/component | features/students | util | Not started | — |
+| `app/src/features/students/components/StudentImportModal.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/students/components/StudentOverviewTab.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/students/components/StudentPicker.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/students/pages/StudentDirectoryPage.test.tsx` | Automated tests for adjacent feature/component | features/students | util | Not started | — |
+| `app/src/features/students/pages/StudentDirectoryPage.tsx` | Feature implementation: students | features/students | UI | Not started | — |
+| `app/src/features/support/SupportSessionBanner.test.tsx` | Automated tests for adjacent feature/component | features/support | util | Not started | — |
+| `app/src/features/support/SupportSessionBanner.tsx` | Feature implementation: support | features/support | UI | Not started | — |
+| `app/src/features/support/SupportSessionDashboard.tsx` | Feature implementation: support | features/support | UI | Not started | — |
+| `app/src/features/support/supportSessionKeys.ts` | Feature implementation: support | features/support | logic | Not started | — |
+| `app/src/features/support/useSupportSession.ts` | Feature implementation: support | features/support | logic | Not started | — |
+| `app/src/features/user-management/api/guardianService.ts` | Feature implementation: user-management | features/user-management | logic | Not started | — |
+| `app/src/features/user-management/api/studentOnboardingService.ts` | Feature implementation: user-management | features/user-management | logic | Not started | — |
+| `app/src/features/user-management/api/userManagementService.ts` | Feature implementation: user-management | features/user-management | logic | Not started | — |
+| `app/src/features/user-management/components/common/GuardianChildSwitcher.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/common/GuardianChildSwitcher.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/common/ScopeFields.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/common/ScopeFields.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/common/types.ts` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/details/GuardianManagementPanel.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/details/GuardianManagementPanel.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/details/StudentDocumentsPanel.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/details/StudentDocumentsPanel.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/details/StudentOnboardingSection.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/details/StudentSensitiveDetailsPanel.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/details/StudentStatusPanel.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/index.ts` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/BulkUploadModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/CreateStudentModal.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/users/CreateStudentModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/CreateTopUserModal.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/users/CreateTopUserModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/CreateUserCheckModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/CreateUserModal.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/users/CreateUserModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/CreatedCredentialsModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/StudentFamilyImportModal.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/users/UserLimitBanner.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/components/users/UserLimitBanner.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/pages/UserManagementPages.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
+| `app/src/features/user-management/pages/UserManagementPages.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/hooks/index.ts` | Shared/custom React hook | hooks/index.ts | logic | Not started | — |
+| `app/src/hooks/useClickOutside.ts` | Shared/custom React hook | hooks/useClickOutside.ts | logic | Not started | — |
+| `app/src/hooks/useDebounce.ts` | Shared/custom React hook | hooks/useDebounce.ts | logic | Not started | — |
+| `app/src/hooks/useDocumentTitle.ts` | Shared/custom React hook | hooks/useDocumentTitle.ts | logic | Not started | — |
+| `app/src/hooks/useFormErrors.ts` | Shared/custom React hook | hooks/useFormErrors.ts | logic | Not started | — |
+| `app/src/hooks/useUrlFilters.ts` | Shared/custom React hook | hooks/useUrlFilters.ts | logic | Not started | — |
+| `app/src/index.css` | Application styling | index.css | style | Not started | — |
+| `app/src/layout/AppLayout.test.tsx` | Automated tests for adjacent feature/component | layout/AppLayout.test.tsx | util | Not started | — |
+| `app/src/layout/AppLayout.tsx` | Application source/support file; exact responsibility to be established during full read | layout/AppLayout.tsx | UI | Not started | — |
+| `app/src/layout/AuthLayout.tsx` | Application source/support file; exact responsibility to be established during full read | layout/AuthLayout.tsx | UI | Not started | — |
+| `app/src/layout/NavSearch.tsx` | Application source/support file; exact responsibility to be established during full read | layout/NavSearch.tsx | UI | Not started | — |
+| `app/src/layout/navFeatures.ts` | Application source/support file; exact responsibility to be established during full read | layout/navFeatures.ts | logic | Not started | — |
+| `app/src/layout/navSearch.test.tsx` | Automated tests for adjacent feature/component | layout/navSearch.test.tsx | util | Not started | — |
+| `app/src/layout/navigationConfig.ts` | Routing and navigation | layout/navigationConfig.ts | logic | Not started | — |
+| `app/src/layout/usePinnedNav.ts` | Application source/support file; exact responsibility to be established during full read | layout/usePinnedNav.ts | logic | Not started | — |
+| `app/src/lib/tenantHost.test.ts` | Automated tests for adjacent feature/component | lib/tenantHost.test.ts | util | Not started | — |
+| `app/src/lib/tenantHost.ts` | Application source/support file; exact responsibility to be established during full read | lib/tenantHost.ts | logic | Not started | — |
+| `app/src/lib/theme.ts` | Application source/support file; exact responsibility to be established during full read | lib/theme.ts | logic | Not started | — |
+| `app/src/lib/trimInputs.test.tsx` | Automated tests for adjacent feature/component | lib/trimInputs.test.tsx | util | Not started | — |
+| `app/src/lib/trimInputs.ts` | Application source/support file; exact responsibility to be established during full read | lib/trimInputs.ts | logic | Not started | — |
+| `app/src/lib/utils.ts` | Application source/support file; exact responsibility to be established during full read | lib/utils.ts | logic | Not started | — |
+| `app/src/main.css` | Application styling | main.css | style | Not started | — |
+| `app/src/main.tsx` | Application source/support file; exact responsibility to be established during full read | main.tsx | UI | Not started | — |
+| `app/src/routes/ActionGate.test.tsx` | Automated tests for adjacent feature/component | routes/ActionGate.test.tsx | util | Not started | — |
+| `app/src/routes/ActionGate.tsx` | Routing and navigation | routes/ActionGate.tsx | UI | Not started | — |
+| `app/src/routes/PlatformConsoleRoute.test.tsx` | Automated tests for adjacent feature/component | routes/PlatformConsoleRoute.test.tsx | util | Not started | — |
+| `app/src/routes/PlatformConsoleRoute.tsx` | Routing and navigation | routes/PlatformConsoleRoute.tsx | UI | Not started | — |
+| `app/src/routes/PlatformOwnerRoute.test.tsx` | Automated tests for adjacent feature/component | routes/PlatformOwnerRoute.test.tsx | util | Not started | — |
+| `app/src/routes/PlatformOwnerRoute.tsx` | Routing and navigation | routes/PlatformOwnerRoute.tsx | UI | Not started | — |
+| `app/src/routes/PrivateRoute.tsx` | Routing and navigation | routes/PrivateRoute.tsx | UI | Not started | — |
+| `app/src/routes/PublicRoute.tsx` | Routing and navigation | routes/PublicRoute.tsx | UI | Not started | — |
+| `app/src/routes/RootEntry.test.tsx` | Automated tests for adjacent feature/component | routes/RootEntry.test.tsx | util | Not started | — |
+| `app/src/routes/RouteActionContracts.test.ts` | Automated tests for adjacent feature/component | routes/RouteActionContracts.test.ts | util | Not started | — |
+| `app/src/routes/RouteErrorBoundary.test.tsx` | Automated tests for adjacent feature/component | routes/RouteErrorBoundary.test.tsx | util | Not started | — |
+| `app/src/routes/RouteErrorBoundary.tsx` | Routing and navigation | routes/RouteErrorBoundary.tsx | UI | Not started | — |
+| `app/src/routes/RouteTitleListener.test.tsx` | Automated tests for adjacent feature/component | routes/RouteTitleListener.test.tsx | util | Not started | — |
+| `app/src/routes/RouteTitleListener.tsx` | Routing and navigation | routes/RouteTitleListener.tsx | UI | Not started | — |
+| `app/src/routes/Routes.tsx` | Routing and navigation | routes/Routes.tsx | UI | Not started | — |
+| `app/src/routes/StudentFeatureRoutes.tsx` | Routing and navigation | routes/StudentFeatureRoutes.tsx | UI | Not started | — |
+| `app/src/routes/TenantUserRoute.test.tsx` | Automated tests for adjacent feature/component | routes/TenantUserRoute.test.tsx | util | Not started | — |
+| `app/src/routes/TenantUserRoute.tsx` | Routing and navigation | routes/TenantUserRoute.tsx | UI | Not started | — |
+| `app/src/routes/tenantRouteActions.test.ts` | Automated tests for adjacent feature/component | routes/tenantRouteActions.test.ts | util | Not started | — |
+| `app/src/routes/tenantRouteActions.ts` | Routing and navigation | routes/tenantRouteActions.ts | logic | Not started | — |
+| `app/src/services/activeRoleRequired.test.ts` | Automated tests for adjacent feature/component | services/activeRoleRequired.test.ts | util | Not started | — |
+| `app/src/services/activeRoleRequired.ts` | API/service integration | services/activeRoleRequired.ts | logic | Not started | — |
+| `app/src/services/apiHelper.test.ts` | Automated tests for adjacent feature/component | services/apiHelper.test.ts | util | Not started | — |
+| `app/src/services/apiHelper.ts` | API/service integration | services/apiHelper.ts | logic | Not started | — |
+| `app/src/services/authManager.test.ts` | Automated tests for adjacent feature/component | services/authManager.test.ts | util | Not started | — |
+| `app/src/services/authManager.tsx` | API/service integration | services/authManager.tsx | UI | Not started | — |
+| `app/src/services/axios.ts` | API/service integration | services/axios.ts | logic | Not started | — |
+| `app/src/services/axiosInterceptor.ts` | API/service integration | services/axiosInterceptor.ts | logic | Not started | — |
+| `app/src/services/bootstrapAuth.tsx` | API/service integration | services/bootstrapAuth.tsx | UI | Not started | — |
+| `app/src/services/browserId.ts` | API/service integration | services/browserId.ts | logic | Not started | — |
+| `app/src/services/forceLogout.ts` | API/service integration | services/forceLogout.ts | logic | Not started | — |
+| `app/src/services/inactivityTracker.ts` | API/service integration | services/inactivityTracker.ts | logic | Not started | — |
+| `app/src/services/index.ts` | API/service integration | services/index.ts | logic | Not started | — |
+| `app/src/services/logoutNotice.ts` | API/service integration | services/logoutNotice.ts | logic | Not started | — |
+| `app/src/services/modules/authService.tsx` | API/service integration | services/modules | UI | Not started | — |
+| `app/src/services/modules/index.ts` | API/service integration | services/modules | logic | Not started | — |
+| `app/src/services/sessionCleanup.ts` | API/service integration | services/sessionCleanup.ts | logic | Not started | — |
+| `app/src/services/tokenStorage.ts` | API/service integration | services/tokenStorage.ts | logic | Not started | — |
+| `app/src/services/trialNotice.ts` | API/service integration | services/trialNotice.ts | logic | Not started | — |
+| `app/src/store/hooks.tsx` | Shared/custom React hook | store/hooks.tsx | UI | Not started | — |
+| `app/src/store/index.tsx` | Application source/support file; exact responsibility to be established during full read | store/index.tsx | UI | Not started | — |
+| `app/src/store/slices/authSlice.test.ts` | Automated tests for adjacent feature/component | store/slices | util | Not started | — |
+| `app/src/store/slices/authSlice.ts` | Application source/support file; exact responsibility to be established during full read | store/slices | logic | Not started | — |
+| `app/src/store/slices/index.ts` | Application source/support file; exact responsibility to be established during full read | store/slices | logic | Not started | — |
+| `app/src/store/slices/notificationsSlice.ts` | Application source/support file; exact responsibility to be established during full read | store/slices | logic | Not started | — |
+| `app/src/store/slices/platformPermissionsSlice.ts` | Application source/support file; exact responsibility to be established during full read | store/slices | logic | Not started | — |
+| `app/src/store/slices/tenantPermissionsSlice.test.ts` | Automated tests for adjacent feature/component | store/slices | util | Not started | — |
+| `app/src/store/slices/tenantPermissionsSlice.ts` | Application source/support file; exact responsibility to be established during full read | store/slices | logic | Not started | — |
+| `app/src/test/setup.tsx` | Application source/support file; exact responsibility to be established during full read | test/setup.tsx | util | Not started | — |
+| `app/src/utils/dateUtils.test.ts` | Automated tests for adjacent feature/component | utils/dateUtils.test.ts | util | Not started | — |
+| `app/src/utils/dateUtils.ts` | Application source/support file; exact responsibility to be established during full read | utils/dateUtils.ts | logic | Not started | — |
+| `app/src/utils/formErrorMapping.ts` | Application source/support file; exact responsibility to be established during full read | utils/formErrorMapping.ts | logic | Not started | — |
+| `app/src/utils/greeting.ts` | Application source/support file; exact responsibility to be established during full read | utils/greeting.ts | logic | Not started | — |
+| `app/src/utils/greeting.tsx` | Application source/support file; exact responsibility to be established during full read | utils/greeting.tsx | UI | Not started | — |
+| `app/src/utils/index.ts` | Application source/support file; exact responsibility to be established during full read | utils/index.ts | logic | Not started | — |
+| `app/tailwind.config.ts` | Build, tooling or package configuration | app-root | logic | Not started | — |
+| `app/tsconfig.app.json` | Build, tooling or package configuration | app-root | config | Not started | — |
+| `app/tsconfig.json` | Build, tooling or package configuration | app-root | config | Not started | — |
+| `app/tsconfig.node.json` | Build, tooling or package configuration | app-root | config | Not started | — |
+| `app/vite.config.ts` | Build, tooling or package configuration | app-root | logic | Not started | — |
+| `app/vite.tunnel.config.ts` | Build, tooling or package configuration | app-root | logic | Not started | — |
+| `app/vitest.config.ts` | Build, tooling or package configuration | app-root | util | Not started | — |
