@@ -2292,6 +2292,32 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+## 34. Cross-layer API authorization observations (not counted as frontend findings)
+
+The following issues were discovered while validating frontend action boundaries against backend controllers. They are included because the frontend's security posture cannot be assessed independently of the API, but they are **not counted** in the 36 frontend findings.
+
+### API-SEC-001 — Tenant-specific platform report endpoint uses only PLATFORM_REPORTS_VIEW
+
+- **Severity:** High (cross-tenant data confidentiality; backend finding)
+- **File:** `api/src/main/java/com/edu360/api/platformops/report/PlatformReportController.java`
+- **Evidence:** `GET /v1/platform/tenants/{tenantId}/reports` calls only `permissionService.authorize(principal, "PLATFORM_REPORTS_VIEW")`. It then loads invoice rows and support tickets for the supplied `tenantId` and returns tenant-specific invoice count, billed amount and ticket count. It does not check that the caller is entitled to tenant-specific reporting for that tenant, that a support grant is active, or that the caller is the tenant's own authorized administrator.
+- **Specification conflict:** The V4.0 Action Register defines `PLATFORM_REPORTS_VIEW` as platform-level data only, never tenant data. Support Manager's only permitted tenant-data access is ticket-bound, read-only, time-limited and logged. The same generic action is not sufficient authorization for arbitrary tenant-specific reports.
+- **Impact:** Any platform principal with `PLATFORM_REPORTS_VIEW` can request a report for an arbitrary tenant ID and receive that tenant's invoice totals and ticket count. This is a backend authorization gap, not a frontend-only issue. The reviewed frontend ReportsView does not appear to call this tenant-specific endpoint, so direct reachability from the current UI was not established.
+- **Required remediation:** Remove this endpoint if unused, or require a distinct tenant-scoped report action and verify the target tenant scope. For support operators, require an active, unexpired, non-withdrawn ticket grant and log every view. Add role × tenant authorization tests for Product Owner, Platform Admin, Billing Manager, Support Manager and tenant-scoped principals.
+- **Test coverage note:** No `PlatformReportControllerTest` file was present in the recursive repository tree at this branch snapshot.
+
+### API-SEC-002 — Platform tenant list endpoint authorizes SUPPORT_TICKET_MANAGE outside the V4.0 action trace
+
+- **Severity:** Low (role/action scope discrepancy; tenant list response contains operational metadata only)
+- **File:** `api/src/main/java/com/edu360/api/platformops/PlatformTenantController.java`
+- **Evidence:** `GET /v1/platform/tenants` authorizes `SUPPORT_TICKET_MANAGE` in addition to tenant lifecycle and invoice actions. The current `TenantManagementService.listTenants` mapper sets first-admin email/mobile/national-ID-last-four to null, but returns tenant name/type, plan, status, isolation, subdomain, region, limits and timestamps.
+- **Specification conflict:** The V4.0 Action Register's endpoint-to-action trace does not list `SUPPORT_TICKET_MANAGE` as an actor for `GET /v1/platform/tenants`; it also limits Support Manager's tenant data visibility to the ticket-bound support-access workflow.
+- **Impact:** Support Manager can retrieve the tenant directory without an active ticket grant. The current response is operational metadata, not first-admin PII, so no personal-data exposure is established. Confirm whether this minimal directory is an intentional support-triage exception; if so, document and narrow the response to ticket-relevant fields.
+- **Required remediation:** Align the controller action list with the approved V4.0 actor set or formally approve a minimal ticket-triage directory exception. Add a role/action test proving the intended behavior.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 36 provisional findings (two High, twenty-one Medium, thirteen Low). No application code changed.  
-**Next review slice:** Continue platform/campus component families, then conduct responsive, accessibility and UI consistency checks.
+**Current audit state:** Ongoing; 36 provisional frontend findings (two High, twenty-one Medium, thirteen Low) plus two cross-layer API observations (one High, one Low). No application code changed.
