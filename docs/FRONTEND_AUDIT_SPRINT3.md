@@ -467,6 +467,36 @@ No additional confirmed severity-ranked defect is assigned from this service inv
 - [ ] Verify server-side upload validation/scanning and tenant authorization against the API contract.
 - [ ] Continue screen-by-screen UI/UX and accessibility checks, then reconcile every remaining frontend file.
 
+
+
+### FE-UX-004 — Bulk user template downloads do not revoke their object URLs
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/user-management/components/users/BulkUploadModal.tsx`
+- **Evidence:** Lines 53–61 create a Blob URL for the downloaded CSV template, click an anchor, and remove the anchor, but never call `URL.revokeObjectURL`. The sign-in-sheet download path in the same file (lines 135–144) does schedule URL revocation after download, demonstrating the intended lifecycle pattern.
+- **Impact:** Repeated template downloads retain Blob URL references for the lifetime of the document, potentially retaining memory unnecessarily. The impact is limited but avoidable.
+- **Recommended remediation:** Revoke the template Blob URL after the browser has had time to start the download, using a shared tested download helper; ensure cleanup also occurs on error.
+- **Verification required:** Unit test that confirms revocation is scheduled after template download and that sign-in sheet downloads retain their existing delayed cleanup.
+
+### Bulk-user import workflow observations
+
+- `BulkUploadModal.tsx` uses the shared `FileDrop` with a 10 MiB default cap and CSV accept hint. Its file reader has no explicit error handler or abort-on-unmount path.
+- Template download creates a Blob URL without revocation (FE-UX-004); the confidential sign-in-sheet path revokes its URL after one second.
+- Sign-in-sheet UI clearly warns that the PDF contains temporary passwords, is available once, expires after ten minutes, and must only be handed to the named person. The flow prefers Web Share where supported and falls back to a download if sharing is cancelled.
+- Import prevalidation and row-level error retrieval are server-backed. The UI requires explicit user action to start import and distinguishes clean-only from good-rows-only modes.
+- The cancel button is disabled while validation/import is active, but modal-level Escape/backdrop close behavior should be checked against the shared Modal component to ensure the operation cannot be visually dismissed while still mutating data.
+
+### Finding count reconciliation (rolling)
+
+As of this update, the report contains **8 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004 (3)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004 (3)
+
+This is a working count, not a final risk rating. Severity may change as more context and backend/API contracts are reviewed.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; six findings recorded (three High/Medium/Low? Severity totals are to be reconciled before final report). No application code changed.  
-**Next review slice:** Review bulk-user import and staff/student document handling in full, then proceed through remaining frontend page modules.
+**Current audit state:** Ongoing; eight provisional findings (two High, three Medium, three Low). No application code changed.  
+**Next review slice:** Continue upload/download edge cases, inspect full modal lifecycle and print rendering, then proceed through page and hook inventories.
