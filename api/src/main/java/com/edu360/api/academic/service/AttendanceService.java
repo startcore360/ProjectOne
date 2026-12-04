@@ -17,16 +17,30 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
   authorize(tenant,actor,notHeld?"ATTENDANCE_NOT_HELD":"ATTENDANCE_MARK",institution,dept);
   Short year=jdbc.queryForObject("SELECT academic_year FROM app.academic_session WHERE tenant_id=? AND academic_session_id=?",Short.class,tenant,session);
+  // A draft left by an earlier try (session saved, entries not yet) is continued, not duplicated.
+  List<UUID> draft=jdbc.queryForList("""
+   SELECT attendance_session_id FROM app.attendance_session
+    WHERE tenant_id=? AND institution_id=? AND submitted_at IS NULL AND attendance_date=? AND session_kind=? AND marked_by_user_id=?
+      AND section_id IS NOT DISTINCT FROM ? AND subject_group_id IS NOT DISTINCT FROM ? AND timetable_slot_id IS NOT DISTINCT FROM ?
+   """,UUID.class,tenant,institution,date,kind,actor.userAccountId(),section,group,slot);
+  if(!draft.isEmpty()){
+   UUID existing=draft.get(0);
+   jdbc.update("UPDATE app.attendance_session SET held_status=?,updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND attendance_session_id=? AND held_status<>?",
+    notHeld?"NOT_HELD":"HELD",actor.userAccountId(),tenant,existing,notHeld?"NOT_HELD":"HELD");
+   return jdbc.queryForMap("SELECT attendance_session_id,institution_id,section_id,subject_group_id,session_kind,attendance_date,academic_year,held_status,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,existing);
+  }
   UUID id=UUID.randomUUID();
   jdbc.update("""
    INSERT INTO app.attendance_session(tenant_id,attendance_session_id,institution_id,section_id,subject_group_id,timetable_slot_id,
     subject_allocation_id,session_kind,attendance_date,academic_year,held_status,marked_by_user_id,marked_as,sync_source,created_by,updated_by)
    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'ONLINE',?,?)
-   """,tenant,id,institution,section,group,slot,allocation,kind,date,year,notHeld?"NOT_HELD":"HELD",actor.userAccountId(),"ASSIGNED",actor.userAccountId(),actor.userAccountId());
+   """,tenant,id,institution,section,group,slot,allocation,kind,date,year,notHeld?"NOT_HELD":"HELD",actor.userAccountId(),markedAs(tenant,actor),actor.userAccountId(),actor.userAccountId());
   if(entries!=null)for(AttendanceItem item:entries)jdbc.update("""
    INSERT INTO app.attendance_entry(tenant_id,attendance_entry_id,institution_id,attendance_session_id,enrollment_id,academic_year,
     status,recorded_via,recorded_by_user_id,created_by,updated_by) VALUES (?,?,?,?,?,?,?,'MANUAL',?,?,?)
    """,tenant,UUID.randomUUID(),institution,id,item.enrollmentId(),year,notHeld?"NOT_HELD":item.status(),actor.userAccountId(),actor.userAccountId(),actor.userAccountId());
+  // One-shot callers that send the entries with the session get a submitted register, as before.
+  if(entries!=null&&!entries.isEmpty())jdbc.update("UPDATE app.attendance_session SET submitted_at=now(),updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND attendance_session_id=? AND submitted_at IS NULL",actor.userAccountId(),tenant,id);
   if(!notHeld&&entries!=null&&!entries.isEmpty())messagePort.attendanceRecorded(tenant,institution,id,entries.stream().map(AttendanceItem::enrollmentId).filter(java.util.Objects::nonNull).distinct().toList());
   return jdbc.queryForMap("SELECT attendance_session_id,institution_id,section_id,subject_group_id,session_kind,attendance_date,academic_year,held_status,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,id);
  }
@@ -234,6 +248,14 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
  private UUID departmentForEnrollment(UUID tenant,UUID institution,UUID enrollment){
   UUID section=jdbc.query("SELECT section_id FROM app.student_enrollment WHERE tenant_id=? AND institution_id=? AND enrollment_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,enrollment);
   return section==null?null:departmentForSection(tenant,institution,section);
+ }
+ /** An owner post who stepped in (with a recorded reason, under 30 minutes) marks as STEP_IN; everyone else as ASSIGNED. */
+ private String markedAs(UUID tenant,TenantPrincipal actor){
+  Integer open=jdbc.queryForObject("""
+   SELECT count(*) FROM app.tenant_step_in WHERE tenant_id=? AND actor_user_id=? AND action_code='ATTENDANCE_MARK'
+    AND started_at<=now() AND expires_at>now()
+   """,Integer.class,tenant,actor.userAccountId());
+  return open!=null&&open>0?"STEP_IN":"ASSIGNED";
  }
  private void authorize(UUID tenant,TenantPrincipal actor,String action,UUID institution,UUID department){
   RbacPrincipal principal=new RbacPrincipal(tenant,actor.userAccountId());

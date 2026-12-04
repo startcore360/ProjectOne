@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { useAppSelector } from "../../../store/hooks";
 
 type Assignment = { assignment_id: string; title: string; max_marks: number; due_at: string; status: string; section_id: string };
@@ -9,6 +11,14 @@ export default function AssignmentManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [rows, setRows] = useState<Assignment[]>([]);
   const [institutionId, setInstitutionId] = useState("");
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const schoolTenant = useAppSelector((state) => state.auth.user?.tenantId);
+  useEffect(() => {
+    if (!schoolTenant) return;
+    let active = true;
+    institutionService.listInstitutions(schoolTenant).then((response) => { if (active) setInstitutions(response.items ?? []); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [schoolTenant]);
   const [sectionId, setSectionId] = useState("");
   const [courseOfferingId, setCourseOfferingId] = useState("");
   const [title, setTitle] = useState("");
@@ -46,10 +56,10 @@ export default function AssignmentManagementPage() {
     } finally { setBusy(false); }
   }
 
-  return <main className="page-container">
+  return <main className="app-page">
     <header><h1>Assignments &amp; Homework</h1><p>Create assignments and homework for your classes, keep track of due dates, and review what students have submitted.</p></header>
     <form onSubmit={create} className="form-grid">
-      <label>Institution ID<input required value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} /></label>
+      <InstitutionPicker id="academic-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
       <label>Section ID<input required value={sectionId} onChange={(e) => setSectionId(e.target.value)} /></label>
       <label>Course offering ID<input required value={courseOfferingId} onChange={(e) => setCourseOfferingId(e.target.value)} /></label>
       <label>Assignment title<input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></label>

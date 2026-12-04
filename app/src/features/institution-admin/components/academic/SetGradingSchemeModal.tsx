@@ -41,7 +41,8 @@ export function SetGradingSchemeModal({
       isOpen={isOpen}
       onClose={handleClose}
       kicker="ACADEMIC GOVERNANCE"
-      title="Set Grading Scheme"
+      title="Set the grading scheme"
+      description="Choose how marks turn into grades for this institution."
       titleId="scheme-modal-title"
       size="sm"
     >

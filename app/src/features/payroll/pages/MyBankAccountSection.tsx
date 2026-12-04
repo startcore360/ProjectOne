@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, DateField, EmptyState, ErrorState, Notice, Panel, SkeletonPage, StatusBadge, TextField } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type OwnBankAccount } from "../api/payrollService";
+import { isNoStaffProfileError } from "../../../components/feedback/noStaffProfile";
 
 type Props = { tenantId: string };
 
@@ -10,6 +11,7 @@ export default function MyBankAccountSection({ tenantId }: Props) {
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
+  const [noStaffProfile,setNoStaffProfile]=useState(false);
   const [message,setMessage]=useState("");
   const [selectedInstitution,setSelectedInstitution]=useState("");
   const [draft,setDraft]=useState({accountHolderName:"",bankName:"",accountNumber:"",ifscCode:"",effectiveFrom:new Date().toISOString().slice(0,10)});
@@ -20,7 +22,7 @@ export default function MyBankAccountSection({ tenantId }: Props) {
       const result=await payrollService.myBankAccounts(tenantId);
       setRows(result);
       setSelectedInstitution((current)=>current || result[0]?.institutionId || "");
-    } catch(err) { setError(getApiErrorMessage(err)); }
+    } catch(err) { if(isNoStaffProfileError(err)) setNoStaffProfile(true); else setError(getApiErrorMessage(err)); }
     finally { setLoading(false); }
   },[tenantId]);
 
@@ -40,6 +42,9 @@ export default function MyBankAccountSection({ tenantId }: Props) {
   };
 
   if(loading && rows.length===0)return <Panel title="My bank account"><SkeletonPage title="Loading your bank account" tableRows={2}/></Panel>;
+
+  // The payslip page already explains that no staff profile is linked.
+  if(noStaffProfile)return null;
 
   return <Panel title="My bank account" description="Your payout details are private. Every time the full account number is shown, the access is recorded. Changes need institution approval.">
     {error&&<ErrorState title="Bank details could not be loaded or saved" message={error} action={<Button variant="secondary" onClick={()=>void load()}>Try again</Button>}/>}

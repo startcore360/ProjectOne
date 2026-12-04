@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { SelectField } from "../../../design-system/components";
-import { Icon } from "../../../components/ui/Icon";
 import type { InstitutionItem } from "../api/institutionService";
 
 export interface InstitutionPickerProps {
@@ -26,7 +25,7 @@ const KIND_LABEL: Record<string, string> = { SCHOOL: "School", COLLEGE: "College
  * Pick the institution a page works on, by NAME, never by typing its internal ID.
  *
  * A standalone school or college has exactly one institution, so asking "which institution?" is just
- * noise: with one choice this shows a quiet "Institution: My school" line and selects it for the page.
+ * noise: with one choice this selects it for the page and shows nothing on screen.
  * With several (a university group) it is a normal dropdown of names. Pages keep their own
  * institutionId state; this component only chooses it.
  */
@@ -49,16 +48,8 @@ export function InstitutionPicker({
     if (only && value !== only.institutionId) onChange(only.institutionId);
   }, [only, value, onChange]);
 
-  if (only) {
-    return (
-      <div className="app-context-note" role="note">
-        <Icon name="building" size={16} />
-        <span>
-          {label}: <strong>{only.institutionName}</strong>
-        </span>
-      </div>
-    );
-  }
+  // One school or college: nothing to choose or show. Screen readers still hear which one is in use.
+  if (only) return <span className="sr-only">{label}: <strong>{only.institutionName}</strong></span>;
 
   return (
     <SelectField

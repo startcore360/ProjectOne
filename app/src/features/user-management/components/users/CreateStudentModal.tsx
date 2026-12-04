@@ -202,7 +202,7 @@ export function CreateStudentModal({ tenantId, isOpen, onClose, onCreated }: Cre
             setFieldError={setFieldError}
             clearFieldError={clearFieldError}
           />
-          <SelectField
+          <SelectField autoSingle
             id="student-institution"
             label="Institution"
             required

@@ -50,6 +50,8 @@ public class UserPasswordResetUnlockController {
     private final AuditLogService auditLogService;
     @Autowired(required = false)
     private RateLimitService rateLimits;
+    @Autowired(required = false)
+    private com.edu360.api.auth.TemporaryPasswordVault temporaryPasswordVault;
     private final UserGovernanceGuard userGovernanceGuard;
 
     /** B3 / I-05 (R2-35): restarts the 7-day window of a student's printed password on reset. */
@@ -101,6 +103,9 @@ public class UserPasswordResetUnlockController {
         keycloakAdminClient.logoutUser(tenant.getKeycloakRealm(), keycloakUserId);
         if (printedPasswordPolicy != null) {
             printedPasswordPolicy.markIssued(tenantId, userId);
+        }
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(tenantId, userId, principal.userAccountId(), temporaryPassword);
         }
 
         auditLogService.record(

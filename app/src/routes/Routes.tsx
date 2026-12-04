@@ -57,6 +57,7 @@ const StaffRecordsPage = lazy(() => import("../features/institution-admin/pages/
 const PayrollPage = lazy(() => import("../features/payroll/pages/PayrollPage"));
 const MyPayslipsPage = lazy(() => import("../features/payroll/pages/MyPayslipsPage"));
 const StaffPeopleReadinessPage = lazy(() => import("../features/institution-admin/pages/StaffPeopleReadinessPage"));
+const LeavePolicyEntryPage = lazy(() => import("../features/institution-admin/pages/LeavePolicyEntryPage"));
 const StaffLeavePolicyPage = lazy(() => import("../features/institution-admin/pages/StaffLeavePolicyPage"));
 const StaffLeaveCalendarPage = lazy(() => import("../features/institution-admin/pages/StaffLeaveCalendarPage"));
 const StaffAppraisalPage = lazy(() => import("../features/staff/pages/StaffAppraisalPage"));
@@ -79,6 +80,7 @@ const ReleasesPage = lazy(() => import("../features/platform/components/release/
 const ReportsPage = lazy(() => import("../features/platform/components/reports/ReportsView").then((m) => ({ default: m.ReportsPage })));
 const SecurityPolicyPage = lazy(() => import("../features/platform/components/security/SecurityPolicyView").then((m) => ({ default: m.SecurityPolicyPage })));
 const TicketsPage = lazy(() => import("../features/platform/components/support/TicketsView").then((m) => ({ default: m.TicketsPage })));
+const PlatformUserDetailPage = lazy(() => import("../features/platform/pages/PlatformDetailPages").then((m) => ({ default: m.PlatformUserDetailPage })));
 const PlatformUsersPage = lazy(() => import("../features/platform/components/users/PlatformUsersView").then((m) => ({ default: m.PlatformUsersPage })));
 const PlatformRolesPage = lazy(() => import("../features/platform/components/roles/RolesView").then((m) => ({ default: m.PlatformRolesPage })));
 const PlatformRoleTemplatesPage = lazy(() => import("../features/platform/components/roles/TemplatesView").then((m) => ({ default: m.PlatformRoleTemplatesPage })));
@@ -232,6 +234,7 @@ export default function AppRoutes() {
               <Route path="/school/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
               <Route path="/college/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/leave-calendar" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffLeaveCalendarPage /></ActionGate>} />
+              <Route path="/university/setup/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><LeavePolicyEntryPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><StaffLeavePolicyPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/people-readiness" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffPeopleReadinessPage /></ActionGate>} />
               <Route path="/university/institutions/:institutionId/appraisals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffAppraisalPage /></ActionGate>} />
@@ -289,12 +292,14 @@ export default function AppRoutes() {
               <Route path="/platform" element={<PlatformOverviewPage />} />
               <Route element={<PlatformPageGate anyOf={PLATFORM_PAGE_ACTIONS.tenants} />}>
                 <Route path="/platform/tenants" element={<TenantsPage />} />
+                <Route path="/platform/tenants/:tenantId" element={<TenantsPage />} />
               </Route>
               <Route element={<PlatformPageGate anyOf={PLATFORM_PAGE_ACTIONS.plans} />}>
                 <Route path="/platform/plans" element={<PlansPage />} />
               </Route>
               <Route element={<PlatformPageGate anyOf={PLATFORM_PAGE_ACTIONS.invoices} />}>
                 <Route path="/platform/invoices" element={<InvoicesPage />} />
+                <Route path="/platform/invoices/:invoiceId" element={<InvoicesPage />} />
               </Route>
               <Route element={<PlatformPageGate anyOf={PLATFORM_PAGE_ACTIONS.releases} />}>
                 <Route path="/platform/releases" element={<ReleasesPage />} />
@@ -307,9 +312,11 @@ export default function AppRoutes() {
               </Route>
               <Route element={<PlatformPageGate anyOf={PLATFORM_PAGE_ACTIONS.tickets} />}>
                 <Route path="/platform/tickets" element={<TicketsPage />} />
+                <Route path="/platform/tickets/:ticketId" element={<TicketsPage />} />
               </Route>
               <Route element={<PlatformPageGate anyOf={PLATFORM_PAGE_ACTIONS.staff} />}>
                 <Route path="/platform/users" element={<PlatformUsersPage />} />
+                <Route path="/platform/users/:userId" element={<PlatformUserDetailPage />} />
                 <Route path="/platform/roles" element={<PlatformRolesPage />} />
                 <Route path="/platform/role-templates" element={<PlatformRoleTemplatesPage />} />
               </Route>

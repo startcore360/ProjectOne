@@ -184,7 +184,7 @@ describe("Institution setup action screens", () => {
 
   it("uses scoped section and person pickers for CLASS_TEACHER_ASSIGN", () => {
     renderWithTenant(<ClassTeacherAssignmentPage />, TENANT_ID, "SCHOOL_ADMIN");
-    expect(screen.getByText(/This assigns a section, not a class/i)).toBeInTheDocument();
+    expect(screen.queryByText(/CLASS_TEACHER_ASSIGN|OD-24/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Section/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/New Class Teacher/i)).toBeInTheDocument();
   });
@@ -449,9 +449,9 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "COLLEGE_ADMIN");
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
-    fireEvent.click(await screen.findByRole("tab", { name: "Programmes" }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Programmes/ }));
     await screen.findByRole("link", { name: "B.Tech" });
-    fireEvent.click(screen.getByRole("tab", { name: "Curriculum" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Curriculum/ }));
 
     fireEvent.change(document.getElementById("curriculum-program") as HTMLSelectElement, { target: { value: programId } });
     fireEvent.click(screen.getByRole("button", { name: /load curriculum history/i }));
@@ -504,9 +504,9 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicStructurePage />);
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
-    fireEvent.click(await screen.findByRole("tab", { name: "Programmes" }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Programmes/ }));
     await screen.findByRole("link", { name: "B.Tech" });
-    fireEvent.click(screen.getByRole("tab", { name: "Years & semesters" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Years & semesters/ }));
 
     fireEvent.change(screen.getAllByLabelText("Program")[1], { target: { value: programId } });
     fireEvent.click(screen.getByRole("button", { name: /load program years/i }));
@@ -543,13 +543,38 @@ describe("Institution setup action screens", () => {
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
 
     expect((await screen.findAllByText("Grade 8")).length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("tab", { name: "Sections" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Sections/ }));
     expect(screen.getByRole("link", { name: "Section A" })).toBeInTheDocument();
     expect(screen.getByText("School classes")).toBeInTheDocument();
     expect(screen.queryByText("Academic Departments")).not.toBeInTheDocument();
     expect(screen.queryByText("Degree Programs")).not.toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/institutions/${institutionId}/classes`);
     expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/institutions/${institutionId}/sections`);
+  });
+
+  it("makes the subject short code from the name, so the admin does not have to invent one", async () => {
+    const institutionId = "55555555-5555-5555-5555-555555555555";
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url.endsWith("/subjects")) return Promise.resolve({ data: [
+        { subjectId: "s1", subjectCode: "SS", subjectName: "Sports Science", status: "ACTIVE" },
+      ] });
+      return Promise.resolve({ data: [] });
+    });
+    renderWithTenant(<AcademicStructurePage />, TENANT_ID, "SCHOOL_ADMIN");
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
+    fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Subjects/ }));
+    const name = screen.getByLabelText(/Subject name/);
+    const code = screen.getByLabelText(/Short code/) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "Mathematics" } });
+    expect(code.value).toBe("MATH");
+    // "Social Science" would also be SS, which is taken, so a number is added.
+    fireEvent.change(name, { target: { value: "Social Science" } });
+    expect(code.value).toBe("SS2");
+    // Once the admin types their own code it is left alone.
+    fireEvent.change(code, { target: { value: "SOC" } });
+    fireEvent.change(name, { target: { value: "Social Studies" } });
+    expect(code.value).toBe("SOC");
   });
 
   it("creates a school section with its class and academic session IDs", async () => {
@@ -573,7 +598,7 @@ describe("Institution setup action screens", () => {
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findAllByText("Grade 8");
-    fireEvent.click(screen.getByRole("tab", { name: "Sections" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Sections/ }));
 
     fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#school-section-name" }), { target: { value: "B" } });
     fireEvent.change(screen.getByLabelText(/Section capacity/i), { target: { value: "45" } });
@@ -659,7 +684,7 @@ describe("Institution setup action screens", () => {
     });
 
     renderWithTenant(<CalendarEventsPage />);
-    fireEvent.click(screen.getByRole("button", { name: /load sessions/i }));
+    fireEvent.click(screen.getByRole("button", { name: /refresh years/i }));
 
     await waitFor(() => {
       expect(screen.getByText("2026-27")).toBeInTheDocument();
@@ -668,8 +693,8 @@ describe("Institution setup action screens", () => {
   });
 
   it("loads and displays master calendar events on CalendarEventsPage", async () => {
-    (api.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      data: [
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => ({
+      data: !url.includes("calendar") ? [] : [
         {
           academicCalendarEventId: "99999999-8888-7777-6666-555555555555",
           tenantId: TENANT_ID,
@@ -683,10 +708,10 @@ describe("Institution setup action screens", () => {
           rowVersion: 1,
         },
       ],
-    });
+    }));
 
     renderWithTenant(<CalendarEventsPage />);
-    fireEvent.click(screen.getByRole("button", { name: /load master calendar/i }));
+    fireEvent.click(screen.getByRole("button", { name: /refresh events/i }));
 
     await waitFor(() => {
       expect(screen.getByText("Odd Semester 2026")).toBeInTheDocument();
@@ -1152,7 +1177,7 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicStructurePage />);
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
-    fireEvent.click(await screen.findByRole("tab", { name: "Programmes" }));
+    fireEvent.click(await screen.findByRole("tab", { name: /^Programmes/ }));
     await screen.findByRole("link", { name: "B.Tech" });
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.change(screen.getByLabelText(/Program name/i, { selector: "#edit-program-name" }), { target: { value: "B.Tech Computer Science" } });
@@ -1209,7 +1234,7 @@ describe("Institution setup action screens", () => {
     fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findByText("Section A");
-    fireEvent.click(screen.getByRole("tab", { name: "Sections" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Sections/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#edit-section-name" }), { target: { value: "B" } });
     fireEvent.change(screen.getByLabelText(/Section capacity/i, { selector: "#edit-section-capacity" }), { target: { value: "72" } });

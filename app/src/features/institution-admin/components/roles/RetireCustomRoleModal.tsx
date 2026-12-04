@@ -44,6 +44,7 @@ export function RetireCustomRoleModal({
       onClose={onClose}
       kicker="RETIRE ROLE · Rule 17"
       title={`Retire ${role.roleName}?`}
+      description="Nobody new can be given this role. People who already hold it keep their history."
       titleId="retire-role-modal-title"
       size="sm"
     >

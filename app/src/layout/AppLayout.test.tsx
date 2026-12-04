@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -132,7 +132,7 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     renderLayout(UNIVERSITY_ADMIN);
     const nav = sidebar();
 
-    for (const heading of ["People", "Academics", "Fees & documents", "Communication", "Setup", "Governance", "Help & compliance", "My space"]) {
+    for (const heading of ["People", "Classes & teaching", "Exams & results", "Money", "Documents", "Communication", "Campus", "Setup", "Governance", "Reports & help", "My space"]) {
       expect(within(nav).getByRole("button", { name: heading })).toBeInTheDocument();
     }
 
@@ -148,7 +148,7 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     expect(termLockLink.querySelector('svg[data-icon="lock"]')).toBeInTheDocument();
 
     // Data protection keeps the key icon (not lock, not shield).
-    fireEvent.click(within(nav).getByRole("button", { name: "Help & compliance" }));
+    fireEvent.click(within(nav).getByRole("button", { name: "Reports & help" }));
     const dataProtectionLink = within(nav).getByRole("link", { name: /Data protection/i });
     expect(dataProtectionLink.querySelector('svg[data-icon="key"]')).toBeInTheDocument();
     expect(dataProtectionLink.querySelector('svg[data-icon="lock"]')).toBeNull();
@@ -176,7 +176,9 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     mockCanTenantAny.mockReturnValue(true);
     const school = renderLayout({ ...UNIVERSITY_ADMIN, roleCode: "SCHOOL_ADMIN", roleName: "School Admin" });
     expect(within(sidebar()).getByRole("link", { name: /Classes & structure/i })).toBeInTheDocument();
-    expect(within(sidebar()).queryByRole("link", { name: /^Institutions/i })).not.toBeInTheDocument();
+    // A standalone school still needs its institution page (for example to name the Principal's leave approver).
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Setup" }));
+    expect(within(sidebar()).getByRole("link", { name: /^Institution$/i })).toBeInTheDocument();
     school.unmount();
 
     renderLayout({ ...UNIVERSITY_ADMIN, roleCode: "COLLEGE_ADMIN", roleName: "College Admin" });
@@ -201,6 +203,30 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     localStorage.setItem("edu360-nav-closed-groups-v2", JSON.stringify(["Setup"]));
     renderLayout(UNIVERSITY_ADMIN, "/university/setup/term-lock");
     expect(within(sidebar()).getByRole("link", { name: /Term lock/i })).toBeInTheDocument();
+  });
+
+  it("scrolls a searched destination into view inside the sidebar", async () => {
+    mockCanTenantAny.mockReturnValue(true);
+    renderLayout(UNIVERSITY_ADMIN);
+    const nav = sidebar();
+    Object.defineProperty(nav, "clientHeight", { configurable: true, value: 120 });
+    Object.defineProperty(nav, "scrollHeight", { configurable: true, value: 600 });
+    vi.spyOn(nav, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 10, top: 10, right: 220, bottom: 130, left: 0, width: 220, height: 120, toJSON: () => ({}),
+    });
+    const scrollTo = vi.fn();
+    Object.defineProperty(nav, "scrollTo", { configurable: true, value: scrollTo });
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Term lock" } });
+    fireEvent.click(within(screen.getByRole("listbox")).getAllByRole("option")[0]);
+    const activeLink = await within(nav).findByRole("link", { name: /Term lock/i });
+    vi.spyOn(activeLink, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 160, top: 160, right: 200, bottom: 204, left: 0, width: 200, height: 44, toJSON: () => ({}),
+    });
+
+    await waitFor(() => {
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "instant", top: expect.any(Number) }));
+    });
   });
 
   it("does not expose Role Preview to support sessions", () => {

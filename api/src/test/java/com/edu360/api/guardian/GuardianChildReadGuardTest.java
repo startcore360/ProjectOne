@@ -50,7 +50,8 @@ class GuardianChildReadGuardTest {
                 students,
                 mock(InstitutionRepository.class),
                 mock(ApprovalInboxService.class),
-                mock(UserAccountRepository.class));
+                mock(UserAccountRepository.class),
+                mock(com.edu360.api.identity.UserAccountService.class));
         guardian = new TenantPrincipal(tenantId, guardianUserId, UserType.GUARDIAN, "Guardian", false);
     }
 

@@ -147,7 +147,6 @@ export function AddStudentModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      kicker="STUDENTS"
       title="Add a student"
       description="Add one student and, if you like, their guardian. Use this for a student a file missed."
       size="lg"
@@ -173,17 +172,22 @@ export function AddStudentModal({
                 <option value="">{loadingSetup ? "Loading…" : "Choose a class and section"}</option>
                 {choices.map((item) => <option key={item.section.sectionId} value={item.section.sectionId}>{item.label}</option>)}
               </SelectField>
+            </>
+          )}
+        </div>
+        {institutionId && choices.length > 0 && (
+          <>
+            <details className="app-more-fields">
+              <summary>More student details (optional)</summary>
+              <div className="app-form-grid">
               <TextField id="add-student-dob" label="Date of birth" type="date" value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} />
               <TextField id="add-student-admission-date" label="Admission date" type="date" value={form.admissionDate} onChange={(e) => set("admissionDate", e.target.value)}
                 hint="Leave empty to use the first day of the academic year." />
               <TextField id="add-student-roll" label="Roll number (optional)" maxLength={30} value={form.rollNumber} onChange={(e) => set("rollNumber", e.target.value)} />
               <TextField id="add-student-admission-no" label="Admission number (optional)" maxLength={40} value={form.admissionNumber} onChange={(e) => set("admissionNumber", e.target.value)}
                 hint="Leave empty to create it automatically." />
-            </>
-          )}
-        </div>
-        {institutionId && choices.length > 0 && (
-          <>
+              </div>
+            </details>
             <h3 className="app-form-section__title" style={{ margin: 0 }}>Guardian (optional)</h3>
             <div className="app-form-grid">
               <TextField id="add-student-guardian-name" label="Guardian's name" maxLength={150} value={form.guardianName} onChange={(e) => set("guardianName", e.target.value)} />

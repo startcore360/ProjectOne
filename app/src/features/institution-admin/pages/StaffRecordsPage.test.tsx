@@ -159,6 +159,28 @@ describe("StaffRecordsPage", () => {
     expect(category).toHaveValue("TEACHING");
   });
 
+  it("lets Admin enter employment type, qualification and experience when adding staff, and sends them", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    vi.mocked(staffService.create).mockResolvedValue({ staff: staffMember, login: { userAccountId: "u9", email: "a@b.c" } } as never);
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
+    const modal = screen.getByRole("dialog");
+    fireEvent.change(within(modal).getByLabelText(/^Full name/), { target: { value: "Asha Rao" } });
+    fireEvent.change(within(modal).getByLabelText(/^Official email/), { target: { value: "asha@school.test" } });
+    fireEvent.change(within(modal).getByLabelText("Employment type"), { target: { value: "PART_TIME" } });
+    fireEvent.change(within(modal).getByLabelText("Highest qualification"), { target: { value: "MSc Mathematics" } });
+    fireEvent.change(within(modal).getByLabelText("Experience (years)"), { target: { value: "8.5" } });
+    fireEvent.submit(modal.querySelector("form") as HTMLFormElement);
+    await waitFor(() => expect(staffService.create).toHaveBeenCalled());
+    expect(vi.mocked(staffService.create).mock.calls[0][1]).toMatchObject({
+      employmentType: "PART_TIME", qualification: "MSc Mathematics", experienceYears: 8.5,
+    });
+  });
+
   it("fires blur-triggered format validation on mobile field in add staff modal", async () => {
     vi.mocked(staffService.list).mockResolvedValue({
       items: [],
@@ -208,5 +230,23 @@ describe("StaffRecordsPage", () => {
       expect(emailInput).toHaveAttribute("aria-invalid", "true");
       expect(document.getElementById("new-staff-official-email-error")).toHaveTextContent("Enter a valid email address.");
     });
+  });
+
+  it("lets a staff manager add a management user from the Staff page, and nobody else", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+
+    const { unmount } = renderWithActions(["STAFF_RECORD_VIEW"]);
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: /^More/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add management user" })).not.toBeInTheDocument();
+    unmount();
+
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    fireEvent.click(await screen.findByRole("button", { name: /^More/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add management user" }));
+    expect(screen.getByRole("dialog", { name: /Create governance \/ top user/i })).toBeInTheDocument();
   });
 });

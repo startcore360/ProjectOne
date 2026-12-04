@@ -50,7 +50,8 @@ export function SetProgramRulesModal({
       isOpen={isOpen}
       onClose={handleClose}
       kicker="ACADEMIC GOVERNANCE"
-      title="Set Curriculum Rules"
+      title="Set curriculum rules"
+      description="The requirements a programme's students must meet, such as credits or required subjects."
       titleId="rules-modal-title"
       size="lg"
     >

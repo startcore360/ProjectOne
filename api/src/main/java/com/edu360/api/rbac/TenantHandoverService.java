@@ -3,6 +3,7 @@ package com.edu360.api.rbac;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +17,8 @@ import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.identity.UserAccountId;
+import com.edu360.api.identity.UserAccountRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -53,6 +56,9 @@ public class TenantHandoverService {
 
     public record RoleOption(UUID roleDefinitionId, String roleName, int people, String mode) {}
 
+    /** One step-in as the owner sees it: who, which area, why, and when it started and ended. */
+    public record StepInEntry(String who, String area, String reason, Instant startedAt, Instant expiresAt) {}
+
     public record GroupState(String group, String label, boolean ownerMustStepIn, Instant stepInUntil,
             List<RoleOption> roles) {}
 
@@ -60,6 +66,7 @@ public class TenantHandoverService {
     private final RoleDefinitionRepository roleDefinitions;
     private final UserRoleAssignmentRepository assignments;
     private final TenantStepInRepository stepIns;
+    private final UserAccountRepository userAccounts;
     private final PermissionEvaluatorService permissions;
     private final AuditLogService audit;
 
@@ -150,9 +157,45 @@ public class TenantHandoverService {
                     .id(new TenantStepInId(caller.tenantId(), UUID.randomUUID()))
                     .actorUserId(caller.userAccountId()).actionCode(action).reason(why).expiresAt(expires).build());
         }
-        audit.record(AuditEventType.CUSTOM_ROLE_UPDATED, null, caller.userAccountId().toString(), null,
+        audit.record(AuditEventType.STEP_IN, null, caller.userAccountId().toString(), null,
                 "Owner stepped in on " + (group != null && !group.isBlank() ? group : actionCode) + ": " + why);
         return expires;
+    }
+
+    /** The latest 50 step-ins of this institution, newest first. Owner only. */
+    @Transactional(readOnly = true)
+    public List<StepInEntry> history(RbacPrincipal caller) {
+        requireOwner(caller);
+        // A step-in on a whole area saves one row per action with the same person, reason and expiry.
+        Map<String, List<TenantStepIn>> folded = new LinkedHashMap<>();
+        for (TenantStepIn row : stepIns.findTop400ByIdTenantIdOrderByStartedAtDesc(caller.tenantId())) {
+            folded.computeIfAbsent(row.getActorUserId() + "|" + row.getReason() + "|" + row.getExpiresAt(),
+                    key -> new ArrayList<>()).add(row);
+        }
+        Map<UUID, String> names = new java.util.HashMap<>();
+        List<StepInEntry> entries = new ArrayList<>();
+        for (List<TenantStepIn> rows : folded.values()) {
+            if (entries.size() == 50) break;
+            TenantStepIn first = rows.get(0);
+            String who = names.computeIfAbsent(first.getActorUserId(), id -> userAccounts
+                    .findById(new UserAccountId(caller.tenantId(), id))
+                    .map(u -> u.getDisplayName() != null && !u.getDisplayName().isBlank() ? u.getDisplayName() : "Former user")
+                    .orElse("Former user"));
+            entries.add(new StepInEntry(who, areaOf(rows), first.getReason(), first.getStartedAt(), first.getExpiresAt()));
+        }
+        return entries;
+    }
+
+    private String areaOf(List<TenantStepIn> rows) {
+        Set<String> codes = new java.util.HashSet<>();
+        rows.forEach(r -> codes.add(r.getActionCode()));
+        for (Map.Entry<String, Set<String>> group : GROUPS.entrySet()) {
+            if (codes.size() > 1 && group.getValue().containsAll(codes)) {
+                return LABELS.getOrDefault(group.getKey(), group.getKey());
+            }
+        }
+        String code = rows.get(0).getActionCode();
+        return codes.size() == 1 ? code.toLowerCase().replace('_', ' ') : "Several actions";
     }
 
     private Instant openStepInUntil(RbacPrincipal caller, Set<String> actions) {

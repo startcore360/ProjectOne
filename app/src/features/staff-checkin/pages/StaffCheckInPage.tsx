@@ -13,6 +13,8 @@ import {
 } from "../../../design-system/components";
 import { getPermissionDenialDetails, type PermissionDenialDetails } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
+import { NoStaffProfileNotice } from "../../../components/feedback/NoStaffProfileNotice";
+import { isSchoolRoleCode } from "../../../components/feedback/noStaffProfile";
 import { staffCheckInApi, type CheckInConsentResponse, type CheckInStatusResponse } from "../api/staffCheckInApi";
 import {
   CONSENT_TEXT_VERSION,
@@ -118,9 +120,10 @@ function TodayStatus({ record }: { record: CheckInStatusResponse }) {
 
 export default function StaffCheckInPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
+  const roleCode = useAppSelector((state) => state.auth.user?.roleCode);
 
   const [history, setHistory] = useState<CheckInStatusResponse[]>([]);
-  const [historyState, setHistoryState] = useState<"loading" | "ready" | "error" | "denied">("loading");
+  const [historyState, setHistoryState] = useState<"loading" | "ready" | "error" | "denied" | "noProfile">("loading");
   const [historyError, setHistoryError] = useState("");
   const [denial, setDenial] = useState<PermissionDenialDetails | null>(null);
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE);
@@ -159,6 +162,9 @@ export default function StaffCheckInPage() {
       if (details) {
         setDenial(details);
         setHistoryState("denied");
+      } else if (readServerProblem(error).status === 404) {
+        // No staff profile yet: a friendly info message, not an error.
+        setHistoryState("noProfile");
       } else {
         setHistoryError(readServerProblem(error).message);
         setHistoryState("error");
@@ -398,6 +404,9 @@ export default function StaffCheckInPage() {
   const renderToday = () => {
     if (historyState === "loading") return <Spinner label="Loading today's check-in…" />;
     if (historyState === "denied" && denial) return <PermissionDeniedState details={denial} />;
+    if (historyState === "noProfile" || consentError?.status === 404) {
+      return <NoStaffProfileNotice school={isSchoolRoleCode(roleCode)} feature="Daily check-in" />;
+    }
     if (historyState === "error") {
       return (
         <ErrorState

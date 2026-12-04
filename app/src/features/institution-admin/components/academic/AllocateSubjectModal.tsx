@@ -117,7 +117,7 @@ export function AllocateSubjectModal({ tenantId, isOpen, onClose, onSubmit, savi
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} kicker="ACADEMIC SETUP" title="Allocate Subject to Teacher" titleId="alloc-modal-title" size="sm">
+    <Modal isOpen={isOpen} onClose={onClose} kicker="ACADEMIC SETUP" title="Allocate a subject to a teacher" description="Choose who teaches a subject, and for which class or section. You can then use it in the timetable." titleId="alloc-modal-title" size="sm">
       <form onSubmit={handleSubmit} className="app-form" noValidate>
         {modalError && <Notice tone="danger">{modalError}</Notice>}
         {lookupError && <Notice tone="danger">{lookupError}</Notice>}

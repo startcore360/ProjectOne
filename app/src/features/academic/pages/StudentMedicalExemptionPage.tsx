@@ -27,10 +27,10 @@ export default function StudentMedicalExemptionPage() {
       .finally(() => setBusy(false));
   }, [tenantId]);
 
-  if (!tenantId) return <main className="page-container"><p>Loading account…</p></main>;
+  if (!tenantId) return <main className="app-page"><p>Loading account…</p></main>;
 
   const enrollment = enrollments.find((item) => item.enrollment_id === selected);
-  return <main className="page-container">
+  return <main className="app-page">
     <header><h1>Medical attendance exemption</h1><p>Submit a doctor’s certificate for a period when you were absent. Once approved, the exemption is counted in your adjusted attendance percentage.</p></header>
     {error && <p role="alert">{error}</p>}
     {submitted && <p role="status">Your medical exemption request has been submitted for review.</p>}

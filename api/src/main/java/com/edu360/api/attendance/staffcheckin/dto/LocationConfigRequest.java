@@ -10,6 +10,8 @@ public record LocationConfigRequest(
         String timezone,
         Integer retentionDays,
         String approverForPrincipalRole,
-        Integer expectedRowVersion
+        Integer expectedRowVersion,
+        /** Readable place name or address of the point; display only. Optional. */
+        String addressText
 ) {
 }

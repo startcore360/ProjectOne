@@ -417,6 +417,8 @@ export const platformTenantService = {
     }),
   quoteCustomer: (request: CustomerQuoteRequest) =>
     api.post<CustomerQuoteResponse>("/platform/subscriptions/quote", request),
+  showFirstAdminPassword: (tenantId: string) =>
+    api.post<{ temporaryPassword: string }>(`/platform/tenants/${tenantId}/admin-temporary-password`),
   getTenants: (page = 0, size = 50) =>
     api.get<TenantPageResponse>(`/platform/tenants?page=${page}&size=${size}`),
   // E8-S5: D5 marks these writes IdempotencyKey (and If-Match where a version is passed); a fresh key per

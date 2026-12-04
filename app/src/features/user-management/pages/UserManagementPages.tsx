@@ -23,6 +23,8 @@ import {
 import { useAppSelector } from "../../../store/hooks";
 import type { TenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { useFormErrors } from "../../../hooks";
+import { PersonRolesCard } from "../../../components/common/PersonRolesCard";
+import { SignInAccountCard } from "../../../components/common/SignInAccountCard";
 import { MfaResetDialog } from "../../auth/components/MfaResetDialog";
 import { serverMessage } from "../../auth/serverMessage";
 import { UserLimitBanner } from "../components/users/UserLimitBanner";
@@ -32,7 +34,6 @@ import {
   userManagementService,
   type ActingScope,
   type CreateUserResponse,
-  type StudentProfileResponse,
   type ScopeType,
   type TopUserResponse,
   type UserSummary,
@@ -265,6 +266,11 @@ function MoreActionsMenu({ items }: { items: { label: string; onClick: () => voi
  *  "Tenant (university-wide)" got USER_VIEW denied on every "Load users" until they manually
  *  switched the dropdown. Falls back to TENANT only for the genuinely tenant-wide roles
  *  (Management, University Admin, ...) or before /me/permissions has loaded. */
+const readableType = (code: unknown) => String(code ?? "").toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** The owner of a standalone school or college always works across the whole institution: nothing to choose. */
+const ownsStandalone = (permissions: TenantPermissions | null) =>
+  Boolean(permissions && permissions.scopeType === "TENANT" && ["SCHOOL_ADMIN", "COLLEGE_ADMIN"].includes(permissions.activeRoleCode ?? ""));
+
 function defaultScopeFrom(permissions: TenantPermissions | null): ActingScope {
   if (!permissions || !permissions.scopeType || permissions.scopeType === "TENANT") {
     return { scopeType: "TENANT" };
@@ -277,6 +283,9 @@ function defaultScopeFrom(permissions: TenantPermissions | null): ActingScope {
 }
 
 export function UserListPage() {
+  const navigate = useNavigate();
+  const [typeFilter, setTypeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const activePermissions = useAppSelector((state) => state.tenantPermissions.current);
   const [scope, setScope] = useState<ActingScope>(() => defaultScopeFrom(activePermissions));
@@ -287,12 +296,8 @@ export function UserListPage() {
   const [query, setQuery] = useState("");
   const [showCreateCheck, setShowCreateCheck] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showCreateStudentModal, setShowCreateStudentModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
-  const [showStudentFamilyImport, setShowStudentFamilyImport] = useState(false);
-  const [showGovernanceModal, setShowGovernanceModal] = useState(false);
   const [createdUser, setCreatedUser] = useState<CreateUserResponse | TopUserResponse | null>(null);
-  const [createdStudent, setCreatedStudent] = useState<StudentProfileResponse | null>(null);
   const autoLoadedRef = useRef(false);
 
   const load = async () => {
@@ -357,22 +362,27 @@ export function UserListPage() {
 
   const filtered = users.filter((u) =>
     (u.displayName + " " + u.email).toLowerCase().includes(query.toLowerCase())
+    && (!typeFilter || u.userType === typeFilter)
+    && (!statusFilter || u.status === statusFilter)
   );
+  const types = Array.from(new Set(users.map((u) => u.userType))).sort();
+  const statuses = Array.from(new Set(users.map((u) => u.status))).sort();
+  const openUser = (id: string) => navigate(`/tenants/users/${id}?scopeType=${scope.scopeType}${scope.institutionId ? `&institutionId=${scope.institutionId}` : ""}${scope.departmentId ? `&departmentId=${scope.departmentId}` : ""}`);
 
   return (
     <div className="app-page">
       <PageHeader
         title="Users & roles"
-        description="View and manage tenant user accounts within your permitted scope."
+        description="Create sign-in accounts and give people their roles."
         actions={
           <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
             <MoreActionsMenu
               items={[
                 { label: "Check if I can create a user", onClick: () => setShowCreateCheck(true) },
-                { label: "Create student profile", onClick: () => setShowCreateStudentModal(true) },
-                { label: "Add students from a file", onClick: () => setShowStudentFamilyImport(true) },
+                { label: "Add a student", onClick: () => navigate("/tenants/students?add=1") },
+                { label: "Add students from a file", onClick: () => navigate("/tenants/students?import=1") },
                 { label: "Bulk import user accounts", onClick: () => setShowBulkModal(true) },
-                { label: "Create governance user", onClick: () => setShowGovernanceModal(true) },
+                { label: "Add staff", onClick: () => navigate("/university/staff?add=1") },
               ]}
             />
             <Button variant="primary" onClick={() => setShowCreateModal(true)}>
@@ -384,34 +394,39 @@ export function UserListPage() {
 
       <UserLimitBanner tenantId={tenantId} />
 
-      <Panel
-        title="Choose a scope"
-        description="State the scope your own role assignment is acting in, then load the register."
-      >
+      <section className="app-panel" aria-label="Choose a scope">
         <form
-          className="app-toolbar"
-          style={{ flexDirection: "column", alignItems: "stretch" }}
+          className="app-filter-bar"
           onSubmit={(e) => {
             e.preventDefault();
             void load();
           }}
         >
-          <ScopeFields
-            tenantId={tenantId}
-            scope={scope}
-            onChange={(next) => {
-              setScopeTouched(true);
-              setScope(next);
-            }}
-            idPrefix="list"
-          />
-          <div>
-            <Button type="submit" busy={state === "loading"}>
-              Load users
-            </Button>
-          </div>
+          {!ownsStandalone(activePermissions) && (
+            <ScopeFields
+              tenantId={tenantId}
+              scope={scope}
+              onChange={(next) => {
+                setScopeTouched(true);
+                setScope(next);
+              }}
+              idPrefix="list"
+            />
+          )}
+          <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search name or email" />
+          <SelectField id="user-type-filter" label="Type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+            <option value="">All types</option>
+            {types.map((type) => <option key={type} value={type}>{readableType(type)}</option>)}
+          </SelectField>
+          <SelectField id="user-status-filter" label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All</option>
+            {statuses.map((status) => <option key={status} value={status}>{readableType(status)}</option>)}
+          </SelectField>
+          <Button type="submit" busy={state === "loading"}>
+            Load users
+          </Button>
         </form>
-      </Panel>
+      </section>
 
       {state === "denied" && (
         <ErrorState
@@ -434,16 +449,9 @@ export function UserListPage() {
 
       {state === "loaded" && (
         <Panel
-          title="User register"
-          description={`${filtered.length} of ${users.length} user${users.length === 1 ? "" : "s"} in this scope`}
+          title="User list"
+          description={`${filtered.length} of ${users.length} user${users.length === 1 ? "" : "s"}`}
         >
-          <div className="app-toolbar">
-            <SearchBox
-              value={query}
-              onChange={setQuery}
-              placeholder="Search name or email"
-            />
-          </div>
           {filtered.length === 0 ? (
             <EmptyState
               title="No users match"
@@ -454,18 +462,19 @@ export function UserListPage() {
               headers={["Name", "Email", "Mobile", "Type", "Status", "Action"]}
             >
               {filtered.map((u) => (
-                <tr key={u.userAccountId}>
+                <tr key={u.userAccountId} style={{ cursor: "pointer" }} onClick={() => openUser(u.userAccountId)}>
                   <td>
                     <strong>{u.displayName}</strong>
                   </td>
                   <td>{u.email}</td>
                   <td>{u.mobile}</td>
-                  <td>{u.userType}</td>
+                  <td>{readableType(u.userType)}</td>
                   <td>
                     <StatusBadge status={u.status} />
                   </td>
                   <td>
                     <Link
+                      onClick={(e) => e.stopPropagation()}
                       className="eds-link-button"
                       to={`/tenants/users/${u.userAccountId}?scopeType=${scope.scopeType}${
                         scope.institutionId ? `&institutionId=${scope.institutionId}` : ""
@@ -484,7 +493,7 @@ export function UserListPage() {
       {state === "idle" && (
         <EmptyState
           title="No users loaded yet"
-          description="Choose a scope above and select Load users to view the register."
+          description="Select Load users to see the list."
         />
       )}
 
@@ -494,12 +503,6 @@ export function UserListPage() {
         onClose={() => setShowCreateCheck(false)}
       />
 
-      <StudentFamilyImportModal
-        tenantId={tenantId}
-        isOpen={showStudentFamilyImport}
-        onClose={() => setShowStudentFamilyImport(false)}
-        onImportComplete={() => { void load(); }}
-      />
 
       <BulkUploadModal
         tenantId={tenantId}
@@ -510,27 +513,7 @@ export function UserListPage() {
         }}
       />
 
-      <CreateTopUserModal
-        tenantId={tenantId}
-        isOpen={showGovernanceModal}
-        onClose={() => setShowGovernanceModal(false)}
-        onCreated={(topUser) => {
-          setShowGovernanceModal(false);
-          setCreatedUser(topUser);
-          void load();
-        }}
-      />
 
-      <CreateStudentModal
-        tenantId={tenantId}
-        isOpen={showCreateStudentModal}
-        onClose={() => setShowCreateStudentModal(false)}
-        onCreated={(student) => {
-          setShowCreateStudentModal(false);
-          setCreatedStudent(student);
-          void load();
-        }}
-      />
 
       <CreateUserModal
         tenantId={tenantId}
@@ -543,21 +526,6 @@ export function UserListPage() {
         }}
       />
 
-      {createdStudent && (
-        <CreatedCredentialsModal
-          user={{
-            displayName: createdStudent.fullName,
-            identifier: { label: "Student code", value: createdStudent.studentCode },
-            temporaryPassword: createdStudent.temporaryPassword ?? undefined,
-            message: "Student profile and enrolment were created. Login provisioning follows the institution and class settings.",
-          }}
-          isOpen={true}
-          onClose={() => setCreatedStudent(null)}
-          title="Student profile created successfully"
-          kicker="STUDENT PROFILE"
-          description="Share any issued temporary password securely. It is shown only in this confirmation."
-        />
-      )}
 
       {createdUser && (
         <CreatedCredentialsModal
@@ -659,6 +627,10 @@ export function UserDetailPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, initialScopeType, needsScope]);
+
+  useEffect(() => {
+    if (actionInstitutions.length === 1 && !actionInstitutionId) setActionInstitutionId(actionInstitutions[0].institutionId);
+  }, [actionInstitutions, actionInstitutionId]);
 
   if (!tenantId || !userId) {
     return (
@@ -788,8 +760,8 @@ export function UserDetailPage() {
         title="User detail"
         description="View, edit and manage one user’s account. Some changes depend on your role and the institution you manage."
         actions={
-          <Button variant="secondary" onClick={() => navigate("/tenants/users")}>
-            Back to register
+          <Button variant="secondary" onClick={() => navigate("/university/users")}>
+            Back to users
           </Button>
         }
       />
@@ -835,12 +807,11 @@ export function UserDetailPage() {
         <>
           <Panel
             title={user.displayName}
-            description={`${user.userType} · ${user.email}`}
+            description={`${readableType(user.userType)} · ${user.email}`}
             action={<StatusBadge status={user.status} />}
           >
             <form
-              className="app-form-grid"
-              style={{ padding: "0 var(--space-5) var(--space-5)" }}
+              className="app-form app-form-grid"
               onSubmit={saveEdit}
             >
               <TextField
@@ -873,19 +844,19 @@ export function UserDetailPage() {
                 clearFieldError={clearFieldError}
               />
               {user.status === "DEACTIVATED" ? (
-                <div className="app-note" style={{ gridColumn: "1 / -1" }}>
+                <div className="app-note app-form-grid__full">
                   This account is deactivated. Deactivation is permanent in this system (no
                   reactivate), so it can no longer be edited.
                 </div>
               ) : (
-                <div style={{ gridColumn: "1 / -1" }}>
+                <div className="app-form-grid__full">
                   <Button type="submit" busy={saving}>
                     Save changes
                   </Button>
                 </div>
               )}
               {saveBanner && (
-                <div style={{ gridColumn: "1 / -1" }}>
+                <div className="app-form-grid__full">
                   <Notice tone={saveBanner.tone === "success" ? "success" : "danger"}>
                     {saveBanner.message}
                   </Notice>
@@ -895,11 +866,11 @@ export function UserDetailPage() {
           </Panel>
 
           <Panel
-            title="Institution-scoped actions"
-            description="Account deactivation and password recovery are always checked against your own institution scope."
+            title="Sign-in and security"
+            description="Reset a password, unlock the account, reset two-step login or deactivate."
           >
-            <div style={{ padding: "0 var(--space-5) var(--space-5)" }}>
-              <SelectField
+            <div className="app-form app-stack">
+              <SelectField autoSingle
                 id="action-institution"
                 label="Institution"
                 required
@@ -915,14 +886,7 @@ export function UserDetailPage() {
                 ))}
               </SelectField>
               {actionInstitutionsError && <p className="app-note" role="alert">{actionInstitutionsError}</p>}
-              <div
-                style={{
-                  display: "flex",
-                  gap: "var(--space-2)",
-                  flexWrap: "wrap",
-                  marginTop: "var(--space-4)",
-                }}
-              >
+              <div className="app-inline-actions">
                 <Button
                   variant="danger"
                   disabled={!actionInstitutionId || user.status === "DEACTIVATED"}
@@ -957,7 +921,7 @@ export function UserDetailPage() {
                 <p className="app-empty-inline">This user is already deactivated.</p>
               )}
               {actionBanner && (
-                <div style={{ marginTop: "var(--space-3)" }}>
+                <div>
                   <Notice tone={actionBanner.tone === "danger" ? "danger" : "success"}>
                     {actionBanner.message}
                   </Notice>
@@ -969,6 +933,8 @@ export function UserDetailPage() {
           {user.userType === "STUDENT" && (
             <StudentOnboardingSection tenantId={tenantId} userAccountId={userId!} />
           )}
+          <PersonRolesCard userAccountId={userId} />
+          <SignInAccountCard userAccountId={userId} noAccountText="This user has no sign-in account yet." buttons={false} />
         </>
       )}
 
@@ -976,7 +942,7 @@ export function UserDetailPage() {
         <ConfirmDialog
           titleId="confirm-deactivate-title"
           title="Deactivate this user?"
-          description="This is a permanent soft delete - the account cannot be reactivated afterwards. It never removes the underlying record."
+          description="This is permanent: the account cannot be switched on again. Their records are kept."
           confirmLabel="Deactivate"
           danger
           busy={actionBusy}
@@ -988,7 +954,7 @@ export function UserDetailPage() {
         <ConfirmDialog
           titleId="confirm-reset-title"
           title="Reset this user's password?"
-          description="A new temporary password will be generated in Keycloak and shown to you once. The user's current password stops working immediately."
+          description="A new temporary password is created and shown to you once. The user's current password stops working immediately."
           confirmLabel="Reset password"
           busy={actionBusy}
           onConfirm={() => void runResetPassword()}
@@ -1007,7 +973,7 @@ export function UserDetailPage() {
         <ConfirmDialog
           titleId="confirm-unlock-title"
           title="Unlock this user's account?"
-          description="This restores the user's ability to sign in via a fresh credential reset. See the on-screen note after unlocking for a known limitation."
+          description="This lets the person sign in again with a fresh password."
           confirmLabel="Unlock"
           busy={actionBusy}
           onConfirm={() => void runUnlock()}
@@ -1026,13 +992,12 @@ export function UserDetailPage() {
           setTemporaryPassword(null);
           setCopyNotice("");
         }}
-        kicker="ONE-TIME DISPLAY"
         title="Copy this password now"
         titleId="temp-password-title"
         description="This temporary password will not be shown again after you close this dialog. It is not stored anywhere in this browser."
         size="sm"
         footer={
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", width: "100%" }}>
+          <div className="app-inline-actions">
             <Button variant="secondary" onClick={() => void copyTempPassword()}>
               Copy to clipboard
             </Button>
@@ -1060,26 +1025,8 @@ export function UserDetailPage() {
           </div>
         }
       >
-        <div className="eds-field">
-          <label htmlFor="temp-password-value">Temporary password</label>
-          <input
-            id="temp-password-value"
-            readOnly
-            value={temporaryPassword ?? ""}
-            onFocus={(e) => e.target.select()}
-            style={{
-              fontFamily: "monospace",
-              fontSize: "1.1rem",
-              padding: "var(--space-2)",
-              borderRadius: "var(--radius-sm)",
-              border: "1px solid var(--color-border-divider)",
-              backgroundColor: "var(--color-bg-surface)",
-              color: "var(--color-text)",
-              width: "100%",
-            }}
-          />
-        </div>
-        {copyNotice && <p className="app-empty-inline" style={{ marginTop: "var(--space-2)" }}>{copyNotice}</p>}
+        <TextField id="temp-password-value" label="Temporary password" readOnly value={temporaryPassword ?? ""} onFocus={(e) => e.target.select()} />
+        {copyNotice && <p className="app-empty-inline">{copyNotice}</p>}
       </Modal>
     </div>
   );

@@ -6,6 +6,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { selectPendingApprovalCount } from "../../notifications/hooks/useNotifications";
 import { dashboardService, type DashboardMetricResult, type DashboardSummary } from "../api/dashboardService";
 import { SetupGuideCard } from "./SetupGuideCard";
+import { AdminOverview } from "./AdminOverview";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import {
   roleDashboardByCode,
@@ -246,7 +247,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
             : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: "Could not load this. Try again, or contact your Admin." }
               : undefined);
         const moneyMetric = ["feesCollectedThisMonth", "feesDueToday", "overdueFees", "revenueTrend"].includes(spec.key);
-        if ((!base || base.status === "DENIED") && moneyMetric) return [];
+        if (base?.status === "DENIED" || (!base && moneyMetric)) return [];
         if (!base) return [{ ...spec, value: "—", context: "Could not load this. Try again, or contact your Admin.", status: "ERROR" }];
         if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? "Could not load this. Try again, or contact your Admin.", status: base.status }];
         const formatted = formatMetric(spec.key, base.value);
@@ -305,7 +306,32 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   };
 
   const isLeadershipDashboard = isLeadershipDashboardRole;
+  const isInstitutionAdmin = role.code === "SCHOOL_ADMIN" || role.code === "COLLEGE_ADMIN";
   const isEmptyInstitution = summary?.totalStudents === 0 && summary.totalStaff === 0;
+
+  if (isInstitutionAdmin && tenantId) {
+    return (
+      <AdminOverview
+        name={name}
+        college={role.code === "COLLEGE_ADMIN"}
+        tenantId={tenantId}
+        institutionId={summary?.institutionId ?? activeInstitutionId}
+        summary={summary}
+        overrides={metricOverrides}
+        loading={loading}
+        loadError={loadError}
+        loadDenied={loadDenied}
+        onRefresh={refresh}
+        onRetryMetric={(key) => void retryMetric(key)}
+        extension={
+          <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+            <EngagementLeadershipPanel tenantId={tenantId} />
+            {activeInstitutionId && canManageStructure && <EngagementFeatureSwitch tenantId={tenantId} institutionId={activeInstitutionId} />}
+          </div>
+        }
+      />
+    );
+  }
 
   return (
     <div className="app-dashboard app-page">
@@ -363,8 +389,8 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
       {!TEACHING_ROLES.has(role.code) && !(isLeadershipDashboard && isEmptyInstitution) && (
       <Panel
-        title={TEACHING_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code) ? "Today" : content.title}
-        description={isLeadershipDashboard ? "Live overview for your role and institution" : "Key figures for your role"}
+        title={TEACHING_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code) || role.code === "SCHOOL_ADMIN" || role.code === "COLLEGE_ADMIN" ? "Today" : content.title}
+        description={isLeadershipDashboard ? "Select a card to open the list behind it." : "Key figures for your role"}
       >
         <div className="app-panel__body">
           {loading && !summary && (
@@ -415,7 +441,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
           )}
           {isLeadershipDashboard && summary && (
             <div className="app-dashboard__data-status" aria-live="polite">
-              <span>Figures are checked against your role and institution.</span>
+              
               <button type="button" className="app-dashboard__refresh" onClick={refresh} disabled={loading}>
                 <Icon name="refresh" size={15} />
                 {loading ? "Refreshing" : "Refresh all"}
@@ -425,6 +451,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         </div>
       </Panel>
       )}
+
 
       {summary?.setup && !(summary.totalStudents === 0 && summary.totalStaff === 0) && (
         <SetupGuideCard steps={summary.setup} institutionType={role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL"} />
@@ -465,8 +492,8 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
       <Panel
         id="workspace-actions"
-        title="Quick navigation"
-        description="AVAILABLE WORKSPACES · Links remain subject to the permissions on each destination"
+        title="Common tasks"
+        description="Start the work you do most often."
       >
         <div className="app-action-grid">
           {dashboardQuickActions.map((action) => (

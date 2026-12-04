@@ -34,6 +34,12 @@ public class CertificateController {
             @NotBlank @Size(max=1000) String reason) { }
     public record DecisionRequest(@NotBlank @Size(max=1000) String reason) { }
 
+    @GetMapping("/my-students")
+    public List<CertificateService.RequestableStudent> myStudents(@PathVariable UUID tenantId,
+            Authentication auth) {
+        return certificates.requestableStudents(principal(auth, tenantId));
+    }
+
     @GetMapping("/templates")
     public List<CertificateService.Template> templates(@PathVariable UUID tenantId,
             @RequestParam UUID institutionId, Authentication auth) {

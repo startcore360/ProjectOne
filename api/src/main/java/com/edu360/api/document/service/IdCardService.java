@@ -585,7 +585,7 @@ public class IdCardService {
                     rs.getObject(3, UUID.class), null, rs.getString(4), rs.getString(5)) : null,
                     tenantId, institutionId, profileId);
             if (profile == null) throw new ResourceNotFoundException("Student profile not found.");
-            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "The student must have a linked user account before a card can be issued.");
+            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "This student does not have a sign-in account yet, so an identity card cannot be issued. Ask your Admin to give this student a sign-in account, then issue the card again.");
             return profile;
         }
         if ("STAFF".equals(subjectType)) {
@@ -602,7 +602,7 @@ public class IdCardService {
                     null, rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6)) : null,
                     tenantId, institutionId, profileId);
             if (profile == null) throw new ResourceNotFoundException("Staff profile not found in this institution.");
-            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "The staff member must have a linked user account before a card can be issued.");
+            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "This staff member does not have a sign-in account yet, so an identity card cannot be issued. Add them under Users & roles, then issue the card again.");
             return profile;
         }
         throw new BusinessRuleViolationException("ID_CARD_SUBJECT_INVALID", "Subject type must be STUDENT or STAFF.");

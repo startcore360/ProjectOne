@@ -32,7 +32,9 @@ import com.edu360.api.guardian.dto.GuardianLinkResponse;
 import com.edu360.api.guardian.dto.LinkGuardianRequest;
 import com.edu360.api.guardian.dto.GuardianChildResponse;
 import com.edu360.api.identity.UserAccount;
+import com.edu360.api.identity.UserAccountId;
 import com.edu360.api.identity.UserAccountRepository;
+import com.edu360.api.identity.UserAccountService;
 import com.edu360.api.identity.UserAccountStatus;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.identity.StudentProfile;
@@ -43,6 +45,8 @@ import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.ScopeType;
+import com.edu360.api.rbac.dto.CreateUserRequest;
+import com.edu360.api.rbac.dto.CreateUserResponse;
 import com.edu360.api.tenant.TenantContext;
 
 /**
@@ -76,6 +80,7 @@ public class GuardianLinkService implements GuardianChildReadGuard {
     @Autowired(required = false)
     private com.edu360.api.approval.ApprovalCountPublisher approvalCountPublisher;
     private final UserAccountRepository userAccountRepository;
+    private final UserAccountService userAccountService;
 
     public GuardianLinkService(
             StudentGuardianLinkRepository linkRepository,
@@ -87,7 +92,8 @@ public class GuardianLinkService implements GuardianChildReadGuard {
             StudentProfileRepository studentProfileRepository,
             InstitutionRepository institutionRepository,
             ApprovalInboxService approvalInboxService,
-            UserAccountRepository userAccountRepository) {
+            UserAccountRepository userAccountRepository,
+            UserAccountService userAccountService) {
         this.linkRepository = linkRepository;
         this.profileRepository = profileRepository;
         this.permissionEvaluatorService = permissionEvaluatorService;
@@ -98,6 +104,7 @@ public class GuardianLinkService implements GuardianChildReadGuard {
         this.institutionRepository = Objects.requireNonNull(institutionRepository);
         this.approvalInboxService = Objects.requireNonNull(approvalInboxService);
         this.userAccountRepository = Objects.requireNonNull(userAccountRepository);
+        this.userAccountService = Objects.requireNonNull(userAccountService);
     }
 
     @Transactional(readOnly = true)
@@ -199,41 +206,67 @@ public class GuardianLinkService implements GuardianChildReadGuard {
             }
         }
 
-        // Parent login is provisioned by the admission/user-creation flow. Never invent a
-        // user_account_id: guardian_profile has a composite FK to app.user_account.
+        // Only the MAIN guardian has a login; the others are contacts (owner decision 2026-12-04). A login that
+        // already exists for this mobile number (for example the same parent of a brother or sister) is reused.
+        String mobile = request.mobile().trim();
         UserAccount guardianAccount = userAccountRepository
-                .findByIdTenantIdAndMobileAndUserType(tenantId, request.mobile().trim(), UserType.GUARDIAN)
+                .findByIdTenantIdAndMobileAndUserType(tenantId, mobile, UserType.GUARDIAN)
                 .filter(a -> a.getStatus() != UserAccountStatus.DEACTIVATED)
-                .orElseThrow(() -> new BusinessRuleViolationException("GUARDIAN_ACCOUNT_NOT_FOUND",
-                        "The guardian login for this mobile number was not found. Create the guardian login before linking the student, or contact your Institution Admin if the account should already exist."));
+                .orElse(null);
+        String temporaryPassword = null;
+        if (guardianAccount == null && shouldBePrimary) {
+            String email = request.email() == null ? "" : request.email().trim();
+            if (email.isEmpty()) {
+                throw new BusinessRuleViolationException("GUARDIAN_EMAIL_REQUIRED",
+                        "The main guardian signs in with an email address. Enter one, or add this person as a contact and choose another main guardian.");
+            }
+            String institutionType = student.getInstitutionId() == null ? "SCHOOL" : institutionRepository
+                    .findByIdTenantIdAndIdInstitutionId(tenantId, student.getInstitutionId())
+                    .map(i -> i.getInstitutionType()).orElse("SCHOOL");
+            String parentRole = "COLLEGE".equalsIgnoreCase(institutionType) ? "PARENT_COLLEGE" : "PARENT_SCHOOL";
+            CreateUserResponse created = userAccountService.createUser(new RbacPrincipal(tenantId, principal.userAccountId()),
+                    new CreateUserRequest(UserType.GUARDIAN, request.fullName().trim(), email, mobile, null,
+                            parentRole, ScopeType.INSTITUTION, student.getInstitutionId(), null));
+            temporaryPassword = created.temporaryPassword();
+            guardianAccount = userAccountRepository.findById(new UserAccountId(tenantId, created.userAccountId()))
+                    .orElseThrow(() -> new ResourceNotFoundException("The new guardian login could not be found."));
+        }
+        UUID guardianAccountId = guardianAccount == null ? null : guardianAccount.getId().getUserAccountId();
 
         // Matched by mobile to avoid duplicates (Rule WF-22)
-        GuardianProfile profile = profileRepository.findByIdTenantIdAndMobile(tenantId, request.mobile().trim())
-                .orElseGet(() -> {
-                    UUID newProfileId = UUID.randomUUID();
-                    GuardianProfile newProfile = GuardianProfile.builder()
-                            .id(new GuardianProfileId(tenantId, newProfileId))
-                            .userAccountId(guardianAccount.getId().getUserAccountId())
-                            .fullName(request.fullName())
-                            .mobile(request.mobile())
-                            .email(request.email())
-                            .createdBy(principal.userAccountId())
-                            .updatedBy(principal.userAccountId())
-                            .createdAt(Instant.now())
-                            .updatedAt(Instant.now())
-                            .rowVersion(1)
-                            .build();
-                    return profileRepository.save(newProfile);
-                });
+        GuardianProfile profile = profileRepository.findByIdTenantIdAndMobile(tenantId, mobile).orElse(null);
+        if (profile == null) {
+            profile = profileRepository.save(GuardianProfile.builder()
+                    .id(new GuardianProfileId(tenantId, UUID.randomUUID()))
+                    .userAccountId(guardianAccountId)
+                    .fullName(request.fullName())
+                    .mobile(request.mobile())
+                    .email(request.email())
+                    .createdBy(principal.userAccountId())
+                    .updatedBy(principal.userAccountId())
+                    .createdAt(Instant.now())
+                    .updatedAt(Instant.now())
+                    .rowVersion(1)
+                    .build());
+        } else if (profile.getUserAccountId() == null && guardianAccountId != null) {
+            // A contact becomes the main guardian: it now has a login.
+            profile.setUserAccountId(guardianAccountId);
+            profile.setUpdatedBy(principal.userAccountId());
+            profile.setUpdatedAt(Instant.now());
+            profile = profileRepository.save(profile);
+        }
+        final GuardianProfile guardian = profile;
+        final boolean hasLogin = guardian.getUserAccountId() != null;
 
         UUID linkId = UUID.randomUUID();
         StudentGuardianLink link = StudentGuardianLink.builder()
                 .id(new StudentGuardianLinkId(tenantId, linkId))
                 .studentProfileId(studentProfileId)
-                .guardianProfileId(profile.getGuardianProfileId())
+                .guardianProfileId(guardian.getGuardianProfileId())
                 .relationship(request.relationship())
                 .isPrimary(shouldBePrimary)
-                .status("PENDING_ACTIVATION")
+                // A guardian with a login becomes active at first sign-in; a contact has no sign-in to wait for.
+                .status(hasLogin ? "PENDING_ACTIVATION" : "ACTIVE")
                 .createdBy(principal.userAccountId())
                 .updatedBy(principal.userAccountId())
                 .createdAt(Instant.now())
@@ -248,12 +281,13 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                 null,
                 principal.userAccountId().toString(),
                 tenantId.toString(),
-                "Linked guardian " + profile.getGuardianProfileId() + " to student " + studentProfileId
+                "Linked guardian " + guardian.getGuardianProfileId() + (hasLogin ? " (with sign-in)" : " (contact only)") + " to student " + studentProfileId
         );
 
         log.info("StudentGuardianLink {} created for student {} in tenant {}", linkId, studentProfileId, tenantId);
 
-        return GuardianLinkResponse.from(saved, profile);
+        GuardianLinkResponse response = GuardianLinkResponse.from(saved, guardian);
+        return temporaryPassword == null ? response : response.withTemporaryPassword(temporaryPassword);
     }
 
     @Transactional

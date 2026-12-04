@@ -647,13 +647,24 @@ class PermissionEvaluatorServiceTest {
     }
 
     @Test
-    void anInstitutionLevelAdminDoesNotGainFeeActions() {
-        configureOwnerAdmin("SCHOOL_ADMIN", FEE_STRUCTURE_CREATE, false);
+    void schoolAdminWithTheFeeGrantCanCreateFeeStructureForItsInstitution() {
+        configureGrantedAction(FEE_STRUCTURE_CREATE, false, "SCHOOL_ADMIN", false);
 
         PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
-                FEE_STRUCTURE_CREATE, RbacScope.tenant(), RbacTarget.NONE);
+                FEE_STRUCTURE_CREATE, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
 
-        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.allowed()).isTrue();
+    }
+
+    @Test
+    void schoolAdminWithTheLocationGrantCanManageAttendanceLocationForItsInstitution() {
+        String actionCode = "STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE";
+        configureGrantedAction(actionCode, false, "SCHOOL_ADMIN", false);
+
+        PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                actionCode, RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+
+        assertThat(decision.allowed()).isTrue();
     }
 
 }

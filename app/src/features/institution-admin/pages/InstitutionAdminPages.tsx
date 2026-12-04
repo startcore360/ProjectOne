@@ -10,11 +10,16 @@ import {
   Badge,
   PageHeader,
   SkeletonTable,
+  DataTable,
+  SearchBox,
+  SelectField,
 } from "../../../design-system/components";
 import { Icon } from "../../../components/ui/Icon";
 import { ErrorState } from "../../../components/feedback/ErrorState";
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
+import { StepInHistoryPanel } from "../components/roles/StepInHistoryPanel";
+import { RolePermissionsModal } from "../components/roles/RolePermissionsModal";
 import { InstitutionIdFormatsModal } from "../components/institutions/InstitutionIdFormatsModal";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import {
@@ -182,11 +187,15 @@ export function InstitutionsPage() {
 
   if (!tenantId) return <TenantContextNotice />;
 
+  // A school or college that stands alone is not part of a university, so it never sees university wording.
+  const standaloneAdmin = roleCode === "SCHOOL_ADMIN" || roleCode === "COLLEGE_ADMIN";
   return (
     <div className="app-page">
       <PageHeader
-        title="Institutions"
-        description="Register colleges and schools within this tenant. New institutions begin as drafts and require executive approval before going live."
+        title={standaloneAdmin ? "Your institution" : "Institutions"}
+        description={standaloneAdmin
+          ? "Your school or college. Open it to see its details and set the Principal's leave approver."
+          : "Register colleges and schools within this tenant. New institutions begin as drafts and require executive approval before going live."}
         actions={
           canManageInstitutions ? (
             <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
@@ -215,7 +224,9 @@ export function InstitutionsPage() {
 
       {!canManageInstitutions && (
         <Notice tone="info" style={{ marginBottom: "var(--space-4)" }}>
-          <strong>Read-only institution register:</strong> Registering and activating institutions is limited to University Administrators. As a {roleName || "College or School Administrator"}, your institutions are listed below{can("PRINCIPAL_LEAVE_APPROVER_SET") ? ", and you can set the Principal's leave approver with the Approver button" : ""}.
+          {standaloneAdmin
+            ? <>Your institution is listed below{can("PRINCIPAL_LEAVE_APPROVER_SET") ? ". Use the Approver button to choose who approves the Principal's leave" : ""}.</>
+            : <><strong>Read-only institution register:</strong> Registering and activating institutions is limited to University Administrators. As a {roleName || "College or School Administrator"}, your institutions are listed below{can("PRINCIPAL_LEAVE_APPROVER_SET") ? ", and you can set the Principal's leave approver with the Approver button" : ""}.</>}
         </Notice>
       )}
 
@@ -264,33 +275,11 @@ export function InstitutionsPage() {
         />
       )}
 
-      <Panel title="Institution register" description="All institutions in your university. The number you can add depends on your plan.">
-        <div className="app-toolbar" style={{ display: "flex", gap: "var(--space-3)", marginBottom: "var(--space-3)" }}>
-          <label className="app-search" style={{ flex: 1 }}>
-            <span aria-hidden="true">
-              <Icon name="search" size={17} />
-            </span>
-            <span className="visually-hidden">Search institutions</span>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search code, name or city"
-            />
-          </label>
-          <label className="app-select-label">
-            Status
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              style={{ marginLeft: "var(--space-2)" }}
-            >
-              <option value="All">All statuses</option>
-              <option value="DRAFT">Draft</option>
-              <option value="ACTIVE">Active</option>
-              <option value="BLOCKED">Blocked</option>
-              <option value="ARCHIVED">Archived</option>
-            </select>
-          </label>
+      <Panel title={standaloneAdmin ? "Institution" : "Institution register"} description={standaloneAdmin ? "Your institution and its details." : "All institutions in your university. The number you can add depends on your plan."}>
+        <div className="app-filter-bar">
+          <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search code, name or city" />
+          <SelectField id="institution-status-filter" label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+            options={[{ value: "All", label: "All statuses" }, { value: "DRAFT", label: "Draft" }, { value: "ACTIVE", label: "Active" }, { value: "BLOCKED", label: "Blocked" }, { value: "ARCHIVED", label: "Archived" }]} />
         </div>
 
         {loading && institutions.length === 0 ? (
@@ -522,12 +511,32 @@ export function InstitutionUsersPage() {
   );
 }
 
+const ROLE_LEVEL_LABEL: Record<string, string> = {
+  TENANT: "All institutions",
+  UNIVERSITY: "University",
+  COLLEGE: "College",
+  SCHOOL: "School",
+  DEPARTMENT: "Department",
+  GOVERNANCE: "Governance",
+  EXTERNAL: "External",
+};
+
+const ROLE_STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "Active",
+  DRAFT: "Draft",
+  INACTIVE: "Inactive",
+  RETIRED: "Retired",
+  ARCHIVED: "Archived",
+};
+
 export function RolesPermissionsPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const roleCode = useAppSelector((state) => state.auth.user?.roleCode);
   const { can } = useTenantAccess();
   const canManageCustomRole = can("ROLE_CUSTOM_MANAGE") || !roleCode || roleCode === "UNIVERSITY_ADMIN";
   const [query, setQuery] = useState("");
+  const [levelFilter, setLevelFilter] = useState("");
+  const [schoolOnly, setSchoolOnly] = useState(false);
   const [roles, setRoles] = useState<RoleDefinitionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -538,14 +547,24 @@ export function RolesPermissionsPage() {
 
   // Custom role retirement state (Story #16: ROLE_CUSTOM_MANAGE)
   const [retireModalItem, setRetireModalItem] = useState<RoleDefinitionItem | null>(null);
+  const [permissionRole, setPermissionRole] = useState<RoleDefinitionItem | null>(null);
+  const [copiedActions, setCopiedActions] = useState<string[] | undefined>(undefined);
 
   const fetchRoles = useCallback(async () => {
     if (!tenantId) return;
     setLoading(true);
     setLoadError("");
     try {
-      const data = await roleAssignmentService.listRoles(tenantId);
-      setRoles(Array.isArray(data) ? data : []);
+      const [data, hierarchy] = await Promise.all([
+        roleAssignmentService.listRoles(tenantId),
+        // A failed lookup only means no level filter; the list still loads.
+        institutionService.getHierarchy(tenantId).catch(() => null),
+      ]);
+      const list = Array.isArray(data) ? data : [];
+      setSchoolOnly(hierarchy?.tenantType === "STANDALONE_SCHOOL");
+      // A standalone school does not use university or college roles, so they are not shown.
+      const hiddenLevels = hierarchy?.tenantType === "STANDALONE_SCHOOL" ? ["UNIVERSITY", "COLLEGE"] : [];
+      setRoles(list.filter((r) => !hiddenLevels.includes(r.roleLevel as string)));
     } catch (err) {
       setRoles([]);
       setLoadError(getApiErrorMessage(err));
@@ -573,9 +592,11 @@ export function RolesPermissionsPage() {
     () =>
       displayRows.filter((role) =>
         (role.name + role.level + (role.code || "")).toLowerCase().includes(query.toLowerCase())
+        && (!levelFilter || role.level === levelFilter)
       ),
-    [displayRows, query]
+    [displayRows, query, levelFilter]
   );
+  const levels = Array.from(new Set(displayRows.map((role) => role.level))).sort();
 
   if (!tenantId) return <TenantContextNotice />;
 
@@ -583,125 +604,86 @@ export function RolesPermissionsPage() {
     <div className="app-page">
       <PageHeader
         title="Roles & permissions"
-        description="See the standard roles and what each role is allowed to do. Standard roles cannot be changed. Authorised administrators can create and manage custom roles."
-        actions={
-          canManageCustomRole ? (
-            <Button onClick={() => setCreateModalOpen(true)}>
-              + Create Custom Role
-            </Button>
-          ) : null
-        }
+        description="Standard roles are ready to use and cannot be changed. You can add your own roles."
+        actions={canManageCustomRole ? <Button onClick={() => { setCopiedActions(undefined); setCreateModalOpen(true); }}>Create role</Button> : null}
       />
 
       {feedback && (
-        <Notice tone={feedback.tone} style={{ marginBottom: "var(--space-4)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span>{feedback.message}</span>
-          <button
-            onClick={() => setFeedback(null)}
-            style={{ background: "none", border: "none", cursor: "pointer", fontWeight: "bold", color: "inherit" }}
-            aria-label="Dismiss"
-          >
-            ×
-          </button>
+        <Notice tone={feedback.tone}>
+          <div className="app-feedback-row">
+            <span>{feedback.message}</span>
+            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>Dismiss</Button>
+          </div>
+        </Notice>
+      )}
+      {loadError && !loading && (
+        <Notice tone="danger">
+          {loadError} <Button variant="secondary" size="sm" onClick={() => void fetchRoles()}>Retry</Button>
         </Notice>
       )}
 
-      <Panel
-        title="Role catalogue"
-        description="Roles returned by the tenant role catalogue. Standard roles are system-defined; custom roles are tenant-managed."
-      >
+      <section className="app-panel" aria-label="Find roles">
+        <div className="app-filter-bar">
+          <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search role or level" />
+          <SelectField id="role-level-filter" label="Level" value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)}>
+            <option value="">All levels</option>
+            {levels.map((level) => <option key={level} value={level}>{ROLE_LEVEL_LABEL[level] ?? level}</option>)}
+          </SelectField>
+        </div>
+      </section>
+
+      <Panel title="Roles" description="Who can be given each role is shown in the last column.">
         {loading && (
           <>
-            <p className="app-empty-note sr-only" role="status">Loading roles from catalogue...</p>
-            <SkeletonTable rows={5} columns={6} />
+            <p className="sr-only" role="status">Loading roles…</p>
+            <SkeletonTable rows={5} columns={5} />
           </>
         )}
-        {loadError && !loading && (
-          <Notice tone="danger">
-            {loadError} <Button variant="secondary" size="sm" onClick={() => void fetchRoles()}>Retry</Button>
-          </Notice>
-        )}
-        {!loading && !loadError && roles.length === 0 && (
-          <p className="app-empty-note">No roles were returned by the tenant role catalogue.</p>
-        )}
-        <div className="app-toolbar">
-          <label className="app-search">
-            <span aria-hidden="true">
-              <Icon name="search" size={17} />
-            </span>
-            <span className="visually-hidden">Search roles</span>
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search role or level"
-            />
-          </label>
-        </div>
-        {!loading && !loadError && roles.length > 0 && <div className="app-table-wrap">
-          <table className="app-table">
-            <thead>
-              <tr>
-                <th>Role</th>
-                <th>Level</th>
-                <th>Type</th>
-                <th>Sensitivity</th>
-                <th>Status</th>
-                <th>Actions</th>
+        {!loading && !loadError && roles.length === 0 && <EmptyState title="No roles yet" description="Roles for your school appear here. Contact EDU 360 support if none are listed." />}
+        {!loading && !loadError && roles.length > 0 && (
+          <DataTable headers={["Role", "Level", "Type", "Status", "Who can assign it", "Actions"]} empty={!filtered.length} emptyMessage="No roles match your search.">
+            {filtered.map((role) => (
+              <tr key={role.code || role.name}>
+                <td><strong>{role.name}</strong></td>
+                <td>{ROLE_LEVEL_LABEL[role.level] ?? role.level}</td>
+                <td>{role.type}</td>
+                <td><Badge tone={role.status === "ACTIVE" ? "success" : "neutral"}>{ROLE_STATUS_LABEL[role.status] ?? role.status}</Badge></td>
+                <td>{role.sensitive ? "Admin only" : "Admin or IT support"}</td>
+                <td>
+                  <div className="app-inline-actions">
+                    {role.raw && (role.raw.roleDefinitionId || (canManageCustomRole && role.raw.roleOrigin === "STANDARD")) ? <Button variant="secondary" size="sm" onClick={() => setPermissionRole(role.raw)}>Permissions</Button> : "—"}
+                    {role.type === "Custom" && role.status === "ACTIVE" && role.raw && <Button variant="tertiary" size="sm" onClick={() => setRetireModalItem(role.raw!)}>Retire</Button>}
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {filtered.map((role) => (
-                <tr key={role.code || role.name}>
-                  <td><strong>{role.name}</strong></td>
-                  <td>{role.level}</td>
-                  <td>{role.type}</td>
-                  <td>
-                    {role.sensitive ? (
-                      <Badge tone="warning">Sensitive (Admin only)</Badge>
-                    ) : (
-                      <Badge tone="neutral">Non-sensitive</Badge>
-                    )}
-                  </td>
-                  <td>
-                    <Badge tone={role.status === "ACTIVE" ? "success" : "neutral"}>
-                      {role.status}
-                    </Badge>
-                  </td>
-                  <td>
-                    {role.type === "Custom" && role.status === "ACTIVE" && role.raw ? (
-                      <Button
-                        variant="secondary"
-                        style={{ padding: "var(--space-1) var(--space-2)", fontSize: "0.8rem" }}
-                        onClick={() => setRetireModalItem(role.raw!)}
-                      >
-                        Retire
-                      </Button>
-                    ) : (
-                      <span style={{ fontSize: "0.8rem", color: "var(--color-text-muted)" }}>
-                        {role.type === "Standard" ? "Read-only" : "Retired"}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>}
+            ))}
+          </DataTable>
+        )}
       </Panel>
+
+      <StepInHistoryPanel tenantId={tenantId} />
 
       {/* Create Custom Role Modal (Story #16: ROLE_CUSTOM_MANAGE) */}
       <CreateCustomRoleModal
         tenantId={tenantId}
+        schoolOnly={schoolOnly}
+        initialActions={copiedActions}
+        templates={roles.filter((r) => r.roleOrigin === "STANDARD" && r.roleDefinitionId)}
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
         onCreated={(newRole, inputCode) => {
           setRoles((prev) => [newRole, ...prev]);
-          setFeedback({
-            tone: "success",
-            message: `Custom role ${inputCode || newRole.roleCode} created successfully.`,
-          });
+          setFeedback({ tone: "success", message: `Role "${newRole.roleName || inputCode}" created.` });
           fetchRoles();
         }}
+      />
+      <RolePermissionsModal
+        tenantId={tenantId}
+        role={permissionRole}
+        canManage={canManageCustomRole}
+        onClose={() => setPermissionRole(null)}
+        onSaved={(roleName) => { setPermissionRole(null); setFeedback({ tone: "success", message: `Permissions saved for "${roleName}".` }); void fetchRoles(); }}
+        onCopy={(actions) => { setPermissionRole(null); setCopiedActions(actions); setCreateModalOpen(true); }}
       />
 
       {/* Retire Custom Role Modal (Story #16: ROLE_CUSTOM_MANAGE) */}
@@ -721,20 +703,6 @@ export function RolesPermissionsPage() {
         }}
       />
 
-      <div className="app-callout">
-        <span aria-hidden="true">
-          <Icon name="info" size={15} />
-        </span>
-        <div>
-          <strong>Role assignment and delegation policy</strong>
-          <p>
-            Standard roles are templates; assigning a role to a person happens per user account and is
-            scoped to an institution or department. IT administrators and School IT support can assign non-sensitive operational roles (e.g. Office Staff, Library,
-            Security, Transport). Leadership, academic faculty, financial, HR, and examination roles
-            require full Administrative assignment authority.
-          </p>
-        </div>
-      </div>
     </div>
   );
 }
@@ -842,60 +810,44 @@ export function MissingRolesPage() {
           />
         )}
         {!loading && !loadError && entries.length > 0 && (
-          <div className="app-table-wrap">
-            <table className="app-table">
-              <thead>
-                <tr>
-                  <th>Missing role</th>
-                  <th>Context</th>
-                  <th>Work type</th>
-                  <th>Default stand-in</th>
-                  <th>Resolution</th>
-                  <th>Actions</th>
+          <DataTable headers={["Missing role", "Where", "Kind of work", "Who covers", "Now", "Action"]}>
+            {entries.map((entry, index) => {
+              const override = overrides.find((item) =>
+                item.missingRoleCode === entry.missingRoleCode && item.permissionKind === entry.permissionKind
+              );
+              return (
+                <tr key={`${entry.missingRoleCode}-${entry.permissionKind}-${index}`}>
+                  <td><strong>{formatCodeLabel(entry.missingRoleCode)}</strong></td>
+                  <td>{formatCodeLabel(entry.context)}</td>
+                  <td>
+                    <Badge tone={entry.permissionKind === "APPROVE" ? "warning" : "neutral"}>
+                      {entry.permissionKind === "APPROVE" ? "Approval" : formatCodeLabel(entry.permissionKind)}
+                    </Badge>
+                  </td>
+                  <td>{formatCodeLabel(entry.standInRoleCode)} <span className="app-cell-sub">Choice {entry.preference}</span></td>
+                  <td>
+                    {entry.hasOverride ? (
+                      <Badge tone="warning">
+                        {entry.overrideMode === "WITHHOLD" ? "Work paused" : `Given to ${formatCodeLabel(entry.overrideTargetRoleCode ?? "")}`}
+                      </Badge>
+                    ) : <Badge tone="success">Default order</Badge>}
+                  </td>
+                  <td>
+                    {canSetOverride ? (entry.hasOverride ? (
+                      <Button variant="secondary" size="sm" disabled={!override} onClick={() => override && void handleRevokeOverride(override.roleRolldownOverrideId)}>
+                        Remove override
+                      </Button>
+                    ) : (
+                      <Button variant="secondary" size="sm" onClick={() => {
+                        setOverrideTarget({ missingRoleCode: entry.missingRoleCode, permissionKind: entry.permissionKind });
+                        setModalOpen(true);
+                      }}>Set override</Button>
+                    )) : "View only"}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {entries.map((entry, index) => {
-                  const override = overrides.find((item) =>
-                    item.missingRoleCode === entry.missingRoleCode && item.permissionKind === entry.permissionKind
-                  );
-                  return (
-                    <tr key={`${entry.missingRoleCode}-${entry.permissionKind}-${index}`}>
-                      <td>{formatCodeLabel(entry.missingRoleCode)}</td>
-                      <td>{formatCodeLabel(entry.context)}</td>
-                      <td>
-                        <Badge tone={entry.permissionKind === "APPROVE" ? "warning" : "neutral"}>
-                          {entry.permissionKind === "APPROVE" ? "Approval" : formatCodeLabel(entry.permissionKind)}
-                        </Badge>
-                      </td>
-                      <td>{formatCodeLabel(entry.standInRoleCode)} <span className="muted">· Priority {entry.preference}</span></td>
-                      <td>
-                        {entry.hasOverride ? (
-                          <Badge tone="warning">
-                            {entry.overrideMode === "WITHHOLD"
-                              ? "Operational work withheld"
-                              : `Assigned to ${formatCodeLabel(entry.overrideTargetRoleCode ?? "")}`}
-                          </Badge>
-                        ) : <Badge tone="success">Default order</Badge>}
-                      </td>
-                      <td>
-                        {canSetOverride ? (entry.hasOverride ? (
-                          <Button variant="secondary" size="sm" disabled={!override} onClick={() => override && void handleRevokeOverride(override.roleRolldownOverrideId)}>
-                            Remove override
-                          </Button>
-                        ) : (
-                          <Button variant="secondary" size="sm" onClick={() => {
-                            setOverrideTarget({ missingRoleCode: entry.missingRoleCode, permissionKind: entry.permissionKind });
-                            setModalOpen(true);
-                          }}>Set override</Button>
-                        )) : <span className="muted">View only</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+              );
+            })}
+          </DataTable>
         )}
       </Panel>
 

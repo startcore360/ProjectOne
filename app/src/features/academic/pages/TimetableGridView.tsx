@@ -1,19 +1,22 @@
 import { useCallback,useEffect,useMemo,useState } from "react";
 import type { FormEvent,DragEvent } from "react";
 import api from "../../../services/axios";
+import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
 import { Badge, Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, SkeletonCard, StatusBadge, Tabs, TextField } from "../../../design-system/components";
 import { PageHeader } from "../../../components/layout/PageHeader";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { staffService } from "../../institution-admin/api/staffService";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
-import { institutionService, type InstitutionItem, type AcademicSessionItem, type SectionItem } from "../../institution-admin/api/institutionService";
+import { institutionService, type InstitutionItem, type AcademicSessionItem, type SchoolClassItem, type SectionItem } from "../../institution-admin/api/institutionService";
+import { sectionDisplayLabel } from "../../institution-admin/lib/sectionLabel";
 import { academicService, type SubjectAllocationItem } from "../../institution-admin/api/academicService";
 import { TimetableGenerationPanel } from "../components/TimetableGenerationPanel";
 
 type Slot={timetable_slot_id:string;section_id:string|null;subject_group_id:string|null;subject_allocation_id:string;
  course_offering_id:string;teacher_id:string|null;teacher_name?:string;room_id:string|null;room_number?:string;
  day_of_week:number;period_no:number;start_time:string;end_time:string;is_online:boolean;status:string;valid_from:string;valid_to:string|null};
+const ROOM_TYPE_LABEL:Record<string,string>={CLASSROOM:"Classroom",LECTURE_HALL:"Classroom",LAB:"Lab",HALL:"Hall",AUDITORIUM:"Auditorium",GROUND:"Ground",OTHER:"Other"};
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 
 export default function TimetableGridView(){
@@ -25,6 +28,7 @@ export default function TimetableGridView(){
  const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
  const [sessions,setSessions]=useState<AcademicSessionItem[]>([]);
  const [sections,setSections]=useState<SectionItem[]>([]);
+ const [schoolClasses,setSchoolClasses]=useState<SchoolClassItem[]>([]);
  const [allocations,setAllocations]=useState<SubjectAllocationItem[]>([]);
  const [rooms,setRooms]=useState<Array<{room_id:string;room_number:string;building?:string;capacity?:number;room_type?:string}>>([]);
  const [optionsLoading,setOptionsLoading]=useState(false);
@@ -152,10 +156,20 @@ export default function TimetableGridView(){
    setAccessUrl(response.data.meetingUrl);setFeedback("Online meeting access verified.");
   }catch(e){setFeedback(e instanceof Error?e.message:"Unable to verify online meeting access.");}finally{setBusy(false);}
  }
+ async function allocateTeacher(event:FormEvent){
+  event.preventDefault();if(!tenantId||!institutionId)return;setBusy(true);setFeedback("");
+  try{
+   await academicService.allocateSubject(tenantId,{institutionId,courseOfferingId:allocOffering,sectionId:allocSection||undefined,staffAssignmentId:allocTeacher});
+   setAllocations(await academicService.listSubjectAllocations(tenantId,institutionId));
+   setAllocOffering("");setAllocSection("");setAllocTeacher("");
+   setFeedback("The teacher was allocated to the subject. You can now choose it when you add a period.");
+  }catch(e){setFeedback(getApiErrorMessage(e)+" Check the subject, class and teacher, then try again.");}finally{setBusy(false);}
+ }
  async function createRoom(event:FormEvent){
   event.preventDefault();if(!tenantId)return;setBusy(true);setFeedback("");
   try{const res=await api.post("/api/tenants/"+tenantId+"/timetable/rooms",{institutionId,roomNumber,capacity:Number(roomCapacity),roomType});
-   setRoomId(res.data.room_id??res.data.roomId);setFeedback("The room was added to this institution and is available for timetable selection. Review the room name and capacity before assigning it; contact your institution Admin or EDU 360 support if details need correction.");
+   setRoomId(res.data.room_id??res.data.roomId);
+   setRooms(await api.get<typeof rooms>("/api/tenants/"+tenantId+"/timetable/rooms",{params:{institutionId}}).then(r=>r.data));setRoomNumber("");setFeedback("The room was added to this institution and is available for timetable selection. Review the room name and capacity before assigning it; contact your institution Admin or EDU 360 support if details need correction.");
   }catch(e){setFeedback((e instanceof Error?e.message:"Unable to create room.")+" Next, check that you have structure-management access and try again. Contact your institution Admin or EDU 360 support if access is missing.");}finally{setBusy(false);}
  }
  function dropOn(dayOfWeek:number,time:string,event:DragEvent<HTMLElement>){
@@ -188,23 +202,40 @@ export default function TimetableGridView(){
  // ---- labels: show names, never ID fragments (best effort: a role without the lookup rights just sees plain words)
  const [subjectByOffering,setSubjectByOffering]=useState<Map<string,string>>(new Map());
  const [teacherByAssignment,setTeacherByAssignment]=useState<Map<string,string>>(new Map());
+ const [offeringOptions,setOfferingOptions]=useState<Array<{id:string;label:string}>>([]);
+ const [teacherOptions,setTeacherOptions]=useState<Array<{id:string;label:string}>>([]);
+ const [allocOffering,setAllocOffering]=useState("");const [allocSection,setAllocSection]=useState("");const [allocTeacher,setAllocTeacher]=useState("");
  useEffect(()=>{
-  if(!tenantId||!institutionId){setSubjectByOffering(new Map());setTeacherByAssignment(new Map());return;}
+  if(!tenantId||!institutionId){setSubjectByOffering(new Map());setTeacherByAssignment(new Map());setOfferingOptions([]);setTeacherOptions([]);return;}
   let active=true;
   void Promise.allSettled([
    institutionService.listSubjects(tenantId,institutionId),
    institutionService.listCourseOfferings(tenantId,institutionId),
    staffService.teacherLookup(tenantId,institutionId,"SUBJECT_ALLOCATE"),
-  ]).then(([subjectsResult,offeringsResult,teachersResult])=>{
+   institutionService.listSchoolClasses(tenantId,institutionId),
+  ]).then(([subjectsResult,offeringsResult,teachersResult,classesResult])=>{
    if(!active)return;
    const subjectNames=new Map<string,string>();
    if(subjectsResult.status==="fulfilled")subjectsResult.value.forEach(item=>subjectNames.set(item.subjectId,item.subjectName));
+   const classNames=new Map<string,string>();
+   if(classesResult.status==="fulfilled"){setSchoolClasses(classesResult.value);classesResult.value.forEach(item=>classNames.set(item.classId,item.className));}
+   else setSchoolClasses([]);
    const byOffering=new Map<string,string>();
-   if(offeringsResult.status==="fulfilled")offeringsResult.value.forEach(item=>{const name=subjectNames.get(item.subjectId);if(name)byOffering.set(item.courseOfferingId,name);});
+   const optionsByOffering=new Map<string,string>();
+   if(offeringsResult.status==="fulfilled")offeringsResult.value.forEach(item=>{
+    const name=subjectNames.get(item.subjectId);
+    if(!name)return;
+    byOffering.set(item.courseOfferingId,name);
+    // Same subject is offered in many classes, so the dropdown adds the class name ("Mathematics - Grade 1").
+    const className=item.classId?classNames.get(item.classId):undefined;
+    optionsByOffering.set(item.courseOfferingId,className?`${name} - ${className}`:name);
+   });
    setSubjectByOffering(byOffering);
+   setOfferingOptions(Array.from(optionsByOffering.entries()).map(([id,label])=>({id,label})));
    const teachers=new Map<string,string>();
    if(teachersResult.status==="fulfilled")teachersResult.value.forEach(item=>teachers.set(item.staffAssignmentId,item.fullName));
    setTeacherByAssignment(teachers);
+   setTeacherOptions(Array.from(teachers.entries()).map(([id,label])=>({id,label})));
   });
   return ()=>{active=false;};
  },[tenantId,institutionId]);
@@ -214,9 +245,18 @@ export default function TimetableGridView(){
   subjectName(allocation.courseOfferingId)+" · "+sectionName(allocation.sectionId)+" · "+(teacherByAssignment.get(allocation.staffAssignmentId)??"Teacher");
 
  // ---- layout state
- type TimetableTab="week"|"rooms"|"online";
+ type TimetableTab="week"|"teachers"|"rooms"|"online";
  const [tab,setTab]=useState<TimetableTab>("week");
  const [periodOpen,setPeriodOpen]=useState(false);
+ // On a phone the seven-column grid would scroll sideways, so the week is shown one day at a time.
+ const [narrow,setNarrow]=useState(()=>typeof window!=="undefined"&&Boolean(window.matchMedia?.("(max-width: 640px)").matches));
+ useEffect(()=>{
+  const query=typeof window!=="undefined"?window.matchMedia?.("(max-width: 640px)"):undefined;
+  if(!query)return;
+  const update=()=>setNarrow(query.matches);
+  query.addEventListener?.("change",update);
+  return ()=>query.removeEventListener?.("change",update);
+ },[]);
  const [moreFilters,setMoreFilters]=useState(false);
  const [periodMore,setPeriodMore]=useState(false);
  const DEFAULT_TIMES=useMemo(()=>Array.from({length:9},(_,i)=>String(8+i).padStart(2,"0")+":00"),[]);
@@ -229,6 +269,35 @@ export default function TimetableGridView(){
   setPeriodOpen(true);
  }
 
+ // A slot clashes when another slot of the same session overlaps it in time and shares its teacher or room.
+ const clashOf=(slot:Slot)=>conflictSlots.some(other=>other.timetable_slot_id!==slot.timetable_slot_id
+  &&other.day_of_week===slot.day_of_week
+  &&(!slot.valid_to||slot.valid_to>=other.valid_from)&&(!other.valid_to||other.valid_to>=slot.valid_from)
+  &&slot.start_time<other.end_time&&slot.end_time>other.start_time
+  &&((Boolean(slot.teacher_id)&&slot.teacher_id===other.teacher_id)||(Boolean(slot.room_id)&&slot.room_id===other.room_id)));
+ const draftSlots=slots.filter(slot=>slot.status==="DRAFT");
+ async function publishAllDrafts(){
+  if(!tenantId||draftSlots.length===0)return;setBusy(true);setFeedback("");setToast("");
+  let done=0;
+  try{
+   for(const slot of draftSlots){
+    await api.post("/api/tenants/"+tenantId+"/timetable/slots/"+slot.timetable_slot_id+"/publish",{}, {params:{institutionId}});done++;
+   }
+   setFeedback(done+(done===1?" period was":" periods were")+" published.");
+  }catch(e){setToast((e instanceof Error?e.message:"Unable to publish a period.")+" "+done+" published before the problem; the rest stay as drafts.");}
+  finally{setBusy(false);await load();}
+ }
+ const slotCard=(slot:Slot)=>(
+            <div className={"timetable-slot-card"+(slot.status==="DRAFT"?" timetable-slot-card--draft timetable-slot-card--movable":" timetable-slot-card--published")+(clashOf(slot)?" timetable-slot-card--clash":"")}
+             key={slot.timetable_slot_id} draggable={slot.status==="DRAFT"} onDragStart={()=>setDragged(slot)}
+             title={clashOf(slot)?"Clash: this teacher or room is booked at the same time elsewhere.":slot.status==="DRAFT"?"Draft. Drag it to another time to move it.":undefined}>
+             <strong>{subjectName(slot.course_offering_id)}</strong>
+             <span>{slot.start_time.slice(0,5)}–{slot.end_time.slice(0,5)} · {sectionName(slot.section_id)}</span>
+             <span>{slot.teacher_name??"Teacher not set"} · {slot.room_number??(slot.is_online?"Online":"No room")}</span>
+             <span><StatusBadge value={slot.status==="DRAFT"?"Draft":slot.status==="PUBLISHED"?"Published":slot.status}/>{slot.is_online?" Online":""}</span>
+             {canBuild&&slot.status==="DRAFT"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void publishSlot(slot)}>Publish</Button>}
+            </div>
+ );
  return <div className="app-page">
   <PageHeader
    title="Timetable"
@@ -237,8 +306,8 @@ export default function TimetableGridView(){
   />
   {!canBuild&&<Notice tone="info">You can view the published timetable for your own classes. Adding, moving and publishing periods is for the College Admin, School Admin, Head of Department and Department Coordinator.</Notice>}
 
-  <Panel title="Show" description="Pick the class, teacher or room you want to see.">
-   <div className="app-form-grid">
+  <section className="app-panel timetable-toolbar" aria-label="Choose what to show">
+   <div className="app-filter-bar">
     <InstitutionPicker id="timetable-institution" institutions={institutions} value={institutionId}
      onChange={(id)=>{setInstitutionId(id);setSessionId("");setSectionId("");setSubjectAllocationId("");}}/>
     <SelectField id="timetable-session" label="Academic session" value={sessionId} onChange={e=>setSessionId(e.target.value)}>
@@ -253,7 +322,7 @@ export default function TimetableGridView(){
     {viewMode==="SECTION"&&canManageStructure&&(
      <SelectField id="timetable-section" label="Class / section" value={sectionId} onChange={e=>setSectionId(e.target.value)}>
       <option value="">All classes</option>
-      {sections.map(item=><option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}
+      {sections.map(item=><option key={item.sectionId} value={item.sectionId}>{sectionDisplayLabel(item,schoolClasses)}</option>)}
      </SelectField>
     )}
     {viewMode==="TEACHER"&&(
@@ -269,12 +338,12 @@ export default function TimetableGridView(){
      </SelectField>
     )}
    </div>
-   <div className="app-inline-actions">
+   <div className="timetable-toolbar__actions">
     <Button variant="tertiary" size="sm" onClick={()=>setMoreFilters(value=>!value)} aria-expanded={moreFilters}>{moreFilters?"Fewer filters":"More filters"}</Button>
     <Button variant="secondary" size="sm" onClick={()=>void load()} disabled={!institutionId||busy}>Refresh</Button>
    </div>
    {moreFilters&&(
-    <div className="app-form-grid">
+    <div className="app-filter-bar">
      <SelectField id="timetable-day" label="Day" value={dayFilter} onChange={e=>setDayFilter(e.target.value)}>
       <option value="">Every day</option>
       {DAYS.map((name,index)=><option key={name} value={index+1}>{name}</option>)}
@@ -282,7 +351,7 @@ export default function TimetableGridView(){
      <TextField id="timetable-date" label="Effective on" type="date" value={dateFilter} onChange={e=>setDateFilter(e.target.value)} hint="Leave empty to see everything that applies today."/>
     </div>
    )}
-  </Panel>
+  </section>
 
   {optionsLoading&&<div role="status" aria-busy="true"><span className="sr-only">Loading timetable setup…</span><SkeletonCard/></div>}
   {optionsError&&<Notice tone="danger">{optionsError}</Notice>}
@@ -291,14 +360,33 @@ export default function TimetableGridView(){
 
   <Tabs
    ariaLabel="Timetable sections"
-   items={[{id:"week",label:"Weekly timetable"},...(canBuild?[{id:"rooms",label:"Rooms"},{id:"online",label:"Online access"}]:[])]}
+   items={[{id:"week",label:"Weekly timetable"},...(canListAllocations?[{id:"teachers",label:"Subject teachers"}]:[]),...(canBuild?[{id:"rooms",label:"Rooms"},{id:"online",label:"Online access"}]:[])]}
    activeId={tab}
    onChange={(id)=>setTab(id as TimetableTab)}
   />
 
   <div id="panel-week" role="tabpanel" aria-labelledby="tab-week" hidden={tab!=="week"} className="app-stack">
-   <Panel title="Weekly timetable" description={(selectedInstitution?.institutionName??"Choose an institution")+(sessionId?" · "+(sessions.find(item=>item.academicSessionId===sessionId)?.sessionLabel??""):"")}>
-    <div style={{overflowX:"auto"}}>
+   <Panel title="Weekly timetable" description={(selectedInstitution?.institutionName??"Choose an institution")+(sessionId?" · "+(sessions.find(item=>item.academicSessionId===sessionId)?.sessionLabel??""):"")}
+    action={canBuild&&draftSlots.length>0?<Button size="sm" busy={busy} disabled={busy} onClick={()=>void publishAllDrafts()}>{"Publish "+draftSlots.length+(draftSlots.length===1?" draft":" drafts")}</Button>:undefined}>
+    <ul className="timetable-legend" aria-label="What the colours mean">
+     <li><span className="timetable-legend__swatch timetable-legend__swatch--draft"/>Draft: not visible to students yet</li>
+     <li><span className="timetable-legend__swatch timetable-legend__swatch--published"/>Published</li>
+     <li><span className="timetable-legend__swatch timetable-legend__swatch--clash"/>Clash: a teacher or room is double-booked</li>
+    </ul>
+    {narrow?(
+     <div className="timetable-days">
+      {slotsLoading?<p role="status">Loading timetable…</p>:DAYS.slice(0,dayCount).map((name,index)=>{
+       const daySlots=slots.filter(slot=>slot.day_of_week===index+1).sort((x,y)=>x.start_time.localeCompare(y.start_time));
+       return <section key={name} className="timetable-day" aria-label={name}>
+        <h3 className="timetable-day__title">{name}</h3>
+        {daySlots.map(slot=><div key={slot.timetable_slot_id} className="timetable-day__slot"><span className="timetable-day__time">{slot.start_time.slice(0,5)}</span>{slotCard(slot)}</div>)}
+        {daySlots.length===0&&<p className="timetable-day__empty">No periods</p>}
+        {canBuild&&institutionId&&<Button size="sm" variant="secondary" onClick={()=>openAddPeriod(index+1)}>{"+ Add a period on "+name}</Button>}
+       </section>;
+      })}
+     </div>
+    ):(
+    <div className="timetable-scroll">
      <table className="timetable-workspace-grid">
       <thead><tr><th scope="col">Time</th>{DAYS.slice(0,dayCount).map(name=><th scope="col" key={name}>{name}</th>)}</tr></thead>
       <tbody>
@@ -307,19 +395,10 @@ export default function TimetableGridView(){
          <th scope="row">{time}</th>
          {DAYS.slice(0,dayCount).map((name,index)=>{
           const cell=byCell.get((index+1)+"-"+time)??[];
-          return <td key={name} onDragOver={e=>e.preventDefault()} onDrop={e=>dropOn(index+1,time,e)} style={{minWidth:130,verticalAlign:"top"}}>
-           {cell.map(slot=>(
-            <div className="timetable-slot-card" key={slot.timetable_slot_id} draggable={slot.status==="DRAFT"} onDragStart={()=>setDragged(slot)}
-             style={{cursor:slot.status==="DRAFT"?"grab":"default"}}>
-             <strong>{subjectName(slot.course_offering_id)}</strong>
-             <span>{slot.start_time.slice(0,5)}–{slot.end_time.slice(0,5)} · {sectionName(slot.section_id)}</span>
-             <span>{slot.teacher_name??"Teacher not set"} · {slot.room_number??(slot.is_online?"Online":"No room")}</span>
-             <span><StatusBadge value={slot.status==="DRAFT"?"Draft":slot.status==="PUBLISHED"?"Published":slot.status}/>{slot.is_online?" Online":""}</span>
-             {canBuild&&slot.status==="DRAFT"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void publishSlot(slot)}>Publish</Button>}
-            </div>
-           ))}
+          return <td key={name} onDragOver={e=>e.preventDefault()} onDrop={e=>dropOn(index+1,time,e)}>
+           {cell.map(slot=>slotCard(slot))}
            {canBuild&&cell.length===0&&institutionId&&(
-            <button type="button" className="timetable-add-cell" aria-label={"Add a period on "+name+" at "+time} onClick={()=>openAddPeriod(index+1,time)}>+</button>
+            <button type="button" className="timetable-add-cell" aria-label={"Add a period on "+name+" at "+time} onClick={()=>openAddPeriod(index+1,time)}><span aria-hidden="true">+</span></button>
            )}
           </td>;
          })}
@@ -328,26 +407,77 @@ export default function TimetableGridView(){
       </tbody>
      </table>
     </div>
-    {!slotsLoading&&institutionId&&slots.length===0&&(
-     <EmptyState title="No periods yet" icon="calendar"
-      description={canBuild?"Click a + in the grid, or use Add period, to build the first period.":"Nothing has been published for this selection yet."}
-      action={canBuild?<Button onClick={()=>openAddPeriod()}>+ Add period</Button>:undefined}/>
     )}
+    {!slotsLoading&&institutionId&&slots.length===0&&(canBuild?(
+     <div className="timetable-setup">
+      <h3>Get the timetable started</h3>
+      <ol className="timetable-setup__steps">
+       <li className={rooms.length>0?"is-done":""}><span>{rooms.length>0?"Done":"1"}</span><div><strong>Add your rooms</strong><p>Classrooms and labs that periods are placed in.</p></div>
+        <Button size="sm" variant="secondary" onClick={()=>setTab("rooms")}>{rooms.length>0?"View rooms":"Add rooms"}</Button></li>
+       {canListAllocations&&<li className={allocations.length>0?"is-done":""}><span>{allocations.length>0?"Done":"2"}</span><div><strong>Choose who teaches each subject</strong><p>You pick from this list when you add a period.</p></div>
+        <Button size="sm" variant="secondary" onClick={()=>setTab("teachers")}>{allocations.length>0?"View teachers":"Allocate teachers"}</Button></li>}
+       <li><span>{canListAllocations?"3":"2"}</span><div><strong>Add the first period</strong><p>Click any empty slot on the grid, or use the button.</p></div>
+        <Button size="sm" onClick={()=>openAddPeriod()}>+ Add period</Button></li>
+      </ol>
+     </div>
+    ):(
+     <EmptyState title="No periods yet" icon="calendar" description="Nothing has been published for this selection yet."/>
+    ))}
     {!institutionId&&<EmptyState title="Choose an institution" icon="building" description="Pick the institution above to see its timetable."/>}
    </Panel>
   {canBuild&&tenantId&&sessionId&&institutionId&&(
-   <TimetableGenerationPanel tenantId={tenantId} institutionId={institutionId} academicSessionId={sessionId}
+   <details className="timetable-auto">
+    <summary>
+     <strong>Build a draft timetable automatically</strong>
+     <span>Optional. Instead of adding periods one by one, tell the system how many periods each subject needs and when teachers are free. It proposes a draft; nothing goes live until you review and publish it.</span>
+    </summary>
+    <TimetableGenerationPanel tenantId={tenantId} institutionId={institutionId} academicSessionId={sessionId}
     allocations={allocations.map(item=>({...item,label:allocationLabel(item)}))} sections={sections}
     onRefresh={()=>{void load();}}/>
+   </details>
   )}
   </div>
+
+  {canListAllocations&&(
+   <div id="panel-teachers" role="tabpanel" aria-labelledby="tab-teachers" hidden={tab!=="teachers"} className="app-stack">
+    {tab==="teachers"&&<>
+    <Panel title="Subject teachers" description="Who teaches which subject. You choose from this list when you add a period.">
+     <DataTable headers={["Subject","Class","Teacher","Status"]} empty={allocations.length===0} emptyMessage="No teacher is allocated yet. Allocate the first one below.">
+      {allocations.map(item=>(
+       <tr key={item.subjectAllocationId}><td><strong>{subjectName(item.courseOfferingId)}</strong></td><td>{sectionName(item.sectionId)}</td><td>{teacherByAssignment.get(item.staffAssignmentId)??"Teacher"}</td><td><StatusBadge status={item.status}/></td></tr>
+      ))}
+     </DataTable>
+    </Panel>
+    <Panel title="Allocate a teacher to a subject">
+     <form onSubmit={allocateTeacher} className="app-form">
+      <div className="app-form-grid">
+       <SelectField id="alloc-subject" label="Subject" required value={allocOffering} onChange={e=>setAllocOffering(e.target.value)}>
+        <option value="">Choose a subject</option>
+        {offeringOptions.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+       </SelectField>
+       <SelectField id="alloc-section" label="Class / section" required value={allocSection} onChange={e=>setAllocSection(e.target.value)}>
+        <option value="">Choose a class</option>
+        {sections.map(item=><option key={item.sectionId} value={item.sectionId}>{sectionDisplayLabel(item,schoolClasses)}</option>)}
+       </SelectField>
+       <SelectField id="alloc-teacher" label="Teacher" required value={allocTeacher} onChange={e=>setAllocTeacher(e.target.value)}
+        hint={teacherOptions.length===0?"No teachers found. Add a teacher under Staff first.":undefined}>
+        <option value="">Choose a teacher</option>
+        {teacherOptions.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+       </SelectField>
+      </div>
+      <div className="timetable-form-actions"><Button type="submit" busy={busy} disabled={busy||!institutionId||!allocOffering||!allocSection||!allocTeacher}>Allocate teacher</Button></div>
+     </form>
+    </Panel>
+    </>}
+   </div>
+  )}
 
   {canBuild&&(
    <div id="panel-rooms" role="tabpanel" aria-labelledby="tab-rooms" hidden={tab!=="rooms"} className="app-stack">
     <Panel title="Rooms" description="Rooms and labs that periods can be placed in.">
      <DataTable headers={["Room","Type","Capacity","Building"]} empty={rooms.length===0} emptyMessage="No rooms yet. Add the first room below.">
       {rooms.map(room=>(
-       <tr key={room.room_id}><td><strong>{room.room_number}</strong></td><td>{(room.room_type??"").replaceAll("_"," ").toLowerCase()||"—"}</td><td>{room.capacity??"—"}</td><td>{room.building??"—"}</td></tr>
+       <tr key={room.room_id}><td><strong>{room.room_number}</strong></td><td>{ROOM_TYPE_LABEL[room.room_type??""]??"—"}</td><td>{room.capacity??"—"}</td><td>{room.building??"—"}</td></tr>
       ))}
      </DataTable>
     </Panel>
@@ -363,7 +493,7 @@ export default function TimetableGridView(){
         <option value="AUDITORIUM">Auditorium</option>
        </SelectField>
       </div>
-      <div style={{display:"flex",justifyContent:"flex-end"}}><Button type="submit" busy={busy} disabled={busy||!institutionId}>Add room</Button></div>
+      <div className="timetable-form-actions"><Button type="submit" busy={busy} disabled={busy||!institutionId}>Add room</Button></div>
      </form>
     </Panel>
     )}
@@ -375,7 +505,7 @@ export default function TimetableGridView(){
     <Panel title="Check an online class link" description="Students get a one-time access code for online periods. Enter it here to check that it opens the right meeting.">
      <form onSubmit={accessMeeting} className="app-form">
       <TextField id="student-access-token" label="Student access code" required value={studentAccessToken} onChange={e=>setStudentAccessToken(e.target.value)}/>
-      <div style={{display:"flex",justifyContent:"flex-end"}}><Button type="submit" busy={busy} disabled={busy||!studentAccessToken}>Check access</Button></div>
+      <div className="timetable-form-actions"><Button type="submit" busy={busy} disabled={busy||!studentAccessToken}>Check access</Button></div>
      </form>
      {accessUrl&&<p><a href={accessUrl} target="_blank" rel="noopener noreferrer">Open the meeting link</a></p>}
     </Panel>
@@ -393,7 +523,7 @@ export default function TimetableGridView(){
      {canListAllocations?(
       <SelectField id="period-allocation" label="Subject and teacher" required value={subjectAllocationId}
        onChange={e=>{setSubjectAllocationId(e.target.value);const allocation=allocations.find(item=>item.subjectAllocationId===e.target.value);if(allocation?.sectionId)setSectionId(allocation.sectionId);}}
-       hint="Greyed-out choices are already teaching at that time.">
+       hint={allocations.length===0?"Nothing to choose yet. Open the Subject teachers tab and allocate a teacher to a subject first.":"Greyed-out choices are already teaching at that time."}>
        <option value="">Choose subject and teacher</option>
        {allocations.filter(item=>item.status==="ACTIVE"&&(!sectionId||!item.sectionId||item.sectionId===sectionId)).map(item=>{
         const conflict=allocationConflict(item);
@@ -404,10 +534,10 @@ export default function TimetableGridView(){
       <TextField id="period-allocation" label="Subject allocation reference" required value={subjectAllocationId} onChange={e=>setSubjectAllocationId(e.target.value)}
        hint="You can't browse allocations with your role. Enter the reference your institution gave you."/>
      )}
+     <SelectField id="period-day" label="Day" value={day} onChange={e=>setDay(e.target.value)}>
+      {DAYS.map((name,index)=><option key={name} value={index+1}>{name}</option>)}
+     </SelectField>
      <div className="app-form-grid">
-      <SelectField id="period-day" label="Day" value={day} onChange={e=>setDay(e.target.value)}>
-       {DAYS.map((name,index)=><option key={name} value={index+1}>{name}</option>)}
-      </SelectField>
       <TextField id="period-start" label="Starts" type="time" value={start} onChange={e=>setStart(e.target.value)}/>
       <TextField id="period-end" label="Ends" type="time" value={end} onChange={e=>setEnd(e.target.value)}/>
      </div>

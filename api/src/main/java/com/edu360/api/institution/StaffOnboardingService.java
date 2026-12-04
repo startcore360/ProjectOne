@@ -79,7 +79,8 @@ public class StaffOnboardingService {
                 request.staffCode(), request.fullName(), request.dateOfBirth(),
                 officialEmail, request.initialRoleCode(), personalEmail, request.personalMobile(),
                 request.nationalIdLast4(), request.photoFileId(), request.employmentStatus(),
-                request.staffCategory(), request.joinedOn(), request.leftOn(), institutionId);
+                request.staffCategory(), request.joinedOn(), request.leftOn(), institutionId,
+                request.employmentType(), request.qualification(), request.experienceYears());
         StaffProfileResponse profile = staffDirectory.create(actor, profileRequest, login.userAccountId());
 
         if (personalEmail != null) {

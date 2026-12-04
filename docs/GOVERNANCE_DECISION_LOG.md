@@ -363,3 +363,49 @@ instructions being carried out. No code was written or modified as part of this 
 - **Subject classification approved with C2:** add `app.subject.category` with `COMPULSORY`, `OPTIONAL`, and `LANGUAGE`. Backfill existing elective subjects as `OPTIONAL` and all other existing subjects as `COMPULSORY`; preserve `is_elective` and enforce consistency.
 - **Decision number:** TPA-08 (next free Tenant/Product Admin decision number); closes OD-20.
 - **Status:** **Decided, implemented in C2** (database migration 80 and application integration).
+
+## Decisions in this round — 2026-12-02
+
+### TPA-09 — The School Admin may lock a term; a term is open until someone locks it
+
+- **Decision (Product Owner, 2026-12-02):** the School Admin, as the top post of a school, holds `TERM_LOCK` (own institution) as well as `TERM_UNLOCK`. Before this the standard template let only the School Principal lock a term.
+- **Term rule (same decision):** a term is **open until a lock record exists**. A LOCKED record locks it, a 72-hour temporary unlock opens it again, and an unknown tenant or missing scope still counts as locked. Migrations 66 and 68 had made "no record" mean locked, which stopped a new school from saving attendance or marks. Migration 121 restores the original V4.0 rule from `02_rules.sql`.
+- **Where:** `sql/121_v41_term_open_until_locked.sql`, `sql/122_v41_school_admin_term_lock.sql` (with rollbacks and tests `121t`, `122t`).
+- **Known open items (flagged, not silently resolved):**
+  - **College Admin is unchanged.** It still holds `TERM_UNLOCK` but not `TERM_LOCK`. The same reasoning probably applies; no decision has been taken.
+  - **No automatic end-of-term lock.** Nothing locks a term when its dates end. Someone must press Lock term.
+  - **Not yet verified in a real browser** on the Term locks screen.
+- **Status:** Approved. Implemented in the database and applied to the dev database. Not committed.
+
+### TPA-10 — Fee submit may wait for an approver who has not signed in
+
+- **Decision (Product Owner, 2026-12-02):** a fee structure may be submitted when the independent approver account exists but is still `PENDING_ACTIVATION`. The request stays pending until they sign in and approve. Submit is still blocked when no independent approver exists. Self-approval stays blocked.
+
+### TPA-11 — School Admin does library and certificate work
+
+- **Decision (Product Owner, 2026-12-02):** the School Admin holds library management and certificate approve, prepare and revoke actions for the own institution (migration 126). College Admin is unchanged. Personal actions are not granted.
+- **Flagged:** `docs/TOP_POST_AUTHORITY_RULES.md` leaves `CERTIFICATE_PREPARE` blank for the School Principal; this decision covers the School Admin only.
+
+### TPA-12 — School admissions are by class
+
+- **Decision (Product Owner, 2026-12-02):** a school admission cycle is for a class; a college cycle stays for a program (migration 128).
+- **Flagged:** D1 describes seat allocation by course or program and places Admissions in Phase 2.
+
+### TPA-13 — Standalone owner sees staff pay and check-ins; staff emergency contact (2026-12-03)
+
+- **Decision (Product Owner):** the School or College Admin of a standalone tenant sees staff salary, masked bank details and check-in figures. Salary and bank follow TPA-07, which the server already applies. Migration 130 grants `STAFF_ATTENDANCE_CHECKIN_REVIEW` to those two roles.
+- **Flagged:** that action also allows reviewing check-ins, not only viewing them. Self-approval stays blocked.
+- **Staff emergency contact:** name, relationship and mobile are stored (migration 131), edited with the same permission as the staff record.
+
+### TPA-14 — Standalone owner runs approvals, admissions and school policy (2026-12-03)
+
+- **Decision (Product Owner):** the tenant-wide School Admin or College Admin of a standalone tenant gets approvals, delegation, messages, application scrutiny, merit list generate and **approve**, seat allocation, academic governance and missing roles (migration 132). University groups are unchanged for now.
+- **Changes:** D2 action 20 limited merit list approval to the Principal. The standalone owner may now approve too; it still cannot be delegated.
+- **Flagged:** nothing stops the same person generating and approving a merit list (this was already true for a Principal).
+- **Not granted yet:** marks entry and assignments, because those screens ask the user to type internal IDs. Confidential grievance cases stay with the Principal and committee.
+
+### TPA-15 — Standalone owner edits standard roles (2026-12-03)
+
+- **Decision (Product Owner):** the tenant-wide School Admin or College Admin of a standalone tenant may change what a standard role does in their own institution, and reset it to default. This builds TPA-03 for standalone tenants only.
+- **Limits:** their own role cannot be changed. Locked permissions and approval actions cannot be added or removed (CR-03, CR-10). Nobody adds or removes a permission they do not hold (CR-04). University tenants are unchanged.
+- **Changes:** only this tenant's app.role_action rows. The platform standard list is not touched and is what reset restores. Changes are audit logged. No database migration.

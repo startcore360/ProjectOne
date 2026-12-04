@@ -33,14 +33,18 @@ export type NavItem = {
 export const GROUP = {
   none: "",
   people: "People",
+  classes: "Classes & teaching",
+  exams: "Exams & results",
   academics: "Academics",
   admissions: "Admissions",
-  finance: "Fees & documents",
+  finance: "Money",
+  documents: "Documents",
+  campus: "Campus",
   payroll: "Payroll",
   communication: "Communication",
   setup: "Setup",
   governance: "Governance",
-  help: "Help & compliance",
+  help: "Reports & help",
   mySpace: "My space",
   platform: "Platform",
   access: "People & access",
@@ -55,71 +59,80 @@ const T = (def: TenantNavDef): TenantNavDef => def;
 
 /** Every tenant page that has a route, once, in the order a person works through them. */
 const TENANT_NAV: readonly TenantNavDef[] = [
+  // Top level
   T({ label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.none }),
+  T({ label: "Approvals", to: "/approvals", icon: "check-circle", important: true, group: GROUP.none, anyOf: A.approvalsInbox }),
 
-  // People
+  // people
   T({ label: "Students", to: "/tenants/students", icon: "users", important: true, group: GROUP.people, anyOf: ["STUDENT_SEARCH"] }),
   T({ label: "Staff", to: "/university/staff", icon: "users", important: false, group: GROUP.people, anyOf: A.staffRecords }),
-  T({ label: "Users & roles", to: "/university/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users }),
+  T({ label: "Users & roles", to: "/university/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users, levels: ["university"] }),
   T({ label: "Roles & permissions", to: "/university/roles", icon: "shield", important: false, group: GROUP.people, anyOf: A.roles }),
   T({ label: "Missing roles", to: "/university/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
-  T({ label: "Salary & payroll", to: "/university/payroll", icon: "wallet", important: false, group: GROUP.payroll, anyOf: A.payroll }),
 
-  // Academics
-  T({ label: "Institutions", to: "/university/institutions", icon: "building", important: false, group: GROUP.academics, anyOf: A.institutions, levels: ["university"] }),
-  T({ label: { school: "Classes & structure", default: "Academic structure" }, to: "/university/setup/structure", icon: "grid", important: true, group: GROUP.academics, anyOf: A.academicStructure }),
-  T({ label: "Class teachers", to: "/university/setup/class-teacher", icon: "edit", important: false, group: GROUP.academics, anyOf: A.classTeacherAssignment }),
-  T({ label: "Mentors", to: "/university/setup/mentor", icon: "edit", important: false, group: GROUP.academics, anyOf: A.mentorAssignment }),
-  T({ label: "Timetable", to: "/academic/timetable", icon: "calendar", important: true, group: GROUP.academics, anyOf: A.timetable }),
-  T({ label: "Attendance", to: "/academic/attendance", icon: "check-circle", important: true, group: GROUP.academics, anyOf: A.attendance }),
-  T({ label: "Staff check-ins", to: "/attendance/check-ins/review", icon: "check-circle", important: false, group: GROUP.academics, anyOf: A.staffCheckInReview }),
-  T({ label: "Assignments", to: "/academic/assignments", icon: "book", important: false, group: GROUP.academics, anyOf: A.assignments }),
-  T({ label: "Exams", to: "/academic/exams", icon: "file-text", important: false, group: GROUP.academics, anyOf: A.exams }),
-  T({ label: "Marks entry", to: "/academic/marks", icon: "edit", important: false, group: GROUP.academics, anyOf: A.marks }),
-  T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.academics, anyOf: A.reportCards }),
-  T({ label: "Academic governance", to: "/university/setup/academic-governance", icon: "book", important: false, group: GROUP.academics, anyOf: A.academicGovernance, levels: ["university", "college"] }),
-  T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.academics, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),
+  // classes
+  T({ label: { school: "Classes & structure", default: "Academic structure" }, to: "/university/setup/structure", icon: "grid", important: true, group: GROUP.classes, anyOf: A.academicStructure }),
+  T({ label: "Class teachers", to: "/university/setup/class-teacher", icon: "edit", important: false, group: GROUP.classes, anyOf: A.classTeacherAssignment }),
+  T({ label: "Mentors", to: "/university/setup/mentor", icon: "edit", important: false, group: GROUP.classes, anyOf: A.mentorAssignment }),
+  T({ label: "Timetable", to: "/academic/timetable", icon: "calendar", important: true, group: GROUP.classes, anyOf: A.timetable }),
+  T({ label: "Attendance", to: "/academic/attendance", icon: "check-circle", important: true, group: GROUP.classes, anyOf: A.attendance }),
+  T({ label: "Staff check-ins", to: "/attendance/check-ins/review", icon: "check-circle", important: false, group: GROUP.classes, anyOf: A.staffCheckInReview }),
+  T({ label: "Assignments", to: "/academic/assignments", icon: "book", important: false, group: GROUP.classes, anyOf: A.assignments }),
 
-  // Admissions
+  // exams
+  T({ label: "Exams", to: "/academic/exams", icon: "file-text", important: false, group: GROUP.exams, anyOf: A.exams }),
+  T({ label: "Marks entry", to: "/academic/marks", icon: "edit", important: false, group: GROUP.exams, anyOf: A.marks }),
+  T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.exams, anyOf: A.reportCards }),
+  T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.exams, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),
+  T({ label: "Academic governance", to: "/university/setup/academic-governance", icon: "book", important: false, group: GROUP.exams, anyOf: A.academicGovernance, levels: ["university", "college"] }),
+
+  // admissions
   T({ label: "Applicant portal", to: "/admissions/apply", icon: "file-text", important: true, group: GROUP.admissions, anyOf: A.applicantPortal }),
   T({ label: "Admission cycles", to: "/admissions/cycles", icon: "calendar", important: false, group: GROUP.admissions, anyOf: ["ADMISSION_FORM_CREATE"] }),
   T({ label: "Application scrutiny", to: "/admissions/scrutiny", icon: "check-circle", important: false, group: GROUP.admissions, anyOf: A.applicationScrutiny }),
   T({ label: "Merit lists & seats", to: "/admissions/merit", icon: "grid", important: false, group: GROUP.admissions, anyOf: ["MERIT_LIST_GENERATE", "MERIT_LIST_APPROVE", "SEAT_ALLOCATE"] }),
 
-  // Fees & documents
+  // finance
   T({ label: "Fee structures", to: "/finance/structures", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.financeConfiguration }),
   T({ label: "Fee invoices", to: "/finance/invoices", icon: "file-text", important: false, group: GROUP.finance, anyOf: A.feeInvoices }),
   T({ label: "Pay fees", to: "/finance/payments", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feePayments }),
-  T({ label: "Certificates", to: "/documents/certificates", icon: "file-text", important: false, group: GROUP.finance, anyOf: A.certificates }),
-  T({ label: "ID cards", to: "/documents/id-cards", icon: "user", important: false, group: GROUP.finance, anyOf: A.identityCards }),
+  T({ label: "Salary & payroll", to: "/university/payroll", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.payroll }),
 
-  // Communication
-  T({ label: "Approvals", to: "/approvals", icon: "check-circle", important: true, group: GROUP.communication, anyOf: A.approvalsInbox }),
+  // documents
+  T({ label: "Certificates", to: "/documents/certificates", icon: "file-text", important: false, group: GROUP.documents, anyOf: A.certificates }),
+  T({ label: "ID cards", to: "/documents/id-cards", icon: "user", important: false, group: GROUP.documents, anyOf: A.identityCards }),
+
+  // communication
   T({ label: "Notices", to: "/notices", icon: "bell", important: false, group: GROUP.communication, anyOf: A.notices }),
   T({ label: "Messages", to: "/communications", icon: "send", important: false, group: GROUP.communication, anyOf: A.communications }),
-  T({ label: "Library", to: "/library", icon: "book", important: false, group: GROUP.communication, anyOf: A.library }),
-  T({ label: "Transport", to: "/transport", icon: "grid", important: false, group: GROUP.communication, anyOf: A.transport }),
-  T({ label: "Reports", to: "/executive-dashboard", icon: "chart", important: false, group: GROUP.communication, anyOf: A.reports }),
 
-  // Setup (set once, change rarely)
+  // campus
+  T({ label: "Library", to: "/library", icon: "book", important: false, group: GROUP.campus, anyOf: A.library }),
+  T({ label: "Transport", to: "/transport", icon: "grid", important: false, group: GROUP.campus, anyOf: A.transport }),
+
+  // setup
+  T({ label: { university: "Institutions", default: "Institution" }, to: "/university/institutions", icon: "building", important: false, group: GROUP.setup, anyOf: A.institutions }),
   T({ label: "Calendar & events", to: "/university/setup/calendar-events", icon: "calendar", important: false, group: GROUP.setup, anyOf: A.calendarEvents }),
+  T({ label: "Leave policy", to: "/university/setup/leave-policy", icon: "calendar", important: false, group: GROUP.setup, anyOf: ["LEAVE_TYPES_SET"] }),
   T({ label: "Weekly off", to: "/university/setup/weekly-off", icon: "clock", important: false, group: GROUP.setup, anyOf: A.weeklyOff }),
   T({ label: "Student login", to: "/university/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
   T({ label: "Delegations & approvals", to: "/university/setup/delegations", icon: "check-circle", important: false, group: GROUP.setup, anyOf: A.delegations }),
   T({ label: "Term lock", to: "/university/setup/term-lock", icon: "lock", important: false, group: GROUP.setup, anyOf: A.termLock }),
   T({ label: "Check-in location", to: "/university/setup/check-in-location", icon: "building", important: false, group: GROUP.setup, anyOf: A.staffCheckInLocation }),
 
-  // Governance
+  // governance
   T({ label: "Grievances", to: "/governance/grievances", icon: "alert", important: false, group: GROUP.governance, anyOf: A.confidentialGrievances }),
   T({ label: "Raise a grievance", to: "/governance/grievances/submit", icon: "edit", important: false, group: GROUP.governance, anyOf: A.grievanceSubmission }),
   T({ label: "Disciplinary", to: "/governance/disciplinary", icon: "shield", important: false, group: GROUP.governance, anyOf: A.disciplinaryIncidents }),
 
-  // Help & compliance
+  // help
+  T({ label: "Reports", to: "/executive-dashboard", icon: "chart", important: false, group: GROUP.help, anyOf: A.reports }),
   T({ label: "Support", to: "/support", icon: "help", important: false, group: GROUP.help, anyOf: A.support }),
   T({ label: "Data protection", to: "/tenant/data-protection", icon: "key", important: false, group: GROUP.help, anyOf: A.dataProtection }),
 
-  // My space (permission-gated personal page; sits just before the always-shown personal links)
+  // mySpace
   T({ label: "My check-in", to: "/attendance/check-in", icon: "clock", important: false, group: GROUP.mySpace, anyOf: A.staffCheckIn }),
+
 ];
 
 /** Self-service and sessions: personal, always shown to a tenant user, never permission-gated. */

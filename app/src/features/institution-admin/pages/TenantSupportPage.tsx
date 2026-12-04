@@ -20,6 +20,15 @@ type Ticket = {
   supportTicketId: string; ticketNumber: string; subject: string; description: string;
   priority: string; status: string; createdAt: string;
 };
+const TICKET_STATUS_LABEL: Record<string, string> = {
+  NEW: "New",
+  TRIAGED: "Reviewed",
+  ASSIGNED: "Being worked on",
+  ESCALATED: "Escalated",
+  RESOLVED: "Resolved",
+  CLOSED: "Closed",
+};
+
 type Grant = {
   supportAccessGrantId: string; ticketId: string; grantedAt: string; expiresAt: string;
   withdrawnAt?: string | null; institutionId?: string | null;
@@ -133,7 +142,7 @@ export default function TenantSupportPage() {
   }
   return (
     <div className="app-page">
-      <PageHeader title="Tenant support" description="Raise a support ticket when you need help. You can also give the support team temporary, view-only access to your institution’s data, and withdraw it at any time." />
+      <PageHeader title="Support" description="Raise a support ticket when you need help. You can also give the support team temporary, view-only access to your institution’s data, and withdraw it at any time." />
       {!tenantId ? <ErrorState title="Sign-in required" message="A tenant sign-in is required to use support." /> : (
         <>
           <Panel title="Raise a support ticket" description="Describe the issue. Do not include passwords, one-time codes or other secrets.">
@@ -143,7 +152,7 @@ export default function TenantSupportPage() {
               <SelectField id="tenant-support-priority" label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)} options={[
                 { value: "LOW", label: "Low" }, { value: "MEDIUM", label: "Medium" }, { value: "HIGH", label: "High" }, { value: "CRITICAL", label: "Critical" },
               ]} />
-              <Button type="submit" busy={submitting}>Submit ticket</Button>
+              <Button type="submit" busy={submitting} disabled={!subject.trim() || !description.trim()}>Submit ticket</Button>
             </form>
           </Panel>
 
@@ -152,7 +161,7 @@ export default function TenantSupportPage() {
               <div className="app-table-wrap"><table className="app-table">
                 <thead><tr><th>Ticket</th><th>Subject</th><th>Status</th><th>Created</th></tr></thead>
                 <tbody>{tickets.map((ticket) => <tr key={ticket.supportTicketId}>
-                  <td>{ticket.ticketNumber}</td><td>{ticket.subject}</td><td>{ticket.status}</td><td>{new Date(ticket.createdAt).toLocaleString()}</td>
+                  <td>{ticket.ticketNumber}</td><td>{ticket.subject}</td><td>{TICKET_STATUS_LABEL[ticket.status] ?? ticket.status}</td><td>{new Date(ticket.createdAt).toLocaleString()}</td>
                 </tr>)}</tbody>
               </table></div>
             )}
@@ -162,7 +171,7 @@ export default function TenantSupportPage() {
             <form onSubmit={grantAccess} noValidate>
               <SelectField id="support-grant-ticket" label="Support ticket" required value={ticketId} onChange={(e) => setTicketId(e.target.value)} options={tickets.map((ticket) => ({ value: ticket.supportTicketId, label: `${ticket.ticketNumber} — ${ticket.subject}` }))} />
               <SelectField id="support-grant-duration" label="Duration" value={durationHours} onChange={(e) => setDurationHours(e.target.value)} options={[1,2,4,8,12,24].map((hours) => ({ value: String(hours), label: `${hours} hour(s)` }))} />
-              <SelectField
+              <SelectField autoSingle
                 id="support-grant-institution"
                 label="Institution (optional)"
                 value={institutionId}

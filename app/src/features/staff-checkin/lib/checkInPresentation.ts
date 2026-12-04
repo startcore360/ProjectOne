@@ -149,6 +149,8 @@ export type LocationFormValues = {
   timezone: string;
   retentionDays: string;
   approverForPrincipalRole: string;
+  /** Readable place name or address of the point. Optional; display only. */
+  addressText: string;
 };
 
 export type LocationFormErrors = Partial<Record<keyof LocationFormValues, string>>;
@@ -191,6 +193,7 @@ export function validateLocationForm(values: LocationFormValues): LocationFormEr
   if (!isValidTimeZone(values.timezone)) errors.timezone = "Enter a valid time zone, for example Asia/Kolkata.";
   const retention = wholeNumber(values.retentionDays);
   if (retention === null || retention < 1 || retention > 2_147_483_647) errors.retentionDays = "Enter a whole number of days, 1 or more.";
+  if (values.addressText.length > 500) errors.addressText = "Keep the address under 500 characters.";
   return errors;
 }
 
@@ -204,5 +207,6 @@ export function toLocationRequest(values: LocationFormValues, expectedRowVersion
     retentionDays: Number(values.retentionDays),
     approverForPrincipalRole: values.approverForPrincipalRole.trim() || null,
     expectedRowVersion,
+    addressText: values.addressText.trim() || null,
   };
 }

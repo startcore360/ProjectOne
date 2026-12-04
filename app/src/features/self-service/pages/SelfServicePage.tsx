@@ -14,6 +14,8 @@ import {
   SkeletonText,
 } from "../../../design-system/components";
 import { ErrorState } from "../../../components/feedback/ErrorState";
+import { NoStaffProfileNotice } from "../../../components/feedback/NoStaffProfileNotice";
+import { isNoStaffProfileError, isSchoolRoleCode } from "../../../components/feedback/noStaffProfile";
 import { useAppSelector } from "../../../store/hooks";
 import { useNotifications } from "../../notifications/hooks/useNotifications";
 import StaffLeaveApplicationPanel from "../components/StaffLeaveApplicationPanel";
@@ -27,6 +29,7 @@ import {
 export default function SelfServicePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const userType = useAppSelector((state) => state.auth.user?.userType);
+  const roleCode = useAppSelector((state) => state.auth.user?.roleCode);
 
   const [activeTab, setActiveTab] = useState<"notices" | "leaves" | "notifications">("notices");
   const [loadedTabs, setLoadedTabs] = useState<Set<string>>(new Set(["notices"]));
@@ -41,6 +44,7 @@ export default function SelfServicePage() {
   const [requests, setRequests] = useState<LeaveRequestItem[]>([]);
   const [leavesLoading, setLeavesLoading] = useState(true);
   const [leavesError, setLeavesError] = useState<string | null>(null);
+  const [leavesNoProfile, setLeavesNoProfile] = useState(false);
 
   const {
     items: notifications,
@@ -69,6 +73,7 @@ export default function SelfServicePage() {
     if (!tenantId) { setLeavesError(MISSING_CTX); setLeavesLoading(false); return; }
     setLeavesLoading(true);
     setLeavesError(null);
+    setLeavesNoProfile(false);
     try {
       const [balsResult, reqsResult] = await Promise.allSettled([
         selfServiceApi.getLeaveBalances(tenantId),
@@ -84,7 +89,11 @@ export default function SelfServicePage() {
       } else {
         setRequests([]);
       }
-      if (balsResult.status === "rejected" || reqsResult.status === "rejected") {
+      const rejected = [balsResult, reqsResult].filter((r): r is PromiseRejectedResult => r.status === "rejected");
+      if (rejected.some((r) => isNoStaffProfileError(r.reason))) {
+        // No staff profile yet: show a friendly info message, not a red error.
+        setLeavesNoProfile(true);
+      } else if (rejected.length > 0) {
         setLeavesError("Leave records could not be loaded. Please try again.");
       }
     } catch {
@@ -107,7 +116,7 @@ export default function SelfServicePage() {
   return (
     <div className="app-page">
       <PageHeader
-        title="Self-Service Portal"
+        title="Self-service"
         description="Read institution notices, check your remaining leave balance and see your notifications."
       />
 
@@ -165,7 +174,7 @@ export default function SelfServicePage() {
                   <Button variant="secondary" onClick={async () => { try { await selfServiceApi.acknowledgeNotice(tenantId, n.institutionId!, n.noticeId); await loadNotices(); } catch { setNoticesError("Notice acknowledgment could not be saved. Please try again."); } }}>Acknowledge</Button>
                 )}
                 <div className="app-card__meta">
-                  Authored by: {n.authoredActiveRole} • {n.publishedAt ? new Date(n.publishedAt).toLocaleDateString() : "Just now"}
+                  Authored by: {n.authoredActiveRole === "NOTICE_BULLETIN" ? "Your institution" : (n.authoredActiveRole ?? "").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())} •{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString() : "Just now"}
                 </div>
               </div>
             ))
@@ -195,7 +204,10 @@ export default function SelfServicePage() {
             action={<Button variant="secondary" onClick={() => void loadLeaves()}>Retry</Button>}
           />
         )}
-        {(!leavesLoading || balances.length > 0 || requests.length > 0) && !leavesError && (
+        {leavesNoProfile && !leavesLoading && (
+          <NoStaffProfileNotice school={isSchoolRoleCode(roleCode)} feature="Leave balances and requests" />
+        )}
+        {(!leavesLoading || balances.length > 0 || requests.length > 0) && !leavesError && !leavesNoProfile && (
           <>
             {userType === "STAFF" && (
               <StaffLeaveApplicationPanel tenantId={tenantId} onSubmitted={() => void loadLeaves()} />

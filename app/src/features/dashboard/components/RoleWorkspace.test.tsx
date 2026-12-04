@@ -26,6 +26,10 @@ vi.mock("../../institution-admin/api/institutionService", () => ({
   institutionService: { listInstitutions: vi.fn() },
 }));
 
+vi.mock("../../campus-operations/api/campusOperationsApi", () => ({
+  campusOperationsApi: { notices: vi.fn().mockResolvedValue([]) },
+}));
+
 vi.mock("../api/dashboardService", () => ({
   dashboardService: {
     getSummary: vi.fn(),
@@ -75,7 +79,7 @@ function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" |
 
 describe("RoleWorkspace", () => {
   beforeEach(() => vi.clearAllMocks());
-  it("shows the six priority School Admin metrics and clickable lists", async () => {
+  it("shows the School Admin cards, today, waiting items and their links", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({
       data: {
         institutionId: "institution-1",
@@ -97,18 +101,17 @@ describe("RoleWorkspace", () => {
     renderWorkspace("SCHOOL_ADMIN");
 
     await waitFor(() => {
-      expect(screen.getByRole("link", { name: /Students: 80/ })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Staff: 14/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Staff in today: 10 of 14/ })).toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: /Pending admissions: 3/ })).toHaveAttribute("href", "/admissions/scrutiny");
     expect(screen.getByRole("link", { name: /Documents pending: 5/ })).toHaveAttribute("href", "/admissions/scrutiny");
-    expect(screen.getByRole("link", { name: /Staff attendance today/ })).toHaveAttribute("href", "/university/institutions/institution-1/staff-attendance/register");
-    expect(screen.getByRole("link", { name: /Student attendance today/ })).toHaveAttribute("href", "/academic/attendance");
+    expect(screen.getByRole("link", { name: /Staff in today/ })).toHaveAttribute("href", "/university/institutions/institution-1/staff-attendance/register");
+    expect(screen.getByRole("link", { name: /Staff: 14/ })).toHaveAttribute("href", "/university/staff");
     expect(screen.queryByText("institution-1")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Students: 80/ })).toHaveAttribute("href", "/tenants/students");
     expect(screen.getByRole("link", { name: /Overdue fees/ })).toHaveAttribute("href", "/finance/invoices");
     expect(screen.getByRole("link", { name: /Pending approvals: 2/ })).toHaveAttribute("href", "/approvals");
-    expect(screen.getByRole("img", { name: /Six-month revenue trend/ })).toBeInTheDocument();
+    expect(screen.getByText("To do today")).toBeInTheDocument();
   });
 
 
@@ -145,7 +148,7 @@ describe("RoleWorkspace", () => {
       },
     } } as never);
     renderWorkspace("SCHOOL_ADMIN");
-    await screen.findByRole("link", { name: /Pending admissions: 0/ });
+    await screen.findByRole("link", { name: /Staff: 1/ });
     expect(screen.queryByText("Fees collected this month")).not.toBeInTheDocument();
     expect(screen.queryByText("Fees due today")).not.toBeInTheDocument();
     expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
@@ -158,7 +161,7 @@ describe("RoleWorkspace", () => {
     expect(screen.getByLabelText("Loading dashboard metrics")).toBeInTheDocument();
   });
 
-  it("shows denied metric state without offering a retry", async () => {
+  it("hides a card the role may not read", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
       totalStudents: 2, totalStaff: 1,
       metrics: {
@@ -170,8 +173,8 @@ describe("RoleWorkspace", () => {
       },
     } } as never);
     renderWorkspace("SCHOOL_ADMIN");
-    expect(await screen.findByText(/You don't have access to this information/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Documents pending: 0/ })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Staff: 1/ })).toBeInTheDocument();
+    expect(screen.queryByText(/You don.t have access to this information/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 
@@ -195,7 +198,7 @@ describe("RoleWorkspace", () => {
     expect(screen.queryByRole("link", { name: /Students:/ })).not.toBeInTheDocument();
   });
 
-  it("hides money cards until fees are set up and lifts open items into 'Needs your attention'", async () => {
+  it("hides money cards until fees are set up and lists open items under 'To do today'", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
       totalStudents: 25, totalStaff: 8,
       setup: [{ key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Create the first fee structure." }],
@@ -208,13 +211,13 @@ describe("RoleWorkspace", () => {
       },
     } } as never);
     renderWorkspace("SCHOOL_ADMIN");
-    expect(await screen.findByText("Needs your attention")).toBeInTheDocument();
+    expect(await screen.findByText("To do today")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Pending admissions: 3/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Fees collected this month/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Set up fees" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Do this now" })).toHaveAttribute("href", "/finance/structures");
   });
 
-  it("keeps the six priority tiles before the setup guide for an established institution", async () => {
+  it("shows one setup line, not the full guide, for an established institution", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
       totalStudents: 25, totalStaff: 8,
       setup: [{ key: "year", label: "Academic year", done: false, path: "/university/setup/structure", hint: "Create the current academic year." }],
@@ -227,9 +230,9 @@ describe("RoleWorkspace", () => {
       },
     } } as never);
     renderWorkspace("SCHOOL_ADMIN");
-    const studentsTile = await screen.findByRole("link", { name: /Students: 25/ });
-    const guide = screen.getByText("Get your school ready");
-    expect(studentsTile.compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /Staff: 8/ })).toBeInTheDocument();
+    expect(screen.getByText("Get your school ready")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Do this now" })).toHaveAttribute("href", "/university/setup/structure");
   });
 
   it("shows a plain page error and retries the dashboard request", async () => {

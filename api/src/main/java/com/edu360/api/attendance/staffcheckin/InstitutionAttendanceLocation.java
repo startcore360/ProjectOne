@@ -62,6 +62,10 @@ public class InstitutionAttendanceLocation {
     @Column(name = "approver_for_principal_role")
     private String approverForPrincipalRole;
 
+    /** Readable place name or address of the point. Display only: the geofence uses latitude and longitude. */
+    @Column(name = "address_text")
+    private String addressText;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private Instant createdAt;
 

@@ -132,6 +132,7 @@ public class StaffDirectoryService {
         profile.setStaffCategory(normalizeStaffCategory(request.staffCategory()));
         profile.setJoinedOn(request.joinedOn());
         profile.setLeftOn(request.leftOn());
+        applyEmployment(profile, request.employmentType(), request.qualification(), request.experienceYears());
         profile.setCreatedBy(actor.userAccountId());
         profile.setUpdatedBy(actor.userAccountId());
         StaffProfile saved = staffProfiles.saveAndFlush(profile);
@@ -193,6 +194,7 @@ public class StaffDirectoryService {
         }
         if (request.joinedOn() != null) profile.setJoinedOn(request.joinedOn());
         if (request.leftOn() != null) profile.setLeftOn(request.leftOn());
+        applyEmployment(profile, request.employmentType(), request.qualification(), request.experienceYears());
         validateProfile(profile.getFullName(), profile.getPersonalEmail(), profile.getPersonalMobile(),
                 profile.getNationalIdLast4(), profile.getEmploymentStatus(), profile.getJoinedOn(), profile.getLeftOn());
         String oldPersonalEmail = previousPersonalEmail;
@@ -649,6 +651,34 @@ public class StaffDirectoryService {
             case INSTITUTION -> RbacScope.institution(institutionId);
             case DEPARTMENT -> RbacScope.department(institutionId, departmentId);
         };
+    }
+
+    private static final java.util.Set<String> EMPLOYMENT_TYPES = java.util.Set.of("PERMANENT", "CONTRACT", "PART_TIME", "VISITING");
+
+    /** Sets employment type, qualification and experience. A value left out (null) is not changed; blank clears it. */
+    private static void applyEmployment(StaffProfile profile, String employmentType, String qualification,
+            java.math.BigDecimal experienceYears) {
+        if (employmentType != null) {
+            String type = employmentType.trim().toUpperCase();
+            if (!type.isEmpty() && !EMPLOYMENT_TYPES.contains(type)) {
+                throw new BusinessRuleViolationException("VALIDATION_FAILED",
+                        "Choose Permanent, Contract, Part time or Visiting as the employment type.");
+            }
+            profile.setEmploymentType(type.isEmpty() ? null : type);
+        }
+        if (qualification != null) {
+            String text = qualification.trim();
+            if (text.length() > 200) {
+                throw new BusinessRuleViolationException("VALIDATION_FAILED", "The qualification may be at most 200 characters.");
+            }
+            profile.setQualification(text.isEmpty() ? null : text);
+        }
+        if (experienceYears != null) {
+            if (experienceYears.signum() < 0 || experienceYears.compareTo(java.math.BigDecimal.valueOf(60)) > 0) {
+                throw new BusinessRuleViolationException("VALIDATION_FAILED", "Experience must be between 0 and 60 years.");
+            }
+            profile.setExperienceYears(experienceYears.setScale(1, java.math.RoundingMode.HALF_UP));
+        }
     }
 
     private static String normalizeStaffCategory(String staffCategory) {

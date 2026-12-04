@@ -197,3 +197,88 @@
     flex: 1 1 100%;
   }
 }
+
+/* Check-in location: map, search, and sectioned form. */
+.checkin-section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+.checkin-section__title {
+  margin: 0;
+  font: var(--fw-bold) var(--fs-h3) / var(--lh-h3) var(--font-display);
+}
+.checkin-search {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.checkin-search > :first-child { flex: 1 1 auto; min-width: 0; }
+.checkin-search > .eds-button { flex: 0 0 auto; min-height: var(--control-height); }
+.checkin-results {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+.checkin-result {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.checkin-result:hover { background: var(--color-bg-brand-soft); }
+.checkin-result:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.checkin-map {
+  width: 100%;
+  height: clamp(260px, 42vh, 420px);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  z-index: 0;
+}
+.checkin-map-pin span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin: 0 2px;
+  border: 3px solid var(--color-bg-surface);
+  border-radius: 50% 50% 50% 0;
+  background: var(--color-action-primary);
+  box-shadow: var(--elevation-card);
+  transform: rotate(-45deg);
+}
+.checkin-map .checkin-map-circle { stroke: var(--color-action-primary); fill: var(--color-action-primary); fill-opacity: 0.18; }
+.checkin-advanced > summary { cursor: pointer; color: var(--color-text-brand); font-weight: var(--fw-semibold); }
+.checkin-advanced[open] > summary { margin-bottom: var(--space-3); }
+@media (max-width: 560px) {
+  .checkin-search { flex-direction: column; align-items: stretch; }
+}
+
+/* The design system gives every field a top margin except the first child. Inside these grids and rows that
+   pushes the second column down, so spacing comes from the grid gap only. */
+.checkin-section .eds-field,
+.checkin-form-grid > .eds-field,
+.checkin-search .eds-field,
+.app-shell--tenant .app-content .checkin-section .eds-field,
+.app-shell--tenant .app-content .checkin-form-grid > .eds-field,
+.app-shell--tenant .app-content .checkin-search .eds-field {
+  margin-top: 0;
+}
+.checkin-form-grid { align-items: start; }

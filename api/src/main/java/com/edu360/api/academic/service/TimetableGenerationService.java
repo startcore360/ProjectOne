@@ -289,6 +289,80 @@ public class TimetableGenerationService {
         return rows;
     }
 
+    /**
+     * Every teacher of this session with their availability worked out for them: the institution's weekly-off
+     * days, approved leave in the next 60 days, and the periods they already teach each day. Anything an admin
+     * saved by hand (working days, blocked periods, limits) wins and is marked as saved. Nothing is written.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> teacherAvailabilityOverview(UUID tenantId, TenantPrincipal actor,
+            UUID institutionId, UUID academicSessionId) {
+        List<Map<String, Object>> teacherRows = teachers(tenantId, actor, institutionId, academicSessionId);
+        Map<UUID, Map<String, Object>> saved = new HashMap<>();
+        for (Map<String, Object> row : teacherAvailability(tenantId, actor, institutionId, academicSessionId)) {
+            saved.put((UUID) row.get("staff_profile_id"), row);
+        }
+        Set<Integer> offDays = new java.util.TreeSet<>();
+        jdbc.query("""
+            SELECT DISTINCT day_of_week FROM app.weekly_off_rule
+             WHERE tenant_id=? AND institution_id=? AND occurrence='ALL'
+               AND effective_from<=current_date AND (effective_to IS NULL OR effective_to>=current_date)
+            """, rs -> { offDays.add(rs.getInt(1)); }, tenantId, institutionId);
+        Map<UUID, List<Map<String, Object>>> leave = new HashMap<>();
+        jdbc.query("""
+            SELECT for_staff_profile_id,start_date,end_date FROM app.leave_request
+             WHERE tenant_id=? AND institution_id=? AND status='APPROVED' AND for_staff_profile_id IS NOT NULL
+               AND end_date>=current_date AND start_date<=current_date+60
+             ORDER BY start_date
+            """, rs -> {
+                Map<String, Object> range = new LinkedHashMap<>();
+                range.put("from", rs.getDate("start_date").toLocalDate().toString());
+                range.put("to", rs.getDate("end_date").toLocalDate().toString());
+                leave.computeIfAbsent(rs.getObject("for_staff_profile_id", UUID.class), k -> new ArrayList<>()).add(range);
+            }, tenantId, institutionId);
+        Map<UUID, Map<Integer, Integer>> load = new HashMap<>();
+        jdbc.query("""
+            SELECT st.staff_profile_id,ts.day_of_week,count(*) AS periods
+              FROM app.timetable_slot ts
+              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.subject_allocation_id=ts.subject_allocation_id
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.academic_session_id=? AND ts.status='PUBLISHED'
+             GROUP BY st.staff_profile_id,ts.day_of_week
+            """, rs -> {
+                load.computeIfAbsent(rs.getObject("staff_profile_id", UUID.class), k -> new HashMap<>())
+                    .put(rs.getInt("day_of_week"), rs.getInt("periods"));
+            }, tenantId, institutionId, academicSessionId);
+        List<Integer> automaticDays = defaultWorkingDays(offDays);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map<String, Object> teacher : teacherRows) {
+            UUID id = (UUID) teacher.get("staff_profile_id");
+            Map<String, Object> mine = saved.get(id);
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("staff_profile_id", id);
+            item.put("full_name", teacher.get("full_name"));
+            item.put("designation", teacher.get("designation"));
+            item.put("source", mine == null ? "AUTOMATIC" : "SAVED");
+            item.put("working_days", mine == null ? automaticDays : mine.get("working_days"));
+            item.put("unavailable_slots", mine == null ? List.of() : mine.get("unavailable_slots"));
+            item.put("max_periods_per_day", mine == null ? 6 : mine.get("max_periods_per_day"));
+            item.put("max_periods_per_week", mine == null ? 30 : mine.get("max_periods_per_week"));
+            item.put("leave", leave.getOrDefault(id, List.of()));
+            Map<String, Integer> periods = new LinkedHashMap<>();
+            load.getOrDefault(id, Map.of()).forEach((day, count) -> periods.put(String.valueOf(day), count));
+            item.put("periods_by_day", periods);
+            result.add(item);
+        }
+        return result;
+    }
+
+    /** Days a teacher can work when nothing was saved: every day except the institution's weekly-off days (Monday to Friday if none are set). */
+    static List<Integer> defaultWorkingDays(Set<Integer> weeklyOffDays) {
+        if (weeklyOffDays == null || weeklyOffDays.isEmpty()) return List.of(1, 2, 3, 4, 5);
+        List<Integer> days = new ArrayList<>();
+        for (int day = 1; day <= 7; day++) if (!weeklyOffDays.contains(day)) days.add(day);
+        return days;
+    }
+
     @Transactional
     public Map<String, Object> saveTeacherAvailability(UUID tenantId, TenantPrincipal actor, AvailabilityInput input) {
         if (input.workingDays() == null || input.workingDays().isEmpty()
@@ -520,7 +594,7 @@ public class TimetableGenerationService {
             """, tenantId, runId, input.institutionId(), departmentFilter, input.academicSessionId(),
                 input.validFrom(), effectiveThrough, scopeType, requestedSection, requestedTeacher,
                 input.seed(), hash, solved.softScore(), solved.placements().size(), solved.unplaced().size(),
-                reportJson, java.time.Instant.now(), actor.userAccountId(), actor.userAccountId());
+                reportJson, java.sql.Timestamp.from(java.time.Instant.now()), actor.userAccountId(), actor.userAccountId());
         for (TimetableConstraintSolver.Placement placement : solved.placements()) {
             jdbc.update("""
                 INSERT INTO app.timetable_slot

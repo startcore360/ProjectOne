@@ -58,7 +58,9 @@ class StudentDirectoryServiceAuditTest {
         verify(audit,times(2)).record(entries.capture());
         List<String> actions = entries.getAllValues().stream().map(AuditEntry::actionCode).toList();
         org.assertj.core.api.Assertions.assertThat(actions)
-                .contains("STUDENT_NOTE_VIEW","STUDENT_LEGAL_HOLD_VIEW");
+                .containsExactly("NOTE_VIEW_DISCIPLINE","STUDENT_SEARCH");
+        org.assertj.core.api.Assertions.assertThat(entries.getAllValues().stream().map(AuditEntry::entityType))
+                .containsExactly("STUDENT_NOTE","STUDENT_LEGAL_HOLD");
         entries.getAllValues().forEach(entry ->
                 org.assertj.core.api.Assertions.assertThat(entry.newValues()).doesNotContainKey("body"));
     }

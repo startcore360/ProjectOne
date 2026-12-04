@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { PageHeader } from "../../../design-system/components";
+import { Button, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { campusOperationsApi, type RouteStop, type TransportAllocation, type TransportRoute } from "../api/campusOperationsApi";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
@@ -93,34 +93,32 @@ export default function TransportRoutePage() {
   }
 
   return <main className="app-page">
-    <PageHeader title="Transport Tracking" description="Set up transport routes and stops, assign passengers to routes, and keep track of available seats. Student pickup fees can reference the existing C8 fee structure." />
+    <PageHeader title="Transport" description="Set up transport routes and stops, assign passengers to routes, and keep track of available seats. Student pickup fees can reference an existing fee structure." />
     {!canView && <p role="alert" className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to view transport routes for this institution. Ask your Admin to grant transport access.</p>}{loading && <p role="status">Loading transport routes and allocations…</p>}{busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">A transport operation is being saved…</p>}
     {error && <p role="alert" className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}
     {notice && <p role="status" className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
 
-    <section className="app-panel">
-      <h2>Routes and seat utilization</h2>
-      <div className="app-table-wrap"><table><thead><tr><th>Route</th><th>Vehicle</th><th>Driver</th><th>Allocated / Capacity</th><th>Transport fee code</th>{canManage && <th>Actions</th>}</tr></thead>
+    <Panel title="Routes and seats" description="Each route, its vehicle and how many seats are taken.">
+      <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Route</th><th>Vehicle</th><th>Driver</th><th>Allocated / Capacity</th><th>Transport fee code</th>{canManage && <th>Actions</th>}</tr></thead>
         <tbody>{routes.map((route) => <tr key={route.id}>
           <td>{route.route_name}</td><td>{route.vehicle_number}</td><td>{route.driver_name}</td>
           <td>{route.allocated_seats} / {route.total_capacity}</td><td>{route.transport_fee_code ?? "—"}</td>
           {canManage && <td>
-            <button type="button" disabled={busy} onClick={async () => {
+            <Button variant="secondary" size="sm" disabled={busy} onClick={async () => {
               setBusy(true); setError(""); setManifest([]);
               try { setManifest(await campusOperationsApi.routeManifest(tenant,institution,route.id)); setManifestRoute(route.route_name); }
               catch { setError("The driver manifest could not be loaded. Check that the route is active and you have transport access, then contact your Admin if it continues."); }
               finally { setBusy(false); }
-            }}>Driver manifest</button>
-            {route.active ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNotice(""); try { await campusOperationsApi.cancelRoute(tenant,institution,route.id); setNotice("The route was cancelled and its active passenger allocations were released. Ask your Admin if this was unexpected."); await load(); } catch { setError("The route could not be cancelled. Check your transport permissions and whether active passenger allocations remain, then contact your Admin."); } finally { setBusy(false); } }}>Cancel route</button> : "Cancelled"}
+            }}>Driver manifest</Button>
+            {route.active ? <Button variant="tertiary" size="sm" disabled={busy} onClick={async () => { setBusy(true); setError(""); setNotice(""); try { await campusOperationsApi.cancelRoute(tenant,institution,route.id); setNotice("The route was cancelled and its active passenger allocations were released. Ask your Admin if this was unexpected."); await load(); } catch { setError("The route could not be cancelled. Check your transport permissions and whether active passenger allocations remain, then contact your Admin."); } finally { setBusy(false); } }}>Cancel route</Button> : "Cancelled"}
           </td>}
         </tr>)}</tbody>
       </table></div>
-      {!loading && routes.length === 0 && <p>No transport routes are configured for this institution. Add a route and its stops if you manage transport, or contact your Admin to confirm the transport setup.</p>}
-    </section>
+      {!loading && routes.length === 0 && <p className="app-form">No transport routes are configured for this institution. Add a route and its stops if you manage transport, or contact your Admin to confirm the transport setup.</p>}
+    </Panel>
 
-    {canManage && <section className="app-panel">
-      <h2>Create route</h2>
-      <form className="form-grid" onSubmit={(e) => submit(e, () => campusOperationsApi.createRoute(tenant, {
+    {canManage && <Panel title="Create route" description="Add the vehicle, the driver and the stops in the order the bus visits them.">
+      <form className="app-form" onSubmit={(e) => submit(e, () => campusOperationsApi.createRoute(tenant, {
         institutionId: institution, routeName, vehicleNumber, driverName, driverPhone,
         capacity: Number(capacity), transportFeeCode: feeCode,
         stops: stopDrafts.map((stop) => ({
@@ -128,55 +126,58 @@ export default function TransportRoutePage() {
           feeAmount: Number(stop.feeAmount), order: stop.order, feeStructureReference: stop.feeStructureReference || undefined,
         })),
       }), "Transport route created.")}>
-        <label>Route name <input className="app-input" required value={routeName} onChange={(e) => setRouteName(e.target.value)} /></label>
-        <label>Vehicle registration <input className="app-input" required value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} /></label>
-        <label>Driver name <input className="app-input" required value={driverName} onChange={(e) => setDriverName(e.target.value)} /></label>
-        <label>Driver phone <input className="app-input" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} /></label>
-        <label>Seat capacity <input className="app-input" required type="number" min="1" max="500" value={capacity} onChange={(e) => setCapacity(e.target.value)} /></label>
-        <label>Transport fee-head code (optional) <input className="app-input" value={feeCode} onChange={(e) => setFeeCode(e.target.value.toUpperCase())} placeholder="Active TRANSPORT fee head" /></label>
-        <h3>Route stops</h3>
-        {stopDrafts.map((stop, index) => <fieldset key={index}>
+        <div className="app-form-grid">
+        <TextField id="transport-route-name" label="Route name" required value={routeName} onChange={(e) => setRouteName(e.target.value)} />
+        <TextField id="transport-vehicle-registration" label="Vehicle registration" required value={vehicleNumber} onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())} />
+        <TextField id="transport-driver-name" label="Driver name" required value={driverName} onChange={(e) => setDriverName(e.target.value)} />
+        <TextField id="transport-driver-phone" label="Driver phone" value={driverPhone} onChange={(e) => setDriverPhone(e.target.value)} />
+        <TextField id="transport-seat-capacity" label="Seat capacity" required type="number" min="1" max="500" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        <TextField id="transport-transport-fee-code-optional" label="Transport fee code (optional)" value={feeCode} onChange={(e) => setFeeCode(e.target.value.toUpperCase())} placeholder="Active TRANSPORT fee head" />
+        </div>
+        <h3 className="app-form-divider">Route stops</h3>
+        {stopDrafts.map((stop, index) => <fieldset key={index} className="app-form-grid">
           <legend>Stop {index + 1}</legend>
-          <label>Stop name <input className="app-input" required value={stop.name} onChange={(e) => updateStop(index, "name", e.target.value)} /></label>
-          <label>Pickup time <input className="app-input" type="time" value={stop.pickupTime} onChange={(e) => updateStop(index, "pickupTime", e.target.value)} /></label>
-          <label>Drop time <input className="app-input" type="time" value={stop.dropTime} onChange={(e) => updateStop(index, "dropTime", e.target.value)} /></label>
-          <label>Stop fee (INR) <input className="app-input" required type="number" min="0" step="0.01" value={stop.feeAmount} onChange={(e) => updateStop(index, "feeAmount", e.target.value)} /></label>
-          <label>C8 fee-structure reference (required when a stop has a positive student fee) <input className="app-input" value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} /></label>
-          <label>Order <input className="app-input" required type="number" min="0" value={stop.order} onChange={(e) => updateStop(index, "order", e.target.value)} /></label>
-          {stopDrafts.length > 1 && <button type="button" onClick={() => setStopDrafts((current) => current.filter((_, i) => i !== index))}>Remove stop</button>}
+          <TextField id={`transport-stop-stop-name-${index}`} label="Stop name" required value={stop.name} onChange={(e) => updateStop(index, "name", e.target.value)} />
+          <TextField id={`transport-stop-pickup-time-${index}`} label="Pickup time" type="time" value={stop.pickupTime} onChange={(e) => updateStop(index, "pickupTime", e.target.value)} />
+          <TextField id={`transport-stop-drop-time-${index}`} label="Drop time" type="time" value={stop.dropTime} onChange={(e) => updateStop(index, "dropTime", e.target.value)} />
+          <TextField id={`transport-stop-stop-fee-inr-${index}`} label="Stop fee (INR)" required type="number" min="0" step="0.01" value={stop.feeAmount} onChange={(e) => updateStop(index, "feeAmount", e.target.value)} />
+          <TextField id={`transport-stop-fee-structure-reference-required-when-a-stop-has-a-positive-student-fee-${index}`} label="Fee structure reference (required when a stop has a positive student fee)" value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} />
+          <TextField id={`transport-stop-order-${index}`} label="Order" required type="number" min="0" value={stop.order} onChange={(e) => updateStop(index, "order", e.target.value)} />
+          {stopDrafts.length > 1 && <Button variant="tertiary" onClick={() => setStopDrafts((current) => current.filter((_, i) => i !== index))}>Remove stop</Button>}
         </fieldset>)}
-        <button type="button" onClick={() => setStopDrafts((current) => [...current, emptyStop(current.length)])}>Add another stop</button>
-        <button type="submit" disabled={busy || !routeName.trim() || !vehicleNumber.trim() || !driverName.trim() || stopDrafts.some((s) => !s.name.trim() || (Number(s.feeAmount) > 0 && !s.feeStructureReference.trim()))}>Create route</button>
+        <Button variant="secondary" onClick={() => setStopDrafts((current) => [...current, emptyStop(current.length)])}>Add another stop</Button>
+        <Button type="submit" disabled={busy || !routeName.trim() || !vehicleNumber.trim() || !driverName.trim() || stopDrafts.some((s) => !s.name.trim() || (Number(s.feeAmount) > 0 && !s.feeStructureReference.trim()))}>Create route</Button>
       </form>
-    </section>}
+    </Panel>}
 
-    {canManage && <section className="app-panel">
-      <h2>Allocate passenger</h2>
-      <form className="form-grid" onSubmit={(e) => submit(e, () => campusOperationsApi.allocate(tenant, {
+    {canManage && <Panel title="Allocate passenger" description="Give a student or staff member a seat on a route.">
+      <form className="app-form" onSubmit={(e) => submit(e, () => campusOperationsApi.allocate(tenant, {
         institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, passengerUserId: passengerId,
       }), "Passenger allocated to the route.")}>
-        <label>Route <select className="app-input" required value={selectedRoute} onChange={(e) => setSelectedRoute(e.target.value)}>
+        <div className="app-form-grid">
+        <SelectField id="transport-allocate-route" label="Route" required value={selectedRoute} onChange={(e) => setSelectedRoute(e.target.value)}>
           <option value="">Select route</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.route_name} ({route.allocated_seats}/{route.total_capacity})</option>)}
-        </select></label>
-        <label>Pickup stop <select className="app-input" required value={selectedStop} onChange={(e) => setSelectedStop(e.target.value)}>
+        </SelectField>
+        <SelectField id="transport-allocate-pickup-stop" label="Pickup stop" required value={selectedStop} onChange={(e) => setSelectedStop(e.target.value)}>
           <option value="">Select pickup stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name} — INR {Number(stop.fee_amount).toFixed(2)}</option>)}
-        </select></label>
-        <label>Drop stop <select className="app-input" required value={selectedDropStop} onChange={(e) => setSelectedDropStop(e.target.value)}>
+        </SelectField>
+        <SelectField id="transport-allocate-drop-stop" label="Drop stop" required value={selectedDropStop} onChange={(e) => setSelectedDropStop(e.target.value)}>
           <option value="">Select drop stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name}</option>)}
-        </select></label>
-        <label>Passenger <select className="app-input" required value={passengerId} onChange={(e) => setPassengerId(e.target.value)}>
-          <option value="">Select a student or staff member</option>{passengers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType === "STUDENT" ? "Student" : "Staff"})</option>)}
-        </select></label>
-        <button type="submit" disabled={busy || !selectedRoute || !selectedStop || !selectedDropStop || !passengerId.trim()}>Allocate seat</button>
+        </SelectField>
+        <SelectField id="transport-allocate-passenger" label="Passenger" required value={passengerId} onChange={(e) => setPassengerId(e.target.value)}>
+          <option value="">Select a student or staff member</option>{passengers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType === "STUDENT" ? "Student" : person.userType === "GUARDIAN" ? "Guardian" : "Staff"})</option>)}
+        </SelectField>
+        </div>
+        <Button type="submit" disabled={busy || !selectedRoute || !selectedStop || !selectedDropStop || !passengerId.trim()}>Allocate seat</Button>
       </form>
-      <p>Capacity is enforced transactionally by the database. A full route rejects additional allocations.</p>
-    </section>}
+      <p className="app-form">A full route does not accept more passengers.</p>
+    </Panel>}
 
     {manifest.length > 0 && <>
       <section className="app-panel">
         <h2>Driver manifest — {manifestRoute}</h2>
         <p>Driver: {manifest[0]?.driver_name ?? "Unassigned"} · Vehicle: {manifest[0]?.vehicle_number ?? "Unassigned"}. Print a route-only sheet for the driver.</p>
-        <div className="app-table-wrap"><table><thead><tr><th>Stop</th><th>Pickup</th><th>Drop</th><th>Students</th></tr></thead>
+        <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Stop</th><th>Pickup</th><th>Drop</th><th>Students</th></tr></thead>
           <tbody>{manifestStops.map((stop) => {
             const atStop = manifest.filter((item) => item.stop_id === stop.stop_id && item.passenger_user_id);
             const pickup = atStop.filter((item) => item.pickup_stop_id === stop.stop_id);
@@ -187,7 +188,7 @@ export default function TransportRoutePage() {
               <td>{atStop.map((item) => item.student_name ?? "Assigned student").filter((name,index,all) => all.indexOf(name)===index).join(", ") || "—"}</td>
             </tr>;
           })}</tbody></table></div>
-        <button type="button" onClick={() => window.print()}>Print driver manifest</button>
+        <Button variant="secondary" onClick={() => window.print()}>Print driver manifest</Button>
       </section>
       <section id="driver-manifest-print" className="manifest-print-only" aria-label="Print-only driver manifest">
         <h1>Driver Route Manifest</h1>
@@ -218,20 +219,19 @@ export default function TransportRoutePage() {
         }
       `}</style>
     </>}
-    {canManage && <section className="app-panel">
-      <h2>Passenger allocations</h2>
-      <div className="app-table-wrap"><table><thead><tr><th>Route</th><th>Stop</th><th>Passenger</th><th>Stop fee</th><th>Status</th><th>Action</th></tr></thead>
+    {canManage && <Panel title="Passenger allocations" description="Who has a seat on which route.">
+      <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Route</th><th>Stop</th><th>Passenger</th><th>Stop fee</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{allocations.map((allocation) => <tr key={allocation.id}>
           <td>{allocation.route_name}</td><td>{allocation.stop_name}</td><td>{passengers.find((person) => person.userAccountId === allocation.passenger_user_id)?.displayName ?? "Assigned passenger"}</td>
           <td>INR {Number(allocation.fee_amount).toFixed(2)}</td><td>{allocation.status.replaceAll("_", " ").toLowerCase()}</td>
-          <td>{allocation.status === "ACTIVE" && <button type="button" disabled={busy} onClick={() => {
+          <td>{allocation.status === "ACTIVE" && <Button variant="tertiary" size="sm" disabled={busy} onClick={() => {
             setBusy(true); setError(""); setNotice("");
             void campusOperationsApi.cancelAllocation(tenant, institution, allocation.id).then(async () => { setNotice("The passenger allocation was cancelled. Refresh the route manifest and allocation list; contact your Admin if the passenger remains assigned."); await load(); })
               .catch(() => setError("The passenger allocation was not cancelled. Check its current status and your transport permission, then contact your Admin if it continues.")).finally(() => setBusy(false));
-          }}>Cancel</button>}</td>
+          }}>Cancel</Button>}</td>
         </tr>)}</tbody>
       </table></div>
-      {!loading && allocations.length === 0 && <p>No passengers are assigned to the available routes yet. Allocate a passenger after confirming the route and stop, or contact your Transport Admin.</p>}
-    </section>}
+      {!loading && allocations.length === 0 && <p className="app-form">No passengers are assigned to the available routes yet. Allocate a passenger after confirming the route and stop, or contact your Transport Admin.</p>}
+    </Panel>}
   </main>;
 }

@@ -89,7 +89,7 @@ export default function ExecutiveDashboardPage() {
   return (
     <main className="app-page">
       <PageHeader
-        title="Executive Dashboard"
+        title="Reports"
         description="See the key indicators and governance figures for your institution. This page is for viewing only."
         actions={
           <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
@@ -112,7 +112,7 @@ export default function ExecutiveDashboardPage() {
       >
         <div style={{ maxWidth: "420px" }}>
           {institutions.length > 0 ? (
-            <SelectField
+            <SelectField autoSingle
               id="exec-inst-select"
               label="Selected Institution Branch"
               value={effectiveInstitution}

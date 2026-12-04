@@ -496,6 +496,18 @@ export const institutionService = {
     return res.data;
   },
 
+  async createCourseOffering(
+    tenantId: string,
+    institutionId: string,
+    payload: { subjectId: string; academicSessionId: string; classId?: string; semesterId?: string }
+  ): Promise<CourseOfferingItem> {
+    const res = await api.post<CourseOfferingItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings`,
+      payload
+    );
+    return res.data;
+  },
+
   async listCourseOfferings(tenantId: string, institutionId: string, academicSessionId?: string): Promise<CourseOfferingItem[]> {
     const res = await api.get<CourseOfferingItem[]>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings`,

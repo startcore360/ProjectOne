@@ -68,7 +68,8 @@ INSERT INTO ref.action_catalog(action_code,action_no,module_name,phase,descripti
  ('COMPLAINT_RAISE',628,'Complaints',1,'Raise a complaint',false,NULL,NULL),
  ('COMPLAINT_ASSIGN',629,'Complaints',1,'Assign a complaint to an owner',false,NULL,NULL),
  ('COMPLAINT_RESOLVE',630,'Complaints',1,'Resolve or escalate a complaint',false,NULL,NULL),
- ('COMPLAINT_ESCALATED_VIEW',631,'Complaints',1,'Review escalated complaints',false,NULL,NULL)
+ ('COMPLAINT_ESCALATED_VIEW',631,'Complaints',1,'Review escalated complaints',false,NULL,NULL),
+ ('FEE_STRUCTURE_CREATE',632,'Fees',1,'Build a fee structure',false,NULL,NULL)
 ON CONFLICT(action_code) DO NOTHING;
 
 INSERT INTO ref.approval_chain_step VALUES

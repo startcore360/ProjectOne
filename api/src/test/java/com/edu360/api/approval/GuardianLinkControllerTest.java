@@ -108,13 +108,31 @@ class GuardianLinkControllerTest {
     }
 
     @Test
-    @DisplayName("GUARD: a guardian profile cannot be created without its provisioned guardian account")
-    void guard_missingGuardianAccount() {
+    @DisplayName("GUARD: the main guardian signs in with an email, so one is required when no login exists yet")
+    void guard_mainGuardianWithoutLoginNeedsAnEmail() {
         Authentication auth = t.auth(t.as(admin));
         assertThatThrownBy(() -> controller.linkGuardian(t.tenantId, student.getStudentProfileId(),
                 new LinkGuardianRequest("Guardian", "+919876543210", null, "FATHER", false), auth))
-                .isInstanceOf(BusinessRuleViolationException.class);
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("email");
         assertThat(t.links).isEmpty();
+    }
+
+    @Test
+    @DisplayName("ALLOW: a second guardian without a login is saved as a contact (active, no sign-in)")
+    void allow_secondGuardianIsAContactWithoutLogin() {
+        Authentication auth = t.auth(t.as(admin));
+        controller.linkGuardian(t.tenantId, student.getStudentProfileId(), guardian("+919876543210"), auth);
+
+        var contact = controller.linkGuardian(t.tenantId, student.getStudentProfileId(),
+                new LinkGuardianRequest("Mother", "+919876500001", null, "MOTHER", false), auth).getBody();
+
+        assertThat(contact).isNotNull();
+        assertThat(contact.hasLogin()).isFalse();
+        assertThat(contact.guardianUserAccountId()).isNull();
+        assertThat(contact.status()).isEqualTo("ACTIVE");
+        assertThat(contact.isPrimary()).isFalse();
+        assertThat(t.links.size()).isEqualTo(2);
     }
 
     @Test

@@ -1,4 +1,6 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import api from "../../../../services/axios";
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import {
   Button,
@@ -10,7 +12,10 @@ import {
   Panel,
   SearchBox,
   SelectField,
+  EmptyState,
+  SkeletonCard,
   SkeletonTable,
+  SkeletonText,
   StatusBadge,
   TextField,
 } from "../../../../design-system/components";
@@ -171,12 +176,80 @@ function MenuAction({ onClick, children }: { onClick: () => void; children: Reac
   );
 }
 
+const money = (value: number | string | undefined) => `₹${Number(value ?? 0).toLocaleString("en-IN")}`;
+const shortDay = (value?: string | null) => value ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+/** The panels of one invoice, stacked full width like the staff and institution pages. Empty optional fields are left out. */
+function InvoiceDetailBody({ invoice, tenant, actions }: { invoice: InvoiceItem; tenant?: TenantItem; actions?: React.ReactNode }) {
+  const navigate = useNavigate();
+  const [lines, setLines] = useState<InvoiceLineItem[] | null>(null);
+  const [admin, setAdmin] = useState<{ name?: string; email?: string } | null>(null);
+  useEffect(() => {
+    let active = true;
+    platformOpsService.listInvoiceLines(invoice.invoiceId).then((rows) => { if (active) setLines(rows); }).catch(() => { if (active) setLines([]); });
+    api.get<{ name?: string; email?: string }>(`/platform/tenants/${invoice.tenantId}/first-admin`).then((r) => { if (active) setAdmin(r.data); }).catch(() => { if (active) setAdmin(null); });
+    return () => { active = false; };
+  }, [invoice.invoiceId, invoice.tenantId]);
+  const show = (items: [string, React.ReactNode, boolean?][]) => (
+    <dl className="app-definition-grid app-form">
+      {items.filter(([, value, always]) => always || (value !== undefined && value !== null && value !== "" && value !== "—")).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+  );
+  const paid = invoice.status === "PAID";
+  return (
+    <>
+      <Panel title="Invoice" description="What this bill is for." action={<StatusBadge value={invoice.overdue ? "OVERDUE" : invoice.status} />}>
+        {show([
+          ["Invoice number", invoice.invoiceNumber, true],
+          ["Institution", tenant?.tenantName, true],
+          ["Period", `${shortDay(invoice.periodStart)} to ${shortDay(invoice.periodEnd)}`, true],
+          ["Created", shortDay(invoice.createdAt)],
+          ["Approved on", shortDay(invoice.approvedAt)],
+          ["Sent", shortDay(invoice.sentAt)],
+          ["Due", shortDay(invoice.dueAt)],
+          ["Flagged for review", invoice.overdueFlaggedAt ? shortDay(invoice.overdueFlaggedAt) : undefined],
+        ])}
+      </Panel>
+      <Panel title="Amount and payment" description={paid ? "Paid in full." : "What is owed."} action={actions}>
+        {show([
+          ["Subtotal", money(invoice.subtotalAmount), true],
+          ["Discount", Number(invoice.discountAmount) > 0 ? `−${money(invoice.discountAmount)}` : undefined],
+          ["Total", <strong key="t">{money(invoice.totalAmount)}</strong>, true],
+          ["Currency", invoice.currencyCode],
+          ["Paid on", shortDay(invoice.paidAt)],
+          ["Payment mode", invoice.paymentMode],
+          ["Payment reference", invoice.paymentReference],
+        ])}
+      </Panel>
+      <Panel title="Institution" description="Who this invoice is for." action={tenant ? <Button variant="secondary" onClick={() => navigate(`/platform/tenants/${tenant.tenantId}`)}>Open institution</Button> : undefined}>
+        {show([
+          ["Name", tenant?.tenantName, true],
+          ["Plan", tenant?.planName],
+          ["Status", tenant?.state],
+          ["Web address", tenant?.subdomain],
+          ["First admin", admin?.name],
+          ["First admin email", admin?.email || tenant?.firstAdminEmail],
+        ])}
+      </Panel>
+      <Panel title="Invoice lines" description="Each charge on this invoice.">
+        {lines === null ? <SkeletonText lines={3} /> : lines.length === 0 ? <EmptyState title="No lines" description="No invoice lines have been recorded." /> : (
+          <DataTable headers={["Type", "Description", "Quantity", "Unit amount", "Line amount"]} pagination={false}>
+            {lines.map((line) => <tr key={line.invoiceLineId}><td><StatusBadge value={line.lineType} /></td><td>{line.description}</td><td>{Number(line.quantity).toLocaleString("en-IN")}</td><td>{money(line.unitAmount)}</td><td><strong>{money(line.lineAmount)}</strong></td></tr>)}
+          </DataTable>
+        )}
+      </Panel>
+    </>
+  );
+}
+
 export function InvoicesView() {
   const { can, role } = usePlatformAccess();
   const canManageInvoice = can("INVOICE_MANAGE");
   const canApplyDiscount = can("DISCOUNT_APPLY");
   const canFlagOverdue = can("OVERDUE_FLAG");
   const isProductOwner = role === "PRODUCT_OWNER";
+  const { invoiceId: detailId } = useParams();
+  const navigate = useNavigate();
 
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [tenants, setTenants] = useState<TenantItem[]>([]);
@@ -188,6 +261,7 @@ export function InvoicesView() {
   const [actionError, setActionError] = useState("");
 
   const [lineInvoice, setLineInvoice] = useState<InvoiceItem | null>(null);
+  const detail = detailId ? invoices.find((item) => item.invoiceId === detailId) : undefined;
   const [invoiceLines, setInvoiceLines] = useState<InvoiceLineItem[]>([]);
   const [loadingLines, setLoadingLines] = useState(false);
   const [lineDescription, setLineDescription] = useState("");
@@ -592,13 +666,63 @@ export function InvoicesView() {
     };
   }, [invoices, overdueCount]);
 
+  /** The invoice's actions: a 3-dot menu in the list, plain buttons on the invoice page. */
+  const invoiceActions = (inv: InvoiceItem, buttons: boolean) => {
+    const Act = buttons
+      ? ({ onClick, children }: { onClick: () => void; children: React.ReactNode }) => <Button size="sm" variant="secondary" onClick={onClick}>{children}</Button>
+      : MenuAction;
+    const items = (
+      <>
+          {!buttons && <Act onClick={() => void openInvoiceLines(inv)}>View lines</Act>}
+          <Act onClick={() => void openInvoiceShare(inv)}>Share Bill</Act>
+          {inv.status === "DRAFT" && isProductOwner && canManageInvoice && (
+            <Act onClick={() => handleApprove(inv)}>Approve</Act>
+          )}
+          {inv.status === "APPROVED" && canManageInvoice && (
+            <Act onClick={() => handleSend(inv)}>Send</Act>
+          )}
+          {(inv.status === "APPROVED" || inv.status === "SENT") && canManageInvoice && (
+            <Act
+              onClick={() => {
+                setPayInvoice(inv);
+                setPaymentRef(`TXN-${Date.now()}`);
+                setPayError("");
+              }}
+            >
+              Record payment
+            </Act>
+          )}
+          {inv.overdue && canFlagOverdue && !inv.overdueFlaggedAt && (
+            <Act onClick={() => handleFlagOverdue(inv)}>Flag for suspension review</Act>
+          )}
+          {(inv.status === "DRAFT" || inv.status === "APPROVED" || inv.status === "SENT") && canManageInvoice && (
+            <Act onClick={() => setCancelTarget(inv)}>Cancel invoice</Act>
+          )}
+          {isProductOwner && (inv.status === "DRAFT" || inv.status === "APPROVED") && canApplyDiscount && (
+            <Act
+              onClick={() => {
+                setDiscountInvoice(inv);
+                setDiscountPercent("10");
+                setDiscountReason("");
+                setDiscountIdempotencyKey(crypto.randomUUID());
+                setDiscountError("");
+              }}
+            >
+              Apply discount
+            </Act>
+          )}
+      </>
+    );
+    return buttons ? <div className="app-inline-actions">{items}</div> : <RowMenu invoiceNumber={inv.invoiceNumber}>{items}</RowMenu>;
+  };
+
   return (
     <div className="app-page">
       <PageHeader
-        title="Invoices & Billing"
-        description="Manage subscription invoices for institutions. Record payments, spot overdue invoices and apply discounts approved by the Product Owner."
+        title={detail ? `Invoice ${detail.invoiceNumber}` : "Invoices & Billing"}
+        description={detail ? (tenants.find((t) => t.tenantId === detail.tenantId)?.tenantName ?? "Invoice details") : "Manage subscription invoices for institutions. Record payments, spot overdue invoices and apply discounts approved by the Product Owner."}
         actions={
-          canManageInvoice && (
+          detail ? <Button variant="secondary" onClick={() => navigate("/platform/invoices")}>Back to invoices</Button> : canManageInvoice && (
             <div style={{ display: "flex", gap: "var(--space-2)" }}>
               <Button
                 variant="secondary"
@@ -645,6 +769,8 @@ export function InvoicesView() {
         </Notice>
       )}
 
+      {detailId ? (detail ? <InvoiceDetailBody invoice={detail} tenant={tenants.find((t) => t.tenantId === detail.tenantId)} actions={invoiceActions(detail, true)} /> : loading ? <SkeletonCard><SkeletonText lines={4} /></SkeletonCard> : <EmptyState title="Invoice not found" description="It may have been removed. Go back to the list." />) : (
+      <>
       {/* KPI Cards */}
       <div className="kpi-grid">
         <MetricCard label="Total Invoices" value={invoices.length} note="Platform-wide invoices" mark="book" />
@@ -747,7 +873,9 @@ export function InvoicesView() {
           {filteredInvoices.map((inv) => {
             const tenant = tenants.find((t) => t.tenantId === inv.tenantId);
             return (
-              <tr key={inv.invoiceId}>
+              <tr key={inv.invoiceId} tabIndex={0} aria-label={`Open invoice ${inv.invoiceNumber}`} style={{ cursor: "pointer" }}
+                onClick={(event) => { if (!(event.target as HTMLElement).closest("a,button,summary,input,select,details")) navigate(`/platform/invoices/${inv.invoiceId}`); }}
+                onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) navigate(`/platform/invoices/${inv.invoiceId}`); }}>
                 <td>
                   <strong>{inv.invoiceNumber}</strong>
                   <div className="app-cell-sub">
@@ -788,52 +916,15 @@ export function InvoicesView() {
                   )}
                 </td>
                 <td>
-                  <RowMenu invoiceNumber={inv.invoiceNumber}>
-                    <MenuAction onClick={() => void openInvoiceLines(inv)}>View lines</MenuAction>
-                    <MenuAction onClick={() => void openInvoiceShare(inv)}>Share Bill</MenuAction>
-                    {inv.status === "DRAFT" && isProductOwner && canManageInvoice && (
-                      <MenuAction onClick={() => handleApprove(inv)}>Approve</MenuAction>
-                    )}
-                    {inv.status === "APPROVED" && canManageInvoice && (
-                      <MenuAction onClick={() => handleSend(inv)}>Send</MenuAction>
-                    )}
-                    {(inv.status === "APPROVED" || inv.status === "SENT") && canManageInvoice && (
-                      <MenuAction
-                        onClick={() => {
-                          setPayInvoice(inv);
-                          setPaymentRef(`TXN-${Date.now()}`);
-                          setPayError("");
-                        }}
-                      >
-                        Record payment
-                      </MenuAction>
-                    )}
-                    {inv.overdue && canFlagOverdue && !inv.overdueFlaggedAt && (
-                      <MenuAction onClick={() => handleFlagOverdue(inv)}>Flag for suspension review</MenuAction>
-                    )}
-                    {(inv.status === "DRAFT" || inv.status === "APPROVED" || inv.status === "SENT") && canManageInvoice && (
-                      <MenuAction onClick={() => setCancelTarget(inv)}>Cancel invoice</MenuAction>
-                    )}
-                    {isProductOwner && (inv.status === "DRAFT" || inv.status === "APPROVED") && canApplyDiscount && (
-                      <MenuAction
-                        onClick={() => {
-                          setDiscountInvoice(inv);
-                          setDiscountPercent("10");
-                          setDiscountReason("");
-                          setDiscountIdempotencyKey(crypto.randomUUID());
-                          setDiscountError("");
-                        }}
-                      >
-                        Apply discount
-                      </MenuAction>
-                    )}
-                  </RowMenu>
+                  {invoiceActions(inv, false)}
                 </td>
               </tr>
             );
           })}
         </DataTable>
       </Panel>
+      </>
+      )}
 
       {/* Run Billing Cycle Modal */}
       <Modal

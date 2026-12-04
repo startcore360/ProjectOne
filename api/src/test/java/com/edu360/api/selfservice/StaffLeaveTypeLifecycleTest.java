@@ -45,7 +45,8 @@ class StaffLeaveTypeLifecycleTest {
         service = new StaffLeaveService(jdbc, mock(PermissionEvaluatorService.class),
                 mock(StaffProfileRepository.class), mock(StaffAssignmentRepository.class),
                 institutions, mock(LeaveApproverSettingRepository.class),
-                mock(ApprovalRequestRepository.class), mock(ApprovalStepRepository.class));
+                mock(ApprovalRequestRepository.class), mock(ApprovalStepRepository.class),
+                mock(com.edu360.api.audit.AuditLogService.class));
     }
 
     @Test

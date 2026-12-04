@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
+import { PermissionPicker } from "./PermissionPicker";
 import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { customRoleCodeFor } from "../../lib/roleOptions";
@@ -8,6 +10,12 @@ import {
 } from "../../api/roleAssignmentService";
 
 export interface CreateCustomRoleModalProps {
+  /** Existing roles that can be used as a starting point. */
+  templates?: RoleDefinitionItem[];
+  /** Permissions to start with, for example when copying a standard role. */
+  initialActions?: string[];
+  /** A standalone school only has school-level roles. */
+  schoolOnly?: boolean;
   tenantId: string;
   isOpen: boolean;
   onClose: () => void;
@@ -19,19 +27,49 @@ export function CreateCustomRoleModal({
   isOpen,
   onClose,
   onCreated,
+  schoolOnly = false,
+  initialActions,
+  templates = [],
 }: CreateCustomRoleModalProps) {
+  const { permissions } = useTenantAccess();
   const [roleName, setRoleName] = useState("");
   const [roleLevel, setRoleLevel] = useState("COLLEGE");
   const [customScope, setCustomScope] = useState("INSTITUTION");
-  const [actionCodes, setActionCodes] = useState("USER_VIEW");
+  const [actionCodes, setActionCodes] = useState<string[]>(initialActions?.length ? initialActions : ["USER_VIEW"]);
+  useEffect(() => {
+    if (isOpen) setActionCodes(initialActions?.length ? initialActions : ["USER_VIEW"]);
+  }, [isOpen, initialActions]);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [templateId, setTemplateId] = useState("");
+  const [templateNote, setTemplateNote] = useState("");
+
+  /** Tick the chosen role's permissions. Only those you hold can be given to someone else. */
+  const applyTemplate = async (roleDefinitionId: string) => {
+    setTemplateId(roleDefinitionId);
+    setTemplateNote("");
+    setError(null);
+    if (!roleDefinitionId) { setActionCodes(["USER_VIEW"]); return; }
+    try {
+      const wanted = (await roleAssignmentService.getRole(tenantId, roleDefinitionId)).actionCodes ?? [];
+      const held = permissions?.allowedActions ?? [];
+      const ticked = wanted.filter((code) => held.includes(code));
+      setActionCodes(ticked);
+      const left = wanted.length - ticked.length;
+      setTemplateNote(left > 0 ? `${ticked.length} permissions ticked. ${left} were left out because you do not hold them yourself.` : `${ticked.length} permissions ticked.`);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    }
+  };
+
   const resetForm = () => {
+    setTemplateId("");
+    setTemplateNote("");
     setRoleName("");
     setRoleLevel("COLLEGE");
     setCustomScope("INSTITUTION");
-    setActionCodes("USER_VIEW");
+    setActionCodes(["USER_VIEW"]);
     setError(null);
   };
 
@@ -46,17 +84,18 @@ export function CreateCustomRoleModal({
     setCreating(true);
     setError(null);
     try {
-      const parsedActions = actionCodes
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      if (actionCodes.length === 0) {
+        setError("Choose at least one permission.");
+        setCreating(false);
+        return;
+      }
 
       const res = await roleAssignmentService.createCustomRole(tenantId, {
         roleCode: roleCode.trim().toUpperCase(),
         roleName: roleName.trim(),
-        roleLevel,
+        roleLevel: schoolOnly ? "SCHOOL" : roleLevel,
         customScope,
-        actionCodes: parsedActions.length > 0 ? parsedActions : ["USER_VIEW"],
+        actionCodes,
       });
       const code = roleCode.trim().toUpperCase();
       resetForm();
@@ -76,11 +115,10 @@ export function CreateCustomRoleModal({
         resetForm();
         onClose();
       }}
-      kicker="ROLE MANAGEMENT"
-      title="Create Custom Role"
+      title="Create role"
       titleId="custom-role-modal-title"
-      description="Define a tenant-specific role using permissions from the institution role catalogue."
-      size="md"
+      description="Name the role, then tick what it may do. You can only give permissions you hold yourself."
+      size="lg"
     >
       {error && (
         <div style={{ marginBottom: "var(--space-3)" }}>
@@ -104,11 +142,11 @@ export function CreateCustomRoleModal({
           <SelectField
             id="custom-role-level"
             label="Role Level"
-            value={roleLevel}
+            value={schoolOnly ? "SCHOOL" : roleLevel}
             onChange={(e) => setRoleLevel(e.target.value)}
           >
-            <option value="UNIVERSITY">University</option>
-            <option value="COLLEGE">College</option>
+            {!schoolOnly && <option value="UNIVERSITY">University</option>}
+            {!schoolOnly && <option value="COLLEGE">College</option>}
             <option value="SCHOOL">School</option>
           </SelectField>
           <SelectField
@@ -117,21 +155,21 @@ export function CreateCustomRoleModal({
             value={customScope}
             onChange={(e) => setCustomScope(e.target.value)}
           >
-            <option value="TENANT">Tenant wide</option>
+            <option value="TENANT">Everywhere</option>
             <option value="INSTITUTION">Institution</option>
             <option value="DEPARTMENT">Department</option>
           </SelectField>
         </div>
 
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <TextField
-            id="custom-action-codes"
-            label="Action Catalog Codes (comma separated)"
-            value={actionCodes}
-            onChange={(e) => setActionCodes(e.target.value)}
-            placeholder="USER_VIEW, COURSE_VIEW, ATTENDANCE_RECORD"
-          />
-        </div>
+        {templates.length > 0 && (
+          <SelectField id="custom-role-template" label="Start from a template (optional)" value={templateId} onChange={(e) => void applyTemplate(e.target.value)}
+            hint={templateNote || "Ticks that role's permissions. You can then add or remove any."}>
+            <option value="">No template</option>
+            {templates.map((role) => <option key={role.roleDefinitionId} value={role.roleDefinitionId ?? ""}>{role.roleName}</option>)}
+          </SelectField>
+        )}
+        <h3 className="app-form-section__title">What this role may do</h3>
+        <PermissionPicker idPrefix="role-new" available={permissions?.allowedActions ?? []} selected={actionCodes} onChange={setActionCodes} />
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
           <Button
@@ -146,7 +184,7 @@ export function CreateCustomRoleModal({
             Cancel
           </Button>
           <Button type="submit" busy={creating}>
-            Create Role
+            Create role
           </Button>
         </div>
       </form>

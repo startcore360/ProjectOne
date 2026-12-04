@@ -433,7 +433,8 @@ public class RoleAssignmentService {
         throw new IllegalArgumentException("Either roleDefinitionId or roleCode must be provided.");
     }
 
-    private RoleDefinition createRoleDefinitionFromStandard(UUID tenantId, UUID actorUserId, String roleCode) {
+    /** Also used by StandardRoleEditService, which copies a role the same way before changing it. */
+    public RoleDefinition createRoleDefinitionFromStandard(UUID tenantId, UUID actorUserId, String roleCode) {
         StandardRole standard = standardRoleRepository.findById(roleCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Standard role code '" + roleCode + "' does not exist."));
 

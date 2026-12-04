@@ -74,8 +74,8 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM ref.standard_role_action
                 WHERE action_code = 'STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE'
-                  AND role_code NOT IN ('PRINCIPAL_COLLEGE', 'SCHOOL_PRINCIPAL')) THEN
-        RAISE EXCEPTION 'GRANT_LEAK: STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE granted outside the Principals';
+                  AND role_code NOT IN ('PRINCIPAL_COLLEGE', 'SCHOOL_PRINCIPAL', 'SCHOOL_ADMIN')) THEN
+        RAISE EXCEPTION 'GRANT_LEAK: STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE granted outside Principals and School Admin';
     END IF;
 
     -- Backfill: no already-provisioned STANDARD role definition is missing a templated grant.

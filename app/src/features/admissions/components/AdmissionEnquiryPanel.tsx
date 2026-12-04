@@ -7,7 +7,7 @@ type Cycle={id:string;cycle_name:string;status:string};
 type Enquiry={enquiry_id:string;contact_name:string;email:string|null;phone:string;interested_program:string|null;status:string;created_at:string};
 const checklistOptions=[["PHOTO","Applicant photo"],["IDENTITY","Identity proof"],["QUALIFICATION","Previous qualification proof"],["SUPPORTING_DOCUMENT","Supporting document"]] as const;
 
-export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId:string;institutionId:string}){
+export default function AdmissionEnquiryPanel({tenantId,institutionId,isSchool=false}:{tenantId:string;institutionId:string;isSchool?:boolean}){
  const [cycles,setCycles]=useState<Cycle[]>([]);const [cycleId,setCycleId]=useState("");
  const [rows,setRows]=useState<Enquiry[]>([]);const [name,setName]=useState("");const [email,setEmail]=useState("");const [phone,setPhone]=useState("");const [program,setProgram]=useState("");const [notes,setNotes]=useState("");
  const [checklist,setChecklist]=useState<string[]>([]);const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(false);const [error,setError]=useState("");const [message,setMessage]=useState("");
@@ -31,7 +31,7 @@ export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId
    <TextField id="enquiry-name" label="Applicant or parent name" required value={name} onChange={e=>setName(e.target.value)}/>
    <TextField id="enquiry-email" label="Email" type="email" value={email} onChange={e=>setEmail(e.target.value)}/>
    <TextField id="enquiry-phone" label="Contact number" required value={phone} onChange={e=>setPhone(e.target.value)}/>
-   <TextField id="enquiry-program" label="Interested programme or class" value={program} onChange={e=>setProgram(e.target.value)}/>
+   <TextField id="enquiry-program" label={isSchool?"Interested class":"Interested programme"} value={program} onChange={e=>setProgram(e.target.value)}/>
    <TextAreaField id="enquiry-notes" label="Enquiry notes" value={notes} onChange={e=>setNotes(e.target.value)}/>
    <Button type="submit" busy={busy} disabled={!name.trim()||!phone.trim()}>Capture enquiry</Button>
   </form>
@@ -42,6 +42,6 @@ export default function AdmissionEnquiryPanel({tenantId,institutionId}:{tenantId
    </div>}
   <h3>Enquiry follow-up</h3>
   {!loading&&rows.length===0?<EmptyState title="No enquiries yet" description="New enquiries will appear here for the admissions team to follow up."/>:
-   rows.map(row=><article key={row.enquiry_id} className="app-list-row"><div><strong>{row.contact_name}</strong><p>{row.phone}{row.email?" · "+row.email:""} · {row.interested_program||"Programme not specified"}</p><p>{row.status}</p></div><SelectField id={"enquiry-status-"+row.enquiry_id} label="Follow-up status" value={row.status} onChange={e=>void updateStatus(row.enquiry_id,e.target.value)}><option value="NEW">New</option><option value="CONTACTED">Contacted</option><option value="APPLICATION_STARTED">Application started</option><option value="CLOSED">Closed</option></SelectField></article>)}
+   rows.map(row=><article key={row.enquiry_id} className="app-list-row"><div><strong>{row.contact_name}</strong><p>{row.phone}{row.email?" · "+row.email:""} · {row.interested_program||(isSchool?"Class not specified":"Programme not specified")}</p><p>{row.status}</p></div><SelectField id={"enquiry-status-"+row.enquiry_id} label="Follow-up status" value={row.status} onChange={e=>void updateStatus(row.enquiry_id,e.target.value)}><option value="NEW">New</option><option value="CONTACTED">Contacted</option><option value="APPLICATION_STARTED">Application started</option><option value="CLOSED">Closed</option></SelectField></article>)}
  </Panel>;
 }

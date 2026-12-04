@@ -7,9 +7,9 @@ import { PageHeader } from "../../../components/layout/PageHeader";
 import { Panel, Button, TextField, DateField, Notice, SelectField, PhoneField } from "../../../design-system/components";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 
-type Application={id:string;application_number:string;status:string;verification_status:string;fee_status:string;admission_fee_status?:string;defect_notes?:string};
+type Application={id:string;institution_id?:string;application_number:string;status:string;verification_status:string;fee_status:string;admission_fee_status?:string;defect_notes?:string};
 type Seat={id:string;status:string;quota_code:string;offered_at:string;admission_fee_status?:string};
-type Cycle={id:string;cycle_name:string;start_date:string;end_date:string;application_fee:number;status:string};
+type Cycle={id:string;cycle_name:string;start_date:string;end_date:string;application_fee:number;status:string;class_name?:string|null;program_name?:string|null};
 export default function ApplicantPortalPage(){
  const tenantId=useAppSelector(s=>s.auth.user?.tenantId);
  const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
@@ -42,14 +42,16 @@ export default function ApplicantPortalPage(){
  const refresh=async()=>{if(!application)return;setBusy(true);try{const r=await api.get(`/tenants/${tenantId}/admissions/applications/${application.id}`);setApplication(r.data);await loadSeats(application.id);}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
  const decideSeat=async(id:string,decision:string)=>{setBusy(true);setError("");try{await api.post(`/tenants/${tenantId}/admissions/seat-allotments/${id}/decision`,{decision});await refresh();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
  const resubmit=async()=>{if(!application)return;setBusy(true);try{const r=await api.post(`/tenants/${tenantId}/admissions/applications/${application.id}/corrections/resubmit`);setApplication(r.data);setMessage("Corrected application resubmitted.");}catch(e){setError(getApiErrorMessage(e));}finally{setBusy(false);}};
+ // A school admits by class and calls its quota seats reserved seats.
+ const isSchool=institutions.find(i=>i.institutionId===(application?.institution_id??institutionId))?.institutionType==="SCHOOL";
  return <div className="app-page"><PageHeader title="Applicant portal" description="Apply for admission online. Fill in your application, upload the required documents, and check the progress of your verification and fee payment here."/>
  {error&&<Notice tone="danger">{error}</Notice>}{message&&<Notice tone="success">{message}</Notice>}
  {!application?<Panel title="Application registration"><form onSubmit={submit} className="app-form-grid">
- <SelectField id="applicant-institution" label="Institution" required value={institutionId} onChange={e=>{setInstitutionId(e.target.value);setCycleId("");}}>
+ <SelectField autoSingle id="applicant-institution" label="Institution" required value={institutionId} onChange={e=>{setInstitutionId(e.target.value);setCycleId("");setCycles([]);}}>
    <option value="">Select an institution</option>
    {institutions.map(inst=><option key={inst.institutionId} value={inst.institutionId}>{inst.institutionName} ({inst.institutionCode})</option>)}
  </SelectField>
- <div className="app-inline-actions" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}><Button type="button" variant="secondary" onClick={()=>void loadCycles()} disabled={!institutionId}>Load open cycles</Button><SelectField id="applicant-admission-cycle" label="Admission cycle" value={cycleId} onChange={e=>setCycleId(e.target.value)} required><option value="">Select an open admission cycle</option>{cycles.map(c=><option key={c.id} value={c.id}>{c.cycle_name} · {c.start_date} to {c.end_date} · Fee {c.application_fee}</option>)}</SelectField></div>
+ <div className="app-inline-actions" style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}><Button type="button" variant="secondary" onClick={()=>void loadCycles()} disabled={!institutionId}>Load open cycles</Button><SelectField id="applicant-admission-cycle" label="Admission cycle" value={cycleId} onChange={e=>setCycleId(e.target.value)} required><option value="">Select an open admission cycle</option>{cycles.map(c=><option key={c.id} value={c.id}>{c.cycle_name}{c.class_name?` · Class: ${c.class_name}`:c.program_name?` · ${c.program_name}`:""} · {c.start_date} to {c.end_date} · Fee {c.application_fee}</option>)}</SelectField></div>
  <TextField
    id="applicant-name"
    label="Full name"
@@ -86,10 +88,10 @@ export default function ApplicantPortalPage(){
  />
  <DateField id="applicant-dob" label="Date of birth" value={dob} onChange={e=>setDob(e.target.value)}/>
  <TextField id="applicant-marks" label="Qualifying marks (%)" type="number" required value={marks} onChange={e=>setMarks(e.target.value)}/>
- <SelectField id="applicant-category" label="Quota category" value={category} onChange={e=>setCategory(e.target.value)}><option>GENERAL</option><option>MERIT</option><option>SPORTS</option><option>MANAGEMENT</option></SelectField>
+ <SelectField id="applicant-category" label={isSchool?"Reserved seat category":"Quota category"} value={category} onChange={e=>setCategory(e.target.value)}><option>GENERAL</option><option>MERIT</option><option>SPORTS</option><option>MANAGEMENT</option></SelectField>
  <Button type="submit" busy={busy} disabled={!tenantId||!institutionId||!cycleId||!name||!email||!phone||!marks}>Register application</Button>
  </form></Panel>:<><Panel title="Application status"><p><strong>{application.application_number}</strong> · {application.status}</p><p>Verification: {application.verification_status} · Application fee: {application.fee_status} · Admission fee: {application.admission_fee_status??"PENDING"}</p>{application.defect_notes&&<Notice tone="warning">{application.defect_notes}</Notice>}<div className="app-inline-actions"><Button variant="secondary" onClick={()=>void refresh()} busy={busy}>Refresh status</Button>{application.verification_status==="DEFECTIVE"&&<Button onClick={()=>void resubmit()} busy={busy}>Resubmit corrections</Button>}</div></Panel>
- <Panel title="Seat offers">{seats.length===0?<p>No seat offer is available yet.</p>:seats.map(seat=><article key={seat.id} className="app-list-row"><div><strong>{seat.quota_code} quota</strong><p>{seat.status} · {seat.admission_fee_status??"Admission fee pending"}</p></div>{seat.status==="OFFERED"&&<div className="app-inline-actions"><Button size="sm" onClick={()=>void decideSeat(seat.id,"ACCEPTED")} busy={busy}>Accept seat</Button><Button size="sm" variant="secondary" onClick={()=>void decideSeat(seat.id,"DECLINED")} busy={busy}>Decline</Button></div>}</article>)}</Panel>
+ <Panel title="Seat offers">{seats.length===0?<p>No seat offer is available yet.</p>:seats.map(seat=><article key={seat.id} className="app-list-row"><div><strong>{seat.quota_code} {isSchool?"reserved seat":"quota"}</strong><p>{seat.status} · {seat.admission_fee_status??"Admission fee pending"}</p></div>{seat.status==="OFFERED"&&<div className="app-inline-actions"><Button size="sm" onClick={()=>void decideSeat(seat.id,"ACCEPTED")} busy={busy}>Accept seat</Button><Button size="sm" variant="secondary" onClick={()=>void decideSeat(seat.id,"DECLINED")} busy={busy}>Decline</Button></div>}</article>)}</Panel>
  <Panel title="Supporting documents"><p>PDF, JPG or PNG only. Maximum 5 MB per file. Files are virus-scanned before review.</p><label htmlFor="applicant-photo">Applicant photo (JPG or PNG)</label><input id="applicant-photo" type="file" accept=".jpg,.jpeg,.png" onChange={e=>setPhoto(e.target.files?.[0]??null)}/><label htmlFor="applicant-documents">Supporting documents</label><input id="applicant-documents" type="file" accept=".pdf,.jpg,.jpeg,.png" multiple onChange={chooseFiles}/><label htmlFor="applicant-fee-receipt">Application fee receipt</label><input id="applicant-fee-receipt" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e=>setFeeReceipt(e.target.files?.[0]??null)}/>{seats.some(seat=>seat.status==="ACCEPTED")&&<><label htmlFor="admission-fee-receipt">Admission fee receipt (after accepting a seat)</label><input id="admission-fee-receipt" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e=>setAdmissionFeeReceipt(e.target.files?.[0]??null)}/></>}<Button onClick={()=>void uploadAll()} busy={busy} disabled={!photo&&!files.length&&!feeReceipt&&!admissionFeeReceipt}>Upload documents</Button></Panel></>}
  </div>;
 }

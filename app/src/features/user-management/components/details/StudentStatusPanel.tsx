@@ -97,7 +97,8 @@ export function StudentStatusPanel({
         isOpen={showModal && Boolean(currentTenantId)}
         onClose={() => setShowModal(false)}
         kicker="STUDENT ACADEMIC STATUS"
-        title="Change Student Academic Status"
+        title="Change the student's status"
+        description="Move the student to a new status, such as promoted or transferred. Give a reason; it is kept in the record."
         size="sm"
       >
         <form className="app-form" onSubmit={handleSubmit}>

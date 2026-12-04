@@ -44,6 +44,8 @@ export function FileDrop({
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [dragging, setDragging] = useState(false);
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
   const visibleError = error ?? validationError;
@@ -51,18 +53,33 @@ export function FileDrop({
   const select = (file?: File) => {
     if (file && file.size > maxBytes) {
       setValidationError(`The selected file is too large. Choose a file no larger than ${formatMiB(maxBytes)}.`);
+      setFileName("");
       onFile(null);
       if (input.current) input.current.value = "";
       return;
     }
     setValidationError(null);
+    setFileName(file?.name ?? "");
     onFile(file ?? null);
   };
 
   return (
     <div className="file-drop">
       <label htmlFor={id}>{label}</label>
+      <div
+        className="file-drop__zone"
+        data-dragging={dragging}
+        onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); select(event.dataTransfer.files?.[0]); }}
+      >
+        <button type="button" className="eds-button eds-button--secondary eds-button--sm" aria-controls={id} onClick={() => input.current?.click()}>
+          {fileName ? "Change file" : "Choose file"}
+        </button>
+        <span className="file-drop__name" aria-live="polite">{fileName || "or drag a file here"}</span>
       <input
+        className="sr-only"
+        tabIndex={-1}
         ref={input}
         id={id}
         type="file"
@@ -71,6 +88,7 @@ export function FileDrop({
         aria-describedby={visibleError ? `${helpId} ${errorId}` : helpId}
         onChange={(event) => select(event.target.files?.[0])}
       />
+      </div>
       <p id={helpId}>{helpText ?? `${formatAcceptList(accept)}. Maximum ${formatMiB(maxBytes)}.`}</p>
       {visibleError && <p id={errorId} role="alert">{visibleError}</p>}
     </div>

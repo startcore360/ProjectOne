@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { TicketsView } from "./TicketsView";
 import { platformOpsService } from "../../api/platformOpsService";
@@ -52,7 +53,7 @@ describe("TicketsView", () => {
       new Error("Resolution failed due to locked state")
     );
 
-    render(<TicketsView />);
+    render(<MemoryRouter initialEntries={["/platform/tickets"]}><Routes><Route path="/platform/tickets" element={<TicketsView />} /><Route path="/platform/tickets/:ticketId" element={<TicketsView />} /></Routes></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText("TICK-101")).toBeInTheDocument();
@@ -99,7 +100,7 @@ describe("TicketsView", () => {
       createdAt: "2026-03-01T12:00:00Z",
     });
 
-    render(<TicketsView />);
+    render(<MemoryRouter initialEntries={["/platform/tickets"]}><Routes><Route path="/platform/tickets" element={<TicketsView />} /><Route path="/platform/tickets/:ticketId" element={<TicketsView />} /></Routes></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("TICK-101")).toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: /Open ticket TICK-101/i }));
 
@@ -125,7 +126,7 @@ describe("TicketsView", () => {
     vi.mocked(platformOpsService.listSupportTickets).mockResolvedValueOnce([newTicket]);
     vi.mocked(platformOpsService.listActiveGrants).mockResolvedValueOnce([]);
 
-    render(<TicketsView />);
+    render(<MemoryRouter initialEntries={["/platform/tickets"]}><Routes><Route path="/platform/tickets" element={<TicketsView />} /><Route path="/platform/tickets/:ticketId" element={<TicketsView />} /></Routes></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText("TICK-101")).toBeInTheDocument();
@@ -152,7 +153,7 @@ describe("TicketsView", () => {
       status: "CLOSED",
     });
 
-    render(<TicketsView />);
+    render(<MemoryRouter initialEntries={["/platform/tickets"]}><Routes><Route path="/platform/tickets" element={<TicketsView />} /><Route path="/platform/tickets/:ticketId" element={<TicketsView />} /></Routes></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByText("TICK-101")).toBeInTheDocument();

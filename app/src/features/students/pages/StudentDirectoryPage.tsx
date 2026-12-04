@@ -1,110 +1,469 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
-import { Button, DataTable, Notice, PageHeader, Panel, SelectField, StatusBadge, TextField } from "../../../design-system/components";
-import { institutionService, type DepartmentItem, type InstitutionItem, type ProgramItem, type SectionItem } from "../../institution-admin/api/institutionService";
+import { Button, DataTable, DateField, EmptyState, Modal, Notice, PageHeader, Panel, SearchBox, SelectField, StatusBadge, Tabs, TextAreaField, TextField } from "../../../design-system/components";
+import { institutionService, type DepartmentItem, type InstitutionItem, type ProgramItem, type SchoolClassItem, type SectionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+import { sectionDisplayLabel } from "../../institution-admin/lib/sectionLabel";
 import { studentApi, type StudentNote, type StudentRow, type GuardianLink, type LegalHold } from "../api/studentApi";
 import { GuardianManagerModal } from "../components/GuardianManagerModal";
 import { StudentImportModal } from "../components/StudentImportModal";
 import { AddStudentModal } from "../components/AddStudentModal";
+import { StudentAttendanceTab, StudentResultsTab } from "../components/StudentAcademicTabs";
+import { PersonRolesCard } from "../../../components/common/PersonRolesCard";
+import { SignInAccountCard } from "../../../components/common/SignInAccountCard";
+import { EmergencyContactPanel } from "../../../components/common/EmergencyContactPanel";
+import { StudentFeesTab } from "../components/StudentFeesTab";
+import { StudentOverviewTab } from "../components/StudentOverviewTab";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 
-function exportExcel(rows: StudentRow[]) {
-  const columns: (keyof StudentRow)[] = ["studentCode","admissionId","fullName","status","rollNumber","institutionId","departmentId","programId","batchId","sectionId"];
-  const html = `<table><thead><tr>${columns.map(c=>`<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map(c=>`<td>${String(r[c]??"").replaceAll("&","&amp;").replaceAll("<","&lt;")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-  const blob=new Blob([`<html><meta charset="utf-8"/><body>${html}</body></html>`],{type:"application/vnd.ms-excel"});
-  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="edu360-students.xls";a.click();URL.revokeObjectURL(url);
+const STATUSES = ["ACTIVE", "SUSPENDED", "WITHDRAWN", "ALUMNI"];
+
+/** FATHER -> Father, PENDING_ACTIVATION -> Pending activation. */
+const readable = (code: unknown) => String(code ?? "").replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+const pad = (n: number) => String(n).padStart(2, "0");
+/** yyyy-mm-dd in the viewer's own time zone, so a stored midnight does not show as the day before. */
+function toDateInput(value: unknown) {
+  const text = String(value ?? "");
+  if (!text.includes("T")) return text;
+  const date = new Date(text);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+const showDate = (value: unknown) => value ? new Date(`${toDateInput(value)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+const failure = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
+
+/** Columns a person can read; internal ids are never exported. */
+const EXPORT_COLUMNS: [keyof StudentRow, string][] = [["studentCode", "Student code"], ["admissionId", "Admission number"], ["fullName", "Name"], ["rollNumber", "Roll number"], ["status", "Status"]];
+const escapeHtml = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 
 function exportCsv(rows: StudentRow[]) {
-  const columns: (keyof StudentRow)[] = ["studentCode","admissionId","fullName","status","rollNumber","institutionId","departmentId","programId","batchId","sectionId"];
-  const csv = [columns.join(","), ...rows.map(row => columns.map(k => `"${String(row[k] ?? "").replaceAll('"','""')}"`).join(","))].join("\r\n");
-  const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
-  const a=document.createElement("a"); a.href=url; a.download="edu360-students.csv"; a.click(); URL.revokeObjectURL(url);
+  const csv = [EXPORT_COLUMNS.map(([, title]) => title).join(","), ...rows.map((row) => EXPORT_COLUMNS.map(([key]) => `"${String(row[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\r\n");
+  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = "students.csv"; a.click(); URL.revokeObjectURL(url);
+}
+
+/** Opens a clean printable list; the browser's print window saves it as a PDF. */
+function exportPdf(rows: StudentRow[]) {
+  const view = window.open("", "_blank");
+  if (!view) return false;
+  const head = EXPORT_COLUMNS.map(([, title]) => `<th>${title}</th>`).join("");
+  const body = rows.map((row) => `<tr>${EXPORT_COLUMNS.map(([key]) => `<td>${escapeHtml(row[key])}</td>`).join("")}</tr>`).join("");
+  view.document.write(`<!doctype html><title>Students</title><style>body{font:11pt sans-serif;margin:12mm}table{width:100%;border-collapse:collapse}th,td{border:1px solid #444;padding:5px;text-align:left}</style><h1>Students</h1><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`);
+  view.document.close();
+  view.focus();
+  view.print();
+  return true;
 }
 
 export function StudentDirectoryPage() {
-  const tenantId=useAppSelector(s=>s.auth.user?.tenantId); const navigate=useNavigate();
-  const [rows,setRows]=useState<StudentRow[]>([]); const [filters,setFilters]=useState({q:"",institutionId:"",departmentId:"",programId:"",batchId:"",sectionId:"",status:""});
-  const [cursor,setCursor]=useState<string|undefined>(); const [next,setNext]=useState<string|undefined>(); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
-  const {can}=useTenantAccess(); const [showImport,setShowImport]=useState(false); const [showAdd,setShowAdd]=useState(false);
-  const load=async(reset=true)=>{if(!tenantId)return;setBusy(true);setError("");try{const params: Record<string,string> = {}; for (const [key,value] of Object.entries({...filters,cursor:reset?"":cursor})) { if (typeof value === "string" && value.length > 0) params[key]=value; }const {data}=await studentApi.list(tenantId,params);setRows(old=>reset?data.items:[...old,...data.items]);setNext(data.nextCursor);setCursor(data.nextCursor);}catch(e){setError(e instanceof Error?e.message:"Unable to load student directory");}finally{setBusy(false);}};
-  useEffect(()=>{void load(true);
+  const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  const navigate = useNavigate();
+  const { can } = useTenantAccess();
+  const [rows, setRows] = useState<StudentRow[]>([]);
+  const [filters, setFilters] = useState({ q: "", institutionId: "", departmentId: "", programId: "", batchId: "", sectionId: "", status: "" });
+  const [cursor, setCursor] = useState<string | undefined>();
+  const [next, setNext] = useState<string | undefined>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [showImport, setShowImport] = useState(() => new URLSearchParams(window.location.search).get("import") === "1");
+  const [showAdd, setShowAdd] = useState(() => new URLSearchParams(window.location.search).get("add") === "1");
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [programs, setPrograms] = useState<ProgramItem[]>([]);
+  const [sections, setSections] = useState<SectionItem[]>([]);
+  const [classes, setClasses] = useState<SchoolClassItem[]>([]);
+
+  const load = async (reset = true) => {
+    if (!tenantId) return;
+    setBusy(true); setError("");
+    try {
+      const params: Record<string, string> = {};
+      for (const [key, value] of Object.entries({ ...filters, cursor: reset ? "" : cursor })) if (value) params[key] = value;
+      const { data } = await studentApi.list(tenantId, params);
+      setRows((old) => reset ? data.items : [...old, ...data.items]);
+      setNext(data.nextCursor);
+      setCursor(data.nextCursor);
+    } catch (e) { setError(failure(e, "Unable to load students")); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => { void load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[tenantId]);
-  const apply=()=>{setCursor(undefined);void load(true);};
-  // Filters are chosen by NAME from lists (never typed as IDs): institution, then its departments, programmes and classes.
-  const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
-  const [departments,setDepartments]=useState<DepartmentItem[]>([]);
-  const [programs,setPrograms]=useState<ProgramItem[]>([]);
-  const [sections,setSections]=useState<SectionItem[]>([]);
-  useEffect(()=>{
-    if(!tenantId)return;
-    let active=true;
-    institutionService.listInstitutions(tenantId).then(res=>{if(active)setInstitutions(res?.items??[]);}).catch(()=>undefined);
-    return ()=>{active=false;};
-  },[tenantId]);
-  useEffect(()=>{
-    if(!tenantId||!filters.institutionId){setDepartments([]);setPrograms([]);setSections([]);return;}
-    let active=true;
+  }, [tenantId]);
+
+  // Filters are chosen by NAME from lists, never typed as IDs.
+  useEffect(() => {
+    if (!tenantId) return;
+    let active = true;
+    institutionService.listInstitutions(tenantId).then((res) => { if (active) setInstitutions(res?.items ?? []); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [tenantId]);
+  useEffect(() => {
+    if (!tenantId || !filters.institutionId) { setDepartments([]); setPrograms([]); setSections([]); setClasses([]); return; }
+    let active = true;
     void Promise.allSettled([
-      institutionService.listDepartments(tenantId,filters.institutionId),
-      institutionService.listPrograms(tenantId,filters.institutionId),
-      institutionService.listSections(tenantId,filters.institutionId),
-    ]).then(([departmentRows,programRows,sectionRows])=>{
-      if(!active)return;
-      setDepartments(departmentRows.status==="fulfilled"?departmentRows.value:[]);
-      setPrograms(programRows.status==="fulfilled"?programRows.value:[]);
-      setSections(sectionRows.status==="fulfilled"?sectionRows.value:[]);
+      institutionService.listDepartments(tenantId, filters.institutionId),
+      institutionService.listPrograms(tenantId, filters.institutionId),
+      institutionService.listSections(tenantId, filters.institutionId),
+      institutionService.listSchoolClasses(tenantId, filters.institutionId),
+    ]).then(([departmentRows, programRows, sectionRows, classRows]) => {
+      if (!active) return;
+      setDepartments(departmentRows.status === "fulfilled" ? departmentRows.value : []);
+      setPrograms(programRows.status === "fulfilled" ? programRows.value : []);
+      setSections(sectionRows.status === "fulfilled" ? sectionRows.value : []);
+      setClasses(classRows.status === "fulfilled" ? classRows.value : []);
     });
-    return ()=>{active=false;};
-  },[tenantId,filters.institutionId]);
-  return <div className="app-page"><PageHeader title="Student directory" description="Search and filter students, then open a student to see their full record. You can also export the list." actions={<>{can("USER_CREATE")&&<Button onClick={()=>setShowAdd(true)}>Add a student</Button>}{can("USER_BULK_UPLOAD")&&<Button variant={can("USER_CREATE")?"secondary":"primary"} onClick={()=>setShowImport(true)}>Add students from a file</Button>}<Button variant="secondary" onClick={()=>exportCsv(rows)}>Export CSV</Button><Button variant="secondary" onClick={()=>exportExcel(rows)}>Export Excel</Button></>}/>
-    <Panel title="Directory filters"><div className="app-form-grid"><TextField id="student-search" label="Search name, student ID, admission ID or mobile" placeholder="Type a name, ID or mobile number" value={filters.q} onChange={e=>setFilters(v=>({...v,q:e.target.value}))}/>
-      <InstitutionPicker id="student-institution" label="Institution" required={false} emptyLabel="All institutions" institutions={institutions} value={filters.institutionId}
-        onChange={(id)=>setFilters(v=>v.institutionId===id?v:({...v,institutionId:id,departmentId:"",programId:"",sectionId:""}))}/>
-      {departments.length>0&&<SelectField id="student-department" label="Department" value={filters.departmentId} onChange={e=>setFilters(v=>({...v,departmentId:e.target.value,programId:""}))}>
-        <option value="">All departments</option>{departments.map(item=><option key={item.departmentId} value={item.departmentId}>{item.departmentName}</option>)}</SelectField>}
-      {programs.length>0&&<SelectField id="student-program" label="Programme" value={filters.programId} onChange={e=>setFilters(v=>({...v,programId:e.target.value}))}>
-        <option value="">All programmes</option>{programs.filter(item=>!filters.departmentId||item.departmentId===filters.departmentId).map(item=><option key={item.programId} value={item.programId}>{item.programName}</option>)}</SelectField>}
-      {sections.length>0&&<SelectField id="student-section" label="Class / section" value={filters.sectionId} onChange={e=>setFilters(v=>({...v,sectionId:e.target.value}))}>
-        <option value="">All classes</option>{sections.map(item=><option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}</SelectField>}
-      <SelectField id="student-status" label="Status" value={filters.status} onChange={e=>setFilters(v=>({...v,status:e.target.value}))}><option value="">All</option>{["ACTIVE","SUSPENDED","WITHDRAWN","ALUMNI"].map(s=><option key={s}>{s}</option>)}</SelectField>
-      <div><Button onClick={apply} busy={busy}>Apply filters</Button></div></div></Panel>
-    {error&&<Notice tone="danger">{error}</Notice>}
-    <Panel title="Students" description={`${rows.length} records loaded. Select any row to open its student record.`}>
-      <DataTable mobileCards={false} headers={["Student ID","Name","Admission ID","Roll number","Status"]} loading={busy&&!rows.length} empty={!rows.length&&!busy} emptyMessage="No students match these filters.">
-        {rows.map(row=><tr key={row.studentProfileId} onClick={()=>navigate(`/tenants/students/${row.studentProfileId}`)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" ")navigate(`/tenants/students/${row.studentProfileId}`);}} tabIndex={0} role="link" aria-label={`Open ${row.fullName}`} style={{cursor:"pointer"}}>
-          <td>{row.studentCode}</td><td>{row.fullName}</td><td>{row.admissionId??"—"}</td><td>{row.rollNumber??"—"}</td><td><StatusBadge status={row.status}/></td></tr>)}
-      </DataTable>
-      {next&&<div className="app-toolbar"><Button variant="secondary" onClick={()=>void load(false)} busy={busy}>Load next page</Button></div>}
-    </Panel>
-    {tenantId&&<AddStudentModal tenantId={tenantId} isOpen={showAdd} onClose={()=>setShowAdd(false)} onCreated={()=>{void load(true);}}/>}
-    {tenantId&&<StudentImportModal tenantId={tenantId} isOpen={showImport} onClose={()=>setShowImport(false)} onImportComplete={()=>{void load(true);}}/>}
-  </div>;
+    return () => { active = false; };
+  }, [tenantId, filters.institutionId]);
+
+  const classOf = (row: StudentRow) => {
+    const section = sections.find((item) => item.sectionId === row.sectionId);
+    return section ? sectionDisplayLabel(section, classes) : "—";
+  };
+  const open = (id: string) => navigate(`/tenants/students/${id}`);
+
+  return (
+    <div className="app-page">
+      <PageHeader title="Students" description="Find a student and open their record." actions={<>
+        {can("USER_CREATE") && <Button onClick={() => setShowAdd(true)}>Add a student</Button>}
+        {can("USER_BULK_UPLOAD") && <Button variant={can("USER_CREATE") ? "secondary" : "primary"} onClick={() => setShowImport(true)}>Add students from a file</Button>}
+        <details className="app-menu">
+          <summary className="eds-button eds-button--secondary">Export</summary>
+          <div className="app-menu__list">
+            <Button variant="tertiary" disabled={!rows.length} onClick={() => { if (!exportPdf(rows)) setError("Allow pop-ups for this site to save the PDF."); }}>Save as PDF</Button>
+            <Button variant="tertiary" disabled={!rows.length} onClick={() => exportCsv(rows)}>Download for Excel</Button>
+          </div>
+        </details>
+      </>} />
+
+      {error && <Notice tone="danger">{error}</Notice>}
+
+      <section className="app-panel" aria-label="Find students">
+        <form className="app-filter-bar" onSubmit={(event) => { event.preventDefault(); setCursor(undefined); void load(true); }}>
+          <SearchBox label="Search" placeholder="Name, student ID or mobile number" value={filters.q} onChange={(q) => setFilters((v) => ({ ...v, q }))} />
+          <div hidden={institutions.length <= 1}>
+            <InstitutionPicker id="student-institution" label="Institution" required={false} emptyLabel="All institutions" institutions={institutions} value={filters.institutionId}
+              onChange={(id) => setFilters((v) => v.institutionId === id ? v : { ...v, institutionId: id, departmentId: "", programId: "", sectionId: "" })} />
+          </div>
+          {departments.length > 0 && (
+            <SelectField id="student-department" label="Department" value={filters.departmentId} onChange={(e) => setFilters((v) => ({ ...v, departmentId: e.target.value, programId: "" }))}>
+              <option value="">All departments</option>
+              {departments.map((item) => <option key={item.departmentId} value={item.departmentId}>{item.departmentName}</option>)}
+            </SelectField>
+          )}
+          {programs.length > 0 && (
+            <SelectField id="student-program" label="Programme" value={filters.programId} onChange={(e) => setFilters((v) => ({ ...v, programId: e.target.value }))}>
+              <option value="">All programmes</option>
+              {programs.filter((item) => !filters.departmentId || item.departmentId === filters.departmentId).map((item) => <option key={item.programId} value={item.programId}>{item.programName}</option>)}
+            </SelectField>
+          )}
+          {sections.length > 0 && (
+            <SelectField id="student-section" label="Class / section" value={filters.sectionId} onChange={(e) => setFilters((v) => ({ ...v, sectionId: e.target.value }))}>
+              <option value="">All classes</option>
+              {sections.map((item) => <option key={item.sectionId} value={item.sectionId}>{sectionDisplayLabel(item, classes)}</option>)}
+            </SelectField>
+          )}
+          <SelectField id="student-status" label="Status" value={filters.status} onChange={(e) => setFilters((v) => ({ ...v, status: e.target.value }))}>
+            <option value="">All</option>
+            {STATUSES.map((s) => <option key={s} value={s}>{readable(s)}</option>)}
+          </SelectField>
+          <Button type="submit" busy={busy}>Apply filters</Button>
+        </form>
+      </section>
+
+      <Panel title="Student list" description={`${rows.length} ${rows.length === 1 ? "student" : "students"}. Select a row to open the record.`}>
+        <DataTable headers={["Name", "Student ID", "Class", "Roll number", "Status"]} loading={busy && !rows.length} empty={!rows.length && !busy} emptyMessage="No students match these filters.">
+          {rows.map((row) => (
+            <tr key={row.studentProfileId} role="link" tabIndex={0} aria-label={`Open ${row.fullName}`} style={{ cursor: "pointer" }}
+              onClick={() => open(row.studentProfileId)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") open(row.studentProfileId); }}>
+              <td><strong>{row.fullName}</strong></td><td>{row.studentCode}</td><td>{classOf(row)}</td><td>{row.rollNumber ?? "—"}</td><td><StatusBadge status={row.status} /></td>
+            </tr>
+          ))}
+        </DataTable>
+        {next && <div className="app-toolbar"><Button variant="secondary" onClick={() => void load(false)} busy={busy}>Load more students</Button></div>}
+      </Panel>
+
+      {tenantId && <AddStudentModal tenantId={tenantId} isOpen={showAdd} onClose={() => setShowAdd(false)} onCreated={() => { void load(true); }} />}
+      {tenantId && <StudentImportModal tenantId={tenantId} isOpen={showImport} onClose={() => setShowImport(false)} onImportComplete={() => { void load(true); }} />}
+    </div>
+  );
 }
+
+// Only fields a person understands are shown; internal ids and system columns stay hidden.
+const PROFILE_SECTIONS: { title: string; fields: [string, string][] }[] = [
+  { title: "Student", fields: [["full_name", "Full name"], ["preferred_name", "Preferred name"], ["date_of_birth", "Date of birth"], ["gender", "Gender"]] },
+  { title: "Admission", fields: [["student_code", "Student code"], ["admission_id", "Admission number"], ["admission_date", "Admission date"], ["status_reason", "Reason for status"]] },
+  { title: "Contact", fields: [["email", "Email"], ["mobile", "Mobile number"], ["address_line1", "Address line 1"], ["address_line2", "Address line 2"], ["city", "City"], ["state_region", "State"], ["postal_code", "PIN code"], ["country_code", "Country"]] },
+];
+const DATE_FIELDS = ["date_of_birth", "admission_date"];
+const EDITABLE_FIELDS: [string, string][] = PROFILE_SECTIONS.flatMap((section) => section.fields).filter(([key]) => !["student_code", "status_reason"].includes(key));
+// Kept in the save body even though they are not shown, so saving never clears them.
+const HIDDEN_FIELDS = ["department_id", "program_id", "batch_id"];
 
 export function StudentDetailPage() {
-  const {studentId}=useParams(); const tenantId=useAppSelector(s=>s.auth.user?.tenantId); const navigate=useNavigate();
-  const [profile,setProfile]=useState<Record<string,unknown>|null>(null); const [draft,setDraft]=useState<Record<string,string>>({}); const [editing,setEditing]=useState(false); const [savingProfile,setSavingProfile]=useState(false); const [guardians,setGuardians]=useState<GuardianLink[]>([]); const [showGuardianModal,setShowGuardianModal]=useState(false); const [status,setStatus]=useState("ACTIVE"); const [statusReason,setStatusReason]=useState(""); const [statusError,setStatusError]=useState(""); const [notes,setNotes]=useState<StudentNote[]>([]); const [holds,setHolds]=useState<LegalHold[]>([]); const [error,setError]=useState("");
-  useEffect(()=>{if(!tenantId||!studentId)return;
-    studentApi.get(tenantId,studentId).then(p=>{setProfile(p.data);setDraft(Object.fromEntries(["full_name","date_of_birth","admission_date","admission_id","gender","preferred_name","email","mobile","address_line1","address_line2","city","state_region","postal_code","country_code","department_id","program_id","batch_id"].map(k=>[k,p.data[k]==null?"":String(p.data[k])])));setStatus(String(p.data.status??"ACTIVE"));}).catch(e=>setError(e instanceof Error?e.message:"Unable to load student"));
-    studentApi.guardians(tenantId,studentId).then(async g=>{const prefs=await studentApi.guardianPreferencesList(tenantId,studentId);setGuardians(g.data.map(link=>({...link,...prefs.data.find(x=>x.studentGuardianLinkId===link.studentGuardianLinkId)})));}).catch(()=>setGuardians([]));
-    studentApi.notes(tenantId,studentId).then(n=>setNotes(n.data)).catch(()=>setNotes([]));
-    studentApi.holds(tenantId,studentId).then(h=>setHolds(h.data)).catch(()=>setHolds([]));
-  },[tenantId,studentId]);
-  if(!profile)return <div className="app-page"><PageHeader title="Student record" description="Please wait while the student’s record loads." actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>{error&&<Notice tone="danger">{error}</Notice>}<p>Loading student record…</p></div>;
-  const name=String(profile.full_name??profile.fullName??"Student");
-  return <div className="app-page"><PageHeader title={name} description={`Student code ${String(profile.student_code??"")}`} actions={<Button variant="secondary" onClick={()=>navigate("/tenants/students")}>Back to directory</Button>}/>
-    {holds.some(h=>h.active)&&<Notice tone="info">Legal hold active — retention deletion is blocked. Hold placement and release are managed outside this screen pending OD-34.</Notice>}
-    <Panel title="Student master profile"><dl className="app-definition-grid">{Object.entries(profile).filter(([k])=>!k.includes("created_by")&&!k.includes("updated_by")).map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{v==null?"—":String(v)}</dd></div>)}</dl><Button variant="secondary" onClick={()=>setEditing(v=>!v)}>{editing?"Cancel profile edit":"Edit profile"}</Button>{editing&&<form className="app-form-grid" onSubmit={async e=>{e.preventDefault();if(!tenantId||!studentId)return;setSavingProfile(true);setStatusError("");try{await studentApi.update(tenantId,studentId,{...draft});const refreshed=await studentApi.get(tenantId,studentId);setProfile(refreshed.data);setEditing(false);}catch(x){setStatusError(x instanceof Error?x.message:"Profile update failed");}finally{setSavingProfile(false);}}}><h3>Editable student fields</h3>{["full_name","date_of_birth","admission_date","admission_id","gender","preferred_name","email","mobile","address_line1","address_line2","city","state_region","postal_code","country_code","department_id","program_id","batch_id"].map(k=><label className="eds-field" key={k}><span>{k.replaceAll("_"," ")}</span><input value={draft[k]??""} onChange={e=>setDraft(v=>({...v,[k]:e.target.value}))}/></label>)}{statusError&&<Notice tone="danger">{statusError}</Notice>}<div><Button type="submit" busy={savingProfile}>Save profile</Button></div></form>}<form className="app-form-grid" onSubmit={async e=>{e.preventDefault();if(!tenantId||!studentId)return;setStatusError("");try{await studentApi.changeStatus(tenantId,studentId,{status,reason:statusReason});const refreshed=await studentApi.get(tenantId,studentId);setProfile(refreshed.data);setStatusReason("");}catch(x){setStatusError(x instanceof Error?x.message:"Status change failed");}}}><label className="eds-field"><span>Student status</span><select value={status} onChange={e=>setStatus(e.target.value)}>{["ACTIVE","SUSPENDED","WITHDRAWN","ALUMNI"].map(x=><option key={x}>{x}</option>)}</select></label><label className="eds-field"><span>Mandatory reason</span><textarea required value={statusReason} onChange={e=>setStatusReason(e.target.value)}/></label>{statusError&&<Notice tone="danger">{statusError}</Notice>}<div><Button type="submit" disabled={!statusReason.trim()}>Change status</Button></div></form></Panel>
-    <Panel title="Guardians" description="Select a guardian row to open its dedicated view."><Button onClick={()=>setShowGuardianModal(true)} disabled={guardians.length>=3}>Add guardian</Button><DataTable mobileCards={false} headers={["Guardian","Relationship","Mobile","Primary","Emergency","Status"]} empty={!guardians.length}>{guardians.map(g=><tr key={g.studentGuardianLinkId} onClick={()=>navigate(`/tenants/students/${studentId}/guardians/${g.studentGuardianLinkId}`)} tabIndex={0} role="link" style={{cursor:"pointer"}}><td>{g.guardianName}</td><td>{g.relationship}</td><td>{g.guardianMobile}</td><td>{g.isPrimary?"Yes":"No"}</td><td>{g.emergencyContact?"Yes":"No"}</td><td>{g.status}</td></tr>)}</DataTable>{showGuardianModal&&tenantId&&studentId&&<GuardianManagerModal tenantId={tenantId} studentId={studentId} guardians={guardians} onClose={()=>setShowGuardianModal(false)} onSaved={()=>studentApi.guardians(tenantId,studentId).then(async r=>{const p=await studentApi.guardianPreferencesList(tenantId,studentId);setGuardians(r.data.map(link=>({...link,...p.data.find(x=>x.studentGuardianLinkId===link.studentGuardianLinkId)})));})}/>}</Panel>
-    <Panel title="Immutable notes" description="Notes cannot be edited or physically deleted by application users. Select a row to view the full note."><DataTable mobileCards={false} headers={["Category","Created","Author","Retention date"]} empty={!notes.length}>{notes.map(n=><tr key={n.student_note_id} onClick={()=>navigate(`/tenants/students/${studentId}/notes/${n.student_note_id}`)} tabIndex={0} role="link" style={{cursor:"pointer"}}><td>{n.note_type}</td><td>{new Date(n.created_at).toLocaleString()}</td><td>{n.added_by_user_id}</td><td>{n.delete_after??"Not scheduled"}</td></tr>)}</DataTable><AddNoteForm tenantId={tenantId!} studentId={studentId!} onSaved={()=>studentApi.notes(tenantId!,studentId!).then(r=>setNotes(r.data))}/></Panel>
-    <Panel title="Legal holds" description="You can view legal holds here. Placing or releasing a hold is not available yet."><DataTable mobileCards={false} headers={["Hold","Reason","Placed","Status"]} empty={!holds.length}>{holds.map(h=><tr key={h.legalHoldId} onClick={()=>navigate(`/tenants/students/${studentId}/legal-holds/${h.legalHoldId}`)} tabIndex={0} role="link" style={{cursor:"pointer"}}><td>{h.legalHoldId}</td><td>{h.reason}</td><td>{new Date(h.placedAt).toLocaleString()}</td><td>{h.active?"ACTIVE":"RELEASED"}</td></tr>)}</DataTable></Panel>
-  </div>;
+  const { studentId } = useParams();
+  const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  const navigate = useNavigate();
+  // The server enforces these; the screen only hides what the role may not use.
+  const { can, canAny } = useTenantAccess();
+  const canViewNotes = canAny(["NOTE_VIEW_DISCIPLINE", "NOTE_VIEW_HEALTH", "NOTE_CORRECT"]);
+  const canAddNote = can("NOTE_ADD");
+  const canViewAttendance = can("ATTENDANCE_VIEW");
+  const canViewResults = can("RESULT_VIEW");
+  const canViewFees = can("LEDGER_VIEW");
+  // Overview is first for anyone who can see attendance or results; everyone else starts on Profile.
+  const canViewOverview = canViewAttendance || canViewResults;
+  const [chosenTab, setTab] = useState("");
+  const tab = chosenTab || (canViewOverview ? "overview" : "profile");
+  const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [dialog, setDialog] = useState<"" | "edit" | "status" | "guardian">("");
+  const [saving, setSaving] = useState(false);
+  const [guardians, setGuardians] = useState<GuardianLink[]>([]);
+  const [openGuardianId, setOpenGuardianId] = useState("");
+  const [openNoteId, setOpenNoteId] = useState("");
+  const [status, setStatus] = useState("ACTIVE");
+  const [statusReason, setStatusReason] = useState("");
+  const [formError, setFormError] = useState("");
+  const [notes, setNotes] = useState<StudentNote[]>([]);
+  const [holds, setHolds] = useState<LegalHold[]>([]);
+  const [error, setError] = useState("");
+
+  const applyProfile = useCallback((data: Record<string, unknown>) => {
+    setProfile(data);
+    setDraft(Object.fromEntries([...EDITABLE_FIELDS.map(([key]) => key), ...HIDDEN_FIELDS].map((key) => [key, data[key] == null ? "" : DATE_FIELDS.includes(key) ? toDateInput(data[key]) : String(data[key])])));
+    setStatus(String(data.status ?? "ACTIVE"));
+  }, []);
+  const loadGuardians = useCallback(async () => {
+    if (!tenantId || !studentId) return;
+    const links = await studentApi.guardians(tenantId, studentId);
+    const preferences = await studentApi.guardianPreferencesList(tenantId, studentId);
+    setGuardians(links.data.map((link) => ({ ...link, ...preferences.data.find((x) => x.studentGuardianLinkId === link.studentGuardianLinkId) })));
+  }, [tenantId, studentId]);
+
+  useEffect(() => {
+    if (!tenantId || !studentId) return;
+    studentApi.get(tenantId, studentId).then((p) => applyProfile(p.data)).catch((e) => setError(failure(e, "Unable to load student")));
+    loadGuardians().catch(() => setGuardians([]));
+    studentApi.holds(tenantId, studentId).then((h) => setHolds(h.data)).catch(() => setHolds([]));
+  }, [tenantId, studentId, applyProfile, loadGuardians]);
+  useEffect(() => {
+    if (!tenantId || !studentId || !canViewNotes) { setNotes([]); return; }
+    studentApi.notes(tenantId, studentId).then((n) => setNotes(n.data)).catch(() => setNotes([]));
+  }, [tenantId, studentId, canViewNotes]);
+
+  const back = <Button variant="secondary" onClick={() => navigate("/tenants/students")}>Back to students</Button>;
+  if (!profile) {
+    return (
+      <div className="app-page">
+        <PageHeader title="Student record" description="Please wait while the record loads." actions={back} />
+        {error ? <Notice tone="danger">{error}</Notice> : <p>Loading student record…</p>}
+      </div>
+    );
+  }
+
+  const name = String(profile.full_name ?? profile.fullName ?? "Student");
+  const openDialog = (value: "edit" | "status" | "guardian") => { setFormError(""); setDialog(value); };
+  const run = async (event: FormEvent, task: () => Promise<unknown>, fallback: string) => {
+    event.preventDefault();
+    if (!tenantId || !studentId) return;
+    setSaving(true); setFormError("");
+    try {
+      await task();
+      applyProfile((await studentApi.get(tenantId, studentId)).data);
+      setDialog(""); setStatusReason("");
+    } catch (e) { setFormError(failure(e, fallback)); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <div className="app-page">
+      <PageHeader title={name} description={`Student code ${String(profile.student_code ?? "—")} · ${readable(profile.status)}`}
+        actions={<><Button onClick={() => openDialog("edit")}>Edit profile</Button><Button variant="secondary" onClick={() => openDialog("status")}>Change status</Button>{back}</>} />
+      {holds.some((h) => h.active) && <Notice tone="info">Legal hold active. This record cannot be deleted.</Notice>}
+      <Tabs ariaLabel="Student record sections" activeId={tab} onChange={setTab} items={[
+        ...(canViewOverview ? [{ id: "overview", label: "Overview" }] : []),
+        { id: "profile", label: "Profile" },
+        ...(canViewAttendance ? [{ id: "attendance", label: "Attendance" }] : []),
+        ...(canViewResults ? [{ id: "results", label: "Results" }] : []),
+        ...(canViewFees ? [{ id: "fees", label: "Fees" }] : []),
+        { id: "guardians", label: "Guardians", count: guardians.length },
+        ...(canViewNotes || canAddNote ? [{ id: "notes", label: "Notes" }] : []),
+        { id: "holds", label: "Legal holds" },
+        { id: "access", label: "Sign-in & roles" },
+      ]} />
+
+      {tab === "profile" && PROFILE_SECTIONS.map((section) => (
+        <Panel key={section.title} title={section.title}>
+          <dl className="app-definition-grid app-form">
+            {section.fields.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{DATE_FIELDS.includes(key) ? showDate(profile[key]) : String(profile[key] || "—")}</dd></div>)}
+          </dl>
+        </Panel>
+      ))}
+
+      {tab === "overview" && canViewOverview && <StudentOverviewTab tenantId={tenantId!} studentId={studentId!} canViewAttendance={canViewAttendance} canViewResults={canViewResults} />}
+      {tab === "profile" && <EmergencyContactPanel url={`/tenants/${tenantId}/students/${studentId}/emergency-contact`} canEdit={can("STUDENT_RECORD_EDIT")} />}
+      {tab === "attendance" && canViewAttendance && <StudentAttendanceTab tenantId={tenantId!} studentId={studentId!} />}
+      {tab === "results" && canViewResults && <StudentResultsTab tenantId={tenantId!} studentId={studentId!} />}
+
+      {tab === "fees" && canViewFees && <StudentFeesTab tenantId={tenantId!} institutionId={String(profile.institution_id ?? "")} studentCode={String(profile.student_code ?? "")} />}
+
+      {tab === "guardians" && (
+        <Panel title="Guardians" description="Up to three guardians. Select a row to see everything about them."
+          action={<Button onClick={() => openDialog("guardian")} disabled={guardians.length >= 3}>Add guardian</Button>}>
+          {guardians.length === 0 ? <EmptyState title="No guardian yet" description="Add a parent or guardian so the school can contact the family." /> : (
+            <DataTable headers={["Guardian", "Relationship", "Mobile", "Primary", "Status"]}>
+              {guardians.map((g) => (
+                <tr key={g.studentGuardianLinkId} role="button" tabIndex={0} style={{ cursor: "pointer" }}
+                    onClick={() => setOpenGuardianId(g.studentGuardianLinkId)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setOpenGuardianId(g.studentGuardianLinkId); }}>
+                  <td><strong>{g.guardianName}</strong></td><td>{readable(g.relationship)}</td><td>{g.guardianMobile}</td><td>{g.isPrimary ? "Yes" : "No"}</td><td>{readable(g.status)}</td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+          {guardians.filter((g) => g.studentGuardianLinkId === openGuardianId).map((g) => (
+            <Modal key={g.studentGuardianLinkId} isOpen onClose={() => setOpenGuardianId("")} title={g.guardianName} description={`${readable(g.relationship)} of ${name}`}>
+              {([
+                ["Contact", [["Mobile number", g.guardianMobile], ["Email", g.guardianEmail]]],
+                ["Role in the family", [["Relationship", readable(g.relationship)], ["Primary guardian", g.isPrimary ? "Yes" : "No"], ["Emergency contact", g.emergencyContact ? "Yes" : "No"], ["Allowed to be contacted", g.contactAuthorized === false ? "No" : "Yes"]]],
+                ["Account", [["Sign-in status", readable(g.status)]]],
+              ] as [string, [string, string | undefined][]][]).map(([heading, fields]) => (
+                <section key={heading} className="app-more-fields">
+                  <h3 className="app-form-section__title">{heading}</h3>
+                  <dl className="app-definition-grid">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not given"}</dd></div>)}</dl>
+                </section>
+              ))}
+              <footer className="app-modal__footer">
+                <a className="eds-button eds-button--secondary" href={`tel:${g.guardianMobile}`}>Call</a>
+                {g.guardianEmail && <a className="eds-button eds-button--secondary" href={`mailto:${g.guardianEmail}`}>Email</a>}
+                <Button onClick={() => setOpenGuardianId("")}>Close</Button>
+              </footer>
+            </Modal>
+          ))}
+        </Panel>
+      )}
+
+      {tab === "notes" && (canViewNotes || canAddNote) && (
+        <>
+          {canViewNotes && (
+            <Panel title="Private notes" description="Notes cannot be edited or deleted. Select a row to read it.">
+              {notes.length === 0 ? <EmptyState title="No notes yet" description="Notes about discipline or health appear here." /> : (
+                <DataTable headers={["Category", "Written on", "Keep until"]}>
+                  {notes.map((n) => (
+                    <tr key={n.student_note_id} role="button" tabIndex={0} style={{ cursor: "pointer" }} aria-expanded={openNoteId === n.student_note_id}
+                      onClick={() => setOpenNoteId((id) => id === n.student_note_id ? "" : n.student_note_id)}
+                      onKeyDown={(e) => { if (e.key === "Enter") setOpenNoteId(n.student_note_id); }}>
+                      <td>{readable(n.note_type)}</td><td>{showDate(n.created_at)}</td><td>{n.delete_after ? showDate(n.delete_after) : "Not set"}</td>
+                    </tr>
+                  ))}
+                </DataTable>
+              )}
+              {notes.filter((n) => n.student_note_id === openNoteId).map((n) => <p key={n.student_note_id} className="app-form">{n.body}</p>)}
+            </Panel>
+          )}
+          {canAddNote && (
+            <Panel title="Add a note" description="Write only what is needed. It cannot be changed later.">
+              <AddNoteForm tenantId={tenantId!} studentId={studentId!} onSaved={() => { if (canViewNotes) void studentApi.notes(tenantId!, studentId!).then((r) => setNotes(r.data)); }} />
+            </Panel>
+          )}
+        </>
+      )}
+
+      {tab === "holds" && (
+        <Panel title="Legal holds" description="A hold stops a record from being deleted. Placing or releasing one is not available yet.">
+          {holds.length === 0 ? <EmptyState title="No legal holds" description="Nothing is blocking this record." /> : (
+            <DataTable headers={["Reason", "Placed on", "Status"]}>
+              {holds.map((h) => <tr key={h.legalHoldId}><td>{h.reason}</td><td>{showDate(h.placedAt)}</td><td>{h.active ? "Active" : "Released"}</td></tr>)}
+            </DataTable>
+          )}
+        </Panel>
+      )}
+
+      {tab === "access" && (
+        <>
+          <section className="app-signin-sheet" aria-labelledby="signin-student">
+            <h2 id="signin-student" className="app-signin-sheet__heading">Student</h2>
+            <PersonRolesCard userAccountId={profile?.user_account_id ? String(profile.user_account_id) : null} />
+            <SignInAccountCard userAccountId={profile?.user_account_id ? String(profile.user_account_id) : null} noAccountText="This student has no sign-in account yet." name={name} />
+          </section>
+          {guardians.filter((g) => g.status !== "BLOCKED" && g.hasLogin && g.guardianUserAccountId).map((g) => (
+            <section key={g.studentGuardianLinkId} className="app-signin-sheet" aria-label={`Sign-in of ${g.guardianName}`}>
+              <h2 className="app-signin-sheet__heading">{g.guardianName} <span>{readable(g.relationship)}{g.isPrimary ? " · main guardian" : ""}</span></h2>
+              <SignInAccountCard userAccountId={g.guardianUserAccountId} noAccountText="This guardian has no sign-in yet." name={g.guardianName} email={g.guardianEmail} />
+            </section>
+          ))}
+          {guardians.some((g) => g.status !== "BLOCKED" && !g.hasLogin) && (
+            <Panel title="Other guardians (contacts)" description="Only the main guardian signs in. These people are listed as contacts and do not have a sign-in.">
+              <DataTable headers={["Name", "Relationship", "Mobile number"]} pagination={false} ariaLabel="Guardians without a sign-in">
+                {guardians.filter((g) => g.status !== "BLOCKED" && !g.hasLogin).map((g) => (
+                  <tr key={g.studentGuardianLinkId}><td><strong>{g.guardianName}</strong></td><td>{readable(g.relationship)}</td><td>{g.guardianMobile}</td></tr>
+                ))}
+              </DataTable>
+            </Panel>
+          )}
+        </>
+      )}
+
+      <Modal isOpen={dialog === "edit"} onClose={() => setDialog("")} title="Edit profile" description={name} size="lg">
+        <form className="app-form" onSubmit={(e) => run(e, () => studentApi.update(tenantId!, studentId!, { ...draft }), "Profile update failed")}>
+          {formError && <Notice tone="danger">{formError}</Notice>}
+          <div className="app-form-grid">
+            {EDITABLE_FIELDS.map(([key, label]) => DATE_FIELDS.includes(key)
+              ? <DateField key={key} id={`student-edit-${key}`} label={label} value={draft[key] ?? ""} onChange={(e) => setDraft((v) => ({ ...v, [key]: e.target.value }))} />
+              : <TextField key={key} id={`student-edit-${key}`} label={label} value={draft[key] ?? ""} onChange={(e) => setDraft((v) => ({ ...v, [key]: e.target.value }))} />)}
+          </div>
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setDialog("")} disabled={saving}>Cancel</Button>
+            <Button type="submit" busy={saving}>Save profile</Button>
+          </footer>
+        </form>
+      </Modal>
+
+      <Modal isOpen={dialog === "status"} onClose={() => setDialog("")} title="Change student status" description={name}>
+        <form className="app-form" onSubmit={(e) => run(e, () => studentApi.changeStatus(tenantId!, studentId!, { status, reason: statusReason }), "Status change failed")}>
+          {formError && <Notice tone="danger">{formError}</Notice>}
+          <SelectField id="student-new-status" label="New status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            {STATUSES.map((s) => <option key={s} value={s}>{readable(s)}</option>)}
+          </SelectField>
+          <TextAreaField id="student-status-reason" label="Reason for the change" required rows={3} value={statusReason} onChange={(e) => setStatusReason(e.target.value)} />
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setDialog("")} disabled={saving}>Cancel</Button>
+            <Button type="submit" busy={saving} disabled={!statusReason.trim()}>Save status</Button>
+          </footer>
+        </form>
+      </Modal>
+
+      {dialog === "guardian" && tenantId && studentId && (
+        <GuardianManagerModal tenantId={tenantId} studentId={studentId} guardians={guardians} onClose={() => setDialog("")} onSaved={() => { void loadGuardians(); }} />
+      )}
+    </div>
+  );
 }
 
-function AddNoteForm({tenantId,studentId,onSaved}:{tenantId:string;studentId:string;onSaved:()=>void}){const [category,setCategory]=useState("ACADEMIC");const [body,setBody]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(false);return <form className="app-form-grid" onSubmit={async e=>{e.preventDefault();setBusy(true);setError("");try{await studentApi.addNote(tenantId,studentId,{category,body});setBody("");onSaved();}catch(x){setError(x instanceof Error?x.message:"Could not add note");}finally{setBusy(false);}}}><SelectField id="student-note-category" label="Category" value={category} onChange={e=>setCategory(e.target.value)}>{["ACADEMIC","BEHAVIORAL","MEDICAL","COUNSELING"].map(c=><option key={c}>{c}</option>)}</SelectField><label className="eds-field"><span>Note</span><textarea required maxLength={5000} value={body} onChange={e=>setBody(e.target.value)}/></label>{error&&<Notice tone="danger">{error}</Notice>}<div><Button type="submit" busy={busy} disabled={!body.trim()}>Add immutable note</Button></div></form>;}
+function AddNoteForm({ tenantId, studentId, onSaved }: { tenantId: string; studentId: string; onSaved: () => void }) {
+  const [category, setCategory] = useState("DISCIPLINE");
+  const [body, setBody] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="app-form" onSubmit={async (e) => {
+      e.preventDefault(); setBusy(true); setError("");
+      try { await studentApi.addNote(tenantId, studentId, { category, body }); setBody(""); onSaved(); }
+      catch (x) { setError(failure(x, "Could not add note")); }
+      finally { setBusy(false); }
+    }}>
+      {error && <Notice tone="danger">{error}</Notice>}
+      <SelectField id="student-note-category" label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+        {["DISCIPLINE", "HEALTH"].map((c) => <option key={c} value={c}>{readable(c)}</option>)}
+      </SelectField>
+      <TextAreaField id="student-note-body" label="Note" required maxLength={5000} rows={4} value={body} onChange={(e) => setBody(e.target.value)} />
+      <Button type="submit" busy={busy} disabled={!body.trim()}>Add note</Button>
+    </form>
+  );
+}
 
-export function StudentSubrecordDetailPage(){const {studentId,recordId}=useParams();const [value,setValue]=useState<Record<string,unknown>|null>(null);const [error,setError]=useState("");const tenantId=useAppSelector(s=>s.auth.user?.tenantId);const path=window.location.pathname;useEffect(()=>{if(!tenantId||!studentId||!recordId)return;const kind=path.includes("/guardians/")?"guardian":path.includes("/notes/")?"note":"hold";const load=async()=>{if(kind==="guardian"){const r=await studentApi.guardians(tenantId,studentId);return r.data.find(x=>x.studentGuardianLinkId===recordId) as unknown as Record<string,unknown>;}if(kind==="note"){const r=await studentApi.notes(tenantId,studentId);return r.data.find(x=>x.student_note_id===recordId) as unknown as Record<string,unknown>;}const r=await studentApi.holds(tenantId,studentId);return r.data.find(x=>x.legalHoldId===recordId) as unknown as Record<string,unknown>;};load().then(v=>setValue(v??null)).catch(e=>setError(e instanceof Error?e.message:"Unable to load record"));},[tenantId,studentId,recordId,path]);return <div className="app-page"><PageHeader title="Student record detail" description="Read-only detail view." actions={<Link to={`/tenants/students/${studentId}`}>Back to student</Link>}/>{error&&<Notice tone="danger">{error}</Notice>}{value&&<Panel title="Record details"><dl className="app-definition-grid">{Object.entries(value).map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{v==null?"—":String(v)}</dd></div>)}</dl></Panel>}</div>;}
+/** Old guardian, note and hold links: everything is now shown on the student's own page. */
+export function StudentSubrecordDetailPage() {
+  const { studentId } = useParams();
+  return <Navigate to={`/tenants/students/${studentId}`} replace />;
+}

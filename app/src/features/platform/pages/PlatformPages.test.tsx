@@ -438,7 +438,7 @@ describe("Sprint 1 platform screens", () => {
         createdAt: "2026-01-01T00:00:00Z",
       }],
     });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     expect(screen.getByRole("heading", { name: "Platform users" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Aarav Mehta")).toBeInTheDocument());
   });
@@ -493,7 +493,7 @@ describe("Sprint 1 platform screens", () => {
       ],
     });
 
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
 
     await waitFor(() => expect(screen.getByText("Today User")).toBeInTheDocument());
     expect(screen.getByText("Today")).toBeInTheDocument();
@@ -508,7 +508,7 @@ describe("Sprint 1 platform screens", () => {
 
   it("only lets a Product Owner invite a platform user", async () => {
     mockedApi.get.mockResolvedValue({ data: [] });
-    renderWithStore(<PlatformUsersPage />, "PLATFORM_ADMIN");
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>, "PLATFORM_ADMIN");
     await waitFor(() => expect(mockedApi.get).toHaveBeenCalledWith("/platform/platform-users"));
     expect(screen.getByRole("button", { name: /Invite platform user/i })).toBeDisabled();
   });
@@ -528,7 +528,7 @@ describe("Sprint 1 platform screens", () => {
       },
     });
 
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Invite platform user/i }));
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: "Priya Nair" } });
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: "priya.nair@edu360.com" } });
@@ -641,7 +641,7 @@ describe("Sprint 1 platform screens", () => {
 
   it("shows only real staff, with no sample rows", async () => {
     mockedApi.get.mockResolvedValue({ data: [] });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("No platform staff yet.")).toBeInTheDocument());
     expect(screen.queryByText("Aarav Mehta")).not.toBeInTheDocument();
   });
@@ -654,7 +654,7 @@ describe("Sprint 1 platform screens", () => {
       ],
     });
     mockedApi.patch.mockResolvedValue({ data: {} });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     expect(screen.getAllByRole("button", { name: "Deactivate" })).toHaveLength(1);
@@ -677,7 +677,7 @@ describe("Sprint 1 platform screens", () => {
       ],
     });
     mockedApi.post.mockResolvedValue({ data: undefined });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     expect(screen.getAllByRole("button", { name: "Unlock sign-in" })).toHaveLength(1);
@@ -695,7 +695,7 @@ describe("Sprint 1 platform screens", () => {
   it("shows an error and no success notice when unlock fails", async () => {
     mockedApi.get.mockResolvedValue({ data: [{ platformUserId: "plt-1", fullName: "Me Myself", email: "me@edu360.com", platformRole: "PRODUCT_OWNER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }, { platformUserId: "plt-2", fullName: "Priya Nair", email: "priya@edu360.com", platformRole: "BILLING_MANAGER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }] });
     mockedApi.post.mockRejectedValue({ response: { data: { message: "Keycloak is not reachable." } } });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Unlock sign-in" }));
@@ -709,7 +709,7 @@ describe("Sprint 1 platform screens", () => {
   it("asks for a reason before resetting someone's two-step login, then sends it", async () => {
     mockedApi.get.mockResolvedValue({ data: [{ platformUserId: "plt-1", fullName: "Me Myself", email: "me@edu360.com", platformRole: "PRODUCT_OWNER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }, { platformUserId: "plt-2", fullName: "Priya Nair", email: "priya@edu360.com", platformRole: "BILLING_MANAGER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }] });
     mockedApi.post.mockResolvedValue({ data: { actionCode: "PLATFORM_USER_MANAGE", status: "RESET", message: "ok" } });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Reset two-step login" }));
@@ -731,7 +731,7 @@ describe("Sprint 1 platform screens", () => {
   it("keeps the dialog open with the server message when the two-step reset fails", async () => {
     mockedApi.get.mockResolvedValue({ data: [{ platformUserId: "plt-1", fullName: "Me Myself", email: "me@edu360.com", platformRole: "PRODUCT_OWNER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }, { platformUserId: "plt-2", fullName: "Priya Nair", email: "priya@edu360.com", platformRole: "BILLING_MANAGER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }] });
     mockedApi.post.mockRejectedValue({ response: { data: { message: "Keycloak is not reachable." } } });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Reset two-step login" }));
@@ -744,7 +744,7 @@ describe("Sprint 1 platform screens", () => {
 
   it("offers only Change role and Reactivate for an inactive person", async () => {
     mockedApi.get.mockResolvedValue({ data: [{ platformUserId: "plt-1", fullName: "Me Myself", email: "me@edu360.com", platformRole: "PRODUCT_OWNER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }, { platformUserId: "plt-2", fullName: "Priya Nair", email: "priya@edu360.com", platformRole: "BILLING_MANAGER", status: "INACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }] });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     expect(screen.getByRole("button", { name: "Reactivate" })).toBeInTheDocument();
@@ -756,7 +756,7 @@ describe("Sprint 1 platform screens", () => {
 
   it("hides every account action from someone who cannot manage platform users", async () => {
     mockedApi.get.mockResolvedValue({ data: [{ platformUserId: "plt-2", fullName: "Priya Nair", email: "priya@edu360.com", platformRole: "BILLING_MANAGER", status: "ACTIVE", mfaRequired: true, createdAt: "2026-01-01T00:00:00Z" }] });
-    renderWithStore(<PlatformUsersPage />, "PLATFORM_ADMIN");
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>, "PLATFORM_ADMIN");
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     for (const name of ["Unlock sign-in", "Reset password", "Reset two-step login", "Deactivate", "Change role"]) {
@@ -783,7 +783,7 @@ describe("Sprint 1 platform screens", () => {
         tempPassword: "Reset-Temp-123!",
       },
     });
-    renderWithStore(<PlatformUsersPage />);
+    renderWithStore(<MemoryRouter><PlatformUsersPage /></MemoryRouter>);
     await waitFor(() => expect(screen.getByText("Priya Nair")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Reset password" }));

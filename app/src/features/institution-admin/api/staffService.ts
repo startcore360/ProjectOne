@@ -75,6 +75,10 @@ export type StaffProfilePayload = {
   staffCategory?: "TEACHING" | "NON_TEACHING" | "CONTRACT" | "";
   joinedOn?: string;
   leftOn?: string;
+  employmentType?: "PERMANENT" | "CONTRACT" | "PART_TIME" | "VISITING" | "";
+  qualification?: string;
+  /** Years, 0 to 60. A string while the person is typing. */
+  experienceYears?: number | string | null;
 };
 
 export type StaffProfileUpdate = Partial<StaffProfilePayload>;

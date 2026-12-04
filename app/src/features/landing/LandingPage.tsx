@@ -1527,6 +1527,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
             ? `${activeVideoTestimonial.authorName} · ${activeVideoTestimonial.institutionName}`
             : "Video Testimonial"
         }
+        description="A short video from a school using EDU 360."
         size="lg"
       >
         {activeVideoTestimonial && (

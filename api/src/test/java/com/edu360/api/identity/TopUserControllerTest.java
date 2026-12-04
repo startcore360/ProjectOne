@@ -122,7 +122,7 @@ class TopUserControllerTest {
 
         when(userAccountRepository.existsByIdTenantIdAndEmail(tenantId, "vc@northbridge.edu.in")).thenReturn(false);
         when(keycloakAdminClient.provisionUser(any(), any(), any(), any(), eq(true))).thenReturn("kc-vc-uuid");
-        when(userAccountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(userAccountRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         ResponseEntity<TopUserResponse> response = controller.createTopUser(tenantId, request, auth);
 
@@ -158,7 +158,7 @@ class TopUserControllerTest {
 
         when(userAccountRepository.existsByIdTenantIdAndEmail(tenantId, "gba@northbridge.edu.in")).thenReturn(false);
         when(keycloakAdminClient.provisionUser(any(), any(), any(), any(), eq(true))).thenReturn("kc-gba-uuid");
-        when(userAccountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(userAccountRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         ResponseEntity<TopUserResponse> response = controller.createTopUser(tenantId, request, auth);
 

@@ -13,6 +13,7 @@ import {
   TextAreaField,
   toast,
 } from "../../../../design-system/components";
+import { useNavigate, useParams } from "react-router-dom";
 import { ErrorState } from "../../../../components/feedback/ErrorState";
 import {
   platformOpsService,
@@ -90,7 +91,9 @@ export function TicketsView() {
 
   const [resolveFieldError, setResolveFieldError] = useState("");
 
-  const [detailTicket, setDetailTicket] = useState<SupportTicketItem | null>(null);
+  const { ticketId } = useParams();
+  const navigate = useNavigate();
+  const detailTicket = ticketId ? tickets.find((item) => item.supportTicketId === ticketId) ?? null : null;
 
   const [comments, setComments] = useState<SupportTicketCommentItem[]>([]);
   const [commentsError, setCommentsError] = useState("");
@@ -289,7 +292,6 @@ export function TicketsView() {
         status: ticket.assignedTo ? "ASSIGNED" : "TRIAGED",
       });
       toast.success("Ticket reopened", `Ticket ${ticket.ticketNumber} is open again.`);
-      setDetailTicket(null);
       void loadData();
     } catch (err: unknown) {
       toast.error("Could not reopen ticket", friendlyError(err, "The ticket could not be reopened. Try again."));
@@ -415,11 +417,99 @@ export function TicketsView() {
   const resolvedTickets = tickets.filter((t) => t.status === "RESOLVED").length;
   const closedTickets = tickets.filter((t) => t.status === "CLOSED").length;
 
+  const ticketActions = (t: SupportTicketItem, hasGrant: boolean) => (
+  <div style={{ display: "flex", gap: "var(--space-1)", flexWrap: "wrap" }}>
+    {hasGrant && canUseSupportSession && (
+      <Button
+        size="sm"
+        variant="primary"
+        onClick={() => handleAssumeSession(t.supportTicketId, t.ticketNumber)}
+      >
+        Assume Session
+      </Button>
+    )}
+    {hasGrant && canUseSupportSession && (
+      <Button size="sm" variant="secondary" onClick={() => void handleEndGrant(t.supportTicketId)}>
+        End access
+      </Button>
+    )}
+    {t.status === "NEW" && canManageTickets && (
+      <Button size="sm" variant="secondary" onClick={() => handleOpenTriage(t)}>
+        Triage
+      </Button>
+    )}
+    {t.status === "TRIAGED" && canManageTickets && (
+      <Button size="sm" variant="secondary" onClick={() => handleOpenAssign(t)}>
+        Assign
+      </Button>
+    )}
+    {t.status === "CLOSED" && canManageTickets && (
+      <Button size="sm" variant="secondary" onClick={() => void handleReopen(t)}>
+        Reopen
+      </Button>
+    )}
+    {(t.status === "TRIAGED" || t.status === "ASSIGNED") && canManageTickets && (
+      <Button size="sm" variant="secondary" onClick={() => handleOpenEscalate(t)}>
+        Escalate
+      </Button>
+    )}
+    {(t.status === "ASSIGNED" || t.status === "ESCALATED") && canManageTickets && (
+      <Button size="sm" variant="secondary" onClick={() => handleOpenResolve(t, "RESOLVED")}>
+        Resolve
+      </Button>
+    )}
+    {t.status === "RESOLVED" && canManageTickets && (
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => handleOpenResolve(t, "CLOSED")}
+      >
+        Close
+      </Button>
+    )}
+  </div>
+  );
+
+  const detailBody = detailTicket && (
+    <>
+      <Panel title="Ticket" description="Who raised it and where it stands." action={<StatusBadge value={detailTicket.status} />}>
+        <dl className="app-definition-grid app-form">
+          <div><dt>Priority</dt><dd>{detailTicket.priority}</dd></div>
+          <div><dt>Category</dt><dd>{detailTicket.category || "Not triaged"}</dd></div>
+          <div><dt>Raised by</dt><dd>{detailTicket.raisedByName}</dd></div>
+          <div><dt>Assigned to</dt><dd>{detailTicket.assignedTo ? assignees.find((a) => a.platformUserId === detailTicket.assignedTo)?.fullName ?? "Assigned" : "Nobody yet"}</dd></div>
+          <div><dt>Raised on</dt><dd>{new Date(detailTicket.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</dd></div>
+          {detailTicket.resolutionNote && <div><dt>Resolution</dt><dd>{detailTicket.resolutionNote}</dd></div>}
+        </dl>
+      </Panel>
+      <Panel title="Description" description="What the institution reported.">
+        <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{detailTicket.description}</p>
+      </Panel>
+      <Panel title="History" description="Everything that happened on this ticket.">
+        <ul style={{ margin: 0, paddingLeft: "var(--space-5)" }}>
+          {historyEntries(detailTicket, comments).map((entry) => <li key={entry.key}>{entry.text}</li>)}
+        </ul>
+        {commentsError && <Notice tone="warning">{commentsError}</Notice>}
+      </Panel>
+      {canManageTickets && (
+        <Panel title="Reply" description="Write to the team. The institution does not see this.">
+          <form onSubmit={(e) => void handleSubmitComment(e)} className="app-form" noValidate>
+            <TextAreaField id="ticket-reply" label="Reply" rows={3} value={replyText}
+              onChange={(e) => { setReplyText(e.target.value); if (replyError) setReplyError(""); }}
+              error={replyError || undefined} placeholder="Write a reply for the team..." />
+            <div><Button type="submit" disabled={postingReply}>{postingReply ? "Sending..." : "Send reply"}</Button></div>
+          </form>
+        </Panel>
+      )}
+    </>
+  );
+
   return (
     <div className="app-page">
       <PageHeader
-        title="Support Tickets"
-        description="See the problems reported by institutions and how each one was resolved. Open a ticket to start a view-only support session to investigate it."
+        title={ticketId ? (detailTicket ? `${detailTicket.ticketNumber} · ${detailTicket.subject}` : "Support ticket") : "Support Tickets"}
+        description={ticketId ? "One support ticket: who raised it, what happened and how it was handled." : "See the problems reported by institutions and how each one was resolved. Open a ticket to start a view-only support session."}
+        actions={ticketId ? <>{detailTicket && ticketActions(detailTicket, activeGrantsByTicket.has(detailTicket.supportTicketId))}<Button variant="secondary" onClick={() => navigate("/platform/tickets")}>Back to tickets</Button></> : undefined}
       />
 
       {loadError && (
@@ -435,6 +525,8 @@ export function TicketsView() {
         />
       )}
 
+      {ticketId ? (detailTicket ? detailBody : <Notice tone="info">{loading ? "Loading the ticket…" : "This ticket was not found. Go back to the list."}</Notice>) : (
+      <>
       <div className="kpi-grid">
         <MetricCard label="Total Tickets" value={loadError ? "—" : tickets.length} note={loadError ? "Unavailable" : "Across all schools"} mark="book" />
         <MetricCard label="Open Tickets" value={loadError ? "—" : openTickets} note={loadError ? "Unavailable" : "Awaiting resolution"} mark="alert" />
@@ -506,7 +598,9 @@ export function TicketsView() {
             {filteredTickets.map((t) => {
               const hasGrant = activeGrantsByTicket.has(t.supportTicketId);
               return (
-                <tr key={t.supportTicketId}>
+                <tr key={t.supportTicketId} tabIndex={0} aria-label={`Open ticket ${t.ticketNumber}`} style={{ cursor: "pointer" }}
+                  onClick={(event) => { if (!(event.target as HTMLElement).closest("a,button,summary,input,select,details")) navigate(`/platform/tickets/${t.supportTicketId}`); }}
+                  onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) navigate(`/platform/tickets/${t.supportTicketId}`); }}>
                   <td>
                     <strong>{t.ticketNumber}</strong>
                     <small className="app-cell-sub">
@@ -516,7 +610,7 @@ export function TicketsView() {
                   <td style={{ maxWidth: "260px" }}>
                     <button
                       type="button"
-                      onClick={() => setDetailTicket(t)}
+                      onClick={() => navigate(`/platform/tickets/${t.supportTicketId}`)}
                       aria-label={`Open ticket ${t.ticketNumber}: ${t.subject}`}
                       style={{
                         background: "none",
@@ -561,56 +655,7 @@ export function TicketsView() {
                     )}
                   </td>
                   <td>
-                    <div style={{ display: "flex", gap: "var(--space-1)", flexWrap: "wrap" }}>
-                      {hasGrant && canUseSupportSession && (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => handleAssumeSession(t.supportTicketId, t.ticketNumber)}
-                        >
-                          Assume Session
-                        </Button>
-                      )}
-                      {hasGrant && canUseSupportSession && (
-                        <Button size="sm" variant="secondary" onClick={() => void handleEndGrant(t.supportTicketId)}>
-                          End access
-                        </Button>
-                      )}
-                      {t.status === "NEW" && canManageTickets && (
-                        <Button size="sm" variant="secondary" onClick={() => handleOpenTriage(t)}>
-                          Triage
-                        </Button>
-                      )}
-                      {t.status === "TRIAGED" && canManageTickets && (
-                        <Button size="sm" variant="secondary" onClick={() => handleOpenAssign(t)}>
-                          Assign
-                        </Button>
-                      )}
-                      {t.status === "CLOSED" && canManageTickets && (
-                        <Button size="sm" variant="secondary" onClick={() => void handleReopen(t)}>
-                          Reopen
-                        </Button>
-                      )}
-                      {(t.status === "TRIAGED" || t.status === "ASSIGNED") && canManageTickets && (
-                        <Button size="sm" variant="secondary" onClick={() => handleOpenEscalate(t)}>
-                          Escalate
-                        </Button>
-                      )}
-                      {(t.status === "ASSIGNED" || t.status === "ESCALATED") && canManageTickets && (
-                        <Button size="sm" variant="secondary" onClick={() => handleOpenResolve(t, "RESOLVED")}>
-                          Resolve
-                        </Button>
-                      )}
-                      {t.status === "RESOLVED" && canManageTickets && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => handleOpenResolve(t, "CLOSED")}
-                        >
-                          Close
-                        </Button>
-                      )}
-                    </div>
+                    {ticketActions(t, hasGrant)}
                   </td>
                 </tr>
               );
@@ -618,6 +663,8 @@ export function TicketsView() {
           </DataTable>
         )}
       </Panel>
+      </>
+      )}
 
       <Modal
         isOpen={!!resolvingTicket}
@@ -666,86 +713,6 @@ export function TicketsView() {
             required
           />
         </form>
-      </Modal>
-
-      <Modal
-        isOpen={!!detailTicket}
-        onClose={() => setDetailTicket(null)}
-        kicker="SUPPORT TICKET"
-        title={detailTicket ? `${detailTicket.ticketNumber} · ${detailTicket.subject}` : ""}
-        titleId="ticket-detail-title"
-        size="lg"
-        footer={
-          <>
-            {detailTicket?.status === "CLOSED" && canManageTickets && (
-              <Button variant="secondary" onClick={() => detailTicket && void handleReopen(detailTicket)}>
-                Reopen
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => setDetailTicket(null)}>Close panel</Button>
-          </>
-        }
-      >
-        {detailTicket && (
-          <div style={{ display: "grid", gap: "var(--space-4)" }}>
-            <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center" }}>
-              <StatusBadge value={detailTicket.status} />
-              <span>Priority: <strong>{detailTicket.priority}</strong></span>
-              <span>Category: <strong>{detailTicket.category || "Not triaged"}</strong></span>
-            </div>
-            <div>
-              <strong>Description</strong>
-              <p style={{ margin: "var(--space-1) 0 0", whiteSpace: "pre-wrap" }}>{detailTicket.description}</p>
-            </div>
-            <div style={{ display: "grid", gap: "var(--space-1)" }}>
-              <span>Raised by: <strong>{detailTicket.raisedByName}</strong></span>
-              <span>
-                Assigned to:{" "}
-                <strong>
-                  {detailTicket.assignedTo
-                    ? assignees.find((a) => a.platformUserId === detailTicket.assignedTo)?.fullName ?? "Assigned"
-                    : "Nobody yet"}
-                </strong>
-              </span>
-            </div>
-            <div>
-              <strong>History</strong>
-              <ul style={{ margin: "var(--space-1) 0 0", paddingLeft: "var(--space-5)" }}>
-                {historyEntries(detailTicket, comments).map((entry) => (
-                  <li key={entry.key}>{entry.text}</li>
-                ))}
-              </ul>
-              {commentsError && (
-                <Notice tone="warning">{commentsError}</Notice>
-              )}
-            </div>
-            {canManageTickets && (
-              <form
-                onSubmit={(e) => void handleSubmitComment(e)}
-                style={{ display: "grid", gap: "var(--space-2)" }}
-                noValidate
-              >
-                <TextAreaField
-                  id="ticket-reply"
-                  label="Reply"
-                  rows={3}
-                  value={replyText}
-                  onChange={(e) => {
-                    setReplyText(e.target.value);
-                    if (replyError) setReplyError("");
-                  }}
-                  error={replyError || undefined}
-                  placeholder="Write a reply for the team..."
-                />
-                <div>
-                  <Button type="submit" disabled={postingReply}>
-                    {postingReply ? "Sending..." : "Send reply"}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </div>
-        )}
       </Modal>
 
       <Modal

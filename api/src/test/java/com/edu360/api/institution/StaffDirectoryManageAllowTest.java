@@ -55,4 +55,56 @@ class StaffDirectoryManageAllowTest {
         verify(permissions).authorize(actor, "STAFF_RECORD_MANAGE", RbacScope.tenant(), RbacTarget.NONE);
         verify(audit).record(any(AuditEntry.class));
     }
+
+    private StaffDirectoryService serviceFor(RbacPrincipal actor, UUID tenantId, StaffProfileRepository profiles) {
+        PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+        InstitutionIdFormatService idFormats = mock(InstitutionIdFormatService.class);
+        UserRoleAssignment active = mock(UserRoleAssignment.class);
+        when(active.getScopeType()).thenReturn(ScopeType.TENANT);
+        when(permissions.activeAssignment(actor)).thenReturn(Optional.of(active));
+        when(idFormats.resolveStaffCode(any(), any(), any(), anyInt())).thenReturn("HR-002");
+        when(profiles.saveAndFlush(any(StaffProfile.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        StaffDirectoryService service = new StaffDirectoryService(profiles,
+                mock(StaffAssignmentRepository.class), mock(StaffServiceRecordRepository.class),
+                mock(StaffDocumentRepository.class), mock(InstitutionRepository.class),
+                mock(DepartmentRepository.class), idFormats, permissions, mock(AuditLogService.class), mock(JdbcTemplate.class));
+        ReflectionTestUtils.setField(service, "entityManager", mock(EntityManager.class));
+        return service;
+    }
+
+    private StaffProfileRequest requestWith(String type, String qualification, java.math.BigDecimal years) {
+        return new StaffProfileRequest("HR-002", "Asha Rao", null, null, null, null, null, null, null, "ACTIVE",
+                null, LocalDate.of(2026, 1, 1), null, null, type, qualification, years);
+    }
+
+    @Test
+    void employmentTypeQualificationAndExperienceAreSavedWhenGiven() {
+        UUID tenantId = UUID.randomUUID();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, UUID.randomUUID());
+        StaffProfileRepository profiles = mock(StaffProfileRepository.class);
+        StaffDirectoryService service = serviceFor(actor, tenantId, profiles);
+
+        service.create(actor, requestWith(" part_time ", "  MSc Mathematics ", new java.math.BigDecimal("8.25")), null);
+
+        org.mockito.ArgumentCaptor<StaffProfile> saved = org.mockito.ArgumentCaptor.forClass(StaffProfile.class);
+        verify(profiles).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getEmploymentType()).isEqualTo("PART_TIME");
+        assertThat(saved.getValue().getQualification()).isEqualTo("MSc Mathematics");
+        assertThat(saved.getValue().getExperienceYears()).isEqualByComparingTo("8.3");
+    }
+
+    @Test
+    void anUnknownEmploymentTypeOrImpossibleExperienceIsRefusedBeforeAnythingIsSaved() {
+        UUID tenantId = UUID.randomUUID();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, UUID.randomUUID());
+        StaffProfileRepository profiles = mock(StaffProfileRepository.class);
+        StaffDirectoryService service = serviceFor(actor, tenantId, profiles);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.create(actor, requestWith("FREELANCE", null, null), null))
+                .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.create(actor,
+                requestWith(null, null, new java.math.BigDecimal("61")), null))
+                .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class);
+        verify(profiles, never()).saveAndFlush(any(StaffProfile.class));
+    }
 }

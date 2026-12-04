@@ -58,7 +58,7 @@ export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSa
   };
 
   return (
-    <Modal isOpen={Boolean(institution)} onClose={onClose} title="Institution ID formats" titleId="institution-id-formats-title" size="md">
+    <Modal isOpen={Boolean(institution)} onClose={onClose} title="Institution ID formats" description="Choose how student and staff ID numbers are made for this institution." titleId="institution-id-formats-title" size="md">
       {institution && (
         <form onSubmit={submit}>
           <p className="app-note">{institution.institutionName} · {institution.institutionCode}</p>

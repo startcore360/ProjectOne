@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
+import { Button, DateField, Modal, Notice } from "../../../design-system/components";
+import { FileDrop } from "../../../components/common/FileDrop";
 
 type Props = { tenantId: string; institutionId: string; enrollmentId: string; onClose: () => void; onSubmitted: () => void };
 
@@ -33,16 +35,21 @@ export default function MedicalExemptionModal({ tenantId, institutionId, enrollm
     } finally { setBusy(false); }
   }
 
-  return <div role="dialog" aria-modal="true" aria-labelledby="medical-exemption-title" className="modal-backdrop">
-    <section className="modal-card">
-      <header><h2 id="medical-exemption-title">Request medical attendance exemption</h2><p>Attach a scanned doctor certificate. The request remains pending until reviewed.</p></header>
-      <form onSubmit={submit} className="form-grid">
-        <label>From date<input type="date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} /></label>
-        <label>To date<input type="date" required min={startDate || undefined} value={endDate} onChange={(e) => setEndDate(e.target.value)} /></label>
-        <label>Doctor certificate<input type="file" required accept=".pdf,image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label>
-        {error && <p role="alert">{error}</p>}
-        <div><button disabled={busy}>{busy ? "Submitting…" : "Submit request"}</button> <button type="button" onClick={onClose}>Cancel</button></div>
+  return (
+    <Modal isOpen onClose={onClose} size="md" title="Request a medical attendance exemption"
+      description="Attach a scanned doctor's certificate. The request stays pending until it is reviewed.">
+      <form onSubmit={submit} className="app-form">
+        {error && <Notice tone="danger">{error}</Notice>}
+        <div className="app-form-grid">
+          <DateField id="medical-from" label="From date" required value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <DateField id="medical-to" label="To date" required min={startDate || undefined} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+        </div>
+        <FileDrop label="Doctor's certificate" accept=".pdf,image/png,image/jpeg" onFile={setFile} />
+        <footer className="app-modal__footer">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" busy={busy}>Submit request</Button>
+        </footer>
       </form>
-    </section>
-  </div>;
+    </Modal>
+  );
 }

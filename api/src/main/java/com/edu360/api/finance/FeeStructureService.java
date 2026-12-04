@@ -187,11 +187,11 @@ public class FeeStructureService {
                     "A revised fee structure requires an effective-from date.");
         }
 
-        String principalRole = findIndependentApproverRole(tenantId, institutionId,
+        Approver approver = findIndependentApproverRole(tenantId, institutionId,
                 actor.userAccountId(), (String) structure.get("institutionType"));
-        if (principalRole == null) {
+        if (approver == null) {
             throw new BusinessRuleViolationException("FEE_STRUCTURE_SECOND_APPROVER_REQUIRED",
-                    "Fees need a second person to approve. Add your Principal or Management under Users, then come back and press Submit.");
+                    NO_APPROVER_MESSAGE);
         }
         String activeRole = TenantContext.currentActiveRoleCode();
         if (activeRole == null || activeRole.isBlank()) {
@@ -227,19 +227,20 @@ public class FeeStructureService {
         approvalSteps.save(ApprovalStep.builder()
                 .id(new ApprovalStepId(tenantId, UUID.randomUUID()))
                 .approvalRequestId(approvalRequestId).stepNo((short) 1)
-                .approverRoleCode(principalRole).decision("PENDING")
+                .approverRoleCode(approver.roleCode()).decision("PENDING")
                 .createdAt(now).createdBy(actor.userAccountId())
                 .updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
 
         audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(),
                 "Fee structure " + structureId + " submitted for independent approval.");
         return Map.of("feeStructureId", structureId, "approvalRequestId", approvalRequestId,
-                "status", "PENDING_APPROVAL", "approverRole", principalRole);
+                "status", "PENDING_APPROVAL", "approverRole", approver.roleCode(),
+                "approverPendingSignIn", approver.pendingSignIn());
     }
 
     public Map<String, Object> approvalReadiness(UUID tenantId, TenantPrincipal actor, UUID structureId) {
         Map<String, Object> structure = jdbc.query("""
-            SELECT institution_id, institution_type, status
+            SELECT fs.institution_id, i.institution_type, fs.status
               FROM app.fee_structure fs
               JOIN app.institution i
                 ON i.tenant_id=fs.tenant_id AND i.institution_id=fs.institution_id
@@ -253,22 +254,33 @@ public class FeeStructureService {
         UUID institutionId = (UUID) structure.get("institutionId");
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
                 "FEE_STRUCTURE_CREATE", RbacScope.institution(institutionId), RbacTarget.NONE);
-        String approver = findIndependentApproverRole(tenantId, institutionId,
+        Approver approver = findIndependentApproverRole(tenantId, institutionId,
                 actor.userAccountId(), (String) structure.get("institutionType"));
         return Map.of("canSubmit", approver != null,
-                "approverRole", approver == null ? "" : approver,
+                "approverRole", approver == null ? "" : approver.roleCode(),
+                "approverPendingSignIn", approver != null && approver.pendingSignIn(),
                 "status", structure.get("status"),
-                "message", approver == null
-                    ? "Fees need a second person to approve. Add your Principal or Management under Users, then come back and press Submit."
-                    : "A second person is available to approve this fee structure.");
+                "message", readinessMessage(approver));
     }
 
-    private String findIndependentApproverRole(UUID tenantId, UUID institutionId,
+    static String readinessMessage(Approver approver) {
+        if (approver == null) return NO_APPROVER_MESSAGE;
+        if (!approver.pendingSignIn()) return "A second person is available to approve this fee structure.";
+        String who = "MANAGEMENT".equals(approver.roleCode()) ? "Management user" : "Principal";
+        return "Your " + who + " has not signed in yet. They must sign in once before they can approve.";
+    }
+
+    /**
+     * A second person who may approve. An account that has not signed in yet (PENDING_ACTIVATION) counts
+     * (Product Owner decision): its first sign-in activates it and it can then decide the step. A person
+     * who has already signed in is preferred. DEACTIVATED accounts never count.
+     */
+    private Approver findIndependentApproverRole(UUID tenantId, UUID institutionId,
             UUID preparerId, String institutionType) {
         String principalRole = "SCHOOL".equalsIgnoreCase(institutionType)
                 ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
         return jdbc.query("""
-            SELECT COALESCE(rd.base_standard_role, rd.role_code)
+            SELECT COALESCE(rd.base_standard_role, rd.role_code), ua.status
               FROM app.user_role_assignment ura
               JOIN app.role_definition rd
                 ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
@@ -279,7 +291,7 @@ public class FeeStructureService {
                AND ra.action_code='FEE_STRUCTURE_APPROVE'
              WHERE ura.tenant_id=:tenantId
                AND ura.user_account_id<>:preparerId
-               AND ura.status='ACTIVE' AND rd.status='ACTIVE' AND ua.status='ACTIVE'
+               AND ura.status='ACTIVE' AND rd.status='ACTIVE' AND ua.status IN ('ACTIVE','PENDING_ACTIVATION')
                AND COALESCE(rd.base_standard_role, rd.role_code) IN ('MANAGEMENT', :principalRole)
                AND ura.effective_from<=now()
                AND (ura.effective_to IS NULL OR ura.effective_to>now())
@@ -291,7 +303,8 @@ public class FeeStructureService {
                AND (ra.action_code='FEE_STRUCTURE_APPROVE'
                     OR COALESCE(rd.base_standard_role, rd.role_code)='MANAGEMENT')
                AND (
-                    NOT EXISTS (
+                    ua.status='PENDING_ACTIVATION' -- picks an active role at first sign-in
+                    OR NOT EXISTS (
                         SELECT 1 FROM app.user_role_assignment other
                          WHERE other.tenant_id=ura.tenant_id
                            AND other.user_account_id=ura.user_account_id
@@ -307,11 +320,13 @@ public class FeeStructureService {
                            AND active.user_role_assignment_id=ura.user_role_assignment_id
                     )
                )
-             ORDER BY CASE COALESCE(rd.base_standard_role, rd.role_code) WHEN 'MANAGEMENT' THEN 1 ELSE 2 END
+             ORDER BY CASE ua.status WHEN 'ACTIVE' THEN 1 ELSE 2 END,
+                      CASE COALESCE(rd.base_standard_role, rd.role_code) WHEN 'MANAGEMENT' THEN 1 ELSE 2 END
              LIMIT 1
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("preparerId", preparerId).addValue("principalRole", principalRole)
-                    .addValue("institutionId", institutionId), rs -> rs.next() ? rs.getString(1) : null);
+                    .addValue("institutionId", institutionId), rs -> rs.next()
+                        ? new Approver(rs.getString(1), "PENDING_ACTIVATION".equals(rs.getString(2))) : null);
     }
 
     static void validateSchedule(FeeStructureRequest request) {
@@ -326,6 +341,16 @@ public class FeeStructureService {
                 || request.installments() == null || request.installments().isEmpty()) {
             throw new IllegalArgumentException("At least one fee line and installment are required.");
         }
+        for (FeeStructureLine line : request.lines()) {
+            if (line.feeHeadId() == null || line.amount() == null) {
+                throw new IllegalArgumentException("Each fee line needs a fee head and an amount.");
+            }
+        }
+        if (request.lines().stream().anyMatch(line -> line.amount().signum() < 0)
+                || request.installments().stream()
+                        .anyMatch(item -> item.amount() == null || item.amount().signum() <= 0)) {
+            throw new BusinessRuleViolationException("FEE_STRUCTURE_AMOUNT_INVALID", "Amount must be more than zero.");
+        }
         BigDecimal lineTotal = request.lines().stream().map(FeeStructureLine::amount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal installmentTotal = request.installments().stream().map(FeeStructureInstallment::amount)
@@ -337,21 +362,20 @@ public class FeeStructureService {
         int previousNo = 0;
         LocalDate previousDate = null;
         for (FeeStructureInstallment installment : request.installments()) {
-            if (installment.installmentNo() <= previousNo || installment.amount() == null
-                    || installment.amount().signum() <= 0 || installment.dueDate() == null
+            if (installment.installmentNo() <= previousNo || installment.dueDate() == null
                     || (previousDate != null && !installment.dueDate().isAfter(previousDate))) {
                 throw new BusinessRuleViolationException("FEE_STRUCTURE_INSTALLMENT_ORDER_INVALID",
-                        "Installments must have increasing numbers, dates and positive full amounts.");
+                        "Installments must have increasing numbers and dates.");
             }
             previousNo = installment.installmentNo();
             previousDate = installment.dueDate();
         }
-        for (FeeStructureLine line : request.lines()) {
-            if (line.feeHeadId() == null || line.amount() == null || line.amount().signum() < 0) {
-                throw new IllegalArgumentException("Each fee line needs a fee head and a non-negative amount.");
-            }
-        }
     }
+
+    private static final String NO_APPROVER_MESSAGE =
+            "Fees need a second person to approve. Add your Principal or Management under Users, then come back and press Submit.";
+
+    record Approver(String roleCode, boolean pendingSignIn) {}
 
     public record FeeStructureLine(UUID feeHeadId, BigDecimal amount) {}
     public record FeeStructureInstallment(int installmentNo, LocalDate dueDate, BigDecimal amount) {}

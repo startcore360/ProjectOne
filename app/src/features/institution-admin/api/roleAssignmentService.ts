@@ -43,6 +43,18 @@ export type AssignRoleRequest = {
   effectiveTo?: string;
 };
 
+export interface StandardRoleDetail {
+  roleCode: string;
+  roleName: string;
+  editable: boolean;
+  /** Why it cannot be changed, in plain words. */
+  reason: string | null;
+  actionCodes: string[];
+  editableActionCodes: string[];
+  changedFromDefault: boolean;
+  holderCount: number;
+}
+
 export const roleAssignmentService = {
   async listRoles(tenantId: string): Promise<RoleDefinitionItem[]> {
     const res = await api.get<RoleDefinitionItem[]>(`/api/tenants/${tenantId}/roles`);
@@ -86,6 +98,32 @@ export const roleAssignmentService = {
     }
   ): Promise<RoleDefinitionItem> {
     const res = await api.post<RoleDefinitionItem>(`/api/tenants/${tenantId}/roles`, request);
+    return res.data;
+  },
+
+  async getRole(tenantId: string, roleDefinitionId: string): Promise<RoleDefinitionItem & { actionCodes: string[] }> {
+    const res = await api.get<RoleDefinitionItem & { actionCodes: string[] }>(`/api/tenants/${tenantId}/roles/${roleDefinitionId}`);
+    return res.data;
+  },
+
+  async updateRoleActions(tenantId: string, roleDefinitionId: string, actionCodes: string[]): Promise<RoleDefinitionItem> {
+    const res = await api.post<RoleDefinitionItem>(`/api/tenants/${tenantId}/roles/${roleDefinitionId}/action-set`, { actionCodes });
+    return res.data;
+  },
+
+  /** A standalone school's own copy of a standard role. */
+  async getStandardRole(tenantId: string, roleCode: string): Promise<StandardRoleDetail> {
+    const res = await api.get<StandardRoleDetail>(`/api/tenants/${tenantId}/standard-roles/${roleCode}`);
+    return res.data;
+  },
+
+  async updateStandardRole(tenantId: string, roleCode: string, actionCodes: string[]): Promise<StandardRoleDetail> {
+    const res = await api.post<StandardRoleDetail>(`/api/tenants/${tenantId}/standard-roles/${roleCode}/action-set`, { actionCodes });
+    return res.data;
+  },
+
+  async resetStandardRole(tenantId: string, roleCode: string): Promise<StandardRoleDetail> {
+    const res = await api.post<StandardRoleDetail>(`/api/tenants/${tenantId}/standard-roles/${roleCode}/reset`);
     return res.data;
   },
 

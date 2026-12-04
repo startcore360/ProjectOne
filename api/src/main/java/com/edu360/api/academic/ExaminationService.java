@@ -77,9 +77,9 @@ public class ExaminationService {
 
     @Transactional(readOnly = true)
     public List<Map<String,Object>> cycles(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
-        authorizeAny(tenantId,actor,institutionId,"HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
+        authorizeAny(tenantId,actor,institutionId,"EXAM_SCHEDULE_INTERNAL","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
         return jdbc.queryForList("""
-                SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status
+                SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status,academic_session_id,semester_id
                   FROM app.exam_cycle
                  WHERE tenant_id=? AND institution_id=?
                  ORDER BY start_date DESC,cycle_name
@@ -268,7 +268,7 @@ public class ExaminationService {
                     INSERT INTO app.hall_ticket
                     (tenant_id,hall_ticket_id,exam_cycle_id,student_profile_id,ticket_number,is_eligible,ineligible_reason,qr_code_hash,issued_at,created_by)
                     VALUES (?,?,?,?,?,?,?,?,?,?)
-                    """,tenantId,ticketId,cycleId,studentId,number,eligible,reason,hash,eligible?Instant.now():null,actor.userAccountId());
+                    """,tenantId,ticketId,cycleId,studentId,number,eligible,reason,hash,eligible?java.sql.Timestamp.from(Instant.now()):null,actor.userAccountId());
             if(eligible) issued++; else withheld++;
         }
         return Map.of("generated",issued+withheld,"issued",issued,"withheld",withheld);

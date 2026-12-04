@@ -10,9 +10,9 @@ const DISMISS_KEY = "edu360.setupGuide.dismissed";
  * full list a click away. Steps tick from live data (the dashboard re-reads them each time it is
  * opened). When everything is done it says so once and can be dismissed.
  */
-export function SetupGuideCard({ steps, institutionType = "SCHOOL" }: { steps: DashboardSetupStep[]; institutionType?: "SCHOOL" | "COLLEGE" }) {
+export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpanded = false }: { steps: DashboardSetupStep[]; institutionType?: "SCHOOL" | "COLLEGE"; startExpanded?: boolean }) {
   const navigate = useNavigate();
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(startExpanded);
   const [dismissed, setDismissed] = useState(() => {
     try { return window.localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; }
   });

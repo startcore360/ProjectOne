@@ -208,6 +208,12 @@ export const userManagementService = {
   resetPassword: (tenantId: string, userId: string, institutionId: string) =>
     api.post<PasswordResetResponse>(`/tenants/${tenantId}/users/${userId}/password-reset`, { institutionId }),
 
+  // TPA-16: is a temporary password still waiting for this person, and show it (audit logged).
+  temporaryPasswordPending: (tenantId: string, userId: string) =>
+    api.get<{ pending: boolean }>(`/tenants/${tenantId}/users/${userId}/temporary-password`),
+  showTemporaryPassword: (tenantId: string, userId: string, institutionId: string) =>
+    api.post<{ temporaryPassword: string }>(`/tenants/${tenantId}/users/${userId}/temporary-password`, { institutionId }),
+
   // POST /api/tenants/{tenantId}/users/{userId}/unlock (USER_PASSWORD_RESET_UNLOCK)
   unlockUser: (tenantId: string, userId: string, institutionId: string) =>
     api.post<ActionResponse>(`/tenants/${tenantId}/users/${userId}/unlock`, { institutionId }),

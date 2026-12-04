@@ -53,7 +53,7 @@ export default function ReportCardViewerPage() {
   }
 
   return <main className="app-page">
-    <PageHeader title="Report card and official transcript" description="Review a student's published academic record, download the PDF report card and publish only after the existing result checks pass." />
+    <PageHeader title="Results" description="Review a student's published academic record, download the PDF report card and publish only after the existing result checks pass." />
     {error && <Notice tone="danger">{error}</Notice>}
     {feedback && <Notice tone="success">{feedback}</Notice>}
     <Panel title="Find report card" description="Enter the report card reference supplied by the examination office.">

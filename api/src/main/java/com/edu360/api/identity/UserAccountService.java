@@ -52,6 +52,9 @@ public class UserAccountService {
 
     private static final Logger log = LoggerFactory.getLogger(UserAccountService.class);
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.edu360.api.auth.TemporaryPasswordVault temporaryPasswordVault;
+
     private final UserAccountRepository userAccountRepository;
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final TenantRepository tenantRepository;
@@ -236,6 +239,9 @@ public class UserAccountService {
                         + (normalizedEmail != null ? normalizedEmail : userAccountId) + ") in tenant " + tenantId
         );
 
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(tenantId, savedAccount.getId().getUserAccountId(), principal.userAccountId(), tempPassword);
+        }
         if (!queueWelcomeEmail) {
             return CreateUserResponse.from(savedAccount, tempPassword, assignedRole);
         }
@@ -359,6 +365,9 @@ public class UserAccountService {
         auditLogService.record(AuditEventType.ACCOUNT_CREATED, null,
                 principal.userAccountId().toString(), null,
                 "Created student login for student code " + studentCode + " in tenant " + tenantId);
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(tenantId, saved.getId().getUserAccountId(), principal.userAccountId(), tempPassword);
+        }
         return CreateUserResponse.from(saved, tempPassword, "STUDENT");
     }
 

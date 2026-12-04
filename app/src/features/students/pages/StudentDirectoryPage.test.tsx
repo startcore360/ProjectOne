@@ -7,11 +7,13 @@ import { configureStore } from "@reduxjs/toolkit";
 import { StudentDetailPage, StudentDirectoryPage } from "./StudentDirectoryPage";
 import { studentApi } from "../api/studentApi";
 
+// Charts are drawn by the library into the DOM; the test checks the figures, not the drawing.
+
 vi.mock("../api/studentApi", () => ({
   studentApi: {
     list: vi.fn(), get: vi.fn(), update: vi.fn(), changeStatus: vi.fn(),
     guardians: vi.fn(), guardianPreferencesList: vi.fn(), guardianPreferences: vi.fn(),
-    linkGuardian: vi.fn(), notes: vi.fn(), holds: vi.fn(), addNote: vi.fn(),
+    linkGuardian: vi.fn(), notes: vi.fn(), holds: vi.fn(), addNote: vi.fn(), attendance: vi.fn(), results: vi.fn(), reportCardPdf: vi.fn(),
   },
 }));
 
@@ -55,7 +57,7 @@ describe("StudentDirectoryPage", () => {
     </Routes></MemoryRouter></Provider>);
     expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
-    fireEvent.change(screen.getByLabelText("full name"), { target: { value: "Asha R." } });
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Asha R." } });
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(studentApi.update).toHaveBeenCalledWith("tenant-1", "student-1", expect.objectContaining({ full_name: "Asha R." })));
   });
@@ -66,6 +68,7 @@ describe("StudentDirectoryPage", () => {
       <Route path="/tenants/students/:studentId" element={<StudentDetailPage />} />
     </Routes></MemoryRouter></Provider>);
     await screen.findByRole("heading", { name: "Asha Rao" });
+    await user.click(screen.getByRole("tab", { name: /Guardians/ }));
     await user.click(screen.getByRole("button", { name: "Add guardian" }));
     await user.type(screen.getByLabelText("Full name (Required)"), "Meera Rao");
     await user.type(screen.getByLabelText(/Mobile.*\(Required\)/i), "+919876543210");
@@ -82,5 +85,45 @@ describe("StudentDirectoryPage", () => {
     });
     await waitFor(() => expect(studentApi.guardians).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("StudentDetailPage notes access", () => {
+  it("hides notes and does not call the notes API for a role without note actions", async () => {
+    vi.clearAllMocks();
+    vi.mocked(studentApi.get).mockResolvedValue({ data: { full_name: "Asha Rao", student_code: "S-001", status: "ACTIVE" } } as never);
+    vi.mocked(studentApi.guardians).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.guardianPreferencesList).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.holds).mockResolvedValue({ data: [] } as never);
+    render(<Provider store={store}><MemoryRouter initialEntries={["/tenants/students/student-1"]}><Routes>
+      <Route path="/tenants/students/:studentId" element={<StudentDetailPage />} />
+    </Routes></MemoryRouter></Provider>);
+    await screen.findByRole("heading", { name: "Asha Rao" });
+    expect(screen.queryByText("Immutable notes")).toBeNull();
+    expect(screen.getByRole("tab", { name: "Legal holds" })).toBeTruthy();
+    expect(studentApi.notes).not.toHaveBeenCalled();
+  });
+});
+
+describe("StudentDetailPage attendance and results", () => {
+  it("shows both tabs only to roles that may view them, with the student's figures", async () => {
+    vi.clearAllMocks();
+    vi.mocked(studentApi.get).mockResolvedValue({ data: { full_name: "Asha Rao", student_code: "S-001", status: "ACTIVE" } } as never);
+    vi.mocked(studentApi.guardians).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.guardianPreferencesList).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.holds).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.attendance).mockResolvedValue({ data: { summary: { held: 10, present: 8, absent: 2, on_leave: 0 }, entries: [] } } as never);
+    vi.mocked(studentApi.results).mockResolvedValue({ data: { results: [], reportCards: [] } } as never);
+    const viewer = configureStore({ reducer: { auth: (state = { user: { tenantId: "tenant-1" } }) => state, tenantPermissions: (state = { current: { allowedActions: ["ATTENDANCE_VIEW", "RESULT_VIEW"] }, loading: false }) => state } });
+    render(<Provider store={viewer}><MemoryRouter initialEntries={["/tenants/students/student-1"]}><Routes>
+      <Route path="/tenants/students/:studentId" element={<StudentDetailPage />} />
+    </Routes></MemoryRouter></Provider>);
+    await screen.findByRole("heading", { name: "Asha Rao" });
+    expect(screen.getByRole("tab", { name: "Results" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    expect((await screen.findAllByText("80%")).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("tab", { name: "Attendance" }));
+    expect(await screen.findByText("8 of 10")).toBeTruthy();
+    expect(studentApi.attendance).toHaveBeenCalledWith("tenant-1", "student-1");
   });
 });

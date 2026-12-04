@@ -14,6 +14,7 @@ import {
 import { CreatedCredentialsModal } from "../../../user-management/components/users/CreatedCredentialsModal";
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import { PLATFORM_ROLE_LABELS, readErrorMessage } from "../common/types";
+import { useNavigate } from "react-router-dom";
 import { useAppSelector } from "../../../../store/hooks";
 import { usePlatformAccess } from "../../platformAccess";
 import { platformUserService, roleChoicePayload, type PlatformUserItem } from "../../api/platformUserService";
@@ -101,6 +102,7 @@ function ChangeRoleModal({
 }
 
 export function PlatformUsersView() {
+  const navigate = useNavigate();
   const myId = useAppSelector((state) => state.auth.user?.id);
   const { can } = usePlatformAccess();
   const canManage = can("PLATFORM_USER_MANAGE");
@@ -346,7 +348,9 @@ export function PlatformUsersView() {
             emptyMessage={users.length ? "No matching people." : "No platform staff yet."}
           >
             {filtered.map((u) => (
-              <tr key={u.platformUserId}>
+              <tr key={u.platformUserId} tabIndex={0} aria-label={`Open ${u.fullName}`} style={{ cursor: "pointer" }}
+                onClick={(event) => { if (!(event.target as HTMLElement).closest("a,button,summary,input,select,details")) navigate(`/platform/users/${u.platformUserId}`); }}
+                onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) navigate(`/platform/users/${u.platformUserId}`); }}>
                 <td><strong>{u.fullName}</strong></td>
                 <td>{u.email}</td>
                 <td>{roleLabel(u)}</td>

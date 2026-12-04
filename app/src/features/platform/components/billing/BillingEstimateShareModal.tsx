@@ -199,6 +199,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
       onClose={onClose}
       kicker="BILLING & COMMERCIALS"
       title={currentEstimate.title}
+      description="Share or download this estimate."
       size="md"
     >
       <div style={{ display: "grid", gap: "var(--space-3)" }}>

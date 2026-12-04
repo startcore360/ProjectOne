@@ -77,7 +77,7 @@ export function PromotionRunModal({ tenantId, isOpen, onClose, onSubmit, saving 
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} kicker="YEAR-END PROMOTION" title="Initiate Promotion Run" titleId="prom-modal-title" size="sm">
+    <Modal isOpen={isOpen} onClose={handleClose} kicker="YEAR-END PROMOTION" title="Start a promotion run" description="Choose the academic session students move from and the one they move to." titleId="prom-modal-title" size="sm">
       <form onSubmit={handleSubmit} className="app-form" noValidate>
         {modalError && <Notice tone="danger">{modalError}</Notice>}
         {lookupError && <Notice tone="danger">{lookupError}</Notice>}

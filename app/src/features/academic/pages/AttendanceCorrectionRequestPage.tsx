@@ -101,7 +101,7 @@ export default function AttendanceCorrectionRequestPage() {
     {notice && <Notice tone="success">{notice}</Notice>}
     <Panel title="Find submitted attendance" description="Select a school class/section or a college subject group and period date.">
       <div className="app-form-grid">
-        <SelectField id="correction-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setSectionId(""); setGroupId(""); setRows([]); }}>
+        <SelectField autoSingle id="correction-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setSectionId(""); setGroupId(""); setRows([]); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>

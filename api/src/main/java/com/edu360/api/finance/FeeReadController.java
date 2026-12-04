@@ -56,6 +56,13 @@ public class FeeReadController {
         return service.listInvoices(tenantId, principal(authentication, tenantId), id);
     }
 
+    @GetMapping({"/v1/tenants/{tenantId}/fee-invoices", "/api/tenants/{tenantId}/fee-invoices"})
+    public List<Map<String, Object>> listInstitutionInvoices(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, @RequestParam(required = false) String q,
+            Authentication authentication) {
+        return service.listInstitutionInvoices(tenantId, principal(authentication, tenantId), institutionId, q);
+    }
+
     private TenantPrincipal principal(Authentication authentication, UUID tenantId) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal principal)
                 || !tenantId.equals(principal.tenantId())) {

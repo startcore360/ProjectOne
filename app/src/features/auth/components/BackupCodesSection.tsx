@@ -96,6 +96,7 @@ export function BackupCodesSection({ icon }: BackupCodesSectionProps) {
         kicker={showingCodes ? "ONE-TIME DISPLAY" : "TWO-STEP LOGIN"}
         title={showingCodes ? "Save your new backup codes" : "Generate new backup codes"}
         titleId="new-backup-codes-title"
+        description={showingCodes ? "Keep these codes somewhere safe. Each one works once, and they are shown only now." : "Backup codes let you sign in if you lose your phone. New codes replace the old ones."}
         size="sm"
       >
         {showingCodes ? (

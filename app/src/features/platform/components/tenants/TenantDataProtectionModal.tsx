@@ -195,7 +195,8 @@ export function TenantDataProtectionModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Data Protection & Retention: ${tenant.name}`}
+      title={`Data protection and retention: ${tenant.name}`}
+      description="How long this school's data is kept, plus exports and deletion requests."
       kicker="Compliance & Governance"
       size="lg"
       footer={

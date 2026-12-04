@@ -75,7 +75,7 @@ export function ProfileHeader({
         <p className="app-profile-hero__email">{profile.email}</p>
         <div className="app-profile-hero__chips">
           <Badge tone="info">{roleLabel(profile)}</Badge>
-          <Badge tone="neutral">{isPlatform ? "Platform account" : "Tenant account"}</Badge>
+          <Badge tone="neutral">{isPlatform ? "Platform account" : "Institution account"}</Badge>
         </div>
         {photoUploading && <p className="app-hint" role="status">Uploading your photo…</p>}
         {photoSuccess && (

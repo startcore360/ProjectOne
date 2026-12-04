@@ -22,13 +22,28 @@ public record StaffProfileRequest(
         String staffCategory,
         LocalDate joinedOn,
         LocalDate leftOn,
-        UUID institutionId
+        UUID institutionId,
+        /** PERMANENT, CONTRACT, PART_TIME or VISITING. Optional. */
+        String employmentType,
+        @Size(max = 200) String qualification,
+        /** Years of experience, 0 to 60. Optional. */
+        java.math.BigDecimal experienceYears
 ) {
+    /** 14-argument form: an institution chosen, no employment details. */
+    public StaffProfileRequest(String staffCode, String fullName, LocalDate dateOfBirth, String officialEmail,
+            String initialRoleCode, String personalEmail, String personalMobile, String nationalIdLast4,
+            UUID photoFileId, String employmentStatus, String staffCategory, LocalDate joinedOn, LocalDate leftOn,
+            UUID institutionId) {
+        this(staffCode, fullName, dateOfBirth, officialEmail, initialRoleCode, personalEmail, personalMobile,
+                nationalIdLast4, photoFileId, employmentStatus, staffCategory, joinedOn, leftOn, institutionId,
+                null, null, null);
+    }
+
     /** Existing 13-argument form: no institution chosen (the actor's own institution scope applies). */
     public StaffProfileRequest(String staffCode, String fullName, LocalDate dateOfBirth, String officialEmail,
             String initialRoleCode, String personalEmail, String personalMobile, String nationalIdLast4,
             UUID photoFileId, String employmentStatus, String staffCategory, LocalDate joinedOn, LocalDate leftOn) {
         this(staffCode, fullName, dateOfBirth, officialEmail, initialRoleCode, personalEmail, personalMobile,
-                nationalIdLast4, photoFileId, employmentStatus, staffCategory, joinedOn, leftOn, null);
+                nationalIdLast4, photoFileId, employmentStatus, staffCategory, joinedOn, leftOn, null, null, null, null);
     }
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
-import { Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
+import { Badge, Button, CheckboxField, DataTable, EmptyState, Modal, Notice, Panel, SelectField, TextField } from "../../../design-system/components";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
 
 type AllocationOption = {subjectAllocationId:string;sectionId:string|null;subjectGroupId:string|null;sectionName?:string|null;groupName?:string|null;status:string;label:string};
@@ -14,6 +14,10 @@ type Run = {generation_run_id:string;status:string;seed:number;placed_period_cou
 type Substitute = {staffProfileId:string;fullName:string;designation:string;availability:string};
 type Report = {feasible?:boolean;summary?:string;feasibilityIssues?:Array<{message:string}>;configurationIssues?:Array<{message:string}>;unplaced?:Array<{subjectName:string;periodOrdinal:number;reason:string}>};
 type Unavailable = {dayOfWeek:number;periodNo:number};
+/** One teacher with availability worked out by the server: saved values win; otherwise weekly-off days, approved leave and periods already taught. */
+type OverviewRow = {staff_profile_id:string;full_name:string;designation:string;source:"SAVED"|"AUTOMATIC";working_days:number[];unavailable_slots:Unavailable[];
+ max_periods_per_day:number;max_periods_per_week:number;leave:Array<{from:string;to:string}>;periods_by_day:Record<string,number>};
+const shortDate=(iso:string)=>new Date(iso+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short"});
 const DAYS=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const PERIODS=Array.from({length:20},(_,i)=>i+1);
 const localDate=()=>{const date=new Date();return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10);};
@@ -30,7 +34,7 @@ function reportValue(value:Report|string):Report{if(typeof value!=="string")retu
 export function TimetableGenerationPanel(props:{tenantId:string;institutionId:string;academicSessionId:string;allocations:AllocationOption[];sections:SectionItem[];onRefresh:()=>void}){
  const {tenantId,institutionId,academicSessionId,allocations,sections,onRefresh}=props;
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(""),[feedback,setFeedback]=useState("");
- const [requirements,setRequirements]=useState<Requirement[]>([]),[availability,setAvailability]=useState<Availability[]>([]),[pins,setPins]=useState<Pin[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]),[generationAllocations,setGenerationAllocations]=useState<AllocationOption[]>([]);
+ const [overview,setOverview]=useState<OverviewRow[]>([]),[requirements,setRequirements]=useState<Requirement[]>([]),[availability,setAvailability]=useState<Availability[]>([]),[pins,setPins]=useState<Pin[]>([]),[teachers,setTeachers]=useState<TeacherOption[]>([]),[generationAllocations,setGenerationAllocations]=useState<AllocationOption[]>([]);
  const [allocationId,setAllocationId]=useState(""),[periods,setPeriods]=useState("4"),[maxPerDay,setMaxPerDay]=useState("2"),[doublePeriod,setDoublePeriod]=useState(false),[preferred,setPreferred]=useState("ANY"),[roomKind,setRoomKind]=useState("");
  const [teacherId,setTeacherId]=useState(""),[workingDays,setWorkingDays]=useState<number[]>([1,2,3,4,5]),[maxDaily,setMaxDaily]=useState("6"),[maxWeekly,setMaxWeekly]=useState("30"),[unavailable,setUnavailable]=useState<Unavailable[]>([]),[unavailableDay,setUnavailableDay]=useState("1"),[unavailablePeriod,setUnavailablePeriod]=useState("1");
  const [pinTargetType,setPinTargetType]=useState("SECTION"),[pinTargetId,setPinTargetId]=useState(""),[pinAllocation,setPinAllocation]=useState(""),[pinDay,setPinDay]=useState("1"),[pinPeriod,setPinPeriod]=useState("1"),[pinLabel,setPinLabel]=useState("Assembly");
@@ -68,14 +72,15 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
  }),[run,reviewMode,reviewFilter]);
 
  const reload=useCallback(async()=>{
-  const [r,a,p,t,g]=await Promise.all([
+  const [r,a,p,t,g,o]=await Promise.all([
    api.get<Requirement[]>(apiPath(tenantId)+"/requirements",{params:{institutionId,academicSessionId}}),
    api.get<Availability[]>(apiPath(tenantId)+"/teacher-availability",{params:{institutionId,academicSessionId}}),
    api.get<Pin[]>(apiPath(tenantId)+"/pins",{params:{institutionId,academicSessionId}}),
    api.get<TeacherOption[]>(apiPath(tenantId)+"/teachers",{params:{institutionId,academicSessionId}}),
    api.get<AllocationOption[]>(apiPath(tenantId)+"/allocations",{params:{institutionId,academicSessionId}}),
+   api.get<OverviewRow[]>(apiPath(tenantId)+"/teacher-availability/overview",{params:{institutionId,academicSessionId}}).catch(()=>({data:[] as OverviewRow[]})),
   ]);
-  setRequirements(r.data);setAvailability(a.data);setPins(p.data);setTeachers(t.data);setGenerationAllocations(g.data);
+  setOverview(Array.isArray(o.data)?o.data:[]);setRequirements(r.data);setAvailability(a.data);setPins(p.data);setTeachers(t.data);setGenerationAllocations(g.data);
  },[tenantId,institutionId,academicSessionId]);
  useEffect(()=>{
   let active=true;setLoading(true);setError("");
@@ -84,11 +89,12 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   return()=>{active=false;};
  },[reload]);
  useEffect(()=>{
-  const row=availability.find(item=>item.staff_profile_id===teacherId);
+  // Saved values first; otherwise what the server worked out automatically for this teacher.
+  const row=availability.find(item=>item.staff_profile_id===teacherId)??overview.find(item=>item.staff_profile_id===teacherId);
   if(!row){setWorkingDays([1,2,3,4,5]);setUnavailable([]);setMaxDaily("6");setMaxWeekly("30");return;}
   setWorkingDays(arrayValue<number>(row.working_days));setUnavailable(arrayValue<Unavailable>(row.unavailable_slots));
   setMaxDaily(String(row.max_periods_per_day));setMaxWeekly(String(row.max_periods_per_week));
- },[teacherId,availability]);
+ },[teacherId,availability,overview]);
 
  async function saveRequirement(e:FormEvent){
   e.preventDefault();setBusy(true);setError("");setFeedback("");
@@ -184,7 +190,39 @@ export function TimetableGenerationPanel(props:{tenantId:string;institutionId:st
   </Panel>
  )}
 {currentStep===2&&(
-  <Panel title="2. Teacher availability" description="Working days, unavailable periods and daily/weekly load limits constrain weekly scheduling. Approved leave and daily attendance are checked for substitute suggestions.">
+  <Panel title="2. Teacher availability" description="Filled in for you from the weekly off days, approved leave and the periods teachers already teach. Change a teacher only if the automatic result is wrong.">
+   {overview.length>0&&(()=>{
+    const showSunday=overview.some(row=>row.working_days.includes(7)||(row.periods_by_day["7"]??0)>0);
+    const days=DAYS.slice(0,showSunday?7:6);
+    return <>
+     <ul className="timetable-legend" aria-label="What the availability marks mean">
+      <li><span className="timetable-legend__swatch timetable-legend__swatch--off"/>Off: not a working day for this teacher</li>
+      <li><span className="timetable-legend__swatch timetable-legend__swatch--published"/>Free to be scheduled</li>
+      <li><span className="timetable-legend__swatch timetable-legend__swatch--draft"/>Some periods blocked by you</li>
+     </ul>
+     <DataTable pagination={false} ariaLabel="Teacher availability for the week" headers={["Teacher",...days,"Limits","Source"]}>
+      {overview.map(row=><tr key={row.staff_profile_id}>
+       <td><strong>{row.full_name}</strong><br/><small>{row.designation}</small>
+        {row.leave.length>0&&<span className="app-avail__leave">On leave: {row.leave.map(range=>range.from===range.to?shortDate(range.from):shortDate(range.from)+" – "+shortDate(range.to)).join(", ")}</span>}
+       </td>
+       {days.map((name,index)=>{
+        const day=index+1;
+        const works=row.working_days.includes(day);
+        const blocked=row.unavailable_slots.filter(slot=>slot.dayOfWeek===day).length;
+        const teaching=row.periods_by_day[String(day)]??0;
+        return <td key={name}>{works
+         ?<span className={"app-avail "+(blocked>0?"app-avail--partial":"app-avail--free")} title={name+": free"+(blocked>0?", "+blocked+" period"+(blocked===1?"":"s")+" blocked":"")+(teaching>0?", "+teaching+" already teaching":"")}>
+           Free{blocked>0&&<small>{blocked} blocked</small>}{teaching>0&&<small>{teaching} teaching</small>}
+          </span>
+         :<span className="app-avail app-avail--off" title={name+" is not a working day for this teacher"}>Off</span>}</td>;
+       })}
+       <td><small>{row.max_periods_per_day} a day<br/>{row.max_periods_per_week} a week</small></td>
+       <td><Badge tone={row.source==="SAVED"?"info":"neutral"}>{row.source==="SAVED"?"Saved by you":"Automatic"}</Badge>{" "}
+        <Button type="button" size="sm" variant="tertiary" onClick={()=>setTeacherId(row.staff_profile_id)}>Change</Button></td>
+      </tr>)}
+     </DataTable>
+    </>;
+   })()}
    <form onSubmit={saveAvailability} className="app-form">
     <SelectField id="c7-teacher" label="Assigned teacher" required value={teacherId} onChange={e=>setTeacherId(e.target.value)}>
      <option value="">Choose an assigned teacher</option>{teacherOptions.map(t=><option key={t.staff_profile_id} value={t.staff_profile_id}>{t.full_name} · {t.designation}</option>)}

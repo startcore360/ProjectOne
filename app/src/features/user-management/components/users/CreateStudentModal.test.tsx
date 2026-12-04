@@ -94,7 +94,8 @@ describe("CreateStudentModal", () => {
     fireEvent.change(screen.getByLabelText(/Student full name/i), { target: { value: "Asha Rao" } });
     fireEvent.click(screen.getByRole("button", { name: "Create student profile" }));
 
-    expect(screen.getByText("Choose an institution from the list.")).toBeInTheDocument();
+    // The only institution is chosen automatically, so there is nothing to ask for; the rest is still required.
+    expect(screen.queryByText("Choose an institution from the list.")).not.toBeInTheDocument();
     expect(userManagementService.createStudentProfile).not.toHaveBeenCalled();
   });
 

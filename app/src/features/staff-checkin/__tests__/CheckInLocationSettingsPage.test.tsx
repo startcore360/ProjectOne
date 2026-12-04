@@ -18,6 +18,20 @@ vi.mock("../api/staffCheckInApi", async (importOriginal) => ({
   },
 }));
 
+vi.mock("../lib/mapProvider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/mapProvider")>()),
+  searchPlaces: vi.fn(),
+  describePoint: vi.fn(),
+}));
+
+// Leaflet needs a real browser layout; the map is replaced by a button that "clicks" a fixed spot.
+vi.mock("../components/LocationMap", () => ({
+  LocationMap: ({ onPick, latitude, longitude }: { onPick: (lat: number, lng: number) => void; latitude: number | null; longitude: number | null }) => (
+    <button type="button" onClick={() => onPick(12.9716, 77.5946)}>Click the map (pin at {String(latitude)},{String(longitude)})</button>
+  ),
+}));
+
+import { describePoint, searchPlaces } from "../lib/mapProvider";
 import CheckInLocationSettingsPage from "../pages/CheckInLocationSettingsPage";
 
 const VALID: LocationFormValues = {
@@ -28,6 +42,7 @@ const VALID: LocationFormValues = {
   timezone: "Asia/Kolkata",
   retentionDays: "180",
   approverForPrincipalRole: "",
+  addressText: "",
 };
 
 const SAVED: LocationConfigResponse = {
@@ -68,7 +83,11 @@ describe("validateLocationForm (matches AttendanceLocationConfigService limits)"
 });
 
 describe("CheckInLocationSettingsPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(describePoint).mockResolvedValue(null);
+    vi.mocked(searchPlaces).mockResolvedValue([]);
+  });
 
   it("starts a new configuration when none exists and blocks out-of-range values before calling the server", async () => {
     vi.mocked(staffCheckInApi.getLocationConfig).mockRejectedValue(axiosError(404, { code: "NOT_FOUND" }));
@@ -93,7 +112,7 @@ describe("CheckInLocationSettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
     await waitFor(() => expect(staffCheckInApi.saveLocationConfig).toHaveBeenCalledWith("tenant-1", "inst-1", {
       latitude: 12.9716, longitude: 77.5946, radiusMeters: 200, gpsAccuracyThresholdMeters: 50,
-      timezone: "Asia/Kolkata", retentionDays: 180, approverForPrincipalRole: null, expectedRowVersion: null,
+      timezone: "Asia/Kolkata", retentionDays: 180, approverForPrincipalRole: null, expectedRowVersion: null, addressText: null,
     }));
     expect(await screen.findByText(/Check-in location saved/)).toBeInTheDocument();
   });
@@ -147,5 +166,58 @@ describe("CheckInLocationSettingsPage", () => {
     vi.mocked(staffCheckInApi.getLocationConfig).mockRejectedValue(axiosError(403, { code: "FORBIDDEN" }));
     render(<CheckInLocationSettingsPage />);
     expect(await screen.findByText("You can't do this")).toBeInTheDocument();
+  });
+
+  it("finds a place by name, puts the pin there, shows its address and saves that address", async () => {
+    vi.mocked(staffCheckInApi.getLocationConfig).mockRejectedValue(axiosError(404, { code: "NOT_FOUND" }));
+    vi.mocked(searchPlaces).mockResolvedValue([{ label: "Sunrise School, Indiranagar, Bengaluru, Karnataka, India", latitude: 12.9784, longitude: 77.6408 }]);
+    vi.mocked(staffCheckInApi.saveLocationConfig).mockResolvedValue({ ...SAVED, rowVersion: 1, latitude: 12.9784, longitude: 77.6408 });
+    render(<CheckInLocationSettingsPage />);
+    fireEvent.change(await screen.findByLabelText(/Search school name or address/), { target: { value: "Sunrise School Indiranagar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Sunrise School, Indiranagar/ }));
+    expect(screen.getByLabelText(/Place name or address/)).toHaveValue("Sunrise School, Indiranagar, Bengaluru, Karnataka, India");
+    expect(screen.getByLabelText(/^Latitude/)).toHaveValue("12.978400");
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    await waitFor(() => expect(staffCheckInApi.saveLocationConfig).toHaveBeenCalled());
+    const request = vi.mocked(staffCheckInApi.saveLocationConfig).mock.calls[0][2];
+    expect(request.addressText).toBe("Sunrise School, Indiranagar, Bengaluru, Karnataka, India");
+    expect(request.latitude).toBe(12.9784);
+  });
+
+  it("looks up the address of a spot picked on the map", async () => {
+    vi.mocked(staffCheckInApi.getLocationConfig).mockRejectedValue(axiosError(404, { code: "NOT_FOUND" }));
+    vi.mocked(describePoint).mockResolvedValue("MG Road, Bengaluru, Karnataka, India");
+    render(<CheckInLocationSettingsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Click the map/ }));
+    await waitFor(() => expect(screen.getByLabelText(/Place name or address/)).toHaveValue("MG Road, Bengaluru, Karnataka, India"));
+    expect(describePoint).toHaveBeenCalledWith(12.9716, 77.5946, expect.anything());
+    expect(screen.getByLabelText(/^Latitude/)).toHaveValue("12.971600");
+  });
+
+  it("says so when the place search finds nothing or fails, and the map still works", async () => {
+    vi.mocked(staffCheckInApi.getLocationConfig).mockRejectedValue(axiosError(404, { code: "NOT_FOUND" }));
+    render(<CheckInLocationSettingsPage />);
+    fireEvent.change(await screen.findByLabelText(/Search school name or address/), { target: { value: "zzzz nowhere" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText(/No place matched/)).toBeInTheDocument();
+    vi.mocked(searchPlaces).mockRejectedValue(new Error("offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText(/place search is not available right now/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Click the map/ })).toBeInTheDocument();
+  });
+
+  it("looks up a name for a saved location that only has numbers", async () => {
+    vi.mocked(staffCheckInApi.getLocationConfig).mockResolvedValue({ ...SAVED, addressText: null });
+    vi.mocked(describePoint).mockResolvedValue("Brigade Road, Bengaluru, India");
+    render(<CheckInLocationSettingsPage />);
+    await waitFor(() => expect(screen.getByLabelText(/Place name or address/)).toHaveValue("Brigade Road, Bengaluru, India"));
+  });
+
+  it("shows the saved address without asking the map service again", async () => {
+    vi.mocked(staffCheckInApi.getLocationConfig).mockResolvedValue({ ...SAVED, addressText: "Saved School, Pune" });
+    render(<CheckInLocationSettingsPage />);
+    expect(await screen.findByLabelText(/Place name or address/)).toHaveValue("Saved School, Pune");
+    expect(describePoint).not.toHaveBeenCalled();
   });
 });

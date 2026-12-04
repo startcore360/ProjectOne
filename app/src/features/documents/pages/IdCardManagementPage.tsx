@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Button from "../../../design-system/components/Button";
+import { useReasonDialog } from "../../../design-system/components";
 import PageHeader from "../../../design-system/components/PageHeader";
 import { Panel } from "../../../design-system/components/Panel";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
@@ -28,6 +29,7 @@ const labelClass = "mb-1 block text-sm font-medium text-[var(--color-text)]";
 export default function IdCardManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { can } = useTenantAccess();
+  const { ask, dialog } = useReasonDialog();
   const canIssue = can("ID_CARD_ISSUE");
   const canManageTemplate = can("ID_CARD_TEMPLATE_MANAGE");
   const canRequestReplacement = can("ID_CARD_REPLACEMENT_REQUEST");
@@ -176,10 +178,12 @@ export default function IdCardManagementPage() {
 
   async function requestReplacement(card: IdCard) {
     if (!tenantId) return;
-    const reason = window.prompt("Describe why this card needs replacement (lost, damaged, or incorrect):");
-    if (!reason?.trim()) return;
-    const feeReceiptNumber = window.prompt("Enter the receipt number printed on the paid, non-void replacement receipt:");
-    if (!feeReceiptNumber?.trim()) return;
+    const reason = await ask({ title: "Ask for a replacement card", description: "Say why the card needs replacing. A fee receipt is needed in the next step.",
+      label: "Why does it need replacing? (lost, damaged or incorrect)", confirmLabel: "Next" });
+    if (!reason) return;
+    const feeReceiptNumber = await ask({ title: "Enter the fee receipt", description: "The replacement fee must already be paid. Use the receipt number exactly as printed.",
+      label: "Receipt number", singleLine: true, confirmLabel: "Submit request" });
+    if (!feeReceiptNumber) return;
     if (feeReceiptNumber.trim().length > 80) { setError("Enter the receipt number exactly as printed on the paid replacement receipt (up to 80 characters). Contact your Admin if the receipt is unavailable."); return; }
     setBusy(true); setError(""); setNotice("");
     try {
@@ -194,8 +198,10 @@ export default function IdCardManagementPage() {
 
   async function decideReplacement(replacement: IdCardReplacement, approve: boolean) {
     if (!tenantId) return;
-    const note = window.prompt(approve ? "Approval note:" : "Reason for rejection:");
-    if (!note?.trim()) return;
+    const note = await ask(approve
+      ? { title: "Approve this replacement", description: "A new card is issued and the old one stops working.", label: "Approval note", confirmLabel: "Approve and issue" }
+      : { title: "Reject this replacement", description: "The reason is recorded and the requester can read it.", label: "Reason for rejecting", confirmLabel: "Reject request", confirmTone: "danger" });
+    if (!note) return;
     setBusy(true); setError(""); setNotice("");
     try {
       await documentsApi.decideReplacement(tenantId, replacement.replacementId, { approve, note: note.trim() });
@@ -207,8 +213,8 @@ export default function IdCardManagementPage() {
 
   async function revoke(card: IdCard) {
     if (!tenantId) return;
-    const reason = window.prompt("Reason for revoking this card:");
-    if (!reason?.trim()) return;
+    const reason = await ask({ title: "Revoke this card", description: "It can no longer be used for verification. The reason is recorded.", label: "Reason for revoking", confirmLabel: "Revoke card", confirmTone: "danger" });
+    if (!reason) return;
     setBusy(true); setError(""); setNotice("");
     try {
       await documentsApi.revokeIdCard(tenantId, card.issuanceId, reason.trim());
@@ -240,10 +246,11 @@ export default function IdCardManagementPage() {
 
   const selectedCount = selectedIds.length;
 
-  if (!tenantId) return <main className="page-container"><p>Loading account…</p></main>;
+  if (!tenantId) return <main className="app-page"><p role="status">Loading account…</p></main>;
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-      <PageHeader title="Identity card management" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges." />
+    <main className="app-page">
+      {dialog}
+      <PageHeader title="ID cards" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges." />
       {!canView && <p role="alert" className="rounded-lg border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to view identity-card records for this institution. Ask your Admin to grant the appropriate card access.</p>}
       {busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">Identity-card records are loading or an operation is being saved…</p>}
       {error && <p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}

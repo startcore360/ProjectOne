@@ -62,6 +62,30 @@ public class CertificateService {
     public record IssuanceSummary(UUID issuanceId, UUID requestId, String certificateNumber,
             OffsetDateTime issuedAt, OffsetDateTime revokedAt) { }
 
+    public record RequestableStudent(UUID studentId, String studentName, UUID institutionId, String institutionName) { }
+
+    /** The caller's own student record and linked children, so a student or parent can pick whom to request for. */
+    @Transactional(readOnly = true)
+    public List<RequestableStudent> requestableStudents(TenantPrincipal principal) {
+        RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
+        permissions.authorize(caller, "CERTIFICATE_REQUEST", permissions.ownScope(caller), RbacTarget.NONE);
+        return jdbc.query("""
+                SELECT sp.student_profile_id,sp.full_name,sp.institution_id,i.institution_name
+                  FROM app.student_profile sp
+                  JOIN app.institution i ON i.tenant_id=sp.tenant_id AND i.institution_id=sp.institution_id
+                 WHERE sp.tenant_id=?
+                   AND (sp.user_account_id=?
+                        OR EXISTS (SELECT 1 FROM app.student_guardian_link l
+                                     JOIN app.guardian_profile g
+                                       ON g.tenant_id=l.tenant_id AND g.guardian_profile_id=l.guardian_profile_id
+                                    WHERE l.tenant_id=sp.tenant_id AND l.student_profile_id=sp.student_profile_id
+                                      AND l.status='ACTIVE' AND l.is_primary=true AND g.user_account_id=?))
+                 ORDER BY sp.full_name
+                """, (rs, n) -> new RequestableStudent(rs.getObject(1, UUID.class), rs.getString(2),
+                rs.getObject(3, UUID.class), rs.getString(4)),
+                principal.tenantId(), principal.userAccountId(), principal.userAccountId());
+    }
+
     @Transactional(readOnly = true)
     public List<Template> templates(TenantPrincipal principal, UUID institutionId) {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());

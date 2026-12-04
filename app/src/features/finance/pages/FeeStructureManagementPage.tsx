@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
-import { Badge, Button, Notice, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
+import { Badge, Button, DataTable, EmptyState, Modal, Notice, PageHeader, Panel, SelectField, Tabs, TextField } from "../../../design-system/components";
 import { FeeHandoverPanel } from "../components/FeeHandoverPanel";
 
 type Choice = { id: string; name: string; programId?: string; programYearName?: string; versionNo?: number; effectiveFrom?: string; penaltyPolicyNote?: string };
@@ -11,10 +11,18 @@ type Setup = { institution: { name: string; institutionType: "SCHOOL" | "COLLEGE
 type Structure = { feeStructureId: string; className?: string; programName?: string; programYearName?: string; semesterName?: string; academicYearName?: string; feePolicyName?: string; versionNo: number; status: string; totalAmount: number; installmentCount: number };
 type Line = { feeHeadId: string; amount: string };
 type Installment = { dueDate: string; amount: string };
+const AMOUNT_ERROR = "Amount must be more than zero.";
+
 type Preview = { eligibleStudents: number; totalPerStudent: number; installmentCount: number };
 
 const money = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(n || 0));
-const errorMessage = (e: unknown, fallback: string) => (e as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+const errorMessage = (e: unknown, fallback: string) => {
+  const message = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+  // The server's catch-all text says nothing useful; our own sentence for this step does.
+  return !message || /business rule constraint/i.test(message) ? fallback : message;
+};
+/** A policy with no real upper limit stores a huge number; show it as "no upper limit". */
+const NO_LIMIT = 99_999_999;
 
 export default function FeeStructureManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -50,6 +58,8 @@ export default function FeeStructureManagementPage() {
   const [notice, setNotice] = useState("");
   const [approvalBlocked, setApprovalBlocked] = useState("");
   const [busyAssignment, setBusyAssignment] = useState("");
+  const [tab, setTab] = useState("structures");
+  const [creating, setCreating] = useState(false);
 
   const isSchool = setup?.institution.institutionType === "SCHOOL";
   const selectedPolicy = setup?.feePolicies.find((p) => p.id === policyId);
@@ -57,7 +67,28 @@ export default function FeeStructureManagementPage() {
   const semesters = (setup?.semesters || []).filter((p) => !programId || p.programId === programId);
   const feeTotal = useMemo(() => lines.reduce((s, l) => s + Math.round((Number(l.amount) || 0) * 100), 0) / 100, [lines]);
   const installmentTotal = useMemo(() => installments.reduce((s, i) => s + Math.round((Number(i.amount) || 0) * 100), 0) / 100, [installments]);
-  const totalsMatch = feeTotal > 0 && Math.round(feeTotal * 100) === Math.round(installmentTotal * 100);
+  // A fee line may be 0; an installment may not (same rules as the server and database).
+  const badLine = (amount: string) => Number(amount) < 0;
+  const badInstallment = (amount: string) => amount !== "" && Number(amount) <= 0;
+  const hasBadAmount = lines.some((l) => badLine(l.amount)) || installments.some((i) => badInstallment(i.amount));
+  const totalsMatch = !hasBadAmount && feeTotal > 0 && Math.round(feeTotal * 100) === Math.round(installmentTotal * 100);
+  // The allowed range of each fee head in the chosen policy, so a wrong amount is caught before saving.
+  const rangeOf = (feeHeadId: string) => {
+    const rule = (setup?.feeHeadRules || []).find((item) => item.feePolicyId === policyId && item.feeHeadId === feeHeadId);
+    return rule ? { min: Number(rule.minAmount), max: Number(rule.maxAmount) } : null;
+  };
+  const rangeText = (range: { min: number; max: number }) => range.max >= NO_LIMIT ? `${money(range.min)} or more` : `${money(range.min)} to ${money(range.max)}`;
+  const outOfRange = (line: Line) => {
+    const range = rangeOf(line.feeHeadId);
+    return range && line.amount !== "" && Number.isFinite(Number(line.amount)) && (Number(line.amount) < range.min || Number(line.amount) > range.max) ? range : null;
+  };
+  const hasRangeProblem = lines.some((line) => outOfRange(line));
+  /** Make the last installment carry whatever is left of the fee total. */
+  const matchTotal = () => setInstallments((old) => {
+    const before = old.slice(0, -1).reduce((sum, row) => sum + Math.round((Number(row.amount) || 0) * 100), 0);
+    const rest = Math.round(feeTotal * 100) - before;
+    return old.map((row, i) => i === old.length - 1 ? { ...row, amount: rest > 0 ? String(rest / 100) : "" } : row);
+  });
 
   const loadOptions = useCallback(async (id: string, resetSelection = false, preferredPolicyId?: string) => {
     if (!tenantId || !id) return;
@@ -191,13 +222,21 @@ export default function FeeStructureManagementPage() {
     if ((isSchool && !classId) || (!isSchool && (!programId || Boolean(programYearId) === Boolean(semesterId)))) {
       setError(isSchool ? "Choose a class." : "Choose a programme and either a program year or a semester."); return;
     }
-    if (!lines.length || lines.some((l) => !l.feeHeadId || !Number.isFinite(Number(l.amount)) || Number(l.amount) < 0)) {
-      setError("Choose a fee head and enter a valid non-negative amount for every fee line."); return;
+    if (hasBadAmount) { setError(AMOUNT_ERROR); return; }
+    if (!lines.length || lines.some((l) => !l.feeHeadId || !Number.isFinite(Number(l.amount)))) {
+      setError("Choose a fee head and enter an amount for every fee line."); return;
     }
-    if (!installments.length || installments.some((i) => !i.dueDate || !Number.isFinite(Number(i.amount)) || Number(i.amount) <= 0)) {
-      setError("Add installment rows with a due date and a positive amount."); return;
+    if (!installments.length || installments.some((i) => !i.dueDate || i.amount === "" || !Number.isFinite(Number(i.amount)))) {
+      setError("Add installment rows with a due date and an amount."); return;
     }
     if (!totalsMatch) { setError("Installments must add up to the total. Adjust the installment amounts to match the fee-head total."); return; }
+    const wrong = lines.find((line) => outOfRange(line));
+    if (wrong) {
+      const range = rangeOf(wrong.feeHeadId)!;
+      const name = setup.feeHeads.find((head) => head.id === wrong.feeHeadId)?.name || "A fee head";
+      setError(`${name} (${money(Number(wrong.amount))}) is outside the policy range of ${rangeText(range)}. Change the amount, or change the range on the Fee policy tab.`);
+      return;
+    }
     setSaving(true);
     try {
       await api.post("/tenants/" + tenantId + "/fee-structures", {
@@ -209,8 +248,9 @@ export default function FeeStructureManagementPage() {
         installments: installments.map((i, index) => ({ installmentNo: index + 1, dueDate: i.dueDate, amount: Number(i.amount) })),
       });
       setNotice("Draft fee structure created. It remains editable until independent approval; review the fee heads and installment schedule, then submit it. Contact your Accountant if the totals look wrong.");
+      setCreating(false); setTab("structures");
       await loadStructures(institutionId);
-    } catch (e) { setError(errorMessage(e, "Draft was not saved. Check the selected academic year, class or programme, policy ranges and installment total; contact your Accountant if it continues.")); }
+    } catch (e) { setError(errorMessage(e, "Draft was not saved. An amount may be outside the fee policy range (see the range shown under each fee head), or the year, class or installments need checking.")); }
     finally { setSaving(false); }
   }
 
@@ -224,7 +264,8 @@ export default function FeeStructureManagementPage() {
         return;
       }
       await api.post("/tenants/" + tenantId + "/fee-structures/" + id + "/submit");
-      setNotice("Fee structure submitted for approval. A second person will review it in Approvals; you cannot approve your own request. Contact your Principal or Management if approval is delayed.");
+      setNotice("Fee structure submitted for approval. A second person will review it in Approvals; you cannot approve your own request. "
+        + (ready.data.approverPendingSignIn ? ready.data.message : "Contact your Principal or Management if approval is delayed."));
       await loadStructures(institutionId);
     } catch (e) { setError(errorMessage(e, "The structure was not submitted. Check its status and your permissions, then contact your institution administrator.")); }
     finally { setSaving(false); }
@@ -278,26 +319,67 @@ export default function FeeStructureManagementPage() {
     } catch (e) { setError(errorMessage(e, "CSV export failed. Refresh the report and retry; contact your finance administrator if the problem continues.")); }
   }
 
+  const policyReady = Boolean(setup);
   return (
     <main className="app-page">
-      <PageHeader title="Fees" description="Set up what each class or programme pays, request a second-person approval, then assign it to students and raise their first invoices." />
-      {tenantId && <FeeHandoverPanel tenantId={tenantId} />}
+      <PageHeader title="Fee structures"
+        description="Decide what each class or programme pays: set the policy, prepare the fees, get a second person to approve, then assign them to students."
+        actions={<>
+          {institutions.length > 0 && (
+            <SelectField autoSingle id="fee-institution" label="Institution" required value={institutionId} onChange={(e) => void changeInstitution(e.target.value)}>
+              <option value="">Choose an institution</option>
+              {institutions.map((i) => <option key={i.institutionId} value={i.institutionId}>{i.name} · {i.institutionType === "SCHOOL" ? "School" : "College"}</option>)}
+            </SelectField>
+          )}
+          <Button onClick={() => setCreating(true)} disabled={!policyReady}>New fee structure</Button>
+        </>} />
+      {loading && <p role="status">Loading institutions and fee setup…</p>}
+      {!loading && !institutions.length && <Notice tone="info">No institutions are available for fee setup. Check your institution assignment or contact your administrator.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
-      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <a href="/tenants/users" className="underline font-semibold">Open Users</a>, add an active Principal or Management approver, then return here and submit. If you cannot add users, contact your institution administrator.</Notice>}
+      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <a href="/tenants/users" className="underline font-semibold">Open Users</a>, add a Principal or Management approver, then return here and submit.</Notice>}
 
-      <Panel title="Choose the institution" description="Only institutions available to your active role are listed.">
-        {loading && <p role="status">Loading institutions and fee setup…</p>}
-        <SelectField id="fee-institution" label="Institution" required value={institutionId} onChange={(e) => void changeInstitution(e.target.value)}>
-          <option value="">Choose an institution</option>
-          {institutions.map((i) => <option key={i.institutionId} value={i.institutionId}>{i.name} · {i.institutionType === "SCHOOL" ? "School" : "College"}</option>)}
-        </SelectField>
-        {!loading && !institutions.length && <Notice tone="info">No institutions are available for fee setup. Check your institution assignment or contact your administrator.</Notice>}
-      </Panel>
+      <Tabs ariaLabel="Fee sections" activeId={tab} onChange={setTab} items={[
+        { id: "structures", label: "Fee structures", count: structures.length },
+        { id: "policy", label: "Fee policy" },
+        { id: "handover", label: "Who handles fees" },
+        { id: "reports", label: "Reports" },
+      ]} />
 
-      {setup && <>
-        <Panel title="Fee policy" description="A policy sets permitted fee ranges. If you are new to fees, create the standard policy and use its defaults.">
-          <div className="app-form-grid">
+      {tab === "structures" && (
+        <Panel title="Fee structures" description="After submission, a structure is frozen. Changes need a new version and a new approval.">
+          {!loading && !structures.length ? (
+            <EmptyState title="No fee structures yet" description="A fee structure says what a class or programme pays and when. Create the first one."
+              action={policyReady ? <Button onClick={() => setCreating(true)}>New fee structure</Button> : undefined} />
+          ) : (
+            <DataTable pagination={false} ariaLabel="Fee structures" loading={loading && !structures.length}
+              headers={["Class / programme", "Academic year", "Policy", "Version", "Total", "Status", "Next step"]}>
+              {structures.map((item) => <tr key={item.feeStructureId}>
+                <td><strong>{item.className || [item.programName, item.semesterName || item.programYearName].filter(Boolean).join(" · ") || "Academic scope"}</strong></td>
+                <td>{item.academicYearName || "Academic year"}</td><td>{item.feePolicyName || "Fee policy"}</td>
+                <td>v{item.versionNo}</td><td>{money(item.totalAmount)}</td>
+                <td><Badge tone={item.status === "LIVE" ? "success" : item.status === "REJECTED" ? "danger" : "neutral"}>{item.status}</Badge></td>
+                <td>
+                  {item.status === "DRAFT" && <Button size="sm" disabled={saving} onClick={() => void submit(item.feeStructureId)}>Submit</Button>}
+                  {item.status === "LIVE" && <div className="app-fee-next">
+                    <Button size="sm" variant="secondary" busy={busyAssignment === item.feeStructureId} onClick={() => void previewAssignment(item.feeStructureId)}>Preview students</Button>
+                    {assignmentPreviews[item.feeStructureId] && <>
+                      <span>{assignmentPreviews[item.feeStructureId].eligibleStudents} eligible students</span>
+                      <Button size="sm" disabled={busyAssignment === item.feeStructureId || assignmentPreviews[item.feeStructureId].eligibleStudents === 0}
+                        busy={busyAssignment === item.feeStructureId} onClick={() => void assignAll(item.feeStructureId)}>Assign and create invoices</Button>
+                    </>}
+                  </div>}
+                  {item.status !== "DRAFT" && item.status !== "LIVE" && <span>Read only</span>}
+                </td>
+              </tr>)}
+            </DataTable>
+          )}
+        </Panel>
+      )}
+
+      {tab === "policy" && setup && (
+        <Panel title="Fee policy" description="A policy sets the lowest and highest amount allowed for each fee head. If you are new to fees, create the standard policy and use its defaults.">
+          <div className="app-fee-toolbar">
             <SelectField id="fee-policy" label="Fee policy" required value={policyId} onChange={(e) => setPolicyId(e.target.value)}>
               <option value="">Choose a policy</option>
               {setup.feePolicies.map((p) => <option key={p.id} value={p.id}>{p.name} · v{p.versionNo}</option>)}
@@ -306,147 +388,167 @@ export default function FeeStructureManagementPage() {
               ? <Button type="button" busy={saving} onClick={() => void createStandardPolicy()}>Create the standard policy</Button>
               : <Button type="button" variant="secondary" onClick={() => setShowNewPolicy((v) => !v)}>Create a policy by name</Button>}
           </div>
-          {showNewPolicy && <div className="app-form-grid">
+          {showNewPolicy && <div className="app-fee-toolbar">
             <TextField id="new-policy-name" label="New policy name" value={policyName} onChange={(e) => setPolicyName(e.target.value)} />
             <TextField id="new-policy-note" label="Policy note (optional)" value={policyNote} onChange={(e) => setPolicyNote(e.target.value)} />
             <Button type="button" busy={saving} disabled={!policyName.trim()} onClick={() => void createPolicy()}>Create policy</Button>
           </div>}
           {selectedPolicy && <>
-            <div className="app-form-grid">
+            <div className="app-fee-toolbar">
               <TextField id="edit-policy-name" label="Policy name" value={editPolicyName} onChange={(e) => setEditPolicyName(e.target.value)} />
               <TextField id="edit-policy-note" label="Policy note" value={editPolicyNote} onChange={(e) => setEditPolicyNote(e.target.value)} />
             </div>
-            <h3>Fee head rules</h3>
-            {!policyRules.length && <p>This policy has no fee heads yet. Add a fee head above; it will be included in published policies.</p>}
-            {policyRules.length > 0 && <div className="app-table-wrap">
-              <table className="app-table">
-                <thead><tr><th>Fee head</th><th>Minimum amount</th><th>Maximum amount</th><th>Proration</th></tr></thead>
-                <tbody>{policyRules.map((rule, i) => <tr key={rule.feeHeadId}>
-                  <td>{rule.feeHeadName}</td>
-                  <td><TextField id={"policy-min-" + i} label="Minimum amount" type="number" value={String(rule.minAmount)}
-                    onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, minAmount: e.target.value } : item))} /></td>
-                  <td><TextField id={"policy-max-" + i} label="Maximum amount" type="number" value={String(rule.maxAmount)}
-                    onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, maxAmount: e.target.value } : item))} /></td>
-                  <td><SelectField id={"policy-proration-" + i} label="Proration" value={rule.prorationMode}
-                    onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, prorationMode: e.target.value } : item))}>
-                    <option value="FULL">Full</option><option value="PRO_RATA">Pro-rata</option>
-                  </SelectField></td>
-                </tr>)}</tbody>
-              </table>
+            <h3 className="app-fee-heading">Allowed amount for each fee head</h3>
+            {!policyRules.length && <p>This policy has no fee heads yet. Add a fee head when you create a structure; it will be included here.</p>}
+            {policyRules.length > 0 && <div className="app-fee-rows">
+              <div className="app-fee-row app-fee-row--rule app-fee-row--head" aria-hidden="true"><span>Fee head</span><span>Lowest amount (₹)</span><span>Highest amount (₹)</span><span>Proration</span></div>
+              {policyRules.map((rule, i) => <div key={rule.feeHeadId} className="app-fee-row app-fee-row--rule">
+                <strong>{rule.feeHeadName}</strong>
+                <TextField id={"policy-min-" + i} label="Minimum amount" type="number" value={String(rule.minAmount)}
+                  onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, minAmount: e.target.value } : item))} />
+                <TextField id={"policy-max-" + i} label="Maximum amount" type="number" value={String(rule.maxAmount)}
+                  onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, maxAmount: e.target.value } : item))} />
+                <SelectField id={"policy-proration-" + i} label="Proration" value={rule.prorationMode}
+                  onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, prorationMode: e.target.value } : item))}>
+                  <option value="FULL">Full</option><option value="PRO_RATA">Pro-rata</option>
+                </SelectField>
+              </div>)}
             </div>}
-            <Button type="button" variant="secondary" busy={saving} onClick={() => void savePolicy()}>Save policy changes</Button>
+            <div className="app-fee-actions"><Button type="button" busy={saving} onClick={() => void savePolicy()}>Save policy changes</Button></div>
           </>}
         </Panel>
+      )}
 
-        <Panel title="Prepare a fee structure" description="Choose the academic year and school class, or college programme and program year/semester. Installments are entered as rows.">
-          <form className="app-form-grid" onSubmit={createStructure}>
-            <SelectField id="fee-year" label="Academic year" required value={yearId} onChange={(e) => setYearId(e.target.value)}>
-              <option value="">Choose an academic year</option>
-              {setup.academicYears.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
-            </SelectField>
-            {isSchool ? <SelectField id="fee-class" label="Class" required value={classId} onChange={(e) => setClassId(e.target.value)}>
-              <option value="">Choose a class</option>{(setup.classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </SelectField> : <>
-              <SelectField id="fee-program" label="Programme" required value={programId} onChange={(e) => { setProgramId(e.target.value); setProgramYearId(""); setSemesterId(""); }}>
-                <option value="">Choose a programme</option>{(setup.programs || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </SelectField>
-              <SelectField id="fee-program-year" label="Program year (or choose a semester)" value={programYearId} onChange={(e) => { setProgramYearId(e.target.value); setSemesterId(""); }}>
-                <option value="">Choose a program year</option>{years.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </SelectField>
-              <SelectField id="fee-semester" label="Semester (alternative to program year)" value={semesterId} onChange={(e) => { setSemesterId(e.target.value); setProgramYearId(""); }}>
-                <option value="">Choose a semester</option>{semesters.map((p) => <option key={p.id} value={p.id}>{p.programYearName} · {p.name}</option>)}
-              </SelectField>
-            </>}
-            <TextField id="fee-effective-from" label="Effective from (optional)" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
-            <div className="app-form-grid">
-              <TextField id="new-fee-head" label="Create a fee head by name" value={headName} onChange={(e) => setHeadName(e.target.value)} placeholder="e.g. Laboratory" />
-              <Button type="button" variant="secondary" busy={saving} disabled={!headName.trim()} onClick={() => void createHead()}>Add fee head</Button>
-            </div>
-            <div className="app-table-wrap">
-              <table className="app-table"><thead><tr><th>Fee head</th><th>Amount (INR)</th><th>Action</th></tr></thead><tbody>
-                {lines.map((line, i) => <tr key={i}>
-                  <td><SelectField id={"fee-head-" + i} label="Fee head" value={line.feeHeadId} onChange={(e) => changeLine(i, "feeHeadId", e.target.value)}>
-                    <option value="">Choose a fee head</option>{setup.feeHeads.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-                  </SelectField></td>
-                  <td><TextField id={"fee-line-amount-" + i} label="Amount" type="number" value={line.amount} onChange={(e) => changeLine(i, "amount", e.target.value)} /></td>
-                  <td><Button type="button" size="sm" variant="secondary" disabled={lines.length === 1} onClick={() => setLines((old) => old.filter((_, n) => n !== i))}>Remove</Button></td>
-                </tr>)}
-              </tbody></table>
-              <Button type="button" variant="secondary" onClick={() => setLines((old) => [...old, { feeHeadId: "", amount: "" }])}>Add fee line</Button>
-            </div>
-            <div className="app-table-wrap">
-              <table className="app-table"><thead><tr><th>Installment number</th><th>Due date</th><th>Amount (INR)</th><th>Running total</th><th>Action</th></tr></thead><tbody>
-                {installments.map((item, i) => <tr key={i}>
-                  <td>{i + 1}</td>
-                  <td><TextField id={"installment-date-" + i} label="Due date" type="date" value={item.dueDate} onChange={(e) => changeInstallment(i, "dueDate", e.target.value)} /></td>
-                  <td><TextField id={"installment-amount-" + i} label="Amount" type="number" value={item.amount} onChange={(e) => changeInstallment(i, "amount", e.target.value)} /></td>
-                  <td>{money(installments.slice(0, i + 1).reduce((sum, row) => sum + (Number(row.amount) || 0), 0))}</td>
-                  <td><Button type="button" size="sm" variant="secondary" disabled={installments.length === 1} onClick={() => setInstallments((old) => old.filter((_, n) => n !== i))}>Remove</Button></td>
-                </tr>)}
-              </tbody></table>
-              <Button type="button" variant="secondary" onClick={() => setInstallments((old) => [...old, { dueDate: "", amount: "" }])}>Add installment</Button>
-            </div>
-            <div aria-live="polite" className="app-inline-actions">
-              <strong>Fee total: {money(feeTotal)}</strong><strong>Installment total: {money(installmentTotal)}</strong>
-              {!totalsMatch && <Notice tone="warning" inline>Installments must add up to the total.</Notice>}
-              {totalsMatch && <Badge tone="success">Totals match</Badge>}
-            </div>
-            <div className="app-inline-actions">
-              <Button type="button" variant="secondary" onClick={() => setPreview((v) => !v)}>Preview what a student in this {isSchool ? "class" : "programme"} pays</Button>
-              <Button type="submit" busy={saving} disabled={saving || !totalsMatch}>Save draft structure</Button>
-            </div>
-            {preview && <Notice tone="info">
-              A student in the selected {isSchool ? "class" : "programme"} pays {money(feeTotal)} across {installments.length} installments.
-              {installments.map((i, n) => " #" + (n + 1) + ": " + money(Number(i.amount) || 0) + " due " + (i.dueDate || "date to be set") + ";")}
-            </Notice>}
-          </form>
+      {tab === "handover" && tenantId && <FeeHandoverPanel tenantId={tenantId} />}
+
+      {tab === "reports" && (
+        <Panel title="Collection and dues reports" description="Collections are grouped by day, payment method and class or programme. Dues are ordered overdue first.">
+          <div className="app-fee-toolbar">
+            <TextField id="report-from" label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <TextField id="report-to" label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <div className="app-fee-actions"><Button type="button" busy={loading} onClick={() => void loadReports()}>Load reports</Button>
+              <Button type="button" variant="secondary" onClick={() => void exportCsv()}>Export CSV</Button></div>
+          </div>
+          <h3 className="app-fee-heading">Daily collections</h3>
+          {!report.length ? <p>No collections were recorded in this date range. Change the dates and load again.</p> : (
+            <DataTable pagination={false} headers={["Day", "Method", "Class / programme", "Collected"]}>
+              {report.map((r, i) => <tr key={i}><td>{String(r.day)}</td><td>{String(r.method)}</td><td>{String(r.classOrProgram || "—")}</td><td>{money(Number(r.amount))}</td></tr>)}
+            </DataTable>
+          )}
+          <h3 className="app-fee-heading">Dues (overdue first)</h3>
+          {!dues.length ? <p>No outstanding dues were returned for this institution.</p> : (
+            <DataTable pagination={false} headers={["Student", "Class / programme", "Installment", "Due date", "Outstanding", "Status"]}>
+              {dues.map((r, i) => <tr key={i}><td>{String(r.studentName)}</td><td>{String(r.classOrProgram || "—")}</td><td>{String(r.installmentNumber)}</td><td>{String(r.dueDate)}</td><td>{money(Number(r.outstandingAmount))}</td><td>{String(r.status)}</td></tr>)}
+            </DataTable>
+          )}
         </Panel>
-      </>}
+      )}
 
-      <Panel title="Existing fee structures" description="After submission, a structure is frozen. Changes require a new version and a new approval.">
-        {loading && <p role="status">Loading fee structures…</p>}
-        {!loading && !structures.length && <p>No fee structures yet. Create a draft above to get started.</p>}
-        {!loading && structures.length > 0 && <div className="app-table-wrap"><table className="app-table">
-          <thead><tr><th>Class / programme</th><th>Academic year</th><th>Policy</th><th>Version</th><th>Total</th><th>Status</th><th>Next step</th></tr></thead>
-          <tbody>{structures.map((item) => <tr key={item.feeStructureId}>
-            <td>{item.className || [item.programName, item.semesterName || item.programYearName].filter(Boolean).join(" · ") || "Academic scope"}</td>
-            <td>{item.academicYearName || "Academic year"}</td><td>{item.feePolicyName || "Fee policy"}</td>
-            <td>v{item.versionNo}</td><td>{money(item.totalAmount)}</td>
-            <td><Badge tone={item.status === "LIVE" ? "success" : item.status === "REJECTED" ? "danger" : "neutral"}>{item.status}</Badge></td>
-            <td>
-              {item.status === "DRAFT" && <Button size="sm" disabled={saving} onClick={() => void submit(item.feeStructureId)}>Submit</Button>}
-              {item.status === "LIVE" && <>
-                <Button size="sm" variant="secondary" busy={busyAssignment === item.feeStructureId} onClick={() => void previewAssignment(item.feeStructureId)}>Preview students</Button>
-                {assignmentPreviews[item.feeStructureId] && <>
-                  <p>{assignmentPreviews[item.feeStructureId].eligibleStudents} eligible students</p>
-                  <Button size="sm" disabled={busyAssignment === item.feeStructureId || assignmentPreviews[item.feeStructureId].eligibleStudents === 0}
-                    busy={busyAssignment === item.feeStructureId} onClick={() => void assignAll(item.feeStructureId)}>Assign and create invoices</Button>
+      {setup && (
+        <Modal isOpen={creating} onClose={() => setCreating(false)} size="xl" title="New fee structure"
+          description="Four short steps. Nothing is final: it stays a draft until a second person approves it.">
+          <form className="app-form" onSubmit={createStructure} noValidate>
+            <section className="app-fee-step" aria-labelledby="fee-step-1">
+              <h3 id="fee-step-1" className="app-fee-heading">1. Who is this for?</h3>
+              <div className="app-form-grid">
+                <SelectField id="fee-year" label="Academic year" required value={yearId} onChange={(e) => setYearId(e.target.value)}>
+                  <option value="">Choose an academic year</option>
+                  {setup.academicYears.map((y) => <option key={y.id} value={y.id}>{y.name}</option>)}
+                </SelectField>
+                {isSchool ? <SelectField id="fee-class" label="Class" required value={classId} onChange={(e) => setClassId(e.target.value)}>
+                  <option value="">Choose a class</option>{(setup.classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </SelectField> : <>
+                  <SelectField id="fee-program" label="Programme" required value={programId} onChange={(e) => { setProgramId(e.target.value); setProgramYearId(""); setSemesterId(""); }}>
+                    <option value="">Choose a programme</option>{(setup.programs || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </SelectField>
+                  <SelectField id="fee-program-year" label="Program year (or choose a semester)" value={programYearId} onChange={(e) => { setProgramYearId(e.target.value); setSemesterId(""); }}>
+                    <option value="">Choose a program year</option>{years.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </SelectField>
+                  <SelectField id="fee-semester" label="Semester (alternative to program year)" value={semesterId} onChange={(e) => { setSemesterId(e.target.value); setProgramYearId(""); }}>
+                    <option value="">Choose a semester</option>{semesters.map((p) => <option key={p.id} value={p.id}>{p.programYearName} · {p.name}</option>)}
+                  </SelectField>
                 </>}
-              </>}
-              {item.status !== "DRAFT" && item.status !== "LIVE" && <span>Read only</span>}
-            </td>
-          </tr>)}</tbody>
-        </table></div>}
-      </Panel>
+                <SelectField id="fee-structure-policy" label="Fee policy" required value={policyId} onChange={(e) => setPolicyId(e.target.value)}
+                  hint="Sets the lowest and highest amount for each fee head.">
+                  <option value="">Choose a policy</option>
+                  {setup.feePolicies.map((p) => <option key={p.id} value={p.id}>{p.name} · v{p.versionNo}</option>)}
+                </SelectField>
+                <TextField id="fee-effective-from" label="Effective from (optional)" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+              </div>
+            </section>
 
-      <Panel title="Collection and dues reports" description="Collections are grouped by day, payment method and class or programme. Dues are ordered overdue first.">
-        <div className="app-form-grid">
-          <TextField id="report-from" label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          <TextField id="report-to" label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-          <div className="app-inline-actions"><Button type="button" busy={loading} onClick={() => void loadReports()}>Load reports</Button>
-            <Button type="button" variant="secondary" onClick={() => void exportCsv()}>Export CSV</Button></div>
-        </div>
-        <h3>Daily collections</h3>
-        {!report.length ? <p>No collections were recorded in this date range. Change the dates and refresh; contact your finance administrator if expected payments are missing.</p> : <div className="app-table-wrap"><table className="app-table">
-          <thead><tr><th>Day</th><th>Method</th><th>Class / programme</th><th>Collected</th></tr></thead>
-          <tbody>{report.map((r, i) => <tr key={i}><td>{String(r.day)}</td><td>{String(r.method)}</td><td>{String(r.classOrProgram || "—")}</td><td>{money(Number(r.amount))}</td></tr>)}</tbody>
-        </table></div>}
-        <h3>Dues (overdue first)</h3>
-        {!dues.length ? <p>No outstanding dues were returned for this institution.</p> : <div className="app-table-wrap"><table className="app-table">
-          <thead><tr><th>Student</th><th>Class / programme</th><th>Installment</th><th>Due date</th><th>Outstanding</th><th>Status</th></tr></thead>
-          <tbody>{dues.map((r, i) => <tr key={i}><td>{String(r.studentName)}</td><td>{String(r.classOrProgram || "—")}</td><td>{String(r.installmentNumber)}</td><td>{String(r.dueDate)}</td><td>{money(Number(r.outstandingAmount))}</td><td>{String(r.status)}</td></tr>)}</tbody>
-        </table></div>}
-      </Panel>
+            <section className="app-fee-step" aria-labelledby="fee-step-2">
+              <h3 id="fee-step-2" className="app-fee-heading">2. What do they pay?</h3>
+              <div className="app-fee-rows">
+                <div className="app-fee-row app-fee-row--line app-fee-row--head" aria-hidden="true"><span>Fee head</span><span>Amount (₹)</span><span /></div>
+                {lines.map((line, i) => {
+                  const range = rangeOf(line.feeHeadId);
+                  const wrong = outOfRange(line);
+                  return (
+                    <div key={i} className="app-fee-row app-fee-row--line">
+                      <SelectField id={"fee-head-" + i} label="Fee head" value={line.feeHeadId} onChange={(e) => changeLine(i, "feeHeadId", e.target.value)}>
+                        <option value="">Choose a fee head</option>{setup.feeHeads.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                      </SelectField>
+                      <TextField id={"fee-line-amount-" + i} label="Amount" type="number" value={line.amount} min="0"
+                        error={badLine(line.amount) ? AMOUNT_ERROR : wrong ? `Outside the policy range: ${rangeText(wrong)}` : undefined}
+                        hint={range && !wrong ? `Allowed: ${rangeText(range)}` : undefined}
+                        onChange={(e) => changeLine(i, "amount", e.target.value)} />
+                      <Button type="button" size="sm" variant="secondary" disabled={lines.length === 1} onClick={() => setLines((old) => old.filter((_, n) => n !== i))}>Remove</Button>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="app-fee-actions">
+                <Button type="button" variant="secondary" onClick={() => setLines((old) => [...old, { feeHeadId: "", amount: "" }])}>Add fee line</Button>
+              </div>
+              <details className="app-more-fields">
+                <summary>The fee head I need is not in the list</summary>
+                <div className="app-fee-toolbar">
+                  <TextField id="new-fee-head" label="Create a fee head by name" value={headName} onChange={(e) => setHeadName(e.target.value)} placeholder="e.g. Laboratory" />
+                  <Button type="button" variant="secondary" busy={saving} disabled={!headName.trim()} onClick={() => void createHead()}>Add fee head</Button>
+                </div>
+              </details>
+            </section>
+
+            <section className="app-fee-step" aria-labelledby="fee-step-3">
+              <h3 id="fee-step-3" className="app-fee-heading">3. When do they pay?</h3>
+              <div className="app-fee-rows">
+                <div className="app-fee-row app-fee-row--installment app-fee-row--head" aria-hidden="true"><span>No.</span><span>Due date</span><span>Amount (₹)</span><span>Paid so far</span><span /></div>
+                {installments.map((item, i) => <div key={i} className="app-fee-row app-fee-row--installment">
+                  <span className="app-fee-no">{i + 1}</span>
+                  <TextField id={"installment-date-" + i} label="Due date" type="date" value={item.dueDate} onChange={(e) => changeInstallment(i, "dueDate", e.target.value)} />
+                  <TextField id={"installment-amount-" + i} label="Amount" type="number" value={item.amount} min="0" error={badInstallment(item.amount) ? AMOUNT_ERROR : undefined} onChange={(e) => changeInstallment(i, "amount", e.target.value)} />
+                  <span className="app-fee-running">{money(installments.slice(0, i + 1).reduce((sum, row) => sum + (Number(row.amount) || 0), 0))}</span>
+                  <Button type="button" size="sm" variant="secondary" disabled={installments.length === 1} onClick={() => setInstallments((old) => old.filter((_, n) => n !== i))}>Remove</Button>
+                </div>)}
+              </div>
+              <div className="app-fee-actions">
+                <Button type="button" variant="secondary" onClick={() => setInstallments((old) => [...old, { dueDate: "", amount: "" }])}>Add installment</Button>
+                {!totalsMatch && feeTotal > 0 && <Button type="button" variant="tertiary" onClick={matchTotal}>Make the last installment match the total</Button>}
+              </div>
+            </section>
+
+            <section className="app-fee-step" aria-labelledby="fee-step-4" aria-live="polite">
+              <h3 id="fee-step-4" className="app-fee-heading">4. Check and save</h3>
+              <div className="app-fee-summary">
+                <span>Fee total <strong>{money(feeTotal)}</strong></span>
+                <span>Installment total <strong>{money(installmentTotal)}</strong></span>
+                {totalsMatch ? <Badge tone="success">Totals match</Badge> : !hasBadAmount && <Notice tone="warning" inline>Installments must add up to the total.</Notice>}
+                {hasRangeProblem && <Notice tone="danger" inline>Some amounts are outside the policy range. Change them, or change the range on the Fee policy tab.</Notice>}
+              </div>
+              {preview && <Notice tone="info">
+                A student in the selected {isSchool ? "class" : "programme"} pays {money(feeTotal)} across {installments.length} installments.
+                {installments.map((i, n) => " #" + (n + 1) + ": " + money(Number(i.amount) || 0) + " due " + (i.dueDate || "date to be set") + ";")}
+              </Notice>}
+            </section>
+            <footer className="app-modal__footer">
+              <Button type="button" variant="secondary" onClick={() => setCreating(false)}>Cancel</Button>
+              <Button type="button" variant="secondary" onClick={() => setPreview((v) => !v)}>Preview what a student in this {isSchool ? "class" : "programme"} pays</Button>
+              <Button type="submit" busy={saving} disabled={saving || !totalsMatch || hasRangeProblem}>Save draft structure</Button>
+            </footer>
+          </form>
+        </Modal>
+      )}
     </main>
   );
 }
