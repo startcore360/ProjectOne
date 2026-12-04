@@ -3017,3 +3017,53 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. Two additional Medium findings recorded (FE-UX-050 and FE-UX-051). RP-05 and RP-08 remain requirements coverage gaps pending API/route trace. No application code changed. No tests run in this pass.  
 **Next review slice:** Trace tenant Data Protection/audit routes and then continue academic-year, promotion, attendance and staff workflow comparisons.
+
+
+## Section 67 — Design-system foundation and shared component batch DS-01
+
+**Scope:** 15 files fetched from and reviewed against `sprint-3-development`, including the complete 423-line token stylesheet and 14 shared React components. No application code was changed and no tests were run.
+
+### Files reviewed in full
+- `app/src/design-system/tokens.css` (423 lines)
+- `app/src/design-system/components/Badge.tsx` (27)
+- `Button.tsx` (60)
+- `CheckboxField.tsx` (39)
+- `DateField.tsx` (9)
+- `DateTimeField.tsx` (8)
+- `EmptyState.tsx` (25)
+- `ErrorState.tsx` (27)
+- `Kicker.tsx` (7)
+- `LinkButton.tsx` (13)
+- `PageHeader.tsx` (29)
+- `Panel.tsx` (26)
+- `PasswordField.tsx` (34)
+- `PermissionDeniedState.tsx` (35)
+- `Spinner.tsx` (18)
+
+### Verified observations
+1. The token stylesheet defines primitive and semantic colour tiers, typography, spacing, radius, control dimensions, elevation, z-index and motion tokens. It also contains legacy/EDS compatibility aliases. Some semantic alias names (including `--color-border` and `--color-text-secondary`) are declared more than once; the later declarations currently resolve to the same semantic targets, so this is redundant cascade ownership rather than a proven visual defect. Cross-file usage must be checked before assigning a finding.
+2. Dark values are implemented both in an OS-preference media query and in an explicit `[data-theme="dark"]` block. The source comment says the dark semantic mapping was proposed in the master specification; the live app theme provider and rendered states must be checked before treating activation as intended or unintended.
+3. `Button` centralizes five explicit variants and three sizes, uses literal class mappings for Tailwind compatibility, and disables itself while busy. `Badge` provides five semantic tones. These are existing shared primitives and should be evaluated as candidate standards, not presumed complete standards.
+4. `DateField` and `DateTimeField` delegate to `TextField`, providing a single field implementation for those input types. `CheckboxField` associates a supplied ID with its label and composes helper text into `aria-describedby`.
+5. `PageHeader` provides a common title/description/actions structure. `EmptyState` and `PermissionDeniedState` share the EDS empty-state class family but represent different semantics; permission denial uses a polite status announcement.
+6. `ErrorState` uses `role="alert"`, but its optional action spacing is applied through an inline style rather than a token-backed class. This is a consistency candidate; inspect the stylesheet and usage before deciding whether it merits an issue.
+7. `Panel` uses the `app-panel` class family rather than the `eds-panel` naming convention used by several other shared components. Determine whether it is an intentional legacy surface or a parallel implementation by inspecting CSS and consumers.
+8. `PasswordField` contains its own show/hide state and derives required-label wording by checking whether the label string contains an asterisk. Review consumer conventions and the alternative text-field pattern before recommending standardization.
+9. `Spinner` uses a status role and visible loading label; `Kicker` and `LinkButton` are narrow presentation primitives with explicit responsibilities.
+
+### Findings
+- No new issue ID assigned in this batch. The token aliases, inline spacing, and legacy panel naming are retained as cross-file consistency candidates pending inspection of `components.css`, theme wiring and consumers. This avoids promoting isolated observations into unsupported defects.
+
+### Progress
+- [x] Complete token stylesheet reviewed.
+- [x] Shared component batch DS-01 reviewed.
+- [ ] Complete `components.css` review.
+- [ ] Review all remaining design-system components, component tests and utilities.
+- [ ] Compare actual consumers across platform, auth, landing, tenant, staff, student, guardian and shared UI modules.
+- [ ] Continue full-app tracker in the required sequence.
+
+**Last file finished:** `app/src/design-system/components/Spinner.tsx`  
+**Next file:** `app/src/design-system/components.css`  
+**Tracker:** 15 of 746 files marked Read fully (2.01%).  
+**Tests:** None run.  
+**Application code changes:** None.
