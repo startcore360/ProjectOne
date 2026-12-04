@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **29 / 746** (3.89%); includes six additional design-system files in batch DS-05.
+- Fully read: **35 / 746** (4.69%); includes six additional design-system files in batch DS-06.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
-- Last file finished: `app/src/design-system/components/Modal.tsx`.
-- Next file in the prioritized design-system sequence: `app/src/design-system/components/Notice.tsx`.
+- Last file finished: `app/src/design-system/components/SampleNote.tsx`.
+- Next file in the prioritized design-system sequence: `app/src/design-system/components/SearchBox.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -25,6 +25,7 @@
 | DS-03 | 3 | ActionMenu test/component and AppLoader reviewed; FE-A11Y-004 recorded. |
 | DS-04 | 4 | ConfirmDialog and DataTable tests/components reviewed; existing FE-A11Y-003 cross-referenced. |
 | DS-05 | 6 | DateField test, JsonDocumentBuilder, MetricCard test/component and Modal test/component reviewed; no new confirmed finding. |
+| DS-06 | 6 | Notice, Pagination, PhoneField test/component, ReasonDialog and SampleNote reviewed; no new confirmed finding. |
 
 ## File inventory
 
@@ -231,16 +232,16 @@
 | `app/src/design-system/components/MetricCard.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Modal.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
 | `app/src/design-system/components/Modal.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/components/Notice.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Notice.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/PageHeader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/components/Pagination.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Pagination.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Panel.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/PasswordField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/PermissionDeniedState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/components/PhoneField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/PhoneField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/ReasonDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/SampleNote.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/PhoneField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/PhoneField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/ReasonDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/SampleNote.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/SearchBox.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/SelectField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/ShareMenu.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
