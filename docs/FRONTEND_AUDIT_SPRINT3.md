@@ -2171,17 +2171,17 @@ The count is provisional. Findings require confirmation against tests, backend c
 - The Action List explicitly limits `ATTENDANCE_MARK` to Professor, Associate Professor, Assistant Professor, Head of Department, Class Teacher and Subject Teacher within assigned subject/class/section or substitute scope; Admins, Principals and HOD-as-approver must never mark for others.
 - The V4.0 security report states that database tests and design validation do not establish application production readiness; application authorization, browser E2E, penetration, load, restore and UAT evidence are not established by the deliverable itself.
 
-### FE-SEC-015 — Platform Reports screen fetches cross-domain billing and support datasets for every report-authorized role
+### FE-SEC-015 — Platform Reports screen requests billing and support datasets regardless of the active report area
 
-- **Severity:** Medium (potential cross-area platform data exposure / authorization-boundary violation)
-- **Status:** Open; backend enforcement not yet verified
+- **Severity:** Low (unnecessary denied requests / confusing partial-data state)
+- **Status:** UI overfetch confirmed; sampled backend list endpoints enforce their respective action codes
 - **File:** `app/src/features/platform/components/reports/ReportsView.tsx`
 - **Evidence:**
   - `loadReport(code)` invokes `getReport(code)`, `getTenants(0,100)`, `listInvoices()` and `listSupportTickets()` together in `Promise.allSettled`, regardless of the selected report code or current platform role.
   - All report tabs are rendered from the same component; the current UI does not filter report codes or the supporting datasets by the role's area.
   - The V4.0 Action Register / Traceability source defines `PLATFORM_REPORTS_VIEW` for Billing Manager and Support Manager only within their own area: Billing Manager receives revenue/collections/outstanding; Support Manager receives ticket volume/resolution time. It explicitly says platform-level data only and never tenant data.
   - The V4.0 Baseline Templates grant Support Manager `SUPPORT_TICKET_MANAGE`, `SUPPORT_ACCESS_USE` and `PLATFORM_REPORTS_VIEW`, but no billing action; Billing Manager receives invoice/report actions but no support-management action.
-- **Impact:** A Support Manager opening Reports causes a billing invoice-list request even though billing is outside that role's report area; a Billing Manager similarly causes a support-ticket-list request. The page also exposes report tabs that are not relevant to the current role. If the corresponding endpoints do not independently enforce the relevant action, this can expose cross-area operational/financial data. Even with correct server denial, the frontend issues unnecessary unauthorized requests and displays misleading partial-data errors.
+- **Impact:** A Support Manager opening Reports causes a billing invoice-list request even though billing is outside that role's report area; a Billing Manager similarly causes a support-ticket-list request. The sampled backend endpoints independently enforce `INVOICE_MANAGE` and `SUPPORT_TICKET_MANAGE`, so no cross-area data disclosure was established in this review. The frontend still issues avoidable 403 requests and can display misleading partial-data errors; report tabs are not filtered to the role's own area.
 - **Recommended remediation:** Derive allowed report codes and supporting datasets from the active platform role/action set. Load only the report and datasets for that role's permitted area. Keep `PLATFORM_REPORTS_VIEW` server-enforced at report-code and dataset level; never infer data access from the fact that the user can open the Reports route.
 - **Verification required:** Integration tests for Product Owner, Platform Admin, Billing Manager and Support Manager. Assert each role can request only its permitted report codes and supporting datasets; assert forbidden endpoints return 403 and no sensitive response body is delivered.
 
@@ -2196,10 +2196,10 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
-### FE-SEC-016 — Tenant directory/detail route is granted by Support Ticket Manage despite the V4.0 ticket-bound data-access restriction
+### FE-SEC-016 — Tenant directory route is granted by Support Ticket Manage despite the narrower V4.0 action mapping
 
-- **Severity:** Medium (potential platform-to-tenant data boundary violation; backend enforcement unverified)
-- **Status:** Confirmed action-scope mismatch in the backend list endpoint; detail sub-endpoints still require separate verification
+- **Severity:** Low (platform role-scope discrepancy; returned list fields are limited)
+- **Status:** Frontend and backend action-scope mismatch confirmed; no first-admin PII in the list response
 - **Files:** `app/src/features/platform/platformAccess.ts`, `app/src/routes/Routes.tsx`, `app/src/features/platform/components/tenants/TenantsView.tsx`, `app/src/features/platform/api/platformTenantService.ts`
 - **Evidence:**
   - `PLATFORM_PAGE_ACTIONS.tenants` includes `SUPPORT_TICKET_MANAGE` as an alternative to tenant lifecycle actions and `INVOICE_MANAGE`.
@@ -2208,7 +2208,7 @@ The count is provisional. Findings require confirmation against tests, backend c
   - `TenantDetailBody` also attempts to load first-admin, provisioning, setup and usage information for a selected tenant; several of those endpoints require separate tenant-management actions. The tenant list response itself maps first-admin contact fields to null in `TenantManagementService.listTenants`, so this finding does not claim those fields are returned by the list endpoint.
   - The backend `PlatformTenantController.listTenants` explicitly authorizes `SUPPORT_TICKET_MANAGE` alongside tenant lifecycle actions and `INVOICE_MANAGE`. The service then returns the paginated tenant directory (tenant name/type, plan, state, isolation mode, subdomain, region, limits and timestamps) without a ticket ID/grant check.
   - The V4.0 Action Register says `SUPPORT_ACCESS_USE` is the only way platform staff may view tenant data: Support Manager, granted ticket only, read-only, 24 hours, every view logged. The Support Manager baseline template has `SUPPORT_TICKET_MANAGE` and `SUPPORT_ACCESS_USE`, but no tenant lifecycle or tenant-oversight action. The V4.0 action trace maps `GET /v1/platform/tenants` to tenant create/settings/activate/suspend and invoice actions, not `SUPPORT_TICKET_MANAGE`.
-- **Impact:** This is confirmed at the backend list endpoint: a Support Manager with `SUPPORT_TICKET_MANAGE` can retrieve the full tenant directory without a ticket-bound support grant. The response contains tenant operational metadata (not first-admin contact details in the current list mapper). That conflicts with the V4.0 action register's ticket-only support data-access boundary and allows cross-tenant directory visibility outside the audited support-session workflow.
+- **Impact:** A Support Manager with `SUPPORT_TICKET_MANAGE` can retrieve the tenant directory without a ticket-bound support grant. The current list mapper returns tenant operational metadata and explicitly nulls first-admin contact fields; no first-admin PII disclosure was established. The route/action mapping nevertheless exceeds the V4.0 trace's listed actors for `GET /v1/platform/tenants`, and needs an explicit product decision or a narrower API response/scope.
 - **Recommended remediation:** Remove `SUPPORT_TICKET_MANAGE` as a tenant-directory route grant. If support needs tenant lookup, provide a minimal ticket-linked lookup that returns only the tenant identifier/name needed to bind the ticket and does not expose admin contact, setup, usage or tenant records outside the granted session. Keep all tenant data endpoints independently action-gated and audited.
 - **Verification required:** Platform-role integration tests for Support Manager, Billing Manager, Platform Admin and Product Owner. Confirm Support Manager cannot list tenant contacts or open tenant details without an active ticket-bound support grant; verify every tenant-data view is logged and expires/withdraws with the grant.
 
@@ -2232,5 +2232,5 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 33 provisional findings (two High, twenty-one Medium, ten Low). No application code changed.  
+**Current audit state:** Ongoing; 33 provisional findings (two High, nineteen Medium, twelve Low). No application code changed.  
 **Next review slice:** Continue systematic action-to-route reconciliation across all 127 routes and complete remaining platform/campus modules.
