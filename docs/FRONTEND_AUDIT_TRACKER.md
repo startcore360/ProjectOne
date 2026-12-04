@@ -11,9 +11,9 @@
 
 - Total tracked files: **746**.
 - Fully read: **555 / 746** (74.40%), reconciled from unique file-inventory statuses; includes self-profile APIs, role permissions, profile editing, photo upload/cache, device summary, security/backup codes and profile routing.
-- Findings logged: **150** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001, FE-STATE-023, FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002, FE-STATE-024, FE-CSS-001, FE-UX-006, FE-LANDING-001, FE-SECURITY-004, FE-PERF-009, FE-LIVE-001, FE-PERF-010, FE-SECURITY-005, FE-PAYROLL-001, FE-PAYROLL-002, FE-PAYROLL-003, FE-PAYROLL-004, FE-PAYROLL-005, FE-PAYROLL-006, FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003, FE-BILLING-004, FE-PLATFORM-006, FE-PLATFORM-007, FE-PLATFORM-008, FE-PLATFORM-009, FE-PLATFORM-011, FE-PLATFORM-013, FE-PLATFORM-014, FE-PLATFORM-015, FE-PLATFORM-016, FE-PLATFORM-017, FE-BILLING-005, FE-BILLING-006, FE-BILLING-007, FE-PLATFORM-018, FE-PLATFORM-019, FE-SECURITY-006, FE-PLATFORM-020, FE-SECURITY-007, FE-SECURITY-008, FE-SECURITY-009 and FE-SECURITY-010, FE-PLATFORM-021, FE-PLATFORM-022, FE-PLATFORM-023, FE-PLATFORM-024, FE-PLATFORM-025, FE-PLATFORM-026, FE-PLATFORM-027, FE-PLATFORM-028, FE-PLATFORM-030 and FE-PLATFORM-031 and FE-SECURITY-011, FE-SECURITY-012, FE-SECURITY-013 and FE-PROFILE-001, FE-REPORT-001, FE-SELF-001, FE-SELF-002, FE-CHECKIN-001, FE-CHECKIN-002 and FE-CHECKIN-003, FE-STAFF-001 and FE-STAFF-002, FE-STUDENT-001 through FE-STUDENT-006, FE-SUPPORT-003, FE-USERMGMT-001 through FE-USERMGMT-004); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/user-management/components/users/StudentFamilyImportModal.test.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx`.
+- Findings logged: **153** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001, FE-STATE-023, FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002, FE-STATE-024, FE-CSS-001, FE-UX-006, FE-LANDING-001, FE-SECURITY-004, FE-PERF-009, FE-LIVE-001, FE-PERF-010, FE-SECURITY-005, FE-PAYROLL-001, FE-PAYROLL-002, FE-PAYROLL-003, FE-PAYROLL-004, FE-PAYROLL-005, FE-PAYROLL-006, FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003, FE-BILLING-004, FE-PLATFORM-006, FE-PLATFORM-007, FE-PLATFORM-008, FE-PLATFORM-009, FE-PLATFORM-011, FE-PLATFORM-013, FE-PLATFORM-014, FE-PLATFORM-015, FE-PLATFORM-016, FE-PLATFORM-017, FE-BILLING-005, FE-BILLING-006, FE-BILLING-007, FE-PLATFORM-018, FE-PLATFORM-019, FE-SECURITY-006, FE-PLATFORM-020, FE-SECURITY-007, FE-SECURITY-008, FE-SECURITY-009 and FE-SECURITY-010, FE-PLATFORM-021, FE-PLATFORM-022, FE-PLATFORM-023, FE-PLATFORM-024, FE-PLATFORM-025, FE-PLATFORM-026, FE-PLATFORM-027, FE-PLATFORM-028, FE-PLATFORM-030 and FE-PLATFORM-031 and FE-SECURITY-011, FE-SECURITY-012, FE-SECURITY-013 and FE-PROFILE-001, FE-REPORT-001, FE-SELF-001, FE-SELF-002, FE-CHECKIN-001, FE-CHECKIN-002 and FE-CHECKIN-003, FE-STAFF-001 and FE-STAFF-002, FE-STUDENT-001 through FE-STUDENT-006, FE-SUPPORT-003, FE-USERMGMT-001 through FE-USERMGMT-006, FE-LAYOUT-001); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/lib/trimInputs.test.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/lib/trimInputs.ts`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -47,6 +47,7 @@
 | STUDENT-01 | 12 | Student API, directory/detail pages, add/import/guardian workflows, academic/fees/overview tabs, picker and adjacent tests reviewed line by line; six findings logged for stale student/context state, import context, and non-atomic guardian preference creation; report-only. |
 | SUPPORT-02 | 5 | Support-session banner, hook, dashboard, key constants and banner tests reviewed line by line; one finding logged for missing/invalid expiry metadata leaving the client in support mode; report-only. |
 | USERMGMT-01 | 25 | User-management API services, guardian/child scope controls, student onboarding/detail panels, bulk upload and account-creation/credential dialogs plus adjacent tests reviewed line by line; four findings logged for stale context, asynchronous option races and confidential credential handling; report-only. |
+| LAYOUT-01 | 25 | Remaining user-management import/limit/page components, shared hooks, app shell, navigation search/configuration, tenant-host and theme utilities reviewed line by line; three findings logged for import lifecycle, stale user-list requests and user-specific pinned navigation state; report-only. |
 
 ## File inventory
 
@@ -697,7 +698,7 @@
 | `app/src/features/user-management/components/details/StudentOnboardingSection.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
 | `app/src/features/user-management/components/details/StudentSensitiveDetailsPanel.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
 | `app/src/features/user-management/components/details/StudentStatusPanel.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
-| `app/src/features/user-management/components/index.ts` | Feature implementation: user-management | features/user-management | UI | Not started | — |
+| `app/src/features/user-management/components/index.ts` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
 | `app/src/features/user-management/components/users/BulkUploadModal.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
 | `app/src/features/user-management/components/users/CreateStudentModal.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Read fully | — |
 | `app/src/features/user-management/components/users/CreateStudentModal.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
@@ -708,30 +709,30 @@
 | `app/src/features/user-management/components/users/CreateUserModal.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
 | `app/src/features/user-management/components/users/CreatedCredentialsModal.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
 | `app/src/features/user-management/components/users/StudentFamilyImportModal.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Read fully | — |
-| `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
-| `app/src/features/user-management/components/users/UserLimitBanner.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
-| `app/src/features/user-management/components/users/UserLimitBanner.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
-| `app/src/features/user-management/pages/UserManagementPages.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Not started | — |
-| `app/src/features/user-management/pages/UserManagementPages.tsx` | Feature implementation: user-management | features/user-management | UI | Not started | — |
-| `app/src/hooks/index.ts` | Shared/custom React hook | hooks/index.ts | logic | Not started | — |
-| `app/src/hooks/useClickOutside.ts` | Shared/custom React hook | hooks/useClickOutside.ts | logic | Not started | — |
-| `app/src/hooks/useDebounce.ts` | Shared/custom React hook | hooks/useDebounce.ts | logic | Not started | — |
-| `app/src/hooks/useDocumentTitle.ts` | Shared/custom React hook | hooks/useDocumentTitle.ts | logic | Not started | — |
-| `app/src/hooks/useFormErrors.ts` | Shared/custom React hook | hooks/useFormErrors.ts | logic | Not started | — |
-| `app/src/hooks/useUrlFilters.ts` | Shared/custom React hook | hooks/useUrlFilters.ts | logic | Not started | — |
-| `app/src/index.css` | Application styling | index.css | style | Not started | — |
-| `app/src/layout/AppLayout.test.tsx` | Automated tests for adjacent feature/component | layout/AppLayout.test.tsx | util | Not started | — |
-| `app/src/layout/AppLayout.tsx` | Application source/support file; exact responsibility to be established during full read | layout/AppLayout.tsx | UI | Not started | — |
-| `app/src/layout/AuthLayout.tsx` | Application source/support file; exact responsibility to be established during full read | layout/AuthLayout.tsx | UI | Not started | — |
-| `app/src/layout/NavSearch.tsx` | Application source/support file; exact responsibility to be established during full read | layout/NavSearch.tsx | UI | Not started | — |
-| `app/src/layout/navFeatures.ts` | Application source/support file; exact responsibility to be established during full read | layout/navFeatures.ts | logic | Not started | — |
-| `app/src/layout/navSearch.test.tsx` | Automated tests for adjacent feature/component | layout/navSearch.test.tsx | util | Not started | — |
-| `app/src/layout/navigationConfig.ts` | Routing and navigation | layout/navigationConfig.ts | logic | Not started | — |
-| `app/src/layout/usePinnedNav.ts` | Application source/support file; exact responsibility to be established during full read | layout/usePinnedNav.ts | logic | Not started | — |
-| `app/src/lib/tenantHost.test.ts` | Automated tests for adjacent feature/component | lib/tenantHost.test.ts | util | Not started | — |
-| `app/src/lib/tenantHost.ts` | Application source/support file; exact responsibility to be established during full read | lib/tenantHost.ts | logic | Not started | — |
-| `app/src/lib/theme.ts` | Application source/support file; exact responsibility to be established during full read | lib/theme.ts | logic | Not started | — |
-| `app/src/lib/trimInputs.test.tsx` | Automated tests for adjacent feature/component | lib/trimInputs.test.tsx | util | Not started | — |
+| `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
+| `app/src/features/user-management/components/users/UserLimitBanner.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Read fully | — |
+| `app/src/features/user-management/components/users/UserLimitBanner.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
+| `app/src/features/user-management/pages/UserManagementPages.test.tsx` | Automated tests for adjacent feature/component | features/user-management | util | Read fully | — |
+| `app/src/features/user-management/pages/UserManagementPages.tsx` | Feature implementation: user-management | features/user-management | UI | Read fully | — |
+| `app/src/hooks/index.ts` | Shared/custom React hook | hooks/index.ts | logic | Read fully | — |
+| `app/src/hooks/useClickOutside.ts` | Shared/custom React hook | hooks/useClickOutside.ts | logic | Read fully | — |
+| `app/src/hooks/useDebounce.ts` | Shared/custom React hook | hooks/useDebounce.ts | logic | Read fully | — |
+| `app/src/hooks/useDocumentTitle.ts` | Shared/custom React hook | hooks/useDocumentTitle.ts | logic | Read fully | — |
+| `app/src/hooks/useFormErrors.ts` | Shared/custom React hook | hooks/useFormErrors.ts | logic | Read fully | — |
+| `app/src/hooks/useUrlFilters.ts` | Shared/custom React hook | hooks/useUrlFilters.ts | logic | Read fully | — |
+| `app/src/index.css` | Application styling | index.css | style | Read fully | — |
+| `app/src/layout/AppLayout.test.tsx` | Automated tests for adjacent feature/component | layout/AppLayout.test.tsx | util | Read fully | — |
+| `app/src/layout/AppLayout.tsx` | Application source/support file; exact responsibility to be established during full read | layout/AppLayout.tsx | UI | Read fully | — |
+| `app/src/layout/AuthLayout.tsx` | Application source/support file; exact responsibility to be established during full read | layout/AuthLayout.tsx | UI | Read fully | — |
+| `app/src/layout/NavSearch.tsx` | Application source/support file; exact responsibility to be established during full read | layout/NavSearch.tsx | UI | Read fully | — |
+| `app/src/layout/navFeatures.ts` | Application source/support file; exact responsibility to be established during full read | layout/navFeatures.ts | logic | Read fully | — |
+| `app/src/layout/navSearch.test.tsx` | Automated tests for adjacent feature/component | layout/navSearch.test.tsx | util | Read fully | — |
+| `app/src/layout/navigationConfig.ts` | Routing and navigation | layout/navigationConfig.ts | logic | Read fully | — |
+| `app/src/layout/usePinnedNav.ts` | Application source/support file; exact responsibility to be established during full read | layout/usePinnedNav.ts | logic | Read fully | — |
+| `app/src/lib/tenantHost.test.ts` | Automated tests for adjacent feature/component | lib/tenantHost.test.ts | util | Read fully | — |
+| `app/src/lib/tenantHost.ts` | Application source/support file; exact responsibility to be established during full read | lib/tenantHost.ts | logic | Read fully | — |
+| `app/src/lib/theme.ts` | Application source/support file; exact responsibility to be established during full read | lib/theme.ts | logic | Read fully | — |
+| `app/src/lib/trimInputs.test.tsx` | Automated tests for adjacent feature/component | lib/trimInputs.test.tsx | util | Read fully | — |
 | `app/src/lib/trimInputs.ts` | Application source/support file; exact responsibility to be established during full read | lib/trimInputs.ts | logic | Not started | — |
 | `app/src/lib/utils.ts` | Application source/support file; exact responsibility to be established during full read | lib/utils.ts | logic | Not started | — |
 | `app/src/main.css` | Application styling | main.css | style | Not started | — |
