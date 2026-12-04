@@ -1494,6 +1494,86 @@ There are now **38 provisional findings**:
 The findings are provisional and not yet reconciled for common root causes.
 
 
+
+
+## 43. Timetable, assignments, homework, hall tickets and admissions merit workflow — nineteenth pass
+
+### Pages reviewed
+
+- `AssignmentManagementPage.tsx` — 79 lines; assignment creation/publication/closure and list load.
+- `AssignmentSubmissionReviewPage.tsx` — 146 lines; assignment/submission loading, protected file download, rubric grading and feedback.
+- `HallTicketManagementPage.tsx` — 147 lines; institution/cycle eligibility checks, generation, withholding and reasoned override.
+- `HomeworkCompliancePage.tsx` — 82 lines; institution/date-range compliance report.
+- `TimetableGridView.tsx` — 572 lines; setup lookups, filters, conflict detection, create/move/publish, room and online meeting workflows.
+- `ApplicantPortalPage.tsx` — 98 lines; applicant registration, document uploads, fee receipts, application status and seat decisions.
+- `MeritListGenerationPage.tsx` — 45 lines; merit generation, approval, seat allocation, fee confirmation and student conversion.
+
+### FE-UX-025 — Merit-list selection can retain the previous cycle's ranking and seat state
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/admissions/pages/MeritListGenerationPage.tsx`
+- **Evidence:** The cycle selector at lines 35–39 updates `cycleId` but does not clear `lists`, `items`, `selectedList` or `seatRows`. Lists and seats reload only after the explicit button at line 39 or a mutation. `loadItems(id)` at line 25 commits a ranking response without verifying that the selected list/cycle is still current.
+- **Impact:** After changing cycle, the prior cycle's merit list, ranked applicants and seat offers can remain visible under the new cycle selection. A delayed ranking response can also replace the currently selected list. This is a high-integrity admissions workflow; stale rankings can mislead approval/allocation decisions.
+- **Recommended remediation:** On cycle change, clear lists/items/seats/selected IDs and load the new cycle's state; key every request by cycle/list ID and discard stale responses. Display the cycle and round explicitly in each list/seat panel.
+- **Verification required:** Deferred tests switching cycle A→B and list A→B, resolving A last; assert no A ranking/seat rows remain under B.
+
+### FE-UX-026 — Timetable filter changes can commit stale slot rows from an earlier view
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/TimetableGridView.tsx`
+- **Evidence:** Lines 107–114 define `load()` for institution, section, session, view mode, teacher, room, date and day filters. It writes `slots`, feedback and loading state after the request without an active/request-generation guard. The effect invokes it whenever any filter changes. Other setup/lookup effects in the same component use active flags, but the main timetable query does not.
+- **Impact:** When a user changes class/teacher/room/session/date quickly, a slower response for the previous filter can overwrite the current timetable and loading state. Users may then move/publish a slot while the filters describe a different view.
+- **Recommended remediation:** Add a request generation keyed by all timetable filters and only commit data/error/loading for the latest key. Clear or visibly mark old slots while the new query is pending.
+- **Verification required:** Deferred API tests for section A→B, teacher A→B, session A→B and date changes; assert only the latest timetable remains and mutation payloads use the displayed scope.
+
+### FE-A11Y-001 — Draft timetable periods can only be moved with drag-and-drop
+
+- **Severity:** Medium (WCAG 2.2 AA: SC 2.5.7 Dragging Movements; keyboard interaction also needs verification)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/TimetableGridView.tsx`
+- **Evidence:** Lines 175–198 implement `dropOn()` using drag/drop events. Lines 291–299 make draft slot cards `draggable` and add a Publish button, but there is no move/edit action or keyboard handler for changing the day/time. Lines 398 onward provide drop targets through `onDragOver` and `onDrop`.
+- **Impact:** Users who cannot perform a dragging movement, including users with motor disabilities and keyboard-only users, cannot move a draft period even though moving periods is a core timetable-editing action.
+- **Recommended remediation:** Provide an equivalent non-drag control (for example, an Edit/Move period dialog with day, start time and period fields) that invokes the same validated update path. Keep drag-and-drop as an optional shortcut, not the only method.
+- **Verification required:** Keyboard-only test moves a draft period without dragging; single-pointer click/tap test performs the same action; screen-reader test announces source and destination; automated WCAG 2.2 AA review.
+
+### Additional observations
+
+- `AssignmentSubmissionReviewPage` uses active flags for institution and assignment/submission lookups and resets selected submission/rubric when assignment changes. Its protected submission-file download revokes the Blob URL immediately; standardize delayed cleanup.
+- `HallTicketManagementPage` uses an active flag for institution cycle/policy lookup and clears tickets when institution changes. Its explicit `loadTickets(selectedCycle)` does not guard against the selected cycle changing before the request resolves.
+- `HomeworkCompliancePage` clears rows when institution changes and uses a clear report scope panel, but date-range changes do not clear the previous report until the user loads again. Add a visible "results for" summary so users can distinguish loaded scope from current filter values.
+- `TimetableGridView` uses active flags for institutions, academic setup options, conflict slots and subject/teacher lookup. It validates teacher/room conflicts in the UI and relies on database constraints for final enforcement, which is appropriate as a server-side integrity boundary.
+- `TimetableGridView` uses mobile one-day-at-a-time presentation at ≤640 px and includes a keyboard-accessible coordinate/filter alternative for the map elsewhere. The timetable's drag-only movement remains a separate accessibility gap.
+- `ApplicantPortalPage` validates each file's size (5 MiB) and filename extension (PDF/JPG/PNG), with photos restricted to JPG/PNG. The server must validate MIME/content signature and malware scan; client extension validation is not a security boundary.
+- Applicant document upload is sequential. If one upload fails after earlier files succeeded, retrying the whole batch can upload duplicates unless the backend deduplicates by document type/content or the UI tracks completed files. This requires an API/idempotency check.
+- `MeritListGenerationPage.tsx` compresses multiple state declarations, handlers and the full screen into 45 lines. This is difficult to maintain and test; its action buttons for approve/allocate do not consistently use the shared `busy` state (the allocate button is not disabled while an allocation request is pending). Duplicate mutation protection should be verified at the backend.
+- Merit-list ranking/seat-allocation actions are high impact. Confirm server-side idempotency and state-transition checks for generate, approve, allocate, admission-fee confirmation and student conversion.
+
+## 44. Updated coverage status
+
+- [x] Reviewed assignment management and submission review.
+- [x] Reviewed hall-ticket generation, eligibility and override flow.
+- [x] Reviewed homework compliance report.
+- [x] Reviewed timetable filters, conflicts, drag/drop movement and mobile presentation.
+- [x] Reviewed applicant portal document upload and merit-list/seat-allocation workflow.
+- [x] Added FE-UX-025 (Medium), FE-UX-026 (Medium) and FE-A11Y-001 (Medium).
+- [ ] Add non-drag timetable period movement and verify keyboard/touch accessibility.
+- [ ] Add deferred request tests for timetable, hall-ticket cycle and merit-list cycle/list changes.
+- [ ] Verify applicant upload idempotency and server-side file validation/scanning.
+- [ ] Verify server-side merit-list and seat-allocation idempotency/state transitions.
+- [ ] Complete remaining academic pages and delegated marks-entry implementation.
+
+### Updated provisional finding count
+
+There are now **41 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002, FE-SEC-011 (3)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015, FE-UX-017, FE-ARCH-001, FE-UX-018, FE-UX-019, FE-UX-020, FE-UX-021, FE-UX-022, FE-SEC-012, FE-UX-023, FE-UX-024, FE-UX-025, FE-UX-026, FE-A11Y-001 (26)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016, FE-PERF-003, FE-PERF-004 (13)
+
+The risk register is provisional; all remaining page, hook, style and test files are still in scope.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 38 provisional findings (three High, twenty-two Medium, thirteen Low). No application code changed.  
-**Next review slice:** Continue academic delegated implementations, assignments/homework/hall tickets and remaining admissions/student workflows.
+**Current audit state:** Ongoing; 41 provisional findings (three High, twenty-six Medium, thirteen Low). No application code changed.  
+**Next review slice:** Complete remaining academic/admissions route targets and inspect finance/payroll details and the full test suite.
