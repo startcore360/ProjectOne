@@ -2231,6 +2231,24 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-SEC-017 — User register retains the previous scope's rows after institution/department scope changes
+
+- **Severity:** Medium (cross-scope user-record display and action-context risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/user-management/pages/UserManagementPages.tsx` (`UserListPage`)
+- **Evidence:**
+  - The `load` function fetches users for the captured `scope` and writes the response into shared `users` state without a request-generation check.
+  - The `ScopeFields` change handler only sets `scopeTouched` and the new scope; it does not clear the previous `users` or move the page out of the `loaded` state.
+  - The table remains rendered whenever `state === "loaded"`, even after the selected institution/department changes and before the user presses Load users.
+  - A second Load users request can overlap the first; the earlier response can overwrite the newer scope's rows.
+- **Impact:** The page can show institution A's users while the scope selector says institution B. If the user opens a row, the new scope is passed into the detail route for a user loaded under the previous scope. Backend object/scope authorization should reject an out-of-scope detail/action, but the list itself is misleading and can expose contact/account metadata across the operator's selected scope.
+- **Recommended remediation:** Mark the list stale and clear/hide rows immediately when scope changes. Bind the result to the tenant/scope key and only render it when the key matches the current scope. Use a request generation/AbortController so late responses from an earlier scope cannot overwrite the current result.
+- **Verification required:** Tests for institution A→B and department A→B changes, with and without a manual reload; assert old rows are not displayed under the new scope and delayed A results cannot replace B.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 33 provisional findings (two High, nineteen Medium, twelve Low). No application code changed.  
-**Next review slice:** Continue systematic action-to-route reconciliation across all 127 routes and complete remaining platform/campus modules.
+**Current audit state:** Ongoing; 34 provisional findings (two High, twenty Medium, twelve Low). No application code changed.  
+**Next review slice:** Finish user-management create/detail/role actions, then reconcile role-specific controls across tenant and platform pages.
