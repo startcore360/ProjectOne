@@ -1917,6 +1917,27 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-SEC-012 — Confidential grievance and disciplinary case details are not bound to the currently selected case/institution
+
+- **Severity:** Medium (confidential case display/isolation risk)
+- **Status:** Open; no remediation applied
+- **Files:** `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx`, `app/src/features/governance/pages/DisciplinaryIncidentManagementPage.tsx`
+- **Evidence:**
+  - In `GrievanceCaseManagementPage.tsx`, `openCase(row)` starts four parallel requests for case details, action history, hearings and evidence, then writes all results into shared state. It does not capture/check the current institution or selected case before committing. The institution-change effect clears selected case/evidence but does not invalidate in-flight requests.
+  - In `DisciplinaryIncidentManagementPage.tsx`, `open(row)` fetches incident details and, for staff, action/evidence history before writing to the same shared state. The institution-change effect clears rows/selection/evidence but does not cancel or invalidate pending incident requests.
+- **Impact:** If a reviewer opens case A and then switches to case B or another institution before the first request resolves, late A responses can replace B's current detail/history/evidence state. A reviewer may see confidential information from a different case or institution under the wrong selected context. Each API request still depends on backend authorization; this finding concerns stale client state and case attribution.
+- **Recommended remediation:** Use a request generation keyed by tenant, institution and case ID for each open operation. Clear the current detail/history/evidence immediately when selection changes, and only commit all parallel results if the captured key still matches. Abort obsolete requests where supported.
+- **Verification required:** Deferred-promise tests that open A→B, change institution during A, and resolve requests out of order. Assert the visible case number, history, hearings and evidence always match the currently selected case.
+
+### Governance workflow observations
+
+- The grievance submit path separates receipt confirmation from case-detail access and explains anonymity/confidentiality. Review mode exposes investigator assignment, hearing, append-only minutes/actions, evidence upload and reason-required resolve/dismiss/penalty actions. This is a positive auditability pattern.
+- The disciplinary page restricts evidence/history controls to staff view permission and limits guardian views to incidents returned by the server for linked children. The backend must enforce guardian-link verification and evidence authorization; client role checks are not sufficient.
+- Both governance pages use the same stale-case lifecycle pattern described in FE-SEC-012. Their evidence downloads revoke object URLs immediately after click; use the shared tested download helper.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 21 provisional findings (two High, twelve Medium, seven Low). No application code changed.  
-**Next review slice:** Continue platform actions, grievance/self-service workflows and campus-operations pages.
+**Current audit state:** Ongoing; 22 provisional findings (two High, thirteen Medium, seven Low). No application code changed.  
+**Next review slice:** Continue self-service, messaging, campus operations and platform workflow review.
