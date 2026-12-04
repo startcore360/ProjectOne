@@ -344,6 +344,66 @@ No additional confirmed severity-ranked defect is assigned from this service inv
 - [ ] Review all download flows for object URL revocation, filename sanitization, sensitive-data caching and error states.
 - [ ] Continue through feature components/pages, hooks, styles and tests with a reconciled per-file ledger.
 
+
+
+## 13. Upload/download and profile-photo lifecycle review — fourth pass
+
+### Files reviewed in this slice
+
+- `app/src/components/common/FileDrop.tsx`
+- `app/src/components/common/FileDrop.test.tsx`
+- `app/src/features/documents/api/documentsApi.ts`
+- `app/src/features/institution-admin/api/staffImportService.ts`
+- `app/src/features/institution-admin/components/staff/StaffImportModal.tsx`
+- `app/src/features/institution-admin/components/staff/StaffImportModal.test.tsx`
+- `app/src/features/profile/hooks/useProfilePhoto.ts`
+- `app/src/features/profile/hooks/useProfilePhoto.test.ts`
+- Related usage inspected in `app/src/layout/AppLayout.tsx`, `app/src/services/authManager.tsx`, `app/src/services/sessionCleanup.ts`, `app/src/store/slices/authSlice.ts`, and `app/src/features/profile/pages/ProfilePage.tsx`.
+
+### FE-SEC-003 — Profile-photo cache key is not scoped to the authenticated user
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files/evidence:**
+  - `app/src/features/profile/hooks/useProfilePhoto.ts` lines 13–15: a module-global `cachedPhoto` and `pendingPhotoFetch` are shared across component instances.
+  - Lines 55–60: cache key is constructed only from `photoUrl` and `revision`; it does not include the authenticated user ID or tenant.
+  - `app/src/store/slices/authSlice.ts` lines 25–29: the photo endpoint is documented as the fixed path `/me/profile/photo`; absent `photoRevision` defaults to 0.
+  - `app/src/layout/AppLayout.tsx` line 263: the shared app-shell avatar calls `useProfilePhoto(user?.photoUrl, user?.photoRevision)`.
+  - `app/src/services/authManager.tsx` lines 38–44 and `app/src/services/sessionCleanup.ts` lines 14–20: the reviewed logout/session-cleanup path clears tokens and Redux identity/permissions/notifications but does not invalidate the module-level photo cache.
+- **Impact:** If two accounts in the same tab have the same fixed photo path and revision (the normal initial revision is 0), the second account can receive the first account's cached object URL without making an authenticated photo request. This can expose the previous account's profile image in the next account's shell until the cache is replaced or the page is fully reloaded.
+- **Recommended remediation:** Include a stable authenticated principal key (tenant + user ID) in the cache key, and invalidate cache/pending requests on logout, account switch, tenant switch and session revocation. Ensure a late photo response from a prior identity cannot populate the cache after identity changes.
+- **Verification required:** Add a regression test that loads User A's photo, signs out, signs in as User B with the same `photoUrl` and revision, and proves User B triggers a new request and never renders User A's blob. Add a delayed-response race test for account switch.
+
+### FE-UX-002 — FileDrop's accept list is not enforced for drag-and-drop
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/components/common/FileDrop.tsx`
+- **Evidence:** The native file input receives `accept={accept}`, but the shared `select()` function only checks `file.size`. The `onDrop` handler passes the first dropped file directly to `select()` without validating its extension or MIME type. The `accept` prop therefore acts as a picker hint, not a complete component-level validation rule.
+- **Impact:** A user can drop an unsupported file into a control configured for a specific format (for example, a CSV import), and the calling component may attempt to parse or upload it. Server-side validation remains mandatory; no server bypass is established by this UI finding.
+- **Recommended remediation:** Enforce a documented allowed extension/MIME policy in the common selection path for both picker and drop events, with clear rejection and input reset. Treat MIME and extension checks as usability safeguards only; validate content and file signatures server-side.
+- **Verification required:** Add drag/drop tests for supported and unsupported files, including a mismatched extension/MIME pair, and confirm that the callback receives null for rejected input.
+
+### Additional implementation observations
+
+- `FileDrop.tsx` correctly associates its visible label with the file input, exposes invalid state and error text, announces the selected filename, and offers a keyboard-operable Choose file button. Its current tests cover size rejection, accepted selection, and helper copy, but not drag/drop format validation.
+- `StaffImportModal.tsx` uses a FileReader to parse CSV text and submits it to the server-side validation endpoint before allowing import. The shared FileDrop default size cap is 10 MiB, but the modal does not supply a more specific cap. Its FileReader has no explicit abort/cleanup path if the modal unmounts during a read.
+- The same modal downloads a generated CSV template and one-time sign-in sheet through a helper that calls `URL.createObjectURL`, clicks an anchor, and immediately calls `URL.revokeObjectURL`. Immediate revocation can race the browser's download navigation; use a delayed cleanup or a tested download utility and verify across supported browsers.
+- `documentsApi.ts` exposes SVG/HTML-like printable document data, PDF Blob downloads, and public verification endpoints. The consuming print components and any HTML/SVG insertion paths still require inspection. No unsafe HTML sink is confirmed from the API service alone.
+- `useProfilePhoto.ts` correctly revokes superseded cached URLs and discards a response when its request version is stale. Those protections do not solve identity scoping because the cache key omits the principal.
+- The profile-page upload flow increments `photoRevision` after successful upload and reloads the photo. The cache is designed to support replacement within one identity, but the account-switch lifecycle is not covered by the current tests.
+
+## 14. Updated coverage status
+
+- [x] Reviewed shared FileDrop control and its current unit tests.
+- [x] Reviewed staff CSV import workflow, service calls, and sign-in-sheet download helper.
+- [x] Reviewed profile photo cache, app-shell consumer, auth identity shape, and logout cleanup path.
+- [x] Added FE-SEC-003 (Medium) and FE-UX-002 (Low).
+- [ ] Inspect every other upload/drop control and validate size/type/content checks against its server contract.
+- [ ] Review all Blob/object URL/download consumers and ensure safe URL lifecycle and filename handling.
+- [ ] Inspect printable certificate/ID-card components for HTML/SVG injection and sanitization.
+- [ ] Continue feature-by-feature component, hook, CSS, form, responsive and accessibility review.
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing targeted review; 38 API service files inventoried, selected security-sensitive services sampled, three findings recorded. No application code changed.  
-**Next review slice:** File upload/download components and sensitive student/staff/payroll workflows, then continue feature-by-feature through remaining React components and hooks.
+**Current audit state:** Ongoing; four findings recorded (two High, one Medium, one Low). No application code changed.  
+**Next review slice:** Printable document rendering, bulk student/user imports, student document uploads, then continue the remaining page/component inventory.
