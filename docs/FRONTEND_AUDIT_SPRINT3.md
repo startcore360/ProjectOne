@@ -2773,3 +2773,54 @@ This was a targeted workflow pass, not a complete line-by-line review of every i
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. One additional provisional Medium stale-request finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application code changed.  
 **Next review slice:** Complete the InstitutionAdminPages governance and role-management workflows, then continue the academic/staff requirements-to-UI comparison.
+
+
+## 64. Custom-role template selection can be overwritten by an older lookup
+
+### Files and requirements reviewed
+
+- `app/src/features/institution-admin/components/roles/CreateCustomRoleModal.tsx` (196 lines; full component)
+- `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx` (RolesPermissionsPage template wiring and create-modal integration targeted)
+- `app/src/features/institution-admin/pages/InstitutionAdminPages.test.tsx` (custom-role creation test targeted)
+- `EDU360_V4.0_03_Master_Roles_and_Permission_Specification.xlsx`, sheets **Custom Role Governance** and **Template Governance** (CR-07 and template-selection rules)
+
+### FE-UX-046 — An earlier template lookup can overwrite the currently selected role draft
+
+- **Severity:** Medium (role configuration integrity)
+- **Status:** Open; provisional; no remediation applied
+- **File:** `app/src/features/institution-admin/components/roles/CreateCustomRoleModal.tsx`
+- **Requirements evidence:**
+  - **Custom Role Governance**, CR-07: selecting a template copies a draft profile; it never assigns a user or grants access.
+  - **Template Governance**, Selection: selecting a template copies a draft role profile and does not assign a person or grant effective access.
+  - The same sheet requires customisation to remain within administrator authority, tenant/institution ownership, active scope and reserved security restrictions.
+- **Implementation evidence:**
+  - `applyTemplate(roleDefinitionId)` stores the selected template ID, clears the template note, and requests `roleAssignmentService.getRole(tenantId, roleDefinitionId)`.
+  - When that promise resolves, the function unconditionally sets `actionCodes` and `templateNote`; there is no request generation, cancellation, or comparison with the currently selected `templateId`.
+  - Selecting the blank template option immediately resets `actionCodes` to [`USER_VIEW`], but does not invalidate an earlier pending template request.
+  - Selecting template A and then template B can therefore allow A's slower response to overwrite B's permissions. Selecting No template while A is pending can likewise repopulate the draft with A's permissions after the UI has reset to the blank template.
+  - The retrieved page test verifies blank-template custom-role creation. No colocated `CreateCustomRoleModal.test.tsx` exists in the current branch tree, and the retrieved test does not cover template selection or reverse-resolved requests.
+- **Reproduction:** Open Create role → select template A → before its lookup resolves, select No template (or template B) → resolve A's request last. The permission picker can show A's actions while the template selector shows No template (or B).
+- **Impact:** The operator can unknowingly create a custom role with permissions from a different template than the one currently displayed. The permissions remain visible in the picker and the operator must submit explicitly; this is not an automatic grant or assignment. Nevertheless, the mismatch can cause an incorrect role profile to be saved.
+- **Recommended remediation:** Increment a request-generation token for every template selection, including the blank option. Only apply lookup results/errors if the generation and selected template ID still match. Reset template note/error consistently when changing selection. Consider disabling template selection while a lookup is pending only if that interaction is acceptable; generation-scoped results are still required.
+- **Verification required:** Add deferred-promise component tests for A→No template and A→B with reverse resolution. Assert the selected template, permission picker contents and note always correspond to the latest selection. Also verify a failed stale lookup does not surface an error for the current template.
+
+### Related role-page observation
+
+- `RolesPermissionsPage.fetchRoles` uses parallel role-list and hierarchy requests and unconditionally commits the results and loading/error state. It has no request-generation or tenant-identity guard. A tenant switch or overlapping reload can allow stale role data to commit. This is recorded as a related stale-request validation item; it is not separately counted here to avoid inflating findings before cross-module deduplication against FE-UX-045 and existing stale-response findings.
+- The V4.0 workbook's RP-01 to RP-03 rules distinguish standard-role read-only behavior, custom-role management, and template-based draft creation. This pass did not complete a full row-by-row permission matrix comparison for every role screen.
+- No application code was changed and no tests were run in this source-inspection pass.
+
+### Updated progress
+
+- [x] Completed full source review of `CreateCustomRoleModal.tsx` and targeted review of its page wiring and existing creation test.
+- [x] Compared template-selection behavior with CR-07 and Template Governance requirements.
+- [x] Recorded the stale template-selection race as FE-UX-046.
+- [ ] Add deferred-response tests for template changes and stale role-page requests.
+- [ ] Complete RP-01 through RP-08 screen-by-screen comparison against the V4.0 workbook and relevant route permissions.
+- [ ] Continue academic/staff requirements-to-UI comparison.
+- [ ] Continue keyboard/screen-reader and responsive verification for high-risk administration workflows.
+- [ ] Reconcile all finding IDs and aggregate totals before revising the report summary.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. One additional provisional Medium role-configuration finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application code changed.  
+**Next review slice:** Complete the remaining role-screen permission comparison and then proceed with academic/staff workflow requirements traceability.
