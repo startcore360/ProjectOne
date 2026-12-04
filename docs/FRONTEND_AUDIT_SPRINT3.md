@@ -4386,3 +4386,104 @@ Twelve files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 298 / 746 files (39.95%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 90 — Community and dashboard review (COMM-DASH-01)
+
+### Files reviewed
+Nineteen files were fetched and inspected in full on `sprint-3-development`:
+
+- Community API and page: `community/api/communityApi.ts`, `community/pages/CommunityPage.tsx`, `CommunityPage.test.tsx`.
+- Dashboard API and shared layout: `dashboard/api/dashboardService.ts`, `DashboardPanel.tsx`, `GenericWorkspace.tsx`, `dashboard/components/index.ts`, `dashboard/pages/DashboardPage.tsx`.
+- Admin and role workspaces: `AdminOverview.tsx`, `RoleWorkspace.tsx`, `RoleWorkspace.test.tsx`.
+- Engagement and feed: `EngagementPanels.tsx`, `EngagementPanels.test.tsx`, `RolePortalFeed.tsx`, `RolePortalFeed.test.tsx`.
+- Setup and student dashboards: `SetupGuideCard.tsx`, `SetupGuideCard.test.tsx`, `StudentDashboard.tsx`, `StudentDashboard.test.tsx`.
+
+### New findings
+
+**FE-PERF-005 — Medium — changing the community audience reloads the entire feed and events**
+
+- **File:** `CommunityPage.tsx`.
+- **Evidence:** The main `load` callback fetches audiences, feed, events and guardian photo consents, then moderation data when permitted. Its dependency list includes `audienceChoice` and `eventAudience`, even though those values are only used to set defaults after the fetch. The effect invokes `load` whenever the callback changes. Initial default selection therefore triggers another full load, and changing either audience selection repeats the feed, events and other institution-level reads.
+- **Impact:** Unnecessary network requests and loading flicker during normal post/event composition.
+- **Recommendation:** Separate institution-level feed/event/consent loading from audience selection state. Set default audience choices from the initial response without making them dependencies of the full-page loader. Reload only the data affected by a changed scope.
+- **Status:** Open; report-only.
+
+**FE-STATE-008 — Medium — community load responses can overwrite data after an institution change**
+
+- **File:** `CommunityPage.tsx`.
+- **Evidence:** The main `load` function awaits multiple institution-scoped endpoints and then unconditionally writes audiences, posts, events, child consents, moderation queue and hidden comments into component state. Unlike the student-tag, gallery, attendee and gallery-tag effects, this loader has no active-request guard or request identity.
+- **Impact:** If an institution changes while a previous load is pending, the earlier institution's data can resolve last and replace the currently selected institution's feed and related data. This is a cross-scope presentation risk; backend isolation was not tested.
+- **Recommendation:** Add an AbortController or request identity keyed by tenant and institution. Apply all returned state only if the request still matches the current scope.
+- **Status:** Open; report-only.
+
+**FE-DATA-008 — Medium — retrying a gallery photo after a tag failure can create a duplicate gallery item**
+
+- **File:** `CommunityPage.tsx`.
+- **Evidence:** `addGallery` uploads a file, creates the gallery item, then tags selected students one by one. If a tag request fails after gallery creation, `createdGalleryItemId` is used to show a message that the photo was saved but some tags failed. However, the selected file and consent state are retained, and the same Add gallery photo action remains available. Retrying runs the upload and gallery-item creation steps again before attempting the tags.
+- **Impact:** A user following the retry path can create duplicate gallery items for the same photo while the original item remains saved.
+- **Recommendation:** Persist the created gallery item ID in state and make tag retry operate only on the existing item. After partial success, clear or disable the upload/create action and present a distinct tag-retry workflow.
+- **Status:** Open; report-only.
+
+**FE-MOD-001 — Medium — one moderation reason field is shared across every queue item**
+
+- **File:** `CommunityPage.tsx`.
+- **Evidence:** Each moderation row renders a `TextField` whose value and onChange both use the same `moderationReason` state. Every row therefore displays the same text, and each row's action submits that shared reason.
+- **Impact:** A reason entered while reviewing one report/comment/post can be applied accidentally to a different moderation item. This weakens the accuracy and traceability of moderation decisions.
+- **Recommendation:** Store reasons by moderation object ID, or use a single active decision dialog bound to the selected item. Clear the draft when switching items and add a test proving reasons do not leak across rows.
+- **Status:** Open; report-only.
+
+**FE-STATE-006 — Medium — engagement panels can render stale data after their endpoint changes**
+
+- **File:** `EngagementPanels.tsx`.
+- **Evidence:** `EngagementStudentPanel` and `EngagementTeacherPanel` rebuild their loaders when `endpoint` changes, and `EngagementLeadershipPanel` reloads when tenant ID changes. These loaders unconditionally write data/error/disabled/loading state after awaiting the request. They do not use a request ID, AbortController or effect-scoped active guard. `EngagementFeatureSwitch` has the same issue when its tenant/institution endpoint changes.
+- **Impact:** A slow response for a previous student, teacher, tenant or institution can overwrite the newer panel state or clear its loading indicator.
+- **Recommendation:** Use the same request-version approach already implemented in `RolePortalFeed.tsx`, or an AbortController, for every endpoint-dependent engagement loader.
+- **Status:** Open; report-only.
+
+**FE-UX-002 — Low — setup-guide dismissal is shared across all tenants and institutions in the browser**
+
+- **File:** `SetupGuideCard.tsx`.
+- **Evidence:** The completion dismissal uses the single global localStorage key `edu360.setupGuide.dismissed`, with no tenant, institution or user identifier.
+- **Impact:** Dismissing the completed setup message for one institution hides it for other institutions or tenants opened in the same browser profile, even if those institutions have not acknowledged their own setup completion.
+- **Recommendation:** Scope the dismissal key to the authenticated user and institution (or tenant where institution scope is not available). Keep the storage operation resilient to browser storage restrictions.
+- **Status:** Open; report-only.
+
+**FE-DATA-009 — Medium — role dashboard summary does not reload when the active institution changes**
+
+- **File:** `RoleWorkspace.tsx`.
+- **Evidence:** The summary-loading effect depends on role code, tenant ID and refresh version. The component also reads `activeInstitutionId` from the tenant-permissions state, but that value is not included in the effect dependencies. The summary request is therefore not triggered solely by a change to the active institution context.
+- **Impact:** An institution-scoped admin/principal can continue seeing the previous institution's summary metrics after switching active institution, until another refresh trigger occurs. The dashboard uses the returned `summary.institutionId` for scoped links, so stale summary context can also leave links pointed at the previous institution.
+- **Recommendation:** Include the active institution/scope identity in the request key and effect dependencies. Ensure the server's active scope is refreshed before requesting metrics, and ignore stale responses when the scope changes.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The community page has explicit consent declarations, first-name-only student tag candidates, guardian consent checks for tags, file scan status handling, event audience selection, waitlist feedback, moderation reason capture and hidden-comment retention. Frontend code does not prove the backend enforces guardian linkage, consent state, audience membership, file scanning, event capacity or moderation permissions.
+- Gallery previews use object URLs and revoke them on effect cleanup. The direct attachment-download helper revokes the object URL immediately after triggering the anchor click; validate browser download behaviour and delay cleanup if needed.
+- A partial gallery tag failure can leave some student tags already recorded and others missing. The current UI describes a partial outcome but does not expose which tag succeeded. Add per-tag status or a retry queue in addition to the duplicate-create fix.
+- Community's main `load` uses a Promise.all for core reads and then a second Promise.all for moderation data. A single failure in either group can make the whole load show an error even if other independent sections returned successfully. Consider panel-specific error states if partial availability is expected.
+- Community tests cover consent-aware student tags, read-only role behaviour, guardian consent withdrawal, event gallery tags, comment reporting, event deep links, school/college wording, pending virus scan handling and the child-photo declaration. They do not cover audience-change request counts, institution-switch races, moderation reason isolation or partial gallery tag retries.
+- `RolePortalFeed.tsx` already uses a request-version ref to prevent a slow previous child's feed from overwriting the current child's data. Its tests explicitly cover that race and role-specific 404/403 handling.
+- `EngagementPanels.tsx` does not yet use the same request-version protection. Its tests cover loading, empty, success, denied, retry, feature-off, goal saving and aggregate leadership privacy, but not endpoint/tenant switching or out-of-order responses.
+- `RoleWorkspace.tsx` does use an active flag for the summary fetch and a request-context guard for individual metric retries. However, active institution ID is absent from the summary effect dependency list; see FE-DATA-009.
+- `SetupGuideCard.tsx` labels setup steps differently for schools and colleges, keeps the next step visible and makes the rest expandable. The tests cover progress, navigation, dismissal and terminology, but do not cover two institutions sharing the same browser storage.
+- `AdminOverview.tsx` loads upcoming calendar events and notices independently and guards updates after unmount/scope change. Its date cutoff uses a UTC ISO date string; validate the intended institution-local date boundary for users in non-UTC time zones.
+- `DashboardPage.tsx` routes student, guardian, applicant, support-session and role-based users into separate workspaces. The student dashboard uses independent role portal feeds and hides fee links unless the corresponding permission is present. The guardian child switcher is delegated to its own component and needs its own audit.
+- The dashboard role tests cover many role-specific cards, money permission hiding, independent metric retries, new-institution setup guidance, Principal/Management oversight, University Admin tenant totals and teacher feeds. They do not test active institution switching within the same mounted workspace.
+- The setup guide uses one persistent browser key for dismissal. No test verifies multi-tenant isolation of that preference.
+
+### Progress and verification
+
+- [x] Nineteen Community/dashboard files fully fetched and inspected.
+- [x] Seven new findings recorded: FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002 and FE-DATA-009.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for audience-triggered reloads, institution-switch races, gallery tag retries, moderation reason isolation, engagement endpoint changes, setup dismissal scope and dashboard scope switching.
+- [ ] Continue data-protection, document and finance workflows.
+
+**Last file finished:** `app/src/features/dashboard/pages/DashboardPage.tsx`  
+**Next file:** `app/src/features/dataprotection/TenantDataProtectionPage.css`  
+**Unique inventory progress:** 317 / 746 files (42.49%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
