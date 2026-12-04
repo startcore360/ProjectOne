@@ -5615,3 +5615,116 @@ Seven files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 449 / 746 files (60.19%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 106 — Platform core APIs, billing, entitlements and shared components (PLATFORM-CORE-01)
+
+### Files reviewed
+Twenty-five files were fetched and inspected in full on `sprint-3-development`:
+
+- Platform APIs: `platformDataProtectionService.ts`, `platformNotificationsApi.ts`, `platformOpsService.ts`, `platformRoleService.ts`, `platformTenantService.ts`, `platformUserService.ts`.
+- Billing: `BillingEstimateShareModal.tsx`, `InvoicesView.test.tsx`, `InvoicesView.tsx`, `estimateExportUtils.ts`.
+- Shared types: `common/types.test.ts`, `common/types.ts`.
+- Data protection/RBAC: `DataProtectionWorkspaceView.css`, `DataProtectionWorkspaceView.test.tsx`, `DataProtectionWorkspaceView.tsx`, `RbacMappingCheckView.tsx`.
+- Entitlements: `EntitlementEditor.test.tsx`, `EntitlementEditor.tsx`.
+- Integrations: `CreateIntegrationTypeModal.tsx`, `EditIntegrationTypeModal.tsx`, `IntegrationTypesView.tsx`.
+- Landing CMS: `PlatformLandingCmsView.test.tsx`, `PlatformLandingCmsView.tsx`.
+- Platform notifications: `PlatformNotificationBell.test.tsx`, `PlatformNotificationBell.tsx`.
+
+### New findings
+
+**FE-PLATFORM-001 — Medium — security-policy realm-sync polling reads the global latest run rather than the run started by this action**
+
+- **File:** `platformOpsService.ts`.
+- **Evidence:** `applySecurityPolicyRealmSync` posts a new sync request, then polls the `latest` endpoint until it sees a completed/failed state. It does not capture or poll a run ID returned by the POST.
+- **Impact:** If two platform operators start realm syncs close together, each caller can observe the other operator's latest run and report the wrong outcome. A concurrent run can also replace the latest result while the first caller is polling.
+- **Recommendation:** Have the POST return a run ID and poll a run-specific endpoint. If the API cannot return one, add a correlation/idempotency ID and require the status response to match it.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-003 — Medium — invoice tenant selector is limited to the first 50 tenants**
+
+- **File:** `InvoicesView.tsx`.
+- **Evidence:** The invoice view loads tenants using `platformTenantService.getTenants()` without overriding its default page size of 50 and stores only `items`. The create-invoice tenant selector is populated from that array and does not expose a next-cursor/page request.
+- **Impact:** Platform operators cannot select tenants beyond the first API page when creating invoices, even though the tenant service supports paginated results.
+- **Recommendation:** Add server-side search and pagination to the tenant selector. Query tenants as the operator types and fetch the next page when needed; do not load the full tenant directory into memory.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-004 — High — EntitlementEditor retains changes and old module data when its target changes**
+
+- **File:** `EntitlementEditor.tsx`.
+- **Evidence:** The editor loads modules when `isOpen` or `targetId` changes, but it does not clear `changes`, `modules` or `openModule` when the target changes. The loader does not set `loading=true` at the start of each target load and has no request identity. The `value()` helper applies the existing changes map over the newly loaded module list.
+- **Impact:** Unsaved feature/module changes made for target A can be carried into target B. While B is loading, A's module data and change map can still be visible and saved against B's `base` URL. A slower A response can also overwrite B's state.
+- **Recommendation:** Key editor state by target type/ID. On target change, clear changes and expanded module state, set loading, clear old modules and cancel/ignore prior requests. Only enable Save after the matching target's data has loaded.
+- **Status:** Open; high-priority entitlement scope remediation.
+
+**FE-PLATFORM-005 — Medium — disabling a module does not clear feature overrides already enabled beneath it**
+
+- **File:** `EntitlementEditor.tsx`.
+- **Evidence:** Toggling a module updates only the module key in `changes`. Feature-level changes already stored for that module remain in the map. The feature checkbox is disabled while the parent module is off, but the existing true feature override is still included in the payload assembled by `save`.
+- **Impact:** The client can submit a disabled module with one or more enabled feature overrides, violating the dependency model presented by the editor. Backend validation must reject or normalize this inconsistent combination.
+- **Recommendation:** When a module is disabled, clear or explicitly set all its feature overrides to false. Also validate dependencies immediately before save and test the sequence enable feature → disable parent module → save.
+- **Status:** Open; report-only.
+
+**FE-BILLING-001 — High — estimate exports hard-code INR even when the estimate supplies another currency**
+
+- **Files:** `estimateExportUtils.ts`, `BillingEstimateShareModal.tsx`.
+- **Evidence:** `EstimateData` contains `currencyCode` and `currencySymbol`, and the on-screen preview uses the supplied symbol. The PDF/image renderer instead hard-codes the rupee symbol and the share-text formatter hard-codes “Rs.”. `numberToIndianWords` always appends “Rupees Only”.
+- **Impact:** For an estimate in USD or another supported currency, the preview and exported/shareable document can display different currency units and the amount-in-words line can state Rupees. This is a financial representation error.
+- **Recommendation:** Use the estimate's currency code/symbol consistently in preview, PDF, image and share text. Implement currency-aware amount-to-words formatting or omit the words line for unsupported currencies.
+- **Status:** Open; high-priority billing correctness.
+
+**FE-BILLING-002 — Medium — PDF/image exports invent a default license scope when the estimate has no scope**
+
+- **File:** `estimateExportUtils.ts`.
+- **Evidence:** The export renderer always draws a scope card and substitutes defaults such as “Enterprise Academic Cloud Tier”, “Standard Tier”, “1 Campus” and “Annual Subscription Term” when `data.scope` is absent. The modal preview and text formatter only render scope details when scope is actually provided.
+- **Impact:** The exported estimate can claim a license tier, campus count or subscription term that was not present in the source estimate, and it can disagree with the on-screen preview.
+- **Recommendation:** Render the scope card only when scope data exists. If scope is incomplete, show an explicit “Scope to be confirmed” label rather than inventing values. Keep preview, PDF, image and text outputs aligned.
+- **Status:** Open; report-only.
+
+**FE-BILLING-003 — Medium — estimate exports omit the tax breakdown present in the estimate data model**
+
+- **File:** `estimateExportUtils.ts`, `BillingEstimateShareModal.tsx`.
+- **Evidence:** `EstimateData` includes `taxPercent` and `taxAmount`, but the PDF/image summary and share text display subtotal, discount and total only. The on-screen preview also does not show the tax amount or rate.
+- **Impact:** Where tax is applied, the customer cannot see the tax calculation or reconcile subtotal/discount to the final amount from the shared estimate. This can create tax-compliance and billing-transparency issues.
+- **Recommendation:** Include taxable base, tax rate, tax amount and final total consistently in all share/export formats. If the estimate is tax-exempt, explicitly label it as such.
+- **Status:** Open; report-only.
+
+**FE-BILLING-004 — Medium — estimate PDF/image renderer uses a fixed canvas height and does not paginate long line-item lists**
+
+- **File:** `estimateExportUtils.ts`.
+- **Evidence:** `renderInvoiceCanvas` allocates a fixed 1754px canvas and positions the summary, words and footer based on the number of line items without adding pages or clipping/overflow checks. Line-item text is drawn on a single line with `fillText`.
+- **Impact:** Estimates with many line items or long descriptions can overlap the summary/footer or be clipped below the canvas. The PDF/image export can omit billable rows or totals even though the preview shows the full list.
+- **Recommendation:** Calculate canvas height from content and/or implement multi-page A4 rendering. Wrap long descriptions, repeat table headers across pages and verify the last line item and total are visible in exported files.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `InvoicesView.tsx` uses request IDs for the main tenant/invoice load and a request identity for invoice share data, which is a strong pattern. It still limits the tenant selector to the first 50 tenants.
+- Billing actions use idempotency keys for billing-cycle runs and discount actions, and the modal retains the key while the same action is open. Verify the backend rejects duplicate invoice creation, payment recording and discount application even after browser reload or a manual retry.
+- The platform invoice view separates create, approve, cancel, record-payment, discount, billing-cycle and export actions. The backend must enforce the corresponding role/approval rules, invoice immutability after payment, payment-reference uniqueness and ledger reconciliation.
+- The manual payment form generates a default `TXN-...` reference when no reference is supplied. Confirm this is an approved internal receipt reference for all selectable payment modes; gateway/bank payment modes should not be marked paid without an externally verifiable transaction reference.
+- `BillingEstimateShareModal.tsx` provides native share, email, WhatsApp, Telegram, copy text, PDF and image export. The share/download flows use the same estimate but the export data inconsistencies in FE-BILLING-001 through FE-BILLING-004 need correction before customer use.
+- The PDF renderer embeds the logo as an image and uses a custom rasterized A4 canvas. Text in the generated PDF is not selectable/searchable. Consider a vector/text PDF renderer for accessibility, text extraction and better print scaling.
+- `EntitlementEditor.tsx` checks module dependencies before enabling a feature and prevents enabling a module whose dependencies are off. The target-state reset and parent-disable behaviour are the main gaps. Backend entitlement validation must still enforce the dependency graph.
+- `DataProtectionWorkspaceView.tsx` separates DPO decisions and delegation permissions, and the test covers export approval/rejection, deletion approval/rejection and delegation visibility. The API/backend must enforce DPO/PO separation, row-version concurrency, export expiry, immutable deletion audit and retention.
+- `RbacMappingCheckView.tsx` shows a tenant-to-role mapping report and allows a PDF download only when the report is available. Verify that the export includes no secrets or personal data beyond the approved RBAC audit scope.
+- `PlatformLandingCmsView.tsx` saves content with rowVersion and supports preview, media upload, testimonials and enquiries. The video URL field is free-form; apply the same HTTPS/host allowlist as FE-SECURITY-004 to prevent arbitrary public embeds.
+- `PlatformNotificationBell.tsx` polls independently from tenant notifications. It does not deduplicate overlapping refreshes; if the endpoint takes longer than the interval, multiple requests can run and older responses can overwrite newer ones. Add a single-flight request guard.
+- Integration type creation/editing uses explicit field validation and separate active/inactive states. Confirm code uniqueness and deactivation rules server-side, and ensure existing tenant integrations remain readable when a type is deactivated.
+- The platform API helpers centralize many idempotency and If-Match headers, but not every mutation has a caller-stable key. High-impact actions should keep the same idempotency key across retries of the same logical operation, not generate a new key for each retry attempt.
+- The data-protection service supports export, deletion, retention-change and DPO delegation actions. Verify tenant deletion confirmation and retention enforcement with backend tests; frontend action visibility does not establish the actual deletion/retention boundary.
+
+### Progress and verification
+
+- [x] Twenty-five platform API/component files fully fetched and inspected.
+- [x] Nine new findings recorded: FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003 and FE-BILLING-004. (The nine-file batch outcome includes the billing and entitlement issues; no additional platform bell finding ID was assigned.)
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add tests for concurrent realm sync, entitlement target changes, feature dependency cleanup, multi-currency exports, scope omission, tax breakdown and long estimate pagination.
+- [ ] Continue platform observability, overview, reports, roles, support, tenants and users.
+
+**Last file finished:** `app/src/features/platform/components/notifications/PlatformNotificationBell.tsx`  
+**Next file:** `app/src/features/platform/components/observability/ObservabilityView.test.tsx`  
+**Unique inventory progress:** 474 / 746 files (63.54%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
