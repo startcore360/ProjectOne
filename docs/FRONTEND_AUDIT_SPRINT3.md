@@ -964,6 +964,70 @@ There are now **23 provisional findings**:
 The count is provisional; duplicate/root-cause consolidation will be done during final reconciliation.
 
 
+
+
+## 29. Institution role administration and platform tenant governance review — twelfth pass
+
+### Files reviewed
+
+- `app/src/features/institution-admin/components/roles/CreateCustomRoleModal.tsx` (196 lines)
+- `app/src/features/institution-admin/components/roles/RolePermissionsModal.tsx` (110 lines)
+- `app/src/features/institution-admin/components/roles/RolldownOverrideModal.tsx` (191 lines)
+- `app/src/features/platform/components/roles/RoleEditorModal.tsx` (207 lines)
+- `app/src/features/platform/components/roles/StepInModal.tsx` (66 lines)
+- `app/src/features/platform/components/tenants/TenantDataProtectionModal.tsx` (495 lines; initial data loading and request handlers reviewed)
+- `app/src/features/platform/components/tenants/TenantSettingsModal.tsx` (178 lines; structure/controlled state reviewed)
+- `app/src/features/platform/components/tenants/TenantBrandingModal.tsx` (190 lines; load/upload/save lifecycle reviewed)
+
+### FE-SEC-010 — Tenant data-protection modal can commit a previous tenant's export/retention/deletion data after tenant changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/platform/components/tenants/TenantDataProtectionModal.tsx`
+- **Evidence:** Lines 65–92 run asynchronous export, retention and deletion-history requests when the modal, tab or tenant changes. None of the promise handlers checks that the modal is still open or that the captured `tenantId` and `activeTab` remain current before writing to component state. The deletion-history endpoint returns a list that the component filters client-side at line 88, so an old tenant request can set that old tenant's filtered records after the selected tenant changes.
+- **Impact:** If an operator changes the selected tenant or tab while a request is pending, export history, retention policies or deletion requests from the previous tenant can be rendered under the new tenant context. These are sensitive governance and data-protection records. This is a stale client-state isolation issue; backend access control must still restrict each endpoint.
+- **Recommended remediation:** Use a request generation keyed by tenant ID, active tab and modal-open state; clear tenant-scoped state immediately on tenant change; ignore late responses and loading/error state from stale generations. Prefer server-side tenant scoping for deletion history instead of fetching a global list and filtering only in the browser.
+- **Verification required:** Deferred-promise tests switching tenant A→B and tab export→deletion while requests are pending; assert no A data is visible after B is selected and no state update occurs after close.
+
+### Positive role and governance patterns
+
+- `CreateCustomRoleModal.tsx` filters copied template actions against the current user's held actions before adding them to a new custom role. The explanatory note tells the operator which actions were excluded.
+- `RolePermissionsModal.tsx` uses an active flag when the selected role changes, resets state before loading, and differentiates custom-role edits from standard-role edits. It also requires explicit confirmation for saving/resetting standard-role permissions and reports holder counts.
+- `RolldownOverrideModal.tsx` requires an active role and a 5–500 character rationale before creating an override; it resets the form on close.
+- `StepInModal.tsx` requires a rationale of at least five characters, describes the 30-minute duration and audit recording, and disables cancellation while the action is in flight.
+- `TenantBrandingModal.tsx` validates logo MIME type and a 512 KiB size limit, validates six-digit hex colors, and documents that the server rechecks actual file content and refuses unsafe SVGs. It revokes replaced logo object URLs.
+- `TenantSettingsModal.tsx` uses controlled inputs and explicit save actions; its complete role/tenant state transitions and accessibility still need review.
+- `TenantDataProtectionModal.tsx` requires exact tenant-name confirmation for deletion request submission and exposes the optional retention-waiver rationale. The backend must independently enforce the Product Owner / DPO separation-of-duties workflow; UI role gating is not sufficient.
+- `RolePermissionsModal` and `CreateCustomRoleModal` still require a complete comparison against the authoritative permission workbook and server permission evaluator. Frontend filtering is a usability guard, not the authorization boundary.
+
+### Additional review queue
+
+- The tenant branding loader can still finish after the modal closes or tenant changes; although logo URLs are revoked when replaced, request cancellation/stale identity checks should be added to avoid setting state or creating object URLs for an obsolete tenant.
+- The tenant data-protection modal's `listDeletionRequests()` call is filtered client-side. Confirm the server's response scope and platform role requirements; do not treat this UI filter as data isolation.
+- The platform RoleEditorModal has no local async effect; verify that the parent supplies a current role record and that save actions are protected by the platform action service.
+- The RolePermissionsModal's effect has an active guard, but role changes during a pending save and closing during save need dedicated interaction tests.
+
+## 30. Updated coverage status
+
+- [x] Reviewed custom role creation, permission editing, role roll-down override and platform step-in modals.
+- [x] Reviewed tenant data-protection modal loading and deletion confirmation flow.
+- [x] Reviewed tenant settings and branding modal structure, validation and upload lifecycle.
+- [x] Added FE-SEC-010 (Medium).
+- [ ] Review remaining platform role, tenant and data-protection screens and their parent components.
+- [ ] Verify server-side deletion/export/retention response scoping and separation of duties.
+- [ ] Test role editor, role permissions, step-in and custom role flows against all platform and tenant role types.
+- [ ] Complete the 495-line tenant data-protection modal review, including every tab and confirm action.
+
+### Updated provisional finding count
+
+There are now **24 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010 (12)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012 (10)
+
+The count remains provisional and will be deduplicated after the full role, tenant and platform review.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 23 provisional findings (two High, eleven Medium, ten Low). No application code changed.  
-**Next review slice:** Complete student/user management pages and forms, then proceed to institution administration and platform console modules.
+**Current audit state:** Ongoing; 24 provisional findings (two High, twelve Medium, ten Low). No application code changed.  
+**Next review slice:** Continue platform console pages, institution setup workflows and full permission/role matrix traceability.
