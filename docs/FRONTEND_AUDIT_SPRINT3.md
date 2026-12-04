@@ -1938,6 +1938,28 @@ The count is provisional. Findings require confirmation against tests, backend c
 - Both governance pages use the same stale-case lifecycle pattern described in FE-SEC-012. Their evidence downloads revoke object URLs immediately after click; use the shared tested download helper.
 
 
+
+
+### FE-PERF-002 — Library catalogue search reloads every institution library dataset on each keystroke
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/campus-operations/pages/LibraryCatalogPage.tsx`
+- **Evidence:** The `load` callback depends on `query` and performs the catalogue request plus circulation, overdue, reservations, fines, waivers and fine-policy/member-policy requests according to permissions. A mount effect invokes `load` whenever the callback identity changes. The catalogue search input updates `query` on every keystroke, so each character causes the full library load sequence, not just a catalogue search. The callback also has no active/generation guard, so overlapping searches can commit out of order.
+- **Impact:** Typing a short search term can trigger several sequential API calls per keystroke, increasing server load and delaying the visible catalogue. Older responses can replace results for the latest query or selected institution.
+- **Recommended remediation:** Separate catalogue search from the institution-wide circulation/fine/policy loader. Debounce or submit catalogue search explicitly, and generation-scope/cancel the catalogue request. Keep the other library datasets keyed only by tenant, institution and relevant permissions.
+- **Verification required:** Component test that types a multi-character query and asserts only one catalogue search occurs after the debounce interval, with no repeat circulation/fine/policy requests. Add a stale-response test for out-of-order search results.
+
+### Campus operations and messaging observations
+
+- `MessageComposerPage.tsx` uses tenant/institution-scoped recipient loading with an active flag and correctly describes queued/provider-pending/delivered statuses without claiming that a queued message has been delivered. Group dispatch requires a saved template and selected audience. Template, audience and dispatch-history requests do not all use active/generation guards; changing institution while they are pending can leave old templates/audience/history visible. Dispatch history contains message bodies and recipient information, so verify `DELIVERY_FAILURES_VIEW` authorization and server-side institution scoping.
+- `NoticeBulletinPage.tsx` separates draft save, publish and independent approval, supports target-role and audience scopes, and communicates when a notice is pending approval. The notice list and audience requests are not generation-scoped; rapid institution/audience changes can show stale options or notices. The publish flow first saves a draft and then publishes it; if publish fails, the draft remains and the UI correctly reloads the list, but should identify the retained draft for recovery.
+- `TransportRoutePage.tsx` gates management panels using transport actions, validates stop fee references before route creation, limits route capacity, and only includes parent phone numbers in the print manifest for managers. Driver manifests expose student names and contact data; confirm the manifest endpoint and print action are limited to authorized transport staff and that printed copies are covered by operational privacy procedures.
+- `ExecutiveDashboardPage.tsx` scopes its rendered metric data by a tenant/institution key, so old metrics are not displayed under a new key. It does not cancel old requests, but commits results with the captured key and the render selector ignores mismatched keys; this is a positive stale-display control.
+- `LibraryCatalogPage.tsx` uses action-based rendering for catalogue, circulation, reservation, fine collection, concessions and settings. Fine waiver requests require a reason and go to an independent approval inbox; policy defaults are explicitly labelled placeholders. The broad reload-on-query behavior is FE-PERF-002.
+- `DisciplinaryIncidentManagementPage.tsx` and `GrievanceCaseManagementPage.tsx` are covered by FE-SEC-012. Both show role-specific confidentiality messaging, append-only case history and scan-state messaging for evidence.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 22 provisional findings (two High, thirteen Medium, seven Low). No application code changed.  
-**Next review slice:** Continue self-service, messaging, campus operations and platform workflow review.
+**Current audit state:** Ongoing; 23 provisional findings (two High, thirteen Medium, eight Low). No application code changed.  
+**Next review slice:** Finish platform pages and remaining self-service/communications subcomponents, then perform cross-cutting test and responsive/accessibility review.
