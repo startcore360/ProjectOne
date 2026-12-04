@@ -2452,3 +2452,36 @@ A second reconciliation pass identified distinct findings that had been assigned
 - FE-UX-040 — undocumented responsive breakpoint proliferation
 
 **Reconciled unique-ID count:** 65 frontend findings (3 High, 42 Medium, 22 Low), plus 2 cross-layer API/backend observations (one High, one Low). This count excludes duplicate headings now corrected and excludes corroborating evidence blocks. All findings remain provisional pending validation.
+
+
+## 58. User-management component and regression-test follow-up
+
+### Files reviewed in this pass
+
+- UserManagementPages.tsx — list, detail, acting-scope selection, edit, deactivate, password reset, unlock, MFA reset and one-time credential delivery.
+- UserManagementPages.test.tsx — existing list/detail, create-user, bulk-import, password reset/unlock, guardian and student-status tests.
+- CreatedCredentialsModal.tsx — temporary credential clipboard flow.
+- ScopeFields.tsx — institution/department lookups and scope transition behavior.
+- BulkUploadModal.tsx — template download, CSV read/pre-validation, import execution and one-time sign-in sheet.
+- GuardianManagementPanel.tsx and StudentStatusPanel.tsx — targeted data lifecycle and action controls.
+
+### Test coverage observations
+
+- Existing user-management tests cover baseline tenant list loading, 403 handling, create-user authorization, user creation and credential display, bulk import, user detail, deactivation, unlock, guardian link/change/decision and student status change.
+- The current page test suite does not exercise deferred overlapping user-list requests across TENANT→INSTITUTION or INSTITUTION→DEPARTMENT scope changes. Add the reverse-resolution regression described by FE-SEC-017.
+- The suite does not directly test the CreatedCredentialsModal clipboard promise success/failure path. Add a rejected clipboard-write test and assert the UI never reports "Copied" when the API rejects; this validates FE-UX-038.
+- ScopeFields.tsx uses active flags for institution and department lookup requests and disables dependent controls while loading. This is a positive stale-response control.
+- GuardianManagementPanel.tsx loads links when tenant/student props change but does not use an active flag or request key. This corroborates FE-UX-014; add A→B student identity deferred-response coverage.
+- BulkUploadModal.tsx uses a cancelled flag for institution lookup and a one-second delayed URL revoke for the sign-in PDF. The CSV template download path at lines 48–61 does not revoke its object URL; this corroborates FE-UX-004 and should be consolidated into the shared download helper.
+- The CSV reader path uses FileReader and does not enforce a client-side file size bound in the modal. The server-side pre-validation remains authoritative; the UX should still impose a documented upload size cap and report the limit before reading large files.
+
+### Positive security and accessibility controls observed
+
+- MoreActionsMenu implements arrow-key navigation, Home/End, Escape return-to-trigger focus, outside-click close and menu roles. Verify it against the complete APG menu-button pattern, including Tab behavior and focus restoration when the menu is dismissed.
+- UserDetailPage uses a latest-user-ID ref to prevent a prior route user's profile response from overwriting the next route user's profile. The scope-specific user-list race remains separately tracked by FE-SEC-017.
+- Temporary passwords are held in component state and removed when the one-time modal closes. The copy flow's premature success state is tracked by FE-UX-038.
+- Account deactivation is confirmation-gated and clearly states permanence; password reset and unlock are also confirmation-gated. MFA reset excludes self-reset in the UI and requires a reason. The server must independently enforce all of these restrictions.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing; 67 distinct frontend findings (3 High, 42 Medium, 22 Low), plus 2 cross-layer API/backend observations (one High, one Low). No application code changed.  
+**Next review slice:** Finish institution setup, complete cross-cutting design-system component inspection, keyboard/screen-reader and responsive validation, then perform API-to-permission traceability and final CI/test reconciliation.
