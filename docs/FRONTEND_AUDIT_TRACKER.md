@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **183 / 746** (24.53%); includes 24 additional Playwright screenshot assets and the complete Playwright report JSON in batch ROOT-05.
+- Fully read: **208 / 746** (27.88%); includes the timestamped and latest Markdown/JSON Playwright reports, application-root/common components, and eight public/preview assets in ROOT-06.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
-- Last file finished: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.json`.
-- Next file in the prioritized frontend sequence: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.md`.
+- Last file finished: `app/src/components/common/PersonPicker.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/components/common/PersonRolesCard.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -34,6 +34,7 @@
 | ROOT-03 | 25 | Next 25 Playwright PNG assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review, no pixel-level conclusions. |
 | ROOT-04 | 25 | Reports-light, role-templates, roles, security-policy and support screenshot assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review. |
 | ROOT-05 | 25 | 24 tenant, ticket, usage-counts and users PNGs metadata-reviewed; full report.json parsed (108 captures, aggregate counters and console errors reviewed). |
+| ROOT-06 | 25 | Timestamped/latest Markdown and JSON reports, PostCSS/robots/app root/logo, eight public/preview assets and common components reviewed; clipboard feedback and dropped-file type handling retained as validation candidates. |
 
 ## File inventory
 
@@ -164,31 +165,31 @@
 | `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-light-1440x900.png` | Binary PNG metadata inspected (1430×1614; 268,036 bytes); visual pixel review and HTML/source linkage not established in this metadata-only pass | playwright-report | style | Metadata reviewed | — |
 | `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_users-light-390x844.png` | Binary PNG metadata inspected (380×4332; 293,490 bytes); visual pixel review and HTML/source linkage not established in this metadata-only pass | playwright-report | style | Metadata reviewed | — |
 | `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.json` | Complete Playwright audit report JSON parsed and all 108 viewport/theme findings and aggregate counters inspected | playwright-report | config | Read fully | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.md` | Application source/support file; exact responsibility to be established during full read | playwright-report | config | Not started | — |
-| `app/playwright-report/edu360-audit/latest/report.json` | Application source/support file; exact responsibility to be established during full read | playwright-report | util | Not started | — |
-| `app/playwright-report/edu360-audit/latest/report.md` | Application source/support file; exact responsibility to be established during full read | playwright-report | util | Not started | — |
-| `app/postcss.config.ts` | Build, tooling or package configuration | app-root | logic | Not started | — |
-| `app/public/favicon.ico` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary ico asset has no source lines | public | style | Not started | — |
-| `app/public/favicon.svg` | Binary/static asset; inspect metadata and references; bytes not line-readable | public | style | Not started | — |
-| `app/public/robots.txt` | Application source/support file; exact responsibility to be established during full read | public | logic | Not started | — |
-| `app/public/vite.svg` | Binary/static asset; inspect metadata and references; bytes not line-readable | public | style | Not started | — |
-| `app/src/App.css` | Application styling | App.css | style | Not started | — |
-| `app/src/App.tsx` | Application source/support file; exact responsibility to be established during full read | App.tsx | UI | Not started | — |
-| `app/src/assets/Edu360Logo.tsx` | Application source/support file; exact responsibility to be established during full read | assets/Edu360Logo.tsx | UI | Not started | — |
-| `app/src/assets/platform-previews/login-dark.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
-| `app/src/assets/platform-previews/login-light.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
-| `app/src/assets/platform-previews/platform-dark.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
-| `app/src/assets/platform-previews/platform-light.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | assets/platform-previews | style | Not started | — |
-| `app/src/assets/react.svg` | Binary/static asset; inspect metadata and references; bytes not line-readable | assets/react.svg | style | Not started | — |
-| `app/src/components/README.md` | Shared application component | components/README.md | config | Not started | — |
-| `app/src/components/common/DiffTable.tsx` | Shared application component | components/common | UI | Not started | — |
-| `app/src/components/common/EmergencyContactPanel.tsx` | Shared application component | components/common | UI | Not started | — |
-| `app/src/components/common/FileDrop.test.tsx` | Automated tests for adjacent feature/component | components/common | util | Not started | — |
-| `app/src/components/common/FileDrop.tsx` | Shared application component | components/common | UI | Not started | — |
-| `app/src/components/common/PendingCredentials.tsx` | Shared application component | components/common | UI | Not started | — |
-| `app/src/components/common/PercentBars.css` | Shared application component | components/common | style | Not started | — |
-| `app/src/components/common/PercentBars.tsx` | Shared application component | components/common | UI | Not started | — |
-| `app/src/components/common/PersonPicker.tsx` | Shared application component | components/common | UI | Not started | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.md` | Complete human-readable Playwright report; 108 route/theme/viewport observations and two console errors | playwright-report | config | Read fully | — |
+| `app/playwright-report/edu360-audit/latest/report.json` | Complete latest JSON report; same generated snapshot and 108 findings as timestamped report; parsed all records and aggregate counters | playwright-report | util | Read fully | — |
+| `app/playwright-report/edu360-audit/latest/report.md` | Complete latest Markdown report; duplicate of timestamped report.md snapshot | playwright-report | util | Read fully | — |
+| `app/postcss.config.ts` | PostCSS pipeline configures Tailwind CSS and Autoprefixer | app-root | logic | Read fully | — |
+| `app/public/favicon.ico` | ICO binary validated by header; 150 bytes, 1 image entry; metadata only | public | style | Read fully | — |
+| `app/public/favicon.svg` | SVG source fetched and inspected; EDU 360 favicon artwork and gradients; 3,325 bytes | public | style | Read fully | — |
+| `app/public/robots.txt` | Robots policy disallows all paths for all user agents; deployment-environment suitability requires confirmation | public | logic | Read fully | — |
+| `app/public/vite.svg` | SVG source fetched; Vite starter-logo asset, 1,497 bytes | public | style | Read fully | — |
+| `app/src/App.css` | One-line app-level stylesheet note; directs styles to semantic design-system tokens | App.css | style | Read fully | — |
+| `app/src/App.tsx` | Root React composition: outer Suspense/AppLoader, routes, title listener and ToastHost | App.tsx | UI | Read fully | — |
+| `app/src/assets/Edu360Logo.tsx` | Full/mark SVG logo component; generated IDs, accessible title/description for full variant, decorative mark variant | assets/Edu360Logo.tsx | UI | Read fully | — |
+| `app/src/assets/platform-previews/login-dark.png` | PNG signature/IHDR validated; 1356×917, 215,111 bytes; metadata-only, no pixel review | assets/platform-previews | style | Read fully | — |
+| `app/src/assets/platform-previews/login-light.png` | PNG signature/IHDR validated; 1356×917, 238,058 bytes; metadata-only, no pixel review | assets/platform-previews | style | Read fully | — |
+| `app/src/assets/platform-previews/platform-dark.png` | PNG signature/IHDR validated; 1356×1111, 177,545 bytes; metadata-only, no pixel review | assets/platform-previews | style | Read fully | — |
+| `app/src/assets/platform-previews/platform-light.png` | PNG signature/IHDR validated; 1356×1111, 176,573 bytes; metadata-only, no pixel review | assets/platform-previews | style | Read fully | — |
+| `app/src/assets/react.svg` | SVG source fetched; React/Vite starter asset, 4,126 bytes | assets/react.svg | style | Read fully | — |
+| `app/src/components/README.md` | Component organization guidance: reusable domain-independent components; feature UI belongs under features; no placeholder controls | components/README.md | config | Read fully | — |
+| `app/src/components/common/DiffTable.tsx` | Simple semantic comparison table with empty state and row headers | components/common | UI | Read fully | — |
+| `app/src/components/common/EmergencyContactPanel.tsx` | Loads and edits emergency contact via API; cancellation-safe load effect, edit guard, modal and error states | components/common | UI | Read fully | — |
+| `app/src/components/common/FileDrop.test.tsx` | Three tests cover oversized-file rejection/reset, accepted-file callback, and accept-derived helper text | components/common | util | Read fully | — |
+| `app/src/components/common/FileDrop.tsx` | File picker/drag-drop with size limit, live filename, helper text and alert; file type enforcement for dropped files is a validation candidate | components/common | UI | Read fully | — |
+| `app/src/components/common/PendingCredentials.tsx` | Loads and displays temporary password with Copy/Share; clipboard feedback reports Copied without awaiting/catching write result | components/common | UI | Read fully | — |
+| `app/src/components/common/PercentBars.css` | Token-based grid/bar styling with responsive label column and numeric alignment | components/common | style | Read fully | — |
+| `app/src/components/common/PercentBars.tsx` | Semantic list of labelled percentage bars; visual width clamps to 0–100 while displayed value is unmodified | components/common | UI | Read fully | — |
+| `app/src/components/common/PersonPicker.tsx` | Controlled native select with implicit label and optional designation/department details | components/common | UI | Read fully | — |
 | `app/src/components/common/PersonRolesCard.tsx` | Shared application component | components/common | UI | Not started | — |
 | `app/src/components/common/SectionPicker.tsx` | Shared application component | components/common | UI | Not started | — |
 | `app/src/components/common/SignInAccountCard.tsx` | Shared application component | components/common | UI | Not started | — |
