@@ -1028,6 +1028,81 @@ There are now **24 provisional findings**:
 The count remains provisional and will be deduplicated after the full role, tenant and platform review.
 
 
+
+
+## 31. Platform console data views — thirteenth pass
+
+### Pages reviewed
+
+- `TenantsView.tsx` — 1,295 lines; menu lifecycle, initial tenant/plan loading, activation-payment and readiness effects sampled.
+- `PlatformUsersView.tsx` — 469 lines; user/role list and mutation flows sampled.
+- `RolesView.tsx` — 323 lines; role list loading and mutation flow sampled.
+- `InvoicesView.tsx` — 1,262 lines; invoice detail, invoice-line and tenant-admin loading; list request-generation handling reviewed.
+- `TicketsView.tsx` — 865 lines; ticket comments, list loading, support grant listener and reply flow sampled.
+- `DataProtectionWorkspaceView.tsx` — 394 lines; export/deletion/retention queue refresh and DPO delegation flow sampled.
+- `AuditLogView.tsx` — 356 lines; filters, tenant/actor lookups, audit event query and export flow sampled.
+- `ReportsView.tsx` — 1,268 lines; report-code loading and CSV/PDF export flow sampled.
+
+### FE-UX-015 — Switching platform report tabs can allow an older report response to overwrite the current report
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/platform/components/reports/ReportsView.tsx`
+- **Evidence:** Lines 41–90 define `loadReport(code)`, which awaits the report and supporting tenant/invoice/ticket requests and commits each result without checking whether `code` is still the selected report code. Lines 92–94 call it whenever `reportCode` changes, but the effect has no cleanup or request-generation guard.
+- **Impact:** If an operator switches report tabs while an earlier request is pending, the older report can finish last and replace the currently selected report. The visible tab/filter context can then disagree with the displayed report and exported CSV/PDF.
+- **Recommended remediation:** Add a monotonically increasing request ID or active flag per report code; commit the report and supporting data only when the captured code remains current. Abort obsolete requests where supported.
+- **Verification required:** Deferred-promise test switching report A→B and resolving A last; assert B remains visible and both export actions use B's report code.
+
+### FE-UX-016 — Audit-log actor dropdown can be overwritten by a stale tenant-filter response
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/platform/components/observability/AuditLogView.tsx`
+- **Evidence:** Lines 106–114 define `loadActors()`, which captures the current draft tenant filter and commits actor rows without checking that the tenant filter is still the same. Lines 116–121 call it when `draftFilters.tenantId` changes, but the effect has no active flag/request generation.
+- **Impact:** When the operator changes tenant filters quickly, a slower actor response for the previous tenant can overwrite the current tenant's actor dropdown. This is a filter correctness issue; the audit event endpoint still enforces its own access rules.
+- **Recommended remediation:** Capture the tenant ID and discard results if it no longer matches; clear actors while the new tenant's list loads.
+- **Verification required:** Deferred-response test changing tenant A→B and resolving A last; assert only B actors appear.
+
+### Positive platform-console patterns
+
+- `InvoicesView.tsx` uses a request-ID ref in its main list loader and an active flag for invoice detail subrequests, preventing stale list/detail commits.
+- `TicketsView.tsx` resets comments/reply state when ticket ID changes and uses a cancellation flag to ignore old comment responses.
+- `TenantsView.tsx` uses cancellation flags for activation payment/readiness requests when the selected tenant/dialog changes.
+- `AuditLogView.tsx` uses an active flag for the main paginated audit event request and for actor-name lookup; the remaining actor dropdown loader is the narrower FE-UX-016 gap.
+- `AuditLogView.tsx` caps export result size through server response handling and displays a specific message for HTTP 413. Its export Blob URL is revoked immediately after click; use the shared delayed-revocation helper.
+- `ReportsView.tsx` revokes CSV and PDF Blob URLs after download, but immediately; browser download lifecycle should be standardized and cross-browser tested.
+- `DataProtectionWorkspaceView.tsx` loads global platform queues in parallel and gates review/delegation actions by platform permission helpers. Its refresh/delegate-candidate effects still need unmount/stale-request protection.
+- `PlatformUsersView.tsx` and `RolesView.tsx` use shared service functions and explicit permission-aware actions. Full row-level permission and form validation review remains pending.
+- `TenantsView.tsx` uses an accessible custom row menu with outside-click and keyboard behavior and repositions it on resize/scroll; the full keyboard focus/escape path needs browser testing.
+- The platform invoice list uses a request-generation guard, a positive pattern to replicate in ReportsView and other data-heavy screens.
+
+### Additional risk/coverage notes
+
+- The platform console contains very large view modules (Tenants 1,295 lines; Invoices 1,262; Reports 1,268; Tickets 865). Their complete component-boundary, hook, form, responsive and keyboard audits remain pending.
+- Audit-log `requestFilters` converts date-only filters to ISO timestamps; the intended timezone semantics for inclusive end dates need product/API confirmation to avoid excluding events on the selected end date.
+- The platform data-protection tenant modal still calls the deletion-history list and filters in the browser (FE-SEC-010); verify the endpoint is appropriately scoped server-side.
+- No new confirmed server authorization defect is assigned from these frontend view samples.
+
+## 32. Updated coverage status
+
+- [x] Sampled all major platform console view modules listed above.
+- [x] Reviewed stale-response handling in invoice, ticket, tenant activation and audit event flows.
+- [x] Added FE-UX-015 (Medium) and FE-UX-016 (Low).
+- [ ] Complete all 1,295-line TenantsView, 1,262-line InvoicesView and ReportsView, and 865-line TicketsView audits.
+- [ ] Inspect all platform view tests, forms, modal interactions, permission gates and responsive states.
+- [ ] Verify tenant data-protection list endpoints are server-scoped and test cross-tenant isolation.
+- [ ] Review platform API services and error/loading states across every page.
+
+### Updated provisional finding count
+
+There are now **26 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015 (13)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016 (11)
+
+This is a rolling count and will be deduplicated in the final risk register.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 24 provisional findings (two High, twelve Medium, ten Low). No application code changed.  
-**Next review slice:** Continue platform console pages, institution setup workflows and full permission/role matrix traceability.
+**Current audit state:** Ongoing; 26 provisional findings (two High, thirteen Medium, eleven Low). No application code changed.  
+**Next review slice:** Continue platform tenant/role modules, then institution administration and remaining academic/finance feature pages.
