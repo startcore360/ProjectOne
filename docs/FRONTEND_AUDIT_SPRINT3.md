@@ -793,6 +793,101 @@ These are provisional and do not represent a final risk register.
 - [ ] Browser-test shell behavior and responsive navigation at every design-system breakpoint.
 - [ ] Continue page-level review for all remaining route targets.
 
+
+
+## 25. Academic attendance and admissions workflow review — tenth pass
+
+### Pages reviewed in this slice
+
+- `AttendanceRegisterPage.tsx` — 490 lines; institution/section/class/slot/roster loading and attendance submission sampled.
+- `AttendanceCorrectionRequestPage.tsx` — 141 lines; institution, section/group, submitted register and correction request flows reviewed.
+- `AttendanceBulkUploadPage.tsx` — 114 lines; template download, CSV validation and apply flow reviewed.
+- `MarksEntrySheetPage.tsx` — 78 lines; wrapper/composition reviewed; delegated page implementation remains pending.
+- `TimetableGridPage.tsx` — 5 lines; route wrapper reviewed; delegated grid view remains pending.
+- `ExamSchedulePage.tsx` — 344 lines; institution-scoped data loading, cycle and schedule flows sampled.
+- `AdmissionCyclesPage.tsx` — 345 lines; load, institution-dependent targets and cycle creation sampled.
+- `ApplicationScrutinyPage.tsx` — 33 lines; full compressed component reviewed.
+
+### FE-UX-010 — Attendance register can commit stale roster/slot data after scope changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/AttendanceRegisterPage.tsx`
+- **Evidence:** The sections/classes fetch at lines 93–112 has no active/request-generation guard. The timetable slots fetch at lines 122–142 has no active guard and depends on `slotId` even though the request does not use it. The roster request at lines 144–168 commits students and resets marks after awaiting the API without checking that tenant, institution, section and date still match the request's captured scope.
+- **Impact:** If the user changes institution, section or date while requests are pending, older responses can overwrite the currently selected scope's classes, slots or roster. In an attendance-entry screen, a stale roster is especially risky because the user may mark the wrong students while the visible selectors describe another scope. Server validation remains required; no server authorization bypass is demonstrated.
+- **Recommended remediation:** Add request-generation or AbortController handling keyed by tenant/institution/section/date/session kind. Clear the roster and marks immediately when scope changes, and only commit a response if its key still matches the current scope.
+- **Verification required:** Deferred-response tests that change institution, section and date before resolving earlier requests; assert stale rows/slots/marks are discarded.
+
+### FE-PERF-002 — Attendance timetable slots refetch whenever the selected slot changes
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/AttendanceRegisterPage.tsx`
+- **Evidence:** The timetable slots effect at lines 122–142 includes `slotId` in its dependency list, but `slotId` is used only to decide whether to select the first returned slot; it is not part of the request parameters. Selecting a different slot therefore triggers the effect and repeats the same timetable-slots request.
+- **Impact:** Each slot selection can cause an unnecessary identical API request and re-render. The effect also repeats once when it initializes the first slot.
+- **Recommended remediation:** Remove the selected slot from the fetch effect's dependencies; initialize the default selection in a separate guarded state transition or derive it from the returned slots.
+- **Verification required:** A component test that changes slot selection several times and asserts only one slots request for a given tenant/institution/section/date.
+
+### FE-UX-011 — Attendance CSV upload reads unbounded files into memory and lacks an accept hint
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/AttendanceBulkUploadPage.tsx`
+- **Evidence:** The file input at lines 96–100 uses `TextField type="file"` without an `accept` restriction or a file-size check, then calls `file.text()` and stores the entire content in React state. This differs from shared `FileDrop`, which has a default 10 MiB cap.
+- **Impact:** Users can select an unrelated or very large file and cause unnecessary browser memory use before server-side validation. This is a usability/resilience issue; server-side validation remains mandatory.
+- **Recommended remediation:** Restrict the picker to CSV, enforce a documented client-side maximum size before reading, show a clear rejection message and retain server-side content validation.
+- **Verification required:** Tests for unsupported file types, oversized files, empty files and valid CSV; assert oversized files are not read or submitted.
+
+### FE-UX-012 — Attendance correction form initializes its date using UTC rather than local calendar date
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/AttendanceCorrectionRequestPage.tsx`
+- **Evidence:** Line 34 initializes `date` with `new Date().toISOString().slice(0, 10)`, which uses the UTC calendar date. The attendance register page uses local year/month/day components at line 56.
+- **Impact:** For users east of UTC (including India), between local midnight and UTC midnight rollover, the default correction date can be one calendar day behind the user's local date.
+- **Recommended remediation:** Use a shared local-date helper consistently for date-only form defaults. Do not convert date-only values through UTC ISO strings.
+- **Verification required:** Fake-clock tests around local midnight in an Asia/Kolkata timezone and a UTC-negative timezone.
+
+### FE-UX-013 — Application scrutiny retains the previous institution's applicant queue after institution selection changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/admissions/pages/ApplicationScrutinyPage.tsx`
+- **Evidence:** Line 30 changes `institutionId` through the SelectField but does not clear `rows`, `notes` or `feeReferences`. The queue is fetched only when the explicit Load applications button calls `load()`. Until the user loads the new institution, the previous institution's applicant rows remain visible under the newly selected institution control. The component has no stale-request guard in `load()` (line 24).
+- **Impact:** Reviewers can confuse the visible applicant queue with the newly selected institution and may attempt to verify/reject an applicant from the previous scope. Backend tenant/institution authorization must reject mismatches; the UI should not present stale records as if they belong to the selected scope.
+- **Recommended remediation:** Clear the queue and institution-scoped draft state immediately when institution changes; show a clear "not loaded for this institution" state. Capture institution ID on load and discard results if selection changes before response.
+- **Verification required:** Component test that loads institution A, switches to B, confirms A's rows disappear immediately, and resolves A's pending request after B is selected to prove it cannot repopulate the queue.
+
+### Additional observations
+
+- `AttendanceCorrectionRequestPage` uses active flags for institution, section/group and submitted-register requests, which protects against stale responses. It preserves submitted attendance until an independent correction is approved, as described in the user-facing workflow.
+- `AttendanceBulkUploadPage` validates the whole file before apply and does not apply when row errors exist; pending approval is shown separately. Its template download revokes the Blob URL immediately after click, so browser download lifecycle should use the shared delayed-revocation helper.
+- `ExamSchedulePage` uses `Promise.allSettled` and an active flag for the main institution-scoped lookup group, a positive resilience pattern. However, its separate `loadCycles` and `loadSchedules` callbacks write results without checking that the institution/cycle is still current; this remains queued for follow-up.
+- `AdmissionCyclesPage` resets institution-dependent sessions/programs/classes and uses an active flag for the target lookups. The initial cycles list is tenant-wide and currently has no request-generation guard.
+- `ApplicationScrutinyPage` is compressed into long one-line declarations/handlers, making its state transitions, error handling and action wiring harder to review and maintain. This is a readability/maintainability issue in addition to FE-UX-013.
+- `MarksEntrySheetPage` and `TimetableGridPage` are small wrappers; their imported implementation modules must be reviewed rather than treating the wrappers as the full screen.
+
+## 26. Updated coverage status
+
+- [x] Reviewed academic attendance register, correction request and bulk upload page flows.
+- [x] Reviewed exam scheduling and admission-cycle data loading patterns.
+- [x] Reviewed application scrutiny's full component and institution-selection behavior.
+- [x] Added FE-UX-010, FE-PERF-002, FE-UX-011, FE-UX-012 and FE-UX-013.
+- [ ] Review delegated marks-entry and timetable-grid implementations in full.
+- [ ] Review remaining academic pages (daily attendance, oversight, shortage, medical exemptions, report cards, results, student correction, assignments, homework, hall tickets).
+- [ ] Review all admissions pages and applicant upload/download components.
+- [ ] Verify academic and admissions route action codes against role matrix and API contracts.
+
+### Updated provisional finding count
+
+There are now **21 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013 (9)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012 (10)
+
+All findings remain provisional pending full codebase and server-contract review.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 16 provisional findings. Route inventory and shell review are partial; no application code changed.  
-**Next review slice:** Continue through route targets by feature area, beginning with academic attendance/marks, admissions, institution setup, and student/guardian workflows.
+**Current audit state:** Ongoing; 21 provisional findings (two High, nine Medium, ten Low). No application code changed.  
+**Next review slice:** Continue remaining academic, admissions and student/guardian route targets, including delegated page implementations and tests.
