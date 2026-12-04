@@ -6201,3 +6201,45 @@ Nineteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 531 / 746 files (71.18%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 112 — Platform user invitation and account management (PLATFORM-USERS-01)
+
+### Files reviewed
+Two files were fetched and inspected in full on `sprint-3-development`:
+
+- `users/CreatePlatformUserModal.tsx`
+- `users/PlatformUsersView.tsx`
+
+### Review outcome
+
+No new finding was assigned.
+
+- The create-user flow offers standard platform roles and active custom roles, and shows the temporary password only through the one-time credentials modal after successful creation.
+- The user directory gates invitation and management actions with `PLATFORM_USER_MANAGE`. Self-management actions are hidden for the currently signed-in platform user.
+- Role changes, activation/deactivation, unlock, password reset and MFA reset are separated into distinct actions/dialogs. MFA reset requires a reason and cannot target the current user.
+- The directory refreshes after user creation, role change and status change. Password reset returns the new temporary credential to the credentials modal.
+- The page loads custom roles only when the current user has management permission and only offers active custom roles in the selection list.
+
+### Additional observations and validation candidates
+
+- `loadUsers` and `loadRoles` do not use an active flag or request identity. They are platform-global requests, so this is lower risk than tenant-scoped loaders, but an unmount during load can still attempt state updates. Add cancellation if these views become embedded or reused.
+- `CreatePlatformUserModal` relies on browser-required name/email and a non-empty role select. Add explicit trimmed-name validation and ensure the backend enforces email uniqueness and role eligibility.
+- `ChangeRoleModal` applies role changes immediately and tells the user that permissions take effect right away. Consider a confirmation showing the role/permission delta when changing to a highly privileged role.
+- `PlatformUsersView` closes the password-reset dialog after both success and failure; failures are surfaced by toast. Keeping the dialog open on failure could make retry easier.
+- Verify backend session revocation on deactivation, password reset and MFA reset; the UI messages state that sessions end, but source inspection does not establish backend enforcement.
+- Verify that temporary passwords are single-use, expire, require password change on first sign-in and are never stored in browser storage or telemetry.
+
+### Progress and verification
+
+- [x] Two platform user management files fully fetched and inspected.
+- [x] No new finding assigned.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Continue platform access/permission hook and profile services.
+
+**Last file finished:** `app/src/features/platform/components/users/PlatformUsersView.tsx`  
+**Next file:** `app/src/features/platform/platformAccess.test.ts`  
+**Unique inventory progress:** 533 / 746 files (71.45%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
