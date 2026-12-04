@@ -5718,7 +5718,7 @@ Twenty-five files were fetched and inspected in full on `sprint-3-development`:
 ### Progress and verification
 
 - [x] Twenty-five platform API/component files fully fetched and inspected.
-- [x] Nine new findings recorded: FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003 and FE-BILLING-004. (The nine-file batch outcome includes the billing and entitlement issues; no additional platform bell finding ID was assigned.)
+- [x] Eight new findings recorded: FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003 and FE-BILLING-004.
 - [x] Tracker statuses, batch log and next-file pointer updated.
 - [ ] Add tests for concurrent realm sync, entitlement target changes, feature dependency cleanup, multi-currency exports, scope omission, tax breakdown and long estimate pagination.
 - [ ] Continue platform observability, overview, reports, roles, support, tenants and users.
