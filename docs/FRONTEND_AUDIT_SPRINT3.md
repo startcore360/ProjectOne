@@ -5188,3 +5188,68 @@ Eight files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 412 / 746 files (55.23%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 100 — Staff leave policy and calendar workflows (INST-LEAVE-01)
+
+### Files reviewed
+Eight files were fetched and inspected in full on `sprint-3-development`:
+
+- `institution-admin/pages/LeavePolicyEntryPage.test.tsx`, `LeavePolicyEntryPage.tsx`
+- `institution-admin/pages/ProgramDetailPage.tsx`
+- `institution-admin/pages/SectionDetailPage.tsx`
+- `institution-admin/pages/StaffLeaveCalendarPage.test.tsx`, `StaffLeaveCalendarPage.tsx`
+- `institution-admin/pages/StaffLeavePolicyPage.test.tsx`, `StaffLeavePolicyPage.tsx`
+
+### New findings
+
+**FE-STATE-022 — Medium — staff leave calendar can render results for an earlier month/filter after the user changes scope**
+
+- **File:** `StaffLeaveCalendarPage.tsx`.
+- **Evidence:** The `load` callback fetches absences using month, department and class-teacher filters, then unconditionally writes `items`, `loaded`, `error` and `loading`. The effect starts a new request whenever those filters change, but the loader has no AbortController, active flag or request identity.
+- **Impact:** If the user changes month/department/filter while an earlier request is pending, the older response can arrive last and populate the calendar for the wrong filter. The displayed month heading and selected filters can then disagree with the records shown.
+- **Recommendation:** Key the request by tenant, institution, month and filters. Abort or ignore prior requests and only let the latest request update items/loading/error.
+- **Status:** Open; report-only.
+
+**FE-LEAVE-001 — High — carry-forward can be applied for a year that was not the year shown in the preview**
+
+- **File:** `StaffLeavePolicyPage.tsx`.
+- **Evidence:** `showPreview` stores the preview response but does not store the source year alongside it. Changing `leaveYear` does not clear the preview. `applyPreview` only checks that `preview` is non-null, then sends the current `leaveYear` to the apply endpoint.
+- **Impact:** An administrator can preview carry-forward for one leave year, change the year field and apply the carry-forward for a different year without reviewing the matching preview. This is a high-impact balance mutation.
+- **Recommendation:** Store the year and institution used to generate the preview. Clear the preview whenever either changes, and allow Apply only when the preview key exactly matches the current institution/year. Add tests for year change after preview and institution change after preview.
+- **Status:** Open; high-priority financial/leave-balance integrity remediation.
+
+**FE-STATE-023 — Medium — staff leave policy lists can be overwritten by a previous institution's response**
+
+- **File:** `StaffLeavePolicyPage.tsx`.
+- **Evidence:** The `load` callback fetches policies and leave types for the route's `institutionId`, then writes them directly into state. The effect reruns when the route parameter changes but does not cancel or ignore an earlier request. It also does not clear the old policy/type arrays at the start of a new institution load.
+- **Impact:** Navigating between institution policy routes while a request is pending can leave policies or leave types from the previous institution visible under the new route.
+- **Recommendation:** Key data by tenant/institution, clear it immediately on scope change and apply results only if their request key matches the current route. Use AbortController or an active flag.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `LeavePolicyEntryPage.tsx` uses an active flag when resolving a tenant's institution list and routes directly to the active or sole institution. Its tests cover active institution, one institution and multiple institutions.
+- `ProgramDetailPage.tsx` and `SectionDetailPage.tsx` use `DetailFrame` with parameter-validated service loaders. The shared frame's active guard prevents stale detail responses after route changes.
+- `StaffLeaveCalendarPage.tsx` uses local calendar date formatting and distinct-staff counts per day. The department lookup and institution-type lookup use active flags; the main monthly absence loader does not.
+- The leave calendar page links to supporting documents only when scan status is CLEAN and shows pending/unavailable states otherwise. The document endpoint must still authorize the viewer and verify institution/staff scope.
+- `StaffLeavePolicyPage.tsx` validates policy entitlement, carry-forward limit, document threshold and leave-year month as non-negative half-day increments/ranges. It separates preview from apply, but the preview needs to be bound to the exact year/institution; see FE-LEAVE-001.
+- `StaffLeavePolicyPage.tsx` uses the same general `loading` state for policies and leave types. It uses independent preview/apply flags for carry-forward. Consider keeping the preview disabled if the source year is invalid or changes after preview.
+- The staff leave policy test covers plain-language entitlement preview, leave type create/rename/deactivate, denied state and search/category filtering. It does not cover carry-forward preview/apply, source-year changes, institution-switch races, half-day policy validation or duplicate carry-forward application.
+- The staff leave calendar test covers school/college terminology, month/list view, department filtering and class-teacher-only filtering. It does not cover overlapping requests, tenant/institution switching, request failure after a previous success or stale results.
+- Leave balance carry-forward and accrual must be verified server-side for idempotency, locking, rounding, policy versioning and audit records. The frontend's preview is not a transactional guarantee.
+
+### Progress and verification
+
+- [x] Eight leave-policy/calendar/detail files fully fetched and inspected.
+- [x] Three new findings recorded: FE-STATE-022, FE-LEAVE-001 and FE-STATE-023.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for month/filter request races, carry-forward preview invalidation and institution-switch policy loads.
+- [ ] Continue staff readiness, records and tenant support pages.
+
+**Last file finished:** `app/src/features/institution-admin/pages/StaffLeavePolicyPage.tsx`  
+**Next file:** `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.test.tsx`  
+**Unique inventory progress:** 420 / 746 files (56.30%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
