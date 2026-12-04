@@ -1742,6 +1742,51 @@ There are now **18 provisional findings**:
 These findings are still provisional. The severity distribution is not a release-readiness score.
 
 
+
+## 27. Student detail, guardian and sensitive-record lifecycle review — eleventh pass
+
+### FE-SEC-009 — Student detail requests are not invalidated when the route changes to another student
+
+- **Severity:** Medium (cross-record display/isolation risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/students/pages/StudentDirectoryPage.tsx` (`StudentDetailPage`)
+- **Evidence:**
+  - Lines 231–235: `applyProfile` writes the returned profile directly into shared component state.
+  - Lines 236–241: `loadGuardians` fetches guardian links/preferences for the current student and writes them into shared state without a request identity check.
+  - Lines 243–248: the effect starts profile, guardian and legal-hold requests for `studentId`, but has no cleanup, abort controller or generation check.
+  - Lines 249–252: private-note requests are also unguarded.
+  - Lines 255–264: the page continues rendering the existing `profile` while a new route parameter is loading; it does not clear or key the profile by `studentId`.
+- **Impact:** When React Router reuses the detail component while navigating from student A to student B, A's profile and related guardians/holds/notes can remain visible until B's requests complete. If A's slower response resolves after B's, it can overwrite B's data. This is a client-side cross-record isolation defect; backend object-level authorization must still protect each API request.
+- **Recommended remediation:** Key all detail state to a tenant/student identity pair and clear profile, guardians, holds, notes and open dialogs immediately when the key changes. Use a monotonically increasing request generation or AbortController and verify the captured key before every state update. Keep each dependent request in the same generation.
+- **Verification required:** Deferred-promise tests navigating A→B, resolving B then A; assert only B data appears. Also test that old guardian, legal-hold and note data is cleared during loading and after a permission-denied response.
+
+### Additional student-detail observations
+
+- The detail view intentionally gates attendance, results, fees and notes using permission selectors, and its private-note API is called only when note-view permission is present. This is a positive UI minimization control, but backend authorization is still required.
+- Guardians, legal holds and sign-in/role cards are included as tabs without a visible permission predicate in this component. The API must enforce guardian/legal-hold/account permissions, and the intended role matrix should be checked before treating this as a UI defect.
+- Student profile editing carries hidden `department_id`, `program_id` and `batch_id` values through the save payload to avoid clearing them. This preserves values but makes stale hidden fields a concern if the profile is switched without clearing state; FE-SEC-009 includes that broader identity-switch lifecycle.
+- Student notes are immutable in the UI, have a 5,000-character cap, and show retention date metadata. The screen distinguishes discipline and health note permissions through `useTenantAccess`; retention enforcement and note audit history must be verified server-side.
+- Legal holds are shown as read-only and block deletion in the UI; placement/release actions are explicitly unavailable. The API remains the authority for retention/legal-hold enforcement.
+
+## 28. Updated coverage status
+
+- [x] Reviewed StudentDetailPage profile, guardian, note, legal-hold, fees, attendance/results tab gating and sign-in account presentation.
+- [x] Added FE-SEC-009 (Medium).
+- [ ] Review all student detail child tabs and their API error/loading/empty states.
+- [ ] Inspect GuardianManagerModal, emergency contact, student overview, attendance, results and fees components.
+- [ ] Verify role/action workbook coverage for health/discipline notes, guardians, legal holds and account management.
+- [ ] Complete remaining academic, admissions, finance, payroll, platform and support page/component review.
+
+### Updated provisional finding count
+
+There are now **19 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-SEC-007, FE-UX-006, FE-UX-007, FE-UX-010, FE-SEC-008, FE-SEC-009 (10)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009 (7)
+
+The count is provisional. Findings require confirmation against tests, backend controls and the authoritative role/permission matrix.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 18 provisional findings (two High, nine Medium, seven Low). No application code changed.  
-**Next review slice:** Complete student detail and guardian/health/legal-hold workflows, remaining academic/exam pages, then proceed through finance, payroll, platform and support routes.
+**Current audit state:** Ongoing; 19 provisional findings (two High, ten Medium, seven Low). No application code changed.  
+**Next review slice:** Inspect student detail child tabs and guardian/emergency-contact components, then continue remaining feature pages.
