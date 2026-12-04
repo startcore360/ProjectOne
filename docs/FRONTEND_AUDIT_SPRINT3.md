@@ -3213,3 +3213,58 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 23 / 746 Read fully (3.08%); 723 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 71 — DateField test, JsonDocumentBuilder, MetricCard and Modal review (DS-05)
+
+### Files read fully
+- app/src/design-system/components/DateField.test.tsx — 12 lines
+- app/src/design-system/components/JsonDocumentBuilder.tsx — 192 lines
+- app/src/design-system/components/MetricCard.test.tsx — 42 lines
+- app/src/design-system/components/MetricCard.tsx — 226 lines
+- app/src/design-system/components/Modal.test.tsx — 33 lines
+- app/src/design-system/components/Modal.tsx — 147 lines
+
+### DateField test
+- Verifies the rendered date input is label-associated, uses type="date", and forwards a changed value through onChange.
+- Test inspected only; not executed.
+
+### JsonDocumentBuilder observations
+- Recursive editor supports text, number, boolean, object, array and null value kinds; nested object/array nodes can be added, renamed, updated and removed.
+- Uses useId to generate per-node field IDs and shared TextField, SelectField and Button primitives.
+- Rename trims whitespace and silently rejects blank/duplicate keys. Empty numeric input is normalized to 0, so the editor cannot preserve an intentionally blank numeric value.
+- Array children use positional index keys (lines 111–113); removal shifts subsequent keys. This is a React identity/stability concern to validate against real nested field behavior and usage before assigning a finding.
+- Depth is exposed as a capped data-depth attribute for styling; recursive rendering itself is not depth-limited.
+- No standalone defect confirmed in this pass.
+
+### MetricCard observations
+- Component no longer synthesizes a sparkline from the displayed metric: sparkline is rendered only when actual sparkline data is supplied. Explicit trends are supported; auto trend is derived only from supplied history.
+- getDeterministicSeries remains exported and tested, but the MetricCard component does not call it. The test confirms zero does not generate an invented positive trend.
+- KpiSparkline generates an SVG gradient ID from the sum of values and label length (lines 92–93). Different series can theoretically collide when those two inputs match; inspect multi-card consumers before determining whether this causes duplicate document IDs.
+- Several SVG geometry/style values and unit typography remain inline. They are consistency candidates, not confirmed functional defects.
+
+### Modal observations
+- Uses a portal to document.body, semantic dialog role, aria-modal, labelled title and optional described-by relationship.
+- Escape closes the modal. Tab/Shift+Tab are trapped between focusable descendants; when no focusable descendants exist, focus is moved to the dialog container.
+- On open, focus moves to the first focusable descendant (or dialog); cleanup restores the previously focused element. Backdrop dismissal is configurable and only occurs when the backdrop itself is the event target.
+- The close control is rendered only when title, kicker or description is present. This is relevant when reviewing callers that render a dialog without any heading content.
+- The two existing tests verify description association/size and close-button callback, but do not exercise focus entry/restoration, Tab wrapping, Escape, backdrop behavior, or the no-focusable-content case. These are coverage gaps; no Modal behavior finding is assigned without a demonstrated failure.
+
+### Findings
+- No new confirmed issue ID assigned in DS-05.
+- Candidate follow-ups retained for cross-consumer validation: array index keys in JsonDocumentBuilder; possible KpiSparkline gradient-ID collision; Modal close affordance when no header content is supplied; and inline style consistency.
+
+### Progress
+- [x] DateField.test.tsx read fully.
+- [x] JsonDocumentBuilder.tsx read fully.
+- [x] MetricCard.test.tsx read fully.
+- [x] MetricCard.tsx read fully.
+- [x] Modal.test.tsx read fully.
+- [x] Modal.tsx read fully.
+- [ ] Continue remaining design-system components and tests.
+
+**Last file finished:** app/src/design-system/components/Modal.tsx  
+**Next file:** app/src/design-system/components/Notice.tsx  
+**Tracker:** 29 / 746 Read fully (3.89%); 717 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
