@@ -6197,7 +6197,7 @@ Nineteen files were fetched and inspected in full on `sprint-3-development`:
 - [ ] Continue platform user administration and tenant detail support.
 
 **Last file finished:** `app/src/features/platform/components/tenants/tenantAddress.ts`  
-**Next file:** `app/src/features/platform/components/users/PlatformUsersView.test.tsx`  
+**Next file:** `app/src/features/platform/components/users/CreatePlatformUserModal.tsx`  
 **Unique inventory progress:** 531 / 746 files (71.18%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
