@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **420 / 746** (56.30%), reconciled from unique file-inventory statuses; includes leave-policy entry, program/section detail frames, staff absence calendar and leave-policy administration with tests.
-- Findings logged: **69** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001 and FE-STATE-023); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/institution-admin/pages/StaffLeavePolicyPage.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.test.tsx`.
+- Fully read: **428 / 746** (57.37%), reconciled from unique file-inventory statuses; includes staff readiness, staff records/profile, support-ticket and temporary-access grant workflows, and year-end promotion.
+- Findings logged: **74** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001, FE-STATE-023, FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002 and FE-STATE-024); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/institution-admin/pages/YearEndOperationsPage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/institution-admin/pages/__tests__/AcademicCalendarPage.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -482,14 +482,14 @@
 | `app/src/features/institution-admin/pages/StaffLeaveCalendarPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Findings logged | FE-STATE-022 |
 | `app/src/features/institution-admin/pages/StaffLeavePolicyPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
 | `app/src/features/institution-admin/pages/StaffLeavePolicyPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Findings logged | FE-LEAVE-001 / FE-STATE-023 |
-| `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/StaffRecordsPage.css` | Feature implementation: institution-admin | features/institution-admin | style | Not started | — |
-| `app/src/features/institution-admin/pages/StaffRecordsPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/pages/StaffRecordsPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/TenantSupportPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/pages/TenantSupportPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
-| `app/src/features/institution-admin/pages/YearEndOperationsPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Not started | — |
+| `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/pages/StaffPeopleReadinessPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
+| `app/src/features/institution-admin/pages/StaffRecordsPage.css` | Feature implementation: institution-admin | features/institution-admin | style | Read fully | — |
+| `app/src/features/institution-admin/pages/StaffRecordsPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/pages/StaffRecordsPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Findings logged | FE-STAFF-006 / FE-STAFF-007 / FE-ERROR-008 |
+| `app/src/features/institution-admin/pages/TenantSupportPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/pages/TenantSupportPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Findings logged | FE-SUPPORT-001 / FE-SUPPORT-002 |
+| `app/src/features/institution-admin/pages/YearEndOperationsPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Findings logged | FE-STATE-024 |
 | `app/src/features/institution-admin/pages/__tests__/AcademicCalendarPage.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
 | `app/src/features/landing/LandingPage.css` | Feature implementation: landing | features/landing | style | Not started | — |
 | `app/src/features/landing/LandingPage.test.tsx` | Automated tests for adjacent feature/component | features/landing | util | Not started | — |
