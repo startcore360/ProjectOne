@@ -13,7 +13,7 @@
 - Fully read: **183 / 746** (24.53%); includes 24 additional Playwright screenshot assets and the complete Playwright report JSON in batch ROOT-05.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
 - Last file finished: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.json`.
-- Next file in the prioritized frontend sequence: next unreviewed tracker entry after `report.json`.
+- Next file in the prioritized frontend sequence: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.md`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -32,7 +32,8 @@
 | ROOT-01 | 10 | Design-system root export and nine app-root environment/tooling files reviewed; API-host configuration and Lighthouse thresholds documented; no confirmed defects. |
 | ROOT-02A | 15 | README, Playwright audit script, ESLint, HTML shell, full 5,789-line lockfile, package manifest, ZIP report archive and eight PNGs reviewed; audit script's documented sign-out is not invoked; binary limitations recorded. |
 | ROOT-03 | 25 | Next 25 Playwright PNG assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review, no pixel-level conclusions. |
-| ROOT-04 | 25 | Reports-light, role-templates, roles, security-policy and support screenshot assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review. |\n| ROOT-05 | 25 | 24 tenant, ticket, usage-counts and users PNGs metadata-reviewed; full report.json parsed (108 captures, aggregate counters and console errors reviewed). |
+| ROOT-04 | 25 | Reports-light, role-templates, roles, security-policy and support screenshot assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review. |
+| ROOT-05 | 25 | 24 tenant, ticket, usage-counts and users PNGs metadata-reviewed; full report.json parsed (108 captures, aggregate counters and console errors reviewed). |
 
 ## File inventory
 
