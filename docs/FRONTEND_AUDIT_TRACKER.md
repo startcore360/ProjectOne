@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **298 / 746** (39.95%), reconciled from unique file-inventory statuses; includes campus operations API, notices, communications, library, executive dashboard and transport workflows with tests.
-- Findings logged: **23** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005 and FE-DATA-007); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/campus-operations/pages/TransportRoutePage.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/community/api/communityApi.ts`.
+- Fully read: **317 / 746** (42.49%), reconciled from unique file-inventory statuses; includes Community and dashboard role workspaces, feeds, engagement panels, setup guidance and associated tests.
+- Findings logged: **30** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002 and FE-DATA-009); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/dashboard/pages/DashboardPage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/dataprotection/TenantDataProtectionPage.css`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -352,25 +352,25 @@
 | `app/src/features/campus-operations/pages/NoticeBulletinPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Read fully | — |
 | `app/src/features/campus-operations/pages/TransportRoutePage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Read fully | — |
 | `app/src/features/campus-operations/pages/TransportRoutePage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Findings logged | FE-STATE-005 / FE-DATA-007 |
-| `app/src/features/community/api/communityApi.ts` | Feature implementation: community | features/community | logic | Not started | — |
-| `app/src/features/community/pages/CommunityPage.test.tsx` | Automated tests for adjacent feature/component | features/community | util | Not started | — |
-| `app/src/features/community/pages/CommunityPage.tsx` | Feature implementation: community | features/community | UI | Not started | — |
-| `app/src/features/dashboard/api/dashboardService.ts` | Feature implementation: dashboard | features/dashboard | logic | Not started | — |
-| `app/src/features/dashboard/components/AdminOverview.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/DashboardPanel.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/EngagementPanels.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
-| `app/src/features/dashboard/components/EngagementPanels.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/GenericWorkspace.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/RolePortalFeed.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
-| `app/src/features/dashboard/components/RolePortalFeed.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/RoleWorkspace.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
-| `app/src/features/dashboard/components/RoleWorkspace.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/SetupGuideCard.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
-| `app/src/features/dashboard/components/SetupGuideCard.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/StudentDashboard.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Not started | — |
-| `app/src/features/dashboard/components/StudentDashboard.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/components/index.ts` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
-| `app/src/features/dashboard/pages/DashboardPage.tsx` | Feature implementation: dashboard | features/dashboard | UI | Not started | — |
+| `app/src/features/community/api/communityApi.ts` | Feature implementation: community | features/community | logic | Read fully | — |
+| `app/src/features/community/pages/CommunityPage.test.tsx` | Automated tests for adjacent feature/component | features/community | util | Read fully | — |
+| `app/src/features/community/pages/CommunityPage.tsx` | Feature implementation: community | features/community | UI | Findings logged | FE-PERF-005 / FE-STATE-008 / FE-DATA-008 / FE-MOD-001 |
+| `app/src/features/dashboard/api/dashboardService.ts` | Feature implementation: dashboard | features/dashboard | logic | Read fully | — |
+| `app/src/features/dashboard/components/AdminOverview.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
+| `app/src/features/dashboard/components/DashboardPanel.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
+| `app/src/features/dashboard/components/EngagementPanels.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Read fully | — |
+| `app/src/features/dashboard/components/EngagementPanels.tsx` | Feature implementation: dashboard | features/dashboard | UI | Findings logged | FE-STATE-006 |
+| `app/src/features/dashboard/components/GenericWorkspace.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
+| `app/src/features/dashboard/components/RolePortalFeed.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Read fully | — |
+| `app/src/features/dashboard/components/RolePortalFeed.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
+| `app/src/features/dashboard/components/RoleWorkspace.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Read fully | — |
+| `app/src/features/dashboard/components/RoleWorkspace.tsx` | Feature implementation: dashboard | features/dashboard | UI | Findings logged | FE-DATA-009 |
+| `app/src/features/dashboard/components/SetupGuideCard.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Read fully | — |
+| `app/src/features/dashboard/components/SetupGuideCard.tsx` | Feature implementation: dashboard | features/dashboard | UI | Findings logged | FE-UX-002 |
+| `app/src/features/dashboard/components/StudentDashboard.test.tsx` | Automated tests for adjacent feature/component | features/dashboard | util | Read fully | — |
+| `app/src/features/dashboard/components/StudentDashboard.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
+| `app/src/features/dashboard/components/index.ts` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
+| `app/src/features/dashboard/pages/DashboardPage.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
 | `app/src/features/dataprotection/TenantDataProtectionPage.css` | Feature implementation: dataprotection | features/dataprotection | style | Not started | — |
 | `app/src/features/dataprotection/TenantDataProtectionPage.test.tsx` | Automated tests for adjacent feature/component | features/dataprotection | util | Not started | — |
 | `app/src/features/dataprotection/TenantDataProtectionPage.tsx` | Feature implementation: dataprotection | features/dataprotection | UI | Not started | — |
