@@ -2269,14 +2269,29 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 - **Severity:** Medium (one-time credential delivery/recovery risk)
 - **Status:** Open; no remediation applied
-- **File:** `app/src/features/user-management/components/users/CreatedCredentialsModal.tsx`
-- **Evidence:** `copyToClipboard` calls `navigator.clipboard.writeText(user.temporaryPassword)` without awaiting or handling its promise, then immediately sets `copied=true`. The UI therefore switches to its copied confirmation state even when the browser rejects clipboard access. The component's copied-state reset uses a timeout without cleanup.
+- **Files:** `app/src/features/user-management/components/users/CreatedCredentialsModal.tsx`, `app/src/components/common/PendingCredentials.tsx`
+- **Evidence:** `copyToClipboard` calls `navigator.clipboard.writeText(user.temporaryPassword)` without awaiting or handling its promise, then immediately sets `copied=true`. The UI therefore switches to its copied confirmation state even when the browser rejects clipboard access. `PendingCredentials.tsx` repeats the same behavior: it calls `navigator.clipboard?.writeText(password)` without awaiting the result, immediately sets `copied=true`, and uses a timeout without cleanup. The created-credential modal also uses a timeout without cleanup.
 - **Impact:** A user may believe the one-time temporary password was copied, close the credential dialog and lose the only visible copy, even though the clipboard write failed. This is particularly problematic because the product explicitly says the password is shown only once and is not persisted in the browser.
 - **Recommended remediation:** Await the clipboard promise, show success only after it resolves, and surface a clear failure state with selectable text/manual-copy instructions. Use a cleaned-up timeout or avoid the timer by resetting copied state on dialog close.
 - **Verification required:** Mock clipboard success and rejection; assert the success label appears only on resolution, rejection leaves the password visible and prompts manual copy, and closing/unmounting clears pending timers.
 
 
 
+
+
+### User-management component follow-up
+
+- `StudentSensitiveDetailsPanel.tsx` and `StudentOnboardingSection.tsx` use active flags and clear sensitive detail state before loading a new student reference. This is a positive protection against stale medical/student data responses.
+- `StudentDocumentsPanel.tsx` correctly requires CLEAN scan status before verification, shows read-only state after a 403 and requires a reason for rejection. Its raw file input uses an accept hint but no local file-size/type validation; server validation and malware scanning remain mandatory.
+- `GuardianManagementPanel.tsx` separates link, change-request and Principal decision flows and requires a reason for change requests. Its fetch request has no active flag, though the current parent unmounts the panel while the student reference is loading. Verify exactly-one-primary enforcement and idempotency for retries after partial guardian-link/preferences success.
+- `StudentStatusPanel.tsx` requires a reason for status change and describes permanent/academic status outcomes, but the Change Student Status control is not locally action-gated. It relies on the API to enforce the relevant status-change permission.
+- `ScopeFields.tsx` uses active flags for institution/department lookup and clears department selection on institution changes; this is a positive pattern.
+- `GuardianChildSwitcher.tsx` loads linked children and feeds selected child data through the generic `RolePortalFeed`, whose request-version guard prevents a previous child response from overwriting the current child feed.
+- `PersonRolesCard.tsx` and `SignInAccountCard.tsx` are shared across staff/student/user screens. Both show role/account-management actions without individual local action gates; the server remains authoritative. `SignInAccountCard` chooses the first institution returned by the list rather than receiving the target user's actual institution, which can cause a legitimate reset/unlock to be attempted against the wrong scope in multi-institution tenants. The backend `UserGovernanceGuard` must reject target users outside the supplied institution.
+- `CreatedCredentialsModal.tsx` and `PendingCredentials.tsx` both use optimistic clipboard success state (FE-UX-021). Temporary passwords are high-sensitivity one-time credentials; the copy result must be truthful.
+
+
+
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 36 provisional findings (two High, twenty-one Medium, thirteen Low). No application code changed.  
-**Next review slice:** Complete user-management modal and sensitive student component review, then continue platform/campus components and cross-cutting accessibility.
+**Next review slice:** Continue platform/campus component families, then conduct responsive, accessibility and UI consistency checks.
