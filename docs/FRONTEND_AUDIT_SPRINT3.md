@@ -1848,6 +1848,33 @@ The count is provisional. Findings require confirmation against tests, backend c
 - [ ] Verify API/backend contracts for hall-ticket, attendance exemption, student-record correction and timetable.
 - [ ] Continue with remaining feature pages and all route-target components.
 
+
+
+### FE-UX-011 — Leave carry-forward preview can be applied after the institution or leave year changes
+
+- **Severity:** Medium (HR balance integrity risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/StaffLeavePolicyPage.tsx`
+- **Evidence:**
+  - Lines 155–157 hold `leaveYear` and `preview` as independent state values.
+  - Lines 248–259 create a preview for the current `tenantId`, `institutionId` and `leaveYear`.
+  - Lines 262–279 apply carry-forward using the current `tenantId`, `institutionId` and `leaveYear`, provided only that `preview` is non-null. The preview itself is not checked for matching institution/year and no preview identity/token is passed to the apply operation.
+  - The leave-year input at lines 416–418 can be changed without clearing the existing preview; institution is derived from the route and can change when the detail route is reused.
+- **Impact:** An administrator can preview carry-forward for institution A/year X, change the selected leave year or navigate to institution B, and still see the old preview while the Apply action targets the new current context. This can cause the user to apply a different set of leave balances than the set they reviewed. The server must still authorize and validate the operation; the defect is a mismatch between reviewed preview and applied parameters.
+- **Recommended remediation:** Bind preview state to a scope key containing tenant, institution and leave year (and preferably a server-issued preview/version token). Disable Apply unless the key matches the current selection. Clear the preview whenever institution or leave year changes and require a fresh preview before application.
+- **Verification required:** Tests for changing leave year and route institution after preview; assert Apply is disabled until a matching preview is generated. Add a stale-preview test for a delayed preview response after the scope changes.
+
+### Additional institution-admin observations
+
+- `StaffLeavePolicyPage.tsx` validates non-negative half-day increments, leave-year start month, carry-forward limit and document-required threshold before saving policy changes. Leave-type creation derives a normalized code from the user-facing name and creates zero-entitlement safe policies before use. These are positive guardrails.
+- `StaffLeaveCalendarPage.tsx` derives month boundaries in local time, filters approved absences by date range, deduplicates staff in the month grid and hides supporting-document links unless scan status is CLEAN. Its main data load lacks an active/generation guard; changing month/department/class-teacher filter quickly can allow an earlier response to overwrite the selected scope. The raw file download is same-origin and relies on server authorization.
+- `StaffPeopleReadinessPage.tsx` uses an active flag for institution-scoped readiness data and maps each gap to a task link. This is a positive pattern.
+- `YearEndOperationsPage.tsx` uses active flags for institution/session/promotion-run reads, separates preview, submit and independent approval, and exposes undo behavior through the promotion workflow panel. The approval boundary is clearly communicated in the UI; backend separation-of-duties and transaction semantics still require verification.
+- `DetailPageFrame.tsx` clears the previous record to a loading state before each load and uses an active flag to prevent stale route responses. This is a positive reusable detail-page pattern.
+- `AcademicSessionDetailPage`, `DepartmentDetailPage`, `InstitutionDetailPage`, `ProgramDetailPage` and `SectionDetailPage` delegate their reads to `DetailPageFrame`; the shared frame filters internal IDs/version/JSON fields from the display.
+- `InstitutionAdminPages.tsx` (899 lines) and `InstitutionSetupPages.tsx` (3,943 lines) remain too large for a complete review in this pass; they require segmented line-by-line review of each embedded workflow, modal, effect and permission gate.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 19 provisional findings (two High, ten Medium, seven Low). No application code changed.  
-**Next review slice:** Complete institution-admin and staff/student workflows, then finance, payroll, platform and support.
+**Current audit state:** Ongoing; 20 provisional findings (two High, eleven Medium, seven Low). No application code changed.  
+**Next review slice:** Continue institution setup/admin embedded workflows and then finance/payroll/platform/support routes.
