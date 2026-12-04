@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **261 / 746** (35.00%), reconciled from unique file-inventory statuses; includes the previously reviewed reports, assets, application-root/common components and the completed academic batch.
-- Findings logged: **8** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001 and FE-DATA-002); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/academic/pages/ReportCardViewerPage.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx`.
+- Fully read: **267 / 746** (35.79%), reconciled from unique file-inventory statuses; includes the results/marksheet workflow, student medical exemption and records correction pages, and timetable grid implementation and tests.
+- Findings logged: **12** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-ERROR-003 and FE-ERROR-004); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/academic/pages/TimetableGridView.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -38,6 +38,7 @@
 | ROOT-07 | 25 | Person role/account controls, academic pickers, timetable grid and tests, feedback wrappers, shared exports, role switcher and legacy UI adapters reviewed; no new finding ID assigned; duplicate warning-region IDs, silent async failures and print/export input handling retained for targeted validation. |
 | DS-10 | 25 | Remaining shared UI adapters and design-system primitives reviewed, including full 4,885-line component stylesheet, ActionMenu, DataTable, forms, document builder, metrics and dialog tests; existing FE-DS-001, FE-A11Y-003 and FE-A11Y-004 cross-referenced; no new finding ID assigned. |
 | ACAD-01 | 25 | Academic tests, shared dialogs, timetable generation, attendance workflows, assignment grading, exam scheduling, hall tickets, homework compliance and report-card viewing reviewed; six new findings recorded; report-only, no code changes. |
+| ACAD-02 | 6 | Results/marksheet publication, student medical exemption, append-only record correction and timetable grid workflows plus timetable tests reviewed; four new findings recorded; no application code changed. |
 
 ## File inventory
 
@@ -304,12 +305,12 @@
 | `app/src/features/academic/pages/MarksEntrySheetPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-DATA-002 |
 | `app/src/features/academic/pages/MedicalExemptionReviewPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-ERROR-002 |
 | `app/src/features/academic/pages/ReportCardViewerPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
-| `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/StudentMedicalExemptionPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/StudentRecordsCorrectionPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/TimetableGridPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/TimetableGridView.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
-| `app/src/features/academic/pages/TimetableGridView.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-DATA-003 |
+| `app/src/features/academic/pages/StudentMedicalExemptionPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/StudentRecordsCorrectionPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/TimetableGridPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/TimetableGridView.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
+| `app/src/features/academic/pages/TimetableGridView.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-ERROR-004 |
 | `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
 | `app/src/features/admissions/__tests__/ApplicantPortalPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
 | `app/src/features/admissions/__tests__/MeritListGenerationPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
