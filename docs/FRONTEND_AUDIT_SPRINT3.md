@@ -1403,6 +1403,97 @@ There are now **34 provisional findings**:
 All findings remain provisional pending full codebase review and backend contract verification.
 
 
+
+
+## 41. Academic oversight, medical exemptions, student corrections and results review — eighteenth pass
+
+### Pages reviewed
+
+- `AttendanceOversightPage.tsx` — 226 lines; institution/section/date attendance review.
+- `AttendanceShortagePage.tsx` — 121 lines; institution/class/program shortage list and CSV export.
+- `MedicalExemptionReviewPage.tsx` — 139 lines; medical certificate download and approve/reject flow.
+- `StudentRecordsCorrectionPage.tsx` — 136 lines; student search, note correction and approved record correction application.
+- `ReportCardViewerPage.tsx` — 77 lines; report-card retrieval, publish and PDF download.
+- `ResultsAndMarksheetPage.tsx` — 162 lines; exam/publication lists, marksheet retrieval, PDF export, result withdrawal and republish.
+- `DailyAttendanceSheetPage.tsx` — 5-line route wrapper; delegated implementation remains to be reviewed.
+- `StudentMedicalExemptionPage.tsx` — 51-line wrapper; delegated student request workflow remains to be reviewed.
+
+### FE-UX-022 — Attendance oversight and shortage screens can retain or commit data from an earlier institution/filter scope
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `AttendanceOversightPage.tsx`, `AttendanceShortagePage.tsx`
+- **Evidence:**
+  - `AttendanceOversightPage.tsx` lines 58–65 reloads the institution list when `institutionId` changes and has no active guard; lines 67–75 loads sections without a stale-response guard; lines 77–107 loads attendance rows for tenant/institution/section/date and commits results without checking that the current selection still matches.
+  - `AttendanceShortagePage.tsx` lines 39–48 loads class/program options without an active guard. Lines 50–63 load shortage rows for institution/class/program but do not capture/verify the request scope. Changing institution clears the class/program options but does not clear existing shortage rows.
+- **Impact:** An earlier institution/section/date response can overwrite current attendance review rows, or the previous shortage list can remain visible under a newly selected institution. Attendance and shortage data drive compliance and intervention decisions; stale scope can mislead staff and risk action against the wrong group.
+- **Recommended remediation:** Clear rows and selection state immediately on every scope change; use request generations keyed by tenant/institution/section/date/class/program; ignore late success/error/finally handlers. Load the institution list once per tenant, not on institution selection changes.
+- **Verification required:** Deferred A→B institution, section and date tests for both pages; assert stale rows never render and actions/exports use the latest scope.
+
+### FE-SEC-012 — Medical exemption review can retain a previous institution's sensitive medical requests
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/MedicalExemptionReviewPage.tsx`
+- **Evidence:** Lines 40–54 load medical exemptions for the current tenant/institution/department and write results without checking the captured scope. The institution selector at lines 106–109 can change while the loaded rows remain in component state; no effect clears rows or invalidates the request. A late response for the prior institution can therefore repopulate the list.
+- **Impact:** Medical exemption records and certificate references from one institution can remain visible after selecting another institution. Medical information is sensitive personal data; stale context can disclose it to an operator in the wrong institution context and can cause decisions against the wrong request.
+- **Recommended remediation:** Clear medical rows and per-row notes immediately when institution/department changes; use request generations keyed by tenant/institution/department; verify identity/scope before every commit. Keep the document-download endpoint server-authorized.
+- **Verification required:** Deferred response test switching institution A→B and resolving A last; assert no A request/certificate row is visible or actionable in B.
+
+### FE-UX-023 — Student correction screen can repopulate old student notes/corrections after institution or student changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/StudentRecordsCorrectionPage.tsx`
+- **Evidence:** Lines 36–44 search students, lines 46–54 load notes for a student, and lines 56–64 load approved corrections for an institution. These asynchronous handlers commit results without checking the latest search/student/institution scope. The institution selector at lines 98–100 clears students, selected student and notes, but does not clear the corrections list or invalidate pending requests.
+- **Impact:** A delayed note or correction response from student/institution A can repopulate the screen after the operator has selected student/institution B. The page contains sensitive welfare notes and statutory record-correction history; stale data can be shown under the wrong record context.
+- **Recommended remediation:** Use request-generation keys for student search, student notes and institution corrections; clear all scope-bound state when the corresponding selection changes; discard stale responses before updating state.
+- **Verification required:** Deferred tests for search A→B, student A→B and institution A→B; assert stale notes/corrections cannot appear or be applied in the new context.
+
+### FE-UX-024 — Results and marksheet screen can show a previous institution's exams/publications or a stale student's marksheet
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx`
+- **Evidence:** Lines 47–65 load exams/publications for the selected institution without an active/request-generation guard. Lines 67–77 retrieve a marksheet for the current institution/exam/admission number and commit the response without verifying those inputs remain current. The institution effect clears rows only when institution is empty; it does not invalidate an in-flight response.
+- **Impact:** Switching institutions, exam or admission number while a request is pending can display a marksheet or publication list for the previous selection. Marks and result publication status are high-integrity academic records; stale content can mislead students or staff and create confusion about publication/withdrawal state.
+- **Recommended remediation:** Track a request generation keyed by tenant/institution/exam/admission number; clear the marksheet on any relevant input change; commit results only when the full request key remains current.
+- **Verification required:** Deferred-response tests switching institution A→B and admission number/exam A→B; assert the earlier marksheet is never shown under the new selection.
+
+### Additional observations
+
+- `AttendanceOversightPage` fetches the institution list in an effect dependent on `institutionId`, causing an unnecessary repeat each time the institution changes. This is part of FE-UX-022 and should be corrected with the same refactor.
+- `AttendanceShortagePage` immediately revokes the CSV Blob URL after clicking the download link; use the delayed cleanup helper already used by other pages.
+- `MedicalExemptionReviewPage` uses a 60-second delayed object URL cleanup for medical-certificate downloads. It uses a free-text department ID rather than a scoped department picker; consider a picker to reduce invalid IDs and wrong-scope submissions.
+- `StudentRecordsCorrectionPage` preserves original notes and appends linked corrections rather than editing/deleting the original. This is a positive audit-trail pattern. It also requires an explicit request reason and uses a separate apply action for approved corrections.
+- `ReportCardViewerPage` retrieves by report-card ID and uses a Blob PDF download; it does not have a stale route/input state issue in the sampled wrapper, but immediate Blob URL revocation should be standardized.
+- `ResultsAndMarksheetPage` uses UTC ISO date strings in the ID-card expiry check elsewhere (FE-UX-012); this page's date semantics and publication timestamps still require server timezone confirmation.
+- `ResultsAndMarksheetPage` uses immediate Blob URL revocation for marksheet PDFs. The PDF contains student marks and must remain non-cacheable/appropriately authorized at the API layer.
+- The medical exemption, student correction and results screens use several direct Tailwind/raw utility classes and native controls instead of consistent design-system field/table wrappers. Their keyboard/focus/contrast behavior is not yet verified.
+
+## 42. Updated coverage status
+
+- [x] Reviewed attendance oversight and shortage workflows.
+- [x] Reviewed medical exemption review and certificate download.
+- [x] Reviewed student note correction and statutory record correction flow.
+- [x] Reviewed report card and marksheet retrieval/publication workflows.
+- [x] Added FE-UX-022, FE-SEC-012, FE-UX-023 and FE-UX-024.
+- [ ] Review DailyAttendanceSheetPage delegated implementation and all associated tests.
+- [ ] Review StudentMedicalExemptionPage delegated request form and evidence upload.
+- [ ] Review AttendanceShortage export CSV generation on the backend for formula injection.
+- [ ] Validate medical certificate retention/legal hold and document access against backend controls.
+- [ ] Continue remaining academic pages and all related tests.
+
+### Updated provisional finding count
+
+There are now **38 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002, FE-SEC-011 (3)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015, FE-UX-017, FE-ARCH-001, FE-UX-018, FE-UX-019, FE-UX-020, FE-UX-021, FE-UX-022, FE-SEC-012, FE-UX-023, FE-UX-024 (22)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016, FE-PERF-003, FE-PERF-004 (13)
+
+The findings are provisional and not yet reconciled for common root causes.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 34 provisional findings (three High, eighteen Medium, thirteen Low). No application code changed.  
-**Next review slice:** Continue remaining academic/student/guardian pages, then payroll, finance and platform role/tenant screen coverage.
+**Current audit state:** Ongoing; 38 provisional findings (three High, twenty-two Medium, thirteen Low). No application code changed.  
+**Next review slice:** Continue academic delegated implementations, assignments/homework/hall tickets and remaining admissions/student workflows.
