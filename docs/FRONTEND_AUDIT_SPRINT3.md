@@ -6418,3 +6418,45 @@ Twenty-five files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 488 / 746 files (65.42%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 116 — Sessions and device-management workflows (SESSION-01)
+
+### Files reviewed
+
+Eight files were fetched and inspected in full on `sprint-3-development`:
+
+- API: `sessions/api/sessionsService.ts`.
+- Components: `sessions/components/SessionDeviceCard.tsx`, `deviceLabels.ts`, `deviceLabels.test.ts` and `index.ts`.
+- Page and styling: `sessions/pages/SessionsPage.tsx`, `SessionsPage.test.tsx` and `SessionsPage.css`.
+
+### New findings
+
+No new confirmed finding was recorded in this batch.
+
+### Positive patterns and observations
+
+- `sessionsService` keeps the session API contract in one small service and URL-encodes the session ID before constructing the revoke path.
+- The UI distinguishes the current session from other sessions, disables revocation when the server marks a session non-revocable, and explains when a legacy session has no recorded device details.
+- The current-device sign-out path waits for the server revoke call before clearing local tokens/session state and redirecting to sign-in. If the revoke call fails, the page retains the local session and displays an error.
+- Single-device sign-out removes the session from the displayed list only after the revoke request succeeds. Failure leaves the device visible and reports the error.
+- Bulk sign-out targets only other sessions marked revocable with a session ID, processes each request independently, preserves the current device, removes only successful revocations and reports the aggregate number of failures.
+- `activityStatus` uses explicit five-minute and one-hour windows, treats the current device as active and handles missing/invalid activity timestamps as idle. Its unit tests cover the current, live, recent and idle states.
+- The page provides loading, retryable load-error and empty states; the test suite covers those states, current/other-device presentation, legacy device labels, single and bulk revocation, failed revocation, current-device redirect and non-revocable sessions.
+- The page intentionally refreshes only on initial load or user request; there is no background polling. Activity labels therefore describe the last fetched snapshot, not continuously updated presence.
+- The page's fetch lifecycle has no explicit abort/unmount guard. This batch did not establish a user-visible failure from that omission because the reviewed UI exposes only the initial request and an explicit retry after a failed load; retain lifecycle coverage as a future validation candidate rather than logging a confirmed defect.
+- The page labels all non-current entries as “Other active devices”, while the activity classifier can label older sessions “Idle”. Consider wording such as “Other signed-in devices” to avoid implying that every listed session is currently active.
+
+### Progress and verification
+
+- [x] Eight session/device-management files fully fetched and inspected.
+- [x] No new confirmed finding recorded.
+- [x] Tracker inventory statuses and batch log updated.
+- [ ] Add explicit component lifecycle coverage if the page later gains automatic refresh or can remain mounted across account changes.
+- [ ] Continue with staff check-in workflows.
+
+**Last file finished:** `app/src/features/sessions/pages/SessionsPage.css`  
+**Next file:** `app/src/features/staff-checkin/StaffCheckIn.css`  
+**Unique inventory progress:** 496 / 746 files (66.49%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
