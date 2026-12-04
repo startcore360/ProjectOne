@@ -4766,3 +4766,64 @@ Five files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 345 / 746 files (46.25%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 95 — Institution administration API/service review (INST-API-01)
+
+### Files reviewed
+Fourteen service modules were fetched and inspected in full on `sprint-3-development`:
+
+- `institution-admin/api/academicHierarchyApi.ts`
+- `institution-admin/api/academicService.ts`
+- `institution-admin/api/academicYearRolloverService.ts`
+- `institution-admin/api/approvalDelegationService.ts`
+- `institution-admin/api/institutionService.ts` (605 lines, inspected in four ranges)
+- `institution-admin/api/leaveApproverService.ts`
+- `institution-admin/api/roleAssignmentService.ts`
+- `institution-admin/api/rolldownService.ts`
+- `institution-admin/api/staffImportService.ts`
+- `institution-admin/api/staffLeaveCalendarService.ts`
+- `institution-admin/api/staffLeavePolicyService.ts`
+- `institution-admin/api/staffReadinessService.ts`
+- `institution-admin/api/staffService.ts`
+- `institution-admin/api/termLockService.ts`
+
+### Review outcome
+
+No new confirmed defect was assigned in this service-only batch.
+
+- Academic hierarchy helpers validate non-empty tenant/institution context and URL-encode identifiers. Detail reads return response data and the current-session setter is an explicit POST action.
+- Academic services define typed contracts for grading schemes, subject allocation, promotion previews/decisions/execution/undo and student status changes. The service exposes separate preview, submit, decide, execute and undo operations.
+- Academic-year rollover separates preview from opening the next year, with the response carrying copied/skipped counts and the operation message.
+- Approval delegation services expose eligible delegate lookup, delegation lifecycle, approval inbox/detail/decision and bulk decisions with a structured partial-success response.
+- Institution services cover institution lifecycle, departments, programs, classes, sections, subjects, course offerings, academic sessions, calendar events, curriculum versions, period structures, rooms and row-version concurrency headers on supported updates/deletes.
+- Leave approver services separate institution Principal and tenant Vice-Chancellor approver configuration, candidate lookup and go-live blocker checks.
+- Role assignment services expose standard/custom role definitions, scoped user assignments, role action sets and retirement. Rolldown services use URLSearchParams for optional filters and send the active role explicitly when creating an override.
+- Staff import, readiness, leave calendar/policy, staff profile, assignments, documents, service records and onboarding checklist operations have distinct service methods and response types.
+- Term locking and temporary unlock are separate service operations with reason/duration request types.
+
+### Additional validation candidates
+
+- Several services interpolate IDs directly into path segments while `academicHierarchyApi.ts` URL-encodes them. Most current IDs are UUID-like, but use a consistent path-segment encoder for all caller-supplied identifiers to avoid malformed paths if identifier formats change.
+- Some API helpers use `/api/tenants`, others use `/v1/tenants`, and others omit the `/api` prefix. Confirm this is intentional under the Axios base URL/proxy contract and maintain a documented convention so future endpoints are not routed inconsistently.
+- `academicService.listGradingSchemes` and `listSubjectAllocations` construct query strings manually. Prefer Axios `params` for consistent escaping and future filter expansion.
+- `StaffListResponse` includes cursor pagination metadata, while `staffService.list` currently requests a fixed limit of 100 and does not expose a cursor argument. Confirm callers intentionally need only the first 100 records; otherwise provide a pagination-aware service method.
+- `StaffOnboardingResponse` includes a temporary password. Confirm the onboarding UI reveals it only once, avoids browser persistence/logging and provides a secure handoff or reset path. The service type alone cannot establish how the credential is handled.
+- `staffService` includes personal email/mobile and last four national-ID digits in the staff profile type. Ensure endpoints and screens return/render these fields only for roles with the corresponding HR/personnel permissions.
+- Leave policy and carry-forward services expose both preview and apply operations. Validate that apply always requires a fresh server-side preview or equivalent transaction checks, and that duplicate carry-forward execution is idempotent.
+- Term lock and unlock APIs expose rowVersion on returned items, but the service methods do not send If-Match. Confirm that the backend uses a separate lock-state transition rule or add optimistic concurrency if concurrent term administrators are possible.
+- The service modules do not include dedicated unit tests in the inventoried files. Contract verification should be covered by page/component tests and backend API integration tests, especially for role scope, institution isolation, row-version conflicts, import atomicity, leave balance integrity and academic-year rollover idempotency.
+
+### Progress and verification
+
+- [x] Fourteen institution-admin service modules fully fetched and inspected.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [x] No new finding ID assigned; validation candidates retained for related UI/integration review.
+- [ ] Continue institution-admin components and academic workflow modals.
+
+**Last file finished:** `app/src/features/institution-admin/api/termLockService.ts`  
+**Next file:** `app/src/features/institution-admin/components/IdFormatField.test.tsx`  
+**Unique inventory progress:** 359 / 746 files (48.12%).  
+**Tests:** Service files inspected; no tests executed in this batch.  
+**Application code changes:** None.
