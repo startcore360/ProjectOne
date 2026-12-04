@@ -4307,3 +4307,82 @@ No new confirmed defect was assigned in this batch.
 **Unique inventory progress:** 286 / 746 files (38.34%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 89 — Campus operations review (CAMPUS-01)
+
+### Files reviewed
+Twelve files were fetched and inspected in full on `sprint-3-development`:
+
+- API/types: `campus-operations/api/campusOperationsApi.ts`.
+- Screen contract: `campus-operations/pages/C16ScreenCopyAndStateContract.test.tsx`.
+- Executive dashboard: `ExecutiveDashboardPage.test.tsx`, `ExecutiveDashboardPage.tsx`.
+- Library: `LibraryCatalogPage.test.tsx`, `LibraryCatalogPage.tsx`.
+- Communications: `MessageComposerPage.test.tsx`, `MessageComposerPage.tsx`.
+- Notices: `NoticeBulletinPage.test.tsx`, `NoticeBulletinPage.tsx`.
+- Transport: `TransportRoutePage.test.tsx`, `TransportRoutePage.tsx`.
+
+### New findings
+
+**FE-PERF-004 — Medium — library catalogue search refetches unrelated library registers on every keystroke**
+
+- **File:** `LibraryCatalogPage.tsx`.
+- **Evidence:** The main `load` callback depends on `query`, and an effect invokes it whenever the callback changes. The callback reloads the catalogue and, based on permissions, also fetches circulation, overdue, reservations, fines, waiver requests and fine-policy/member-policy data. Each character typed into the catalogue search therefore reruns the full multi-register load.
+- **Impact:** Unnecessary network traffic and sequential requests while a user is simply searching for a book. The callback clears several registers before reloading them, which can also cause visible flicker.
+- **Recommendation:** Separate catalogue search from the other library register loaders. Debounce or explicitly submit the search, and load circulation/fines/policy data only on initial scope load or after a relevant mutation. Use independent loading/error states per panel.
+- **Status:** Open; report-only.
+
+**FE-DATA-006 — Medium — available-copy response can belong to a previously selected book**
+
+- **File:** `LibraryCatalogPage.tsx`.
+- **Evidence:** Changing `issueBookId` triggers `loadCopies`. The function clears the current copies, awaits the selected book's copy request and then unconditionally writes the returned copies and first copy ID into state. There is no cancellation or request identity check.
+- **Impact:** If a user changes books quickly and the earlier request finishes last, the “Available copy” dropdown can show copies for the previous book while the selected book field shows the new book. The issue request can then send a book ID and copy ID from different catalogue records; backend validation should reject it, but the UI state is inconsistent.
+- **Recommendation:** Guard copy responses by the current book ID or use AbortController/request IDs. Clear `issueCopyId` immediately when the selected book changes, and only set it from the latest matching response.
+- **Status:** Open; report-only.
+
+**FE-STATE-005 — Medium — transport stop lookup has a stale permission dependency and no stale-response guard**
+
+- **File:** `TransportRoutePage.tsx`.
+- **Evidence:** `loadStops` checks `canView` but its `useCallback` dependency list contains `canManage` instead of `canView`. A permission change that changes `canView` without changing `canManage` will not recreate the callback or rerun the effect. The request also unconditionally sets the returned stops and default pickup/drop selections after awaiting the API, even if the selected route has changed in the meantime.
+- **Impact:** Stop loading may not react correctly to a view-permission change, and a slower request for an earlier route can populate the stop selectors for a later selected route.
+- **Recommendation:** Depend on `canView` and use a request identity or AbortController keyed by tenant, institution and route ID. Ignore responses that do not match the current selection.
+- **Status:** Open; report-only.
+
+**FE-DATA-007 — Medium — adding a route stop after removing another can create duplicate stop-order values**
+
+- **File:** `TransportRoutePage.tsx`.
+- **Evidence:** Each stop receives its initial `order` from its array index. Removing a stop filters the array but does not renumber the remaining stops. “Add another stop” assigns the new stop's order using `current.length`. For example, removing the middle stop from orders 0, 1, 2 leaves 0 and 2; adding a stop then assigns order 2 again.
+- **Impact:** The create-route payload can contain duplicate `order` values, making the intended stop sequence ambiguous or causing backend validation failure.
+- **Recommendation:** Normalize stop order to contiguous zero-based values after add/remove, or derive order from the current array index at submission. Add a test for remove-middle-then-add and assert unique ascending order values.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The campus operations API centralizes the notice, library, communications, transport and executive-dashboard endpoint calls and DTOs. Source inspection does not confirm the matching backend route contracts, permission enforcement, tenant isolation or transaction guarantees.
+- `LibraryCatalogPage.tsx` performs multiple register requests sequentially. In addition to FE-PERF-004, this makes initial page load latency depend on the sum of several endpoint latencies. Consider parallelizing independent reads with `Promise.allSettled` and displaying panel-specific failures.
+- The library borrower lookup and managed-copy lookup do not have stale-response guards when institution/book selection changes. Validate that data from an earlier scope cannot be shown after a scope switch.
+- Library issue, return, renew, fine collection and waiver actions are mutation-heavy and use one shared `busy` state. Backend enforcement of copy availability, renewal limits, fine balance, waiver approval separation and append-only financial records needs integration testing.
+- The library screen test is only an eight-line smoke test for title and empty catalogue state. It does not cover circulation, fines, policy validation, copy selection, race conditions or mutation outcomes.
+- `MessageComposerPage.tsx` uses active guards for the recipient lookup, but template and audience lookup effects do not use active guards. Validate stale response handling when institution, group type or audience kind changes.
+- The communications page deliberately distinguishes queue acceptance from provider delivery and reports `WAITING_PROVIDER` without claiming a message was sent. Tests cover the provider-not-configured message and school/college group scopes.
+- `NoticeBulletinPage.tsx` loads notices and audience choices separately. Both effects can complete after the institution selection changes; add request-scope guards so a previous institution's notices or audience options cannot overwrite the new scope.
+- Notice publishing uses a two-step draft-then-publish process. If the publish step fails, the UI notes that the draft may remain; verify draft recovery and retry behaviour end to end.
+- `ExecutiveDashboardPage.tsx` keys displayed metrics by tenant and institution, which avoids showing a previous institution's metrics as the current scope. The institution-list effect includes `selectedInstitution` as a dependency and can repeat the institution lookup after auto-selecting the default institution; consider separating initial lookup from selection state.
+- The executive dashboard test checks only the title and two returned metric values. It does not cover tenant/institution switching, read-only permission behaviour, error state or refresh races.
+- The transport manifest test confirms stop ordering and pickup/drop details in the print-only sheet. The source conditionally includes parent phone numbers only for transport managers. Validate print privacy, route cancellation, capacity enforcement, passenger eligibility and fee integration end to end.
+- The C16 source-contract test checks that key campus/document/governance screens expose loading, empty, error, validation, permission and success states, and that school/college terminology is differentiated. These source-pattern checks are useful guardrails but do not prove that the states render correctly under real API responses.
+
+### Progress and verification
+
+- [x] Twelve campus-operations files fully fetched and inspected.
+- [x] Four new findings recorded: FE-PERF-004, FE-DATA-006, FE-STATE-005 and FE-DATA-007.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for library search request isolation, stale copy responses, transport stop races and stop-order normalization.
+- [ ] Continue the community and dashboard modules.
+
+**Last file finished:** `app/src/features/campus-operations/pages/TransportRoutePage.tsx`  
+**Next file:** `app/src/features/community/api/communityApi.ts`  
+**Unique inventory progress:** 298 / 746 files (39.95%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
