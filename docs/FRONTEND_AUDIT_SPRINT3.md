@@ -2714,3 +2714,62 @@ This was a targeted workflow pass, not a complete line-by-line review of every i
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. One additional provisional Medium policy/workflow finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application code changed.  
 **Next review slice:** Finish InstitutionAdminPages and its remaining governance/creation workflows, then compare the academic/staff forms and route actions against the V4.0 product and permission specifications.
+
+
+## 63. Institution register loader is not scoped to the latest tenant/request
+
+### Files retrieved and reviewed
+
+- `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx` (899 lines; InstitutionsPage loader, activation action, readiness state and modal integration targeted)
+- `app/src/features/institution-admin/pages/InstitutionAdminPages.test.tsx` (746 lines; institution register and governance tests targeted)
+- `app/src/features/institution-admin/api/institutionService.ts` (institution list, activation, block-request, block-decision and ID-format methods targeted)
+- `app/src/features/institution-admin/api/leaveApproverService.ts` (go-live readiness and principal/VC approver methods targeted)
+- `BlockRequestModal.tsx`, `GovernanceDecisionModal.tsx`, `InstitutionIdFormatsModal.tsx`, and `PrincipalLeaveApproverModal.tsx` (full component source retrieved)
+
+### FE-UX-045 — Institution register and readiness requests can commit stale tenant data
+
+- **Severity:** Medium (tenant-context integrity and workflow correctness)
+- **Status:** Open; provisional; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/InstitutionAdminPages.tsx`
+- **Implementation evidence:**
+  - `InstitutionsPage.fetchInstitutions` is memoized by `tenantId` and requests `institutionService.listInstitutions(tenantId)`, then unconditionally writes `data.items` into the page's `institutions` state.
+  - The same function subsequently requests `leaveApproverService.getGoLiveCheck(tenantId)` and unconditionally writes either the readiness result or its error state.
+  - There is no request-generation token, cancellation signal, or captured-tenant/current-tenant comparison before these state commits. The `finally` block also unconditionally clears `loading`.
+  - The effect starts a new loader when the tenant-bound callback changes, but starting a new request does not prevent an earlier request from committing later.
+  - The page's retry control invokes the same loader, so overlapping retry/initial loads have the same ordering risk.
+  - Existing institution-page tests cover initial loading, creation, activation, block requests/decisions, and readiness warnings. The retrieved test coverage does not exercise reverse-resolved list/readiness requests or a tenant change while a request is pending.
+- **Reproduction / failure mode:** Start an institution-list request for tenant A, change the authenticated tenant to tenant B (or start a later retry), allow B's request to resolve first, then resolve A's request. The older result can overwrite the current institution rows. The readiness request has the same race and can display blockers belonging to the wrong tenant. If an earlier request resolves last, it can also clear the loading indicator while the newer request remains pending.
+- **Impact:** Institution names, statuses, and statutory go-live blockers can be displayed from a stale tenant/request context. This is a UI state-integrity issue; the API calls themselves remain tenant-scoped, and this review did not establish a backend authorization bypass or cross-tenant data disclosure at the API layer.
+- **Recommended remediation:** Scope each loader invocation to a monotonically increasing request generation and captured tenant ID. Before committing list data, readiness data, errors, or loading state, confirm that the invocation is still the latest and that its tenant still matches. Clear tenant-specific institution/readiness state when the tenant changes. Consider separating list and readiness loading so a readiness retry does not unnecessarily reload the institution register.
+- **Verification required:** Add deferred-promise tests that resolve tenant A after tenant B and assert that only B's rows/readiness remain visible. Add overlapping retry tests with reverse resolution and verify stale requests cannot clear the current loading state. Test the list-success/readiness-failure and list-failure paths independently.
+
+### Modal and governance observations
+
+- `BlockRequestModal` requires a nonblank trimmed reason and disables Cancel while its request is pending. The form itself has no request-identity guard; parent integration currently supplies a selected institution and closes on successful submission.
+- `GovernanceDecisionModal` defaults the decision to Approve Block and permits optional notes. The page exposes Review Block Decision for every institution row in the administrator action set, not only rows whose status visibly indicates a pending block request. The backend's eligibility/state-transition enforcement was not inspected in this pass; confirm against the V4.0 workflow and server contract before treating this as a defect.
+- `InstitutionIdFormatsModal` uses an active flag for its load effect, preventing a prior institution's GET response from committing after the effect is cleaned up. Its save handler does not capture/validate the institution identity after awaiting the PUT; switching institution while a save is pending could allow the saved response to update the modal's local formats state and invoke the parent callback for the now-selected context. This is a candidate for a focused deferred-mutation test, not yet a separate finding.
+- `PrincipalLeaveApproverModal` uses a cancellation flag for candidate lookup and clears the selected candidate when tenant, institution, or approver kind changes. The candidate lookup's effect dependencies are keyed by tenant ID, institution ID, and approver kind. Save completion is not similarly identity-guarded if the modal is switched while a mutation is pending; verify the modal's close/switch behavior with a deferred mutation test.
+- `InstitutionUsersPage` is an explicit unavailable-state screen and does not offer unsupported user-creation actions; this is an honest capability boundary.
+- The page's `canManageInstitutions` / `canSetVcApprover` checks combine tenant action checks with role-code fallback logic. This needs full comparison against the V4.0 permission matrix and server-side authorization; no bypass was demonstrated from this UI inspection alone.
+
+### Verification status
+
+- No application code was changed.
+- No tests were run in this source-inspection pass.
+- Findings and candidate observations remain provisional pending requirements reconciliation and focused regression tests.
+
+### Updated progress
+
+- [x] Retrieved the institution register, governance decision, block-request, ID-format and principal leave-approver source files.
+- [x] Reviewed institution list/readiness request lifecycle and existing institution-page tests.
+- [x] Recorded the tenant/request stale-commit risk as FE-UX-045.
+- [ ] Complete full line-by-line review of the four exported InstitutionAdminPages workflows and their modal integration.
+- [ ] Compare governance decision eligibility and modal state transitions against the V4.0 product workflow and API specifications.
+- [ ] Add deferred-response tests for institution register/readiness and pending modal mutations.
+- [ ] Compare academic/staff forms and route actions against the V4.0 product and permission specifications.
+- [ ] Continue keyboard/screen-reader and responsive verification for high-risk administration workflows.
+- [ ] Reconcile all finding IDs and aggregate totals before revising the report summary.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. One additional provisional Medium stale-request finding recorded; aggregate severity totals remain unchanged pending reconciliation. No application code changed.  
+**Next review slice:** Complete the InstitutionAdminPages governance and role-management workflows, then continue the academic/staff requirements-to-UI comparison.
