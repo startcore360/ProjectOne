@@ -2539,3 +2539,72 @@ The institution-admin subtree contains 92 TypeScript/TSX/CSS files. This pass re
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. One additional provisional finding added; aggregate severity totals are intentionally not revised until the existing finding-ID/count inconsistencies are reconciled. No application code changed.  
 **Next review slice:** Complete institution setup workflows and inspect the remaining academic/staff administration modules, then continue the cross-cutting design-system and accessibility review.
+
+
+## 60. Staff directory request ordering and academic-year rollover preview integrity
+
+### Files retrieved and reviewed in this pass
+
+- `app/src/features/institution-admin/pages/StaffRecordsPage.tsx` (809 lines; targeted review of tenant/institution state, directory loader, profile loader, list controls and staff actions)
+- `app/src/features/institution-admin/pages/StaffRecordsPage.test.tsx` (253 lines; full test file retrieved)
+- `app/src/features/institution-admin/components/academic/AcademicYearRolloverWizard.tsx` (54 lines; full component retrieved)
+- `app/src/features/institution-admin/components/academic/PromotionWorkflowPanel.tsx` (122 lines; request lifecycle and mutation actions targeted)
+- `app/src/features/institution-admin/components/academic/PromotionRunModal.tsx` (107 lines; full component retrieved)
+- `app/src/features/institution-admin/pages/StaffLeavePolicyPage.tsx` (440 lines; loader and carry-forward flow targeted)
+- `app/src/features/institution-admin/pages/StaffLeaveCalendarPage.tsx` (218 lines; request lifecycle targeted)
+- `app/src/features/institution-admin/components/staff/StaffImportModal.tsx` (135 lines; async import and download paths targeted)
+- Related page tests and service modules were retrieved for targeted coverage and contract checks.
+
+This was a targeted workflow pass, not a complete line-by-line review of every institution-admin page or every academic/staff component.
+
+### FE-UX-042 — Staff directory responses are not ordered by the active tenant/search request
+
+- **Severity:** Medium
+- **Status:** Open; provisional; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/StaffRecordsPage.tsx`
+- **Evidence:**
+  - `loadDirectory(search)` at lines 164–176 calls `staffService.list(tenantId, search.trim())` and writes the result to `staff` when the promise resolves. It does not capture/check a request generation, the current tenant, or the current search string.
+  - The same unguarded success/error/finally path can therefore run after a later search or tenant-context change. An older request can replace the latest result set or error state.
+  - The profile loader in the same component uses `latestStaffIdRef` to discard stale profile/assignment/document/service-record results, demonstrating that request identity is already used for the detail workflow but not for the directory workflow.
+  - The 253-line `StaffRecordsPage.test.tsx` covers initial directory loading, error/retry, authorization, pagination and staff creation fields. It does not exercise two deferred directory requests resolved in reverse order or a tenant change while a directory request is pending.
+- **Impact:** Search results can visibly revert to an earlier query after a more recent search has completed. If tenant context changes while the page remains mounted, a late response from the prior tenant can also populate the directory state for the new context. Server authorization remains mandatory; this is a client-side stale-state and potential cross-context display defect.
+- **Recommended remediation:** Give directory loads a monotonically increasing request ID or cancellation mechanism keyed by authenticated principal, tenant and normalized search. Only the latest request may update rows, error and loading state. Clear tenant-scoped rows immediately when tenant identity changes.
+- **Verification required:** Add deferred-promise tests for query A→query B with A resolving last, and tenant A→tenant B with the old tenant response resolving last. Assert that only the newest request controls rows and status.
+
+### FE-UX-043 — Academic-year rollover can be opened with inputs that differ from the reviewed preview
+
+- **Severity:** Medium (academic-year data-integrity risk)
+- **Status:** Open; provisional; no remediation applied
+- **File:** `app/src/features/institution-admin/components/academic/AcademicYearRolloverWizard.tsx`
+- **Evidence:**
+  - Lines 8–16 hold the editable year label, start/end dates, academic year, and preview in separate state values. The `request()` helper at lines 17–18 constructs a fresh request from the current props and current input state.
+  - `runPreview()` at lines 19–24 stores the server preview, but editing any of the request fields does not clear or invalidate that preview.
+  - `open()` at lines 26–32 checks only that `preview` is non-null, then calls `openNextYear(tenantId, request())` using the current values. It does not compare the current request with the request that produced the preview, nor submit a preview identity/version token.
+  - The Open button at line 48 is disabled only when there is no preview or a result already exists. It remains enabled after the operator changes the year label or dates following preview.
+  - The component file has no colocated test file in the retrieved repository tree; no regression test for editing inputs after preview was identified in this pass.
+  - This is a separate implementation from the institution/leave-year carry-forward mismatch already recorded as FE-UX-030 in `StaffLeavePolicyPage.tsx`; it is not a duplicate finding.
+- **Impact:** The administrator can review counts for one academic-year rollover configuration and then execute a different configuration without generating a new preview. The preview therefore does not reliably describe the operation being submitted. The server must still validate source/target session eligibility and idempotency.
+- **Recommended remediation:** Store the exact normalized request (and, preferably, a server-issued preview/version token) alongside the preview. Clear the preview whenever any request field or relevant prop changes. Enable Open only when the current normalized request exactly matches the preview request; submit the preview token if the API supports it.
+- **Verification required:** Add tests that preview, change each request field in turn, and assert Open is disabled until a new preview is completed. Add a test for changes to `tenantId`, `institutionId` or `fromSessionId` while the wizard remains mounted. Verify that the open request is identical to the previewed request.
+
+### Additional workflow observations
+
+- `StaffRecordsPage.loadProfile()` uses `latestStaffIdRef` to prevent late profile and related-record responses from replacing the selected staff member's details. This is a positive control; it does not protect the separate directory loader.
+- Institution and department lookup effects in `StaffRecordsPage` use active cleanup flags. The staff directory's tenant-wide list call does not currently receive the selected institution value as a request parameter; the institution selector currently updates the import/readiness context. The intended product meaning of that selector should be checked against the requirements before classifying this as a separate defect.
+- `StaffImportModal` has a one-second object-URL revocation helper for generated downloads. Its template download path should continue to be checked against the shared download helper and the existing object-URL finding; no new finding was created from this targeted inspection.
+- `PromotionRunModal` uses cancelled flags for institution/session lookup effects, which is a positive stale-response control. `PromotionWorkflowPanel` reloads a preview after decision/apply/undo actions, but its `load` callback has no explicit request-generation guard if the `runId` prop changes while mounted. Confirm whether this component is route-reused before elevating that observation; no additional finding was created in this pass.
+- The leave-policy and leave-calendar loader risks remain covered by FE-UX-019. The carry-forward preview/apply context mismatch remains covered by FE-UX-030; neither was duplicated here.
+
+### Updated progress
+
+- [x] Targeted staff directory, profile, import, leave policy/calendar and academic rollover/promotion workflows retrieved.
+- [x] Staff directory reverse-resolution gap documented as FE-UX-042.
+- [x] Academic-year rollover preview/request mismatch documented as FE-UX-043.
+- [ ] Complete full line-by-line review of remaining institution setup screens and modals.
+- [ ] Review academic/staff administration modules against product requirements and API contracts.
+- [ ] Continue shared design-system, responsive and accessibility review.
+- [ ] Run focused regression tests after any authorized remediation; no application code has been changed in this pass.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. Two additional provisional Medium findings recorded; aggregate severity totals remain unchanged pending the existing finding-ID/count reconciliation. No application code changed.  
+**Next review slice:** Continue through remaining institution-admin setup screens and shared design-system components, then complete keyboard/screen-reader and responsive validation.
