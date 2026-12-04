@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **258 / 746** (34.58%); includes the timestamped and latest Markdown/JSON Playwright reports, application-root/common components, and eight public/preview assets in ROOT-06.
-- Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
-- Last file finished: `app/src/design-system/components/Modal.test.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/design-system/components/Modal.tsx`.
+- Fully read: **261 / 746** (35.00%), reconciled from unique file-inventory statuses; includes the previously reviewed reports, assets, application-root/common components and the completed academic batch.
+- Findings logged: **8** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001 and FE-DATA-002); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/academic/pages/ReportCardViewerPage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -37,6 +37,7 @@
 | ROOT-06 | 25 | Timestamped/latest Markdown and JSON reports, PostCSS/robots/app root/logo, eight public/preview assets and common components reviewed; clipboard feedback and dropped-file type handling retained as validation candidates. |
 | ROOT-07 | 25 | Person role/account controls, academic pickers, timetable grid and tests, feedback wrappers, shared exports, role switcher and legacy UI adapters reviewed; no new finding ID assigned; duplicate warning-region IDs, silent async failures and print/export input handling retained for targeted validation. |
 | DS-10 | 25 | Remaining shared UI adapters and design-system primitives reviewed, including full 4,885-line component stylesheet, ActionMenu, DataTable, forms, document builder, metrics and dialog tests; existing FE-DS-001, FE-A11Y-003 and FE-A11Y-004 cross-referenced; no new finding ID assigned. |
+| ACAD-01 | 25 | Academic tests, shared dialogs, timetable generation, attendance workflows, assignment grading, exam scheduling, hall tickets, homework compliance and report-card viewing reviewed; six new findings recorded; report-only, no code changes. |
 
 ## File inventory
 
@@ -278,31 +279,31 @@
 | `app/src/design-system/components/toastRegistry.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/index.ts` | Shared design-system tokens, components or utilities | design-system/index.ts | logic | Read fully | — |
 | `app/src/design-system/tokens.css` | Shared design-system tokens, components or utilities | design-system/tokens.css | style | Read fully | — |
-| `app/src/features/academic/__tests__/AttendanceRegisterPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
-| `app/src/features/academic/__tests__/MarksEntrySheetPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
-| `app/src/features/academic/components/ClashWarningToast.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/components/MedicalExemptionModal.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/components/PublishGateBlockModal.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/components/StepInDialog.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
-| `app/src/features/academic/components/StepInDialog.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/components/TimetableGenerationPanel.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
-| `app/src/features/academic/components/TimetableGenerationPanel.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/components/TimetableGenerationReview.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
-| `app/src/features/academic/components/TimetableGenerationWizard.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
-| `app/src/features/academic/pages/AssignmentManagementPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/AssignmentSubmissionReviewPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/AttendanceBulkUploadPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/AttendanceCorrectionRequestPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/AttendanceOversightPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/AttendanceRegisterPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/AttendanceShortagePage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/DailyAttendanceSheetPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/ExamSchedulePage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/HallTicketManagementPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/HomeworkCompliancePage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/MarksEntrySheetPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/MedicalExemptionReviewPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
-| `app/src/features/academic/pages/ReportCardViewerPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
+| `app/src/features/academic/__tests__/AttendanceRegisterPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
+| `app/src/features/academic/__tests__/MarksEntrySheetPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
+| `app/src/features/academic/components/ClashWarningToast.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/components/MedicalExemptionModal.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/components/PublishGateBlockModal.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/components/StepInDialog.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
+| `app/src/features/academic/components/StepInDialog.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/components/TimetableGenerationPanel.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
+| `app/src/features/academic/components/TimetableGenerationPanel.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/components/TimetableGenerationReview.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
+| `app/src/features/academic/components/TimetableGenerationWizard.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
+| `app/src/features/academic/pages/AssignmentManagementPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/AssignmentSubmissionReviewPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-ERROR-001 |
+| `app/src/features/academic/pages/AttendanceBulkUploadPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/AttendanceCorrectionRequestPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-STATE-001 |
+| `app/src/features/academic/pages/AttendanceOversightPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-PERF-001 |
+| `app/src/features/academic/pages/AttendanceRegisterPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-PERF-001 |
+| `app/src/features/academic/pages/AttendanceShortagePage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/DailyAttendanceSheetPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/ExamSchedulePage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-DATA-001 |
+| `app/src/features/academic/pages/HallTicketManagementPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/HomeworkCompliancePage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
+| `app/src/features/academic/pages/MarksEntrySheetPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-DATA-002 |
+| `app/src/features/academic/pages/MedicalExemptionReviewPage.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-ERROR-002 |
+| `app/src/features/academic/pages/ReportCardViewerPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
 | `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
 | `app/src/features/academic/pages/StudentMedicalExemptionPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
 | `app/src/features/academic/pages/StudentRecordsCorrectionPage.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
