@@ -6682,7 +6682,7 @@ Twelve files were fetched and inspected line by line on `sprint-3-development`:
 - [ ] Continue with the next prioritized frontend workflow.
 
 **Last file finished:** `app/src/features/students/pages/StudentDirectoryPage.test.tsx`  
-**Next file:** `app/src/features/students/pages/StudentDirectoryPage.tsx`  
+**Next file:** `app/src/features/support/SupportSessionBanner.test.tsx`  
 **Unique inventory progress:** 525 / 746 files (70.38%).  
 **Findings logged:** 145.  
 **Tests:** Inspected only; none executed in this batch.  
