@@ -3130,3 +3130,44 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker status:** 16 / 746 Read fully (2.14%); remaining 730.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 69 — ActionMenu and AppLoader review (DS-03)
+
+### Files read fully
+- app/src/design-system/components/ActionMenu.test.tsx — 46 lines
+- app/src/design-system/components/ActionMenu.tsx — 64 lines
+- app/src/design-system/components/AppLoader.tsx — 25 lines
+
+### Findings
+
+**FE-A11Y-004 — Low — ActionMenu does not close on keyboard focus departure or manage initial menu focus**
+
+- **Evidence:** ActionMenu.tsx installs a document mousedown listener while open (lines 20–24) and handles Escape plus ArrowUp/ArrowDown (lines 35–42). It does not handle Tab/Shift+Tab or focus leaving the menu; opening leaves focus on the trigger and does not move focus to the first enabled menu item. The component's tests cover open/close, item selection, Escape and outside mousedown, but not keyboard tabbing or focus entry/exit.
+- **Impact:** Keyboard users can leave the action menu with Tab while its open state remains true; keyboard focus entry into menu items is not explicitly managed. This creates inconsistent menu interaction and can leave a visually open menu after focus has moved elsewhere.
+- **Recommendation:** Implement and test a deliberate menu focus model consistent with the chosen ARIA menu-button pattern: focus first enabled item on open (or explicitly document and test trigger-first arrow navigation), close on Tab/Shift+Tab focus departure, and restore focus to trigger on Escape. Test disabled-item skipping, Home/End if supported by the pattern, and focus restoration.
+- **Status:** Open; report-only. No fix attempted.
+
+### Positive observations
+- ActionMenu uses a native button trigger with aria-haspopup, aria-expanded and aria-controls; menu items are native buttons with role=menuitem and disabled state.
+- The outside-click listener is installed only while open and is removed during effect cleanup.
+- ArrowUp/ArrowDown navigation wraps across enabled items. Escape closes and restores focus to the trigger.
+- Empty item lists render nothing.
+- AppLoader exposes an accessible status label, aria-busy state and branded mark; its reduced-motion behavior is styled in components.css.
+
+### Coverage / test notes
+- Existing ActionMenu tests verify initial closed state, opening, item callback, disabled item behavior, Escape, outside click and empty list.
+- Tests were inspected but not executed in this report-only session.
+- No new issue was assigned to AppLoader in this pass.
+
+### Progress
+- [x] ActionMenu.test.tsx read fully.
+- [x] ActionMenu.tsx read fully.
+- [x] AppLoader.tsx read fully.
+- [ ] Continue remaining design-system components and tests.
+
+**Last file finished:** app/src/design-system/components/AppLoader.tsx  
+**Next file:** app/src/design-system/components/ConfirmDialog.test.tsx  
+**Tracker:** 19 / 746 Read fully (2.55%); 727 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
