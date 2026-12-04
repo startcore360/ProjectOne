@@ -2425,7 +2425,7 @@ The targeted UserListPage review confirms the existing FE-SEC-017 finding: overl
 
 The rolling audit had earlier checkpoint sections that reused some finding IDs as additional page slices were appended. Those duplicate descriptions have now been reconciled: repeated attendance-register, camera-stream, student-detail, public-certificate and user-register observations are treated as corroborating evidence for their existing findings, not counted as new defects.
 
-**Consolidated register at this checkpoint:** 65 distinct frontend findings — 3 High, 41 Medium and 21 Low — plus 2 cross-layer API/backend observations (one High, one Low). The API observations are not included in the frontend finding total. This is a unique-ID count, not a validated defect count or release-readiness score. The finding register remains provisional pending reproduction tests and backend contract verification.
+**Consolidated register at this checkpoint:** 67 distinct frontend findings — 3 High, 42 Medium and 22 Low — plus 2 cross-layer API/backend observations (one High, one Low). The API observations are not included in the frontend finding total. This is a unique-ID count, not a validated defect count or release-readiness score. The finding register remains provisional pending reproduction tests and backend contract verification.
 
 **New unique findings added in the latest continuation:** FE-UX-030 (leave carry-forward preview/apply scope mismatch), FE-SEC-018 (confidential grievance detail scope race) and FE-UX-031 (immediate evidence object-URL revocation). All remain open; no fixes applied.
 
@@ -2451,4 +2451,4 @@ A second reconciliation pass identified distinct findings that had been assigned
 - FE-UX-039 — reason-dialog promise on owner unmount
 - FE-UX-040 — undocumented responsive breakpoint proliferation
 
-**Reconciled unique-ID count:** 65 frontend findings (3 High, 41 Medium, 21 Low), plus 2 cross-layer API/backend observations (one High, one Low). This count excludes duplicate headings now corrected and excludes corroborating evidence blocks. All findings remain provisional pending validation.
+**Reconciled unique-ID count:** 65 frontend findings (3 High, 42 Medium, 22 Low), plus 2 cross-layer API/backend observations (one High, one Low). This count excludes duplicate headings now corrected and excludes corroborating evidence blocks. All findings remain provisional pending validation.
