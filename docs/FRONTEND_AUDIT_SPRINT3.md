@@ -2263,6 +2263,20 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-UX-021 — One-time credential dialog reports a successful copy before clipboard write completes
+
+- **Severity:** Medium (one-time credential delivery/recovery risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/user-management/components/users/CreatedCredentialsModal.tsx`
+- **Evidence:** `copyToClipboard` calls `navigator.clipboard.writeText(user.temporaryPassword)` without awaiting or handling its promise, then immediately sets `copied=true`. The UI therefore switches to its copied confirmation state even when the browser rejects clipboard access. The component's copied-state reset uses a timeout without cleanup.
+- **Impact:** A user may believe the one-time temporary password was copied, close the credential dialog and lose the only visible copy, even though the clipboard write failed. This is particularly problematic because the product explicitly says the password is shown only once and is not persisted in the browser.
+- **Recommended remediation:** Await the clipboard promise, show success only after it resolves, and surface a clear failure state with selectable text/manual-copy instructions. Use a cleaned-up timeout or avoid the timer by resetting copied state on dialog close.
+- **Verification required:** Mock clipboard success and rejection; assert the success label appears only on resolution, rejection leaves the password visible and prompts manual copy, and closing/unmounting clears pending timers.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 35 provisional findings (two High, twenty Medium, thirteen Low). No application code changed.  
-**Next review slice:** Continue user-management modal/component review and reconcile the remaining action-specific permission controls.
+**Current audit state:** Ongoing; 36 provisional findings (two High, twenty-one Medium, thirteen Low). No application code changed.  
+**Next review slice:** Complete user-management modal and sensitive student component review, then continue platform/campus components and cross-cutting accessibility.
