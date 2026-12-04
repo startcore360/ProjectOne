@@ -5084,3 +5084,107 @@ Nine files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 404 / 746 files (54.16%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 99 — Institution setup and academic administration pages (INST-PAGES-01)
+
+### Files reviewed
+Eight files were fetched and inspected in full on `sprint-3-development`:
+
+- `institution-admin/pages/AcademicSessionDetailPage.tsx`
+- `institution-admin/pages/DepartmentDetailPage.tsx`
+- `institution-admin/pages/DetailPageFrame.tsx`
+- `institution-admin/pages/InstitutionAdminPages.test.tsx`
+- `institution-admin/pages/InstitutionAdminPages.tsx`
+- `institution-admin/pages/InstitutionDetailPage.tsx`
+- `institution-admin/pages/InstitutionSetupPages.test.tsx` (1,256 lines)
+- `institution-admin/pages/InstitutionSetupPages.tsx` (3,943 lines, inspected in line ranges)
+
+### New findings
+
+**FE-PERF-007 — Medium — CalendarEventsPage and WeeklyOffRulesPage issue duplicate list requests**
+
+- **File:** `InstitutionSetupPages.tsx`.
+- **Evidence:** CalendarEventsPage contains two tenant-dependent effects that both call `loadSessions()` and `loadMasterEvents()`. In production, the earlier effect runs because `MODE !== "test"`, and the later effect also runs unconditionally. It also has two effects that call `loadEvents()` for institution changes: one depends on `institutionId`, the other on `tenantId, institutionId`. WeeklyOffRulesPage similarly has one effect keyed by `institutionId` and another keyed by `tenantId, institutionId`, both calling `loadRules()`.
+- **Impact:** Mounting the calendar page in production duplicates the academic-session and master-event requests; selecting an institution duplicates local-event requests. Weekly-off rule loads also duplicate on institution changes.
+- **Recommendation:** Keep one effect per resource/scope. Use a shared loader with explicit dependencies and add request-count tests to ensure one request per initial load and one per scope change.
+- **Status:** Open; report-only.
+
+**FE-STATE-018 — High — AcademicStructurePage retains and can reapply data from a previous institution**
+
+- **File:** `InstitutionSetupPages.tsx`.
+- **Evidence:** `loadStructureFor` has no request identity or cancellation, so an earlier institution's response can overwrite state after a later institution is selected. On institution change, the handler clears departments, programs, classes, sections and sessions, but does not clear all dependent state such as program years, semesters, curriculum versions, selected program/year, subjects and offerings. The college branch of `loadStructureFor` does not reload or clear school subject/offerings state. The tenant bootstrap effect also does not clear the previous institution selection/lists when tenant ID changes.
+- **Impact:** The page can show or use subject offerings, curriculum, program years or semesters belonging to the previous institution/tenant. This is a cross-institution data integrity and presentation risk.
+- **Recommendation:** Treat institution change as a full scope reset: clear all institution-dependent collections, selected IDs, drafts and modal state before fetching. Key every load by tenant/institution and ignore stale responses. Load only the datasets relevant to the new institution type.
+- **Status:** Open; high-priority scope/data remediation.
+
+**FE-ERROR-007 — Medium — curriculum/program-year/semester creation can be reported as failed after the create request succeeds**
+
+- **File:** `InstitutionSetupPages.tsx`.
+- **Evidence:** `createCurriculumVersion`, `createProgramYear` and `createSemester` perform their POST mutation and then issue a follow-up GET inside the same `try`. If the create POST succeeds but the subsequent list GET fails, the shared catch displays an error for the whole operation.
+- **Impact:** Users can believe the new curriculum version/year/semester was not created and retry, potentially creating duplicate records or conflicting versions.
+- **Recommendation:** Separate mutation outcome from refresh outcome. Once the POST succeeds, show the created record/confirmation. If the refresh fails, show “saved, but list refresh failed” and provide a refresh-only retry that does not repeat the mutation.
+- **Status:** Open; report-only.
+
+**FE-STAFF-005 — Medium — assignment pages can retain a staff/section selection when the active institution changes**
+
+- **File:** `InstitutionSetupPages.tsx`.
+- **Evidence:** `HodAssignmentPage`, `MentorAssignmentPage` and `ClassTeacherAssignmentPage` derive institution ID from `useActiveInstitutionId` and reload their department/section/staff options when it changes. The effects use active flags for the responses, but the components do not consistently clear all selected IDs when the active institution changes. In particular, the class-teacher page retains `sectionId` and `staffAssignmentId` while new institution options load; its submit guard checks only that both strings are non-empty.
+- **Impact:** A stale section or staff assignment ID can remain selected and the form can submit a relationship from the previous institution under the new active institution context. Backend checks should reject it, but the UI does not reliably prevent the invalid combination.
+- **Recommendation:** On active institution change, synchronously clear selected department/section/staff IDs and dependent options. Disable submit until all lookups for the current institution have completed and the selected IDs exist in the current option sets.
+- **Status:** Open; report-only.
+
+**FE-APPROVAL-002 — Medium — bulk rejection does not require a rejection comment although individual rejection requires a reason**
+
+- **File:** `InstitutionSetupPages.tsx`.
+- **Evidence:** Individual approval rejection prompts for a non-empty reason before calling `decideApproval`. The bulk form uses the same decision selector for APPROVED and REJECTED, but `bulkComment` is labelled optional and the submit handler sends `comment: bulkComment.trim() || undefined` without requiring a comment for bulk rejection.
+- **Impact:** A reviewer can reject multiple approval requests without recording the rationale that the individual rejection path requires. This weakens the audit trail and creates inconsistent governance behaviour.
+- **Recommendation:** Require a non-empty, trimmed bulk comment when `bulkDecision === "REJECTED"`, or explicitly document and enforce a separate approved bulk-rejection policy on the backend.
+- **Status:** Open; report-only.
+
+**FE-APPROVAL-003 — Medium — successful bulk decisions do not refresh the approval inbox**
+
+- **File:** `InstitutionSetupPages.tsx`.
+- **Evidence:** After `bulkDecide` succeeds, the handler clears `selectedApprovalIds` and `bulkComment` but does not call `fetchInbox()`. The individual decision handler does call `fetchInbox()` after success.
+- **Impact:** The approval inbox continues to display requests that may already have been approved/rejected. Users can see stale pending status and may attempt another decision against a completed request.
+- **Recommendation:** Refresh the inbox after every successful bulk decision and reconcile the returned succeeded/failed item list. Preserve failed selections and explain partial outcomes rather than clearing every selected ID unconditionally.
+- **Status:** Open; report-only.
+
+**FE-STATE-019 — Medium — term-lock list can be overwritten by a response for a previously selected institution**
+
+- **File:** `InstitutionSetupPages.tsx`.
+- **Evidence:** `TermLockPage.fetchLocks(instId)` sets the returned lock list without a request ID or cancellation. Selecting a new institution starts another request, but a slower response for the earlier institution can still call `setLocks` later.
+- **Impact:** The active term-lock table can show locks for a different institution than the current picker selection. Since unlocking is available from each row, stale rows could also expose an incorrect action context (the service call uses the lock's institution ID when present).
+- **Recommendation:** Key the lock list by institution ID and apply only the latest matching response. Clear locks immediately on institution change and disable unlock actions until the current institution's lock list has loaded.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `InstitutionHierarchyPage` uses row-version If-Match when editing an institution and assigning an HOD, which is a good concurrency safeguard. Its hierarchy loader and the inline HOD teacher lookup do not use active request guards; clicking Assign HOD for another department while a prior lookup is pending can allow the earlier teacher list to overwrite the new department's options.
+- `CalendarEventsPage` and `WeeklyOffRulesPage` validate date order and required scope before mutation. Their duplicated effects are the primary confirmed issue; also add stale-response guards so old institution responses cannot replace new local data.
+- `TermLockPage`'s institution-list effect depends on `institutionId` even though it loads the tenant institution list, so auto-selecting the first institution causes the institution list to be fetched again. The lock list also needs the request-scope guard in FE-STATE-019.
+- `AcademicStructurePage` uses optimistic concurrency for edit/archive operations and validates section capacity, program duration, semester dates and curriculum effective ranges. Preserve these checks while addressing scope reset and refresh outcome handling.
+- `AcademicStructurePage`'s `createCurriculumVersion`, `createProgramYear` and `createSemester` are the only mutation paths in this reviewed file where the follow-up GET is awaited inside the same try/catch. Other create/update paths call `loadStructureFor`, which handles its own refresh errors separately.
+- `AcademicGovernancePage` loads rules, grading, allocations and promotions based on active tab. The tab loader has a shared loading flag and no request identity; rapid tab switches can allow an earlier request to clear loading while the latest tab is still loading. Add request-scoped loading/error state or a request version.
+- `DelegationsApprovalsPage`'s delegation and inbox loaders are tenant-scoped but have no stale-response guard. Tenant switching while either request is pending can leave a previous tenant's approvals/delegations in the page. Add tenant-keyed request identity.
+- `DelegationsApprovalsPage` uses `window.prompt` for individual rejection reason capture. A design-system dialog would provide consistent focus handling, validation and accessible feedback.
+- `DelegationsApprovalsPage` bulk decision response includes `succeeded`, `failed` and `errors`; the UI currently reports only succeeded count. The refreshed inbox and a visible partial-failure summary should be part of the outcome.
+- `InstitutionSetupPages.test.tsx` covers HOD, mentor, class teacher, student login, calendar, weekly-off, hierarchy, institution edit, academic structure, term locking, delegations, bulk approval and academic governance. It does not assert request counts for calendar/weekly-off, institution-switch races, staff assignment reset, bulk rejection rationale or inbox refresh after bulk action.
+- `InstitutionAdminPages.tsx` and its test cover institution register, role/rolldown and user management workflows, but their detailed audit is tracked separately in this batch. Do not infer that those pages are covered by the InstitutionSetupPages review.
+- `DetailPageFrame.tsx` filters internal IDs/version/JSON fields and uses a guarded load effect. Its date formatter should continue distinguishing date-only values from timestamps; validate local-time display for timestamp fields.
+- The setup page uses a support-session read-only banner and hides mutation controls in several workflows. Verify backend support-session enforcement as well; hiding controls is not a security boundary.
+
+### Progress and verification
+
+- [x] Eight institution-admin page/test files fully fetched and inspected.
+- [x] Seven new findings recorded: FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003 and FE-STATE-019.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for duplicate request counts, institution scope resets, post-mutation refresh failures, staff selection reset, bulk rejection comments, inbox refresh and term-lock request races.
+- [ ] Continue leave policy, staff calendar/readiness and staff records pages.
+
+**Last file finished:** `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx`  
+**Next file:** `app/src/features/institution-admin/pages/LeavePolicyEntryPage.test.tsx`  
+**Unique inventory progress:** 412 / 746 files (55.23%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
