@@ -3522,3 +3522,62 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 58 / 746 Read fully (7.77%); 688 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 76 — Design-system entry point and app-root configuration review (ROOT-01)
+
+### Files read fully
+- app/src/design-system/index.ts
+- app/.audit-login.example.json
+- app/.env
+- app/.env.development
+- app/.env.example
+- app/.env.production
+- app/.gitignore
+- app/.lighthouserc.cjs
+- app/.prettierignore
+- app/.prettierrc.json
+
+### File observations
+
+**Design-system entry point**
+- The design-system root index is a single barrel re-export of the components module; it introduces no additional runtime logic.
+
+**Audit login example**
+- The JSON file documents the expected audit-bot email, password and TOTP setup fields. The password and authenticator values are instructional placeholders, not usable credentials.
+- Avoid copying credentials or secret values from local environment files into audit documentation; this reviewed file contains no actual credential value.
+
+**Environment configuration**
+- .env and .env.development intentionally leave VITE_API_BASE_URL unset so axios.ts can derive the API host from the browser hostname, preserving tenant resolution through the request Host header.
+- .env.example instructs developers to copy it to .env.local and not place credentials there; its sample points to a local API endpoint.
+- .env.production configures the API base as the relative /api path.
+- These files encode different environment-specific API-host strategies. Confirm the build/deployment environment loads the intended file and that production reverse-proxy routing matches /api; no contradiction is established from these files alone.
+
+**Repository/tooling configuration**
+- .gitignore excludes logs, dependencies, build outputs, local files, and common editor artifacts. No explicit exception or rule for environment files appears in this file; inspect repository-level ignore rules and tracked-file state before assessing exposure.
+- Lighthouse CI starts the Vite preview server, runs one URL/run, stores reports in .lighthouseci, and sets warning thresholds of 0.80 performance and 0.90 for accessibility, best practices and SEO. These are warning assertions, not hard failure thresholds.
+- Prettier ignores dist, coverage and node_modules; formatting uses semicolons, trailing commas, a 100-character print width and preserved prose wrapping.
+
+### Findings
+- No new issue ID assigned in ROOT-01.
+- Deployment environment selection, /api reverse-proxy behavior, and environment-file ignore/tracking status are follow-up verification points, not confirmed defects.
+- No application code changed and no tests run.
+
+### Progress
+- [x] design-system/index.ts read fully.
+- [x] .audit-login.example.json read fully.
+- [x] .env read fully.
+- [x] .env.development read fully.
+- [x] .env.example read fully.
+- [x] .env.production read fully.
+- [x] .gitignore read fully.
+- [x] .lighthouserc.cjs read fully.
+- [x] .prettierignore read fully.
+- [x] .prettierrc.json read fully.
+- [ ] Continue remaining frontend files.
+
+**Last file finished:** app/.prettierrc.json  
+**Next file:** app/README.md  
+**Tracker:** 68 / 746 Read fully (9.12%); 678 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
