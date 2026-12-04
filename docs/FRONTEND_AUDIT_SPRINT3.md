@@ -3581,3 +3581,76 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 68 / 746 Read fully (9.12%); 678 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 77 — App tooling, package graph and stored Playwright artifacts review (ROOT-02)
+
+### Files read / inspected
+- app/README.md — complete text reviewed
+- app/edu360-playwright-audit.mjs — all 346 lines reviewed
+- app/eslint.config.js — complete text reviewed
+- app/index.html — complete HTML, inline theme bootstrap, loader markup and styles reviewed
+- app/package-lock.json — complete 5,789-line JSON parsed and inspected (412 package records; lockfileVersion 3)
+- app/package.json — complete manifest reviewed
+- app/playwright-report/edu360-audit.zip — binary archive signature and byte size inspected; 23,262,570 bytes; archive internals not line-readable in this review
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1366x768.png — PNG signature, dimensions and byte size inspected; 1356 × 917; 218,699 bytes
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1440x900.png — PNG signature, dimensions and byte size inspected; 1430 × 917; 230,177 bytes
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-390x844.png — PNG signature, dimensions and byte size inspected; 390 × 844; 83,081 bytes
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1366x768.png — PNG signature, dimensions and byte size inspected; 1356 × 917; 242,028 bytes
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1440x900.png — PNG signature, dimensions and byte size inspected; 1430 × 917; 261,346 bytes
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-390x844.png — PNG signature, dimensions and byte size inspected; 390 × 844; 86,136 bytes
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1366x768.png — PNG signature, dimensions and byte size inspected; 1356 × 1329; 216,650 bytes
+- app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1440x900.png — PNG signature, dimensions and byte size inspected; 1430 × 1307; 224,697 bytes
+
+### File observations
+
+**README and lint configuration**
+- README remains the standard React/TypeScript/Vite starter guidance. It recommends optional type-aware TypeScript ESLint rules and optional React-specific plugins, but does not document EDU 360 application-specific setup or scripts.
+- ESLint applies recommended JavaScript, TypeScript, React Hooks and React Refresh configurations to TS/TSX files; it ignores dist and sets react-hooks/set-state-in-effect to warn.
+- The ESLint configuration does not set type-aware parser project options despite the README's suggestion; that is an optional stricter mode, not a contradiction.
+
+**Playwright audit script**
+- Script is designed as a local, read-only UI audit: public login first, then 17 platform routes, three viewport presets, light/dark themes; records screenshots, overflow, accessible names, headings, API failures/repeats and browser errors.
+- Supports manual login or credentials from environment variables / a local .audit-login.json; TOTP is generated in-process using HMAC-SHA1. The script does not print the password or TOTP secret.
+- Prior report directories can be deleted only after an explicit affirmative environment variable or interactive answer; default behavior preserves them.
+- Confirmed implementation/documentation mismatch: the header says the script signs out at the end, and a signOut helper is defined, but no call to signOut appears in the execution path. A completed run therefore closes the browser without executing the advertised application sign-out. This is a security/session-hygiene concern for the audit operator; no application-code modification was made.
+- Browser launch requires installed Google Chrome and runs headful. Failure to launch removes the newly created output folder and exits.
+- Audit checks use a 500ms post-network-idle wait and one run per page/theme/viewport. Results are observational and do not establish exhaustive accessibility or performance conformance.
+
+**HTML shell**
+- Includes document language, viewport, theme-color, description, SVG/ICO favicon links, Google font preconnect/preload and a non-blocking stylesheet strategy with noscript fallback.
+- Inline bootstrap reads localStorage theme and applies data-theme, background and color-scheme before React mounts; errors are swallowed. Initial loader includes role=status and accessible label; logo is labelled as an image.
+- The loader pulse animation is disabled under prefers-reduced-motion.
+- HTML has a hardcoded initial theme-color but updates it during the bootstrap according to stored/system theme.
+
+**Package manifest and lockfile**
+- package.json declares React 19, React Router 7, Redux Toolkit, Axios, Leaflet and the Vite/TypeScript/Vitest/ESLint toolchain; scripts cover dev, build, lint, format, preview, test and coverage.
+- package-lock.json is lockfileVersion 3 and contains 412 package records. Root dependency declarations align with package.json at the root lock entry.
+- The lockfile is pinned with package versions and integrity metadata where resolved registry artifacts are recorded. No git-based dependency references were observed in the parsed package graph.
+
+**Stored Playwright artifacts**
+- The ZIP file has a ZIP local-file-header signature, but archive entries were not decoded in this metadata-only pass; binary ZIP content has no source lines.
+- All eight PNGs have valid PNG signatures. Mobile captures are 390px wide; desktop capture widths are 1356px and 1430px despite filenames naming 1366px and 1440px. This is a metadata discrepancy worth checking against browser viewport/device-scale behavior and the original report; not enough evidence to call it a layout defect.
+- Desktop screenshot heights vary with captured full-page content; the files are report artifacts, not source implementation.
+
+### Findings
+- One confirmed audit-script issue: signOut is never invoked although the script documentation says it signs out. Record for follow-up as an audit tooling/session-hygiene issue; no FE issue ID assigned in this report-only pass.
+- Desktop screenshot filename/dimension discrepancy retained as a validation candidate only.
+- No application code changed and no tests run.
+
+### Progress
+- [x] README.md read fully.
+- [x] edu360-playwright-audit.mjs read fully.
+- [x] eslint.config.js read fully.
+- [x] index.html read fully.
+- [x] package-lock.json fully parsed and inspected (5,789 lines).
+- [x] package.json read fully.
+- [x] ZIP archive metadata inspected; archive internals not line-readable.
+- [x] Eight PNG assets' signatures, dimensions and byte sizes inspected; image content not line-readable.
+- [ ] Continue remaining frontend files.
+
+**Last file finished:** app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1440x900.png  
+**Next file:** app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-390x844.png  
+**Tracker:** 83 / 746 Read fully (11.13%); 663 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
