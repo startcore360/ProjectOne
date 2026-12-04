@@ -11,7 +11,7 @@
 
 - Total tracked files: **746**.
 - Fully read: **267 / 746** (35.79%), reconciled from unique file-inventory statuses; includes the results/marksheet workflow, student medical exemption and records correction pages, and timetable grid implementation and tests.
-- Findings logged: **12** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-ERROR-003 and FE-ERROR-004); FE-A11Y-003 remains an existing cross-reference.
+- Findings logged: **12** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003 and FE-ERROR-004); FE-A11Y-003 remains an existing cross-reference.
 - Last file finished: `app/src/features/academic/pages/TimetableGridView.tsx`.
 - Next file in the prioritized frontend sequence: `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
