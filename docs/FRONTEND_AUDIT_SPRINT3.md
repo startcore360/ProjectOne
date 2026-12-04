@@ -5724,7 +5724,7 @@ Twenty-five files were fetched and inspected in full on `sprint-3-development`:
 - [ ] Continue platform observability, overview, reports, roles, support, tenants and users.
 
 **Last file finished:** `app/src/features/platform/components/notifications/PlatformNotificationBell.tsx`  
-**Next file:** `app/src/features/platform/components/observability/ObservabilityView.test.tsx`  
+**Next file:** `app/src/features/platform/components/observability/AuditLogView.css`  
 **Unique inventory progress:** 474 / 746 files (63.54%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
