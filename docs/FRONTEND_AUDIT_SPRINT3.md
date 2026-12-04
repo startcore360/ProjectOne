@@ -1672,7 +1672,7 @@ The findings remain provisional pending complete UI, backend contract, and test 
 
 
 
-## 25. Academic attendance and admissions workflow review — tenth pass
+## 46. Academic attendance and admissions workflow review — additional pass
 
 ### Pages reviewed in this pass
 
@@ -1681,29 +1681,13 @@ The findings remain provisional pending complete UI, backend contract, and test 
 - Student and staff workflows: `StudentDirectoryPage.tsx`, `StaffRecordsPage.tsx), and `StaffAttendancePages.tsx` (check-in, register and correction flow sampled).
 - This pass is targeted to data loading, selection changes, file handling and async lifecycle. It is not a complete visual or form validation audit of these large pages.
 
-### FE-UX-010 — Attendance register can submit a roster loaded for a previous institution, section or date
+### Corroborating evidence for existing FE-UX-010 — attendance roster scope
 
-- **Severity:** Medium (academic-record integrity risk)
-- **Status:** Open; no remediation applied
-- **File:** `app/src/features/academic/pages/AttendanceRegisterPage.tsx`
-- **Evidence:**
-  - Lines 145–161: `loadRoster` returns immediately when tenant/institution/section is absent; otherwise it fetches the roster and stores it in `students` and `marks`.
-  - Lines 166–168: the effect reruns `loadRoster` when the captured tenant/institution/section/date changes, but the early-return path does not clear the previous roster or marks.
-  - Lines 273–278: changing institution clears only `sectionId`; it does not clear `students` or `marks`. Changing section/date likewise does not clear the loaded roster.
-  - Lines 388–480: the register and Save attendance action remain rendered from the current `students` state. The save handler posts the current institution/section/date together with entries derived from the retained `students` and `marks`.
-- **Impact:** After loading section A, changing to section B (or changing institution/date) can leave A's students visible and the Save action available. The user can then create an attendance session scoped to B/date X while submitting A's enrollment IDs. Depending on backend validation, this can fail late or create incorrect attendance associations; the UI does not bind the roster to the scope for which it was fetched.
-- **Recommended remediation:** Store the roster together with an immutable scope key `{tenantId, institutionId, sectionId, date}` and enable marking/saving only when it matches the current selection. Clear students, marks and slots synchronously whenever any scope field changes. Add a request-generation guard so late responses for the previous scope cannot repopulate the roster.
-- **Verification required:** Component tests for A→B section, institution, and date changes; ensure the old roster disappears immediately, Save is disabled until the new roster is loaded, and a delayed A response cannot overwrite B.
+The additional source inspection in this pass corroborates the existing FE-UX-010 finding in section 25: roster state is retained when institution, section or date changes, and the save operation uses the current selectors with the retained roster. This is the same defect, not a separate finding.
 
-### FE-SEC-008 — Staff camera stream can remain active if camera permission resolves after unmount
+### Corroborating evidence for existing FE-SEC-011 — camera stream cleanup
 
-- **Severity:** Medium (camera privacy/resource lifecycle)
-- **Status:** Open; no remediation applied
-- **Files:** `app/src/features/staff/pages/StaffAttendancePages.tsx`, `app/src/features/staff-checkin/pages/StaffCheckInPage.tsx`
-- **Evidence:** In `StaffAttendancePages.tsx`, the component's `stopCamera` callback stops tracks held in `streamRef`, and an unmount effect invokes it. However, `startCamera` awaits `navigator.mediaDevices.getUserMedia()` and only then assigns the returned stream to `streamRef.current`. If the user navigates away while the permission prompt/request is pending, the unmount cleanup can run while the ref is still null; a later successful permission resolution can then assign a live stream after cleanup, with no subsequent cleanup. The separate `StaffCheckInPage.tsx` flow has the same lifecycle ordering: `startCapture` awaits `openCamera()` before assigning `streamRef.current`, while the unmount cleanup calls `stopCamera` on the current ref. If the page unmounts while camera acquisition is pending, the acquired stream can likewise arrive after cleanup.
-- **Impact:** The camera can remain active after the attendance page is no longer mounted, until the browser or operating system stops the stream. This is a privacy and device-resource lifecycle issue; no remote transmission occurs from the stream merely because it remains active.
-- **Recommended remediation:** Track an active/mounted generation around the permission request. If the request resolves after unmount or after the camera panel is closed, immediately stop every returned track instead of storing the stream. Also handle the case where `video.play()` rejects after stream acquisition.
-- **Verification required:** Mock a deferred `getUserMedia` promise, unmount before resolving it, then assert all returned tracks are stopped and no camera-ready state is committed. Add a separate test for play rejection.
+The pending getUserMedia permission-resolution race described in this pass is the same camera lifecycle defect already recorded as FE-SEC-011 in section 33. The later inspection confirms the risk; it is not a separate finding.
 
 ### Additional academic workflow observations
 
@@ -1720,7 +1704,7 @@ The findings remain provisional pending complete UI, backend contract, and test 
 - `StaffRecordsPage.tsx` uses a latest-staff-ID ref to prevent a previous staff profile request from overwriting the currently selected staff record. This is a positive stale-response control. Department lookup uses an active flag.
 - `StaffAttendancePages.tsx` explicitly stops camera tracks on ordinary unmount and after successful check-in, but the pending-permission race is FE-SEC-008. The check-in captures geolocation, three liveness frames and a selfie upload; privacy notice, retention, consent and server-side verification must be validated against the security/compliance spec and backend.
 
-## 26. Updated coverage status
+## 47. Updated coverage status
 
 - [x] Reviewed eight academic attendance/results page files (targeted).
 - [x] Reviewed four admissions workflow pages.
@@ -1734,31 +1718,15 @@ The findings remain provisional pending complete UI, backend contract, and test 
 
 ### Updated provisional finding count
 
-There are now **18 provisional findings**:
-- High: FE-SEC-001, FE-SEC-002 (2)
-- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-SEC-007, FE-UX-006, FE-UX-007, FE-UX-010, FE-SEC-008 (9)
-- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009 (7)
-
-These findings are still provisional. The severity distribution is not a release-readiness score.
+Finding counts in earlier checkpoints are superseded by the consolidated register in the final audit reconciliation section. Severity distribution is not a release-readiness score.
 
 
 
-## 27. Student detail, guardian and sensitive-record lifecycle review — eleventh pass
+## 48. Student detail, guardian and sensitive-record lifecycle review — additional pass
 
-### FE-SEC-009 — Student detail requests are not invalidated when the route changes to another student
+### Corroborating evidence for existing FE-UX-014 — student detail identity changes
 
-- **Severity:** Medium (cross-record display/isolation risk)
-- **Status:** Open; no remediation applied
-- **File:** `app/src/features/students/pages/StudentDirectoryPage.tsx` (`StudentDetailPage`)
-- **Evidence:**
-  - Lines 231–235: `applyProfile` writes the returned profile directly into shared component state.
-  - Lines 236–241: `loadGuardians` fetches guardian links/preferences for the current student and writes them into shared state without a request identity check.
-  - Lines 243–248: the effect starts profile, guardian and legal-hold requests for `studentId`, but has no cleanup, abort controller or generation check.
-  - Lines 249–252: private-note requests are also unguarded.
-  - Lines 255–264: the page continues rendering the existing `profile` while a new route parameter is loading; it does not clear or key the profile by `studentId`.
-- **Impact:** When React Router reuses the detail component while navigating from student A to student B, A's profile and related guardians/holds/notes can remain visible until B's requests complete. If A's slower response resolves after B's, it can overwrite B's data. This is a client-side cross-record isolation defect; backend object-level authorization must still protect each API request.
-- **Recommended remediation:** Key all detail state to a tenant/student identity pair and clear profile, guardians, holds, notes and open dialogs immediately when the key changes. Use a monotonically increasing request generation or AbortController and verify the captured key before every state update. Keep each dependent request in the same generation.
-- **Verification required:** Deferred-promise tests navigating A→B, resolving B then A; assert only B data appears. Also test that old guardian, legal-hold and note data is cleared during loading and after a permission-denied response.
+The StudentDetailPage review confirms the previously recorded FE-UX-014 finding: profile, guardian, legal-hold and private-note requests are not consistently bound to the current student route parameter. This is corroborating evidence, not a second finding.
 
 ### Additional student-detail observations
 
@@ -1768,7 +1736,7 @@ These findings are still provisional. The severity distribution is not a release
 - Student notes are immutable in the UI, have a 5,000-character cap, and show retention date metadata. The screen distinguishes discipline and health note permissions through `useTenantAccess`; retention enforcement and note audit history must be verified server-side.
 - Legal holds are shown as read-only and block deletion in the UI; placement/release actions are explicitly unavailable. The API remains the authority for retention/legal-hold enforcement.
 
-## 28. Updated coverage status
+## 49. Updated coverage status
 
 - [x] Reviewed StudentDetailPage profile, guardian, note, legal-hold, fees, attendance/results tab gating and sign-in account presentation.
 - [x] Added FE-SEC-009 (Medium).
@@ -1779,12 +1747,7 @@ These findings are still provisional. The severity distribution is not a release
 
 ### Updated provisional finding count
 
-There are now **19 provisional findings**:
-- High: FE-SEC-001, FE-SEC-002 (2)
-- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-SEC-007, FE-UX-006, FE-UX-007, FE-UX-010, FE-SEC-008, FE-SEC-009 (10)
-- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009 (7)
-
-The count is provisional. Findings require confirmation against tests, backend controls and the authoritative role/permission matrix.
+Finding counts in earlier checkpoints are superseded by the consolidated register in the final audit reconciliation section. Severity distribution is not a release-readiness score.
 
 
 
@@ -1802,7 +1765,7 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
-## 29. Remaining academic/examination workflows — twelfth pass
+## 50. Remaining academic/examination workflows — additional pass
 
 ### Pages reviewed
 
@@ -1839,7 +1802,7 @@ The count is provisional. Findings require confirmation against tests, backend c
 - Verify report-card reference entropy/public lookup behavior and ensure the verification hash is not a bearer secret.
 - Inspect all remaining components/tests for these modules and run targeted UI tests after the audit-only pass is complete.
 
-## 30. Updated coverage status
+## 51. Updated coverage status
 
 - [x] Enumerated 20 academic feature page files (including one test file and the timetable wrapper/view); targeted-review pass completed across the remaining examination pages.
 - [x] Reviewed assignment grading, exam scheduling, hall-ticket generation/override, medical exemptions, report cards, record correction and timetable workflows.
@@ -1850,7 +1813,7 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
-### FE-UX-011 — Leave carry-forward preview can be applied after the institution or leave year changes
+### FE-UX-030 — Leave carry-forward preview can be applied after the institution or leave year changes
 
 - **Severity:** Medium (HR balance integrity risk)
 - **Status:** Open; no remediation applied
@@ -1997,7 +1960,7 @@ The count is provisional. Findings require confirmation against tests, backend c
 - `BackupStatusView` has a positive active-flag request cleanup pattern; the source's explicit non-production integration warning should be retained until a real backup provider is wired.
 - `PlatformDetailPages.tsx` includes several asynchronous detail panels and should be reviewed in full for route-param isolation. FE-SEC-011 currently covers the tenant detail body's main record/admin/setup/usage state; platform-user detail also needs a separate userId generation test.
 
-## 32. Updated coverage status
+## 53. Updated coverage status
 
 - [x] Reviewed the platform security policy and realm synchronization flow.
 - [x] Reviewed support access grant/assume/end-session UI.
@@ -2355,9 +2318,9 @@ The following issues were discovered while validating frontend action boundaries
 
 
 
-## 31. Governance, payroll, finance and campus-operations review — thirteenth pass
+## 52. Governance, payroll, finance and campus-operations review — additional pass
 
-### FE-SEC-010 — Confidential grievance detail requests can commit after institution scope changes
+### FE-SEC-018 — Confidential grievance detail requests can commit after institution scope changes
 
 - **Severity:** Medium (confidential-record display/isolation risk)
 - **Status:** Open; no remediation applied
@@ -2370,7 +2333,7 @@ The following issues were discovered while validating frontend action boundaries
 - **Recommended remediation:** Key queue and detail data to a tenant/institution/case identity; clear selected detail, actions, hearings, evidence and pending file state on institution change. Use AbortController where supported or request-generation guards for queue/detail requests and verify the captured key before every state update.
 - **Verification required:** Deferred-response tests for institution A→B while queue and detail calls are pending; resolve B first then A and assert only B's queue/detail remains. Confirm that file downloads are authorized against the exact case and current session.
 
-### FE-UX-012 — Grievance evidence download revokes its object URL immediately
+### FE-UX-031 — Grievance evidence download revokes its object URL immediately
 
 - **Severity:** Low (download reliability)
 - **Status:** Open; no remediation applied
@@ -2400,7 +2363,7 @@ The following issues were discovered while validating frontend action boundaries
 
 - [x] Targeted review of governance grievance submission/review, session management and staff check-in review/settings.
 - [x] Targeted review of finance invoice, payroll bank account/payslip, staff appraisal, messaging, transport and library workflows.
-- [x] Added FE-SEC-010 (Medium) and FE-UX-012 (Low).
+- [x] Added FE-SEC-018 (Medium) and FE-UX-031 (Low).
 - [ ] Finish detailed staff-check-in capture/review/settings review and tests.
 - [ ] Finish institution/admin setup and campus-operations page review; inspect notice and messaging APIs.
 - [ ] Verify grievance, payroll, fee, library and transport authorization/retention contracts on backend.
@@ -2408,27 +2371,16 @@ The following issues were discovered while validating frontend action boundaries
 
 ### Updated provisional finding count
 
-There are now **22 provisional findings**:
-- High: FE-SEC-001, FE-SEC-002 (2)
-- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-SEC-007, FE-UX-006, FE-UX-007, FE-UX-010, FE-SEC-008, FE-SEC-009, FE-UX-011, FE-SEC-010 (12)
-- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-UX-012 (8)
-
-All findings remain provisional until relevant tests, backend contracts and role/permission policy are validated.
+Finding counts in earlier checkpoints are superseded by the consolidated register in the final audit reconciliation section. Severity distribution is not a release-readiness score.
 
 
 
 
-## 33. Approval, identity, profile and document workflows — fourteenth pass
+## 54. Approval, identity, profile and document workflows — additional pass
 
-### FE-UX-013 — Public certificate verification can display a stale result after the query code changes
+### Corroborating evidence for existing FE-UX-021 — public certificate verification
 
-- **Severity:** Low (verification-result integrity)
-- **Status:** Open; no remediation applied
-- **File:** `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx`
-- **Evidence:** Lines 20–26 issue a verification request when the URL query parameter changes, but the effect has no active flag, abort controller or request-generation check. The manual `verify` handler at lines 11–16 also writes its result directly when the request resolves.
-- **Impact:** If verification code A is requested and code B is submitted or loaded from a changed URL before A resolves, the slower A response can overwrite the B result. A visitor may then associate a valid/invalid result with the wrong code shown in the input.
-- **Recommended remediation:** Associate each request with the exact normalized verification code and render the result only when its request key equals the current input/query code. Abort or ignore stale requests, and clear the prior result whenever a new verification begins.
-- **Verification required:** Deferred-promise test for A→B requests resolved in reverse order, plus query-string navigation between codes.
+The review of PublicCertificateVerificationPage confirms the stale-result race already recorded as FE-UX-021 in section 39. It is not a separate finding.
 
 ### Additional observations
 
@@ -2442,7 +2394,7 @@ All findings remain provisional until relevant tests, backend contracts and role
 - `DashboardPage.tsx` is a role-based composition shell; data ownership and role-specific visibility are delegated to dashboard components. Each role dashboard still needs route/action coverage and data-query review.
 - `UserManagementPages.tsx` (1,036 lines) includes tenant/institution user creation, role assignment, credential reset and account lifecycle. This pass identified it as a critical remaining review target; the full modal, validation, role scoping and async request paths are not yet fully audited.
 
-## 34. Repository page-level coverage checkpoint
+## 55. Repository page-level coverage checkpoint
 
 The current recursive tree contains **71 frontend feature page modules** across 20 feature groups. This count excludes non-page components, hooks, API services, styles, tests, design-system assets and public shell routes. The audit has now sampled or reviewed page workflows across academic, admissions, students, staff, institution administration, finance, payroll, governance, campus operations, platform, approvals, auth, community, dashboard, documents, profile, sessions, staff check-in and user management. "Reviewed" here means targeted source inspection; it does not mean every line, visual state or interaction has been fully verified.
 
@@ -2459,21 +2411,22 @@ Remaining high-priority work includes:
 
 
 
-### FE-SEC-012 — User register results are not bound to the selected acting scope
+### Corroborating evidence for existing FE-SEC-017 — user register scope isolation
 
-- **Severity:** Medium (role-scope data display/isolation risk)
-- **Status:** Open; no remediation applied
-- **File:** `app/src/features/user-management/pages/UserManagementPages.tsx` (`UserListPage`)
-- **Evidence:**
-  - Lines 300–327: `load` captures the current `scope`, calls `listUsers`, and writes returned users/state without a request-generation or scope-key check.
-  - Lines 369–376: scope changes update `scope`, but do not invalidate an in-flight request or clear the previous user set.
-  - The list is hidden while `state === "loading"`, but whichever request resolves last sets `state` to `loaded`, regardless of whether its captured scope is still selected.
-- **Impact:** A user can load a broad scope, switch to a narrower institution/department scope and load again; if the broad request resolves after the narrow request, the broad user set can be rendered under the narrower scope selection. The API should still enforce server-side scope, but the UI can misrepresent which scope the rows belong to and expose data beyond the currently selected acting scope in the browser session.
-- **Recommended remediation:** Derive a stable scope key from tenant, scope type, institution and department. Increment a request generation on every scope/filter load and only commit the result when the generation and key still match. Clear user rows immediately on scope change and display the loaded scope in the result heading.
-- **Verification required:** Deferred-request tests for TENANT→INSTITUTION and INSTITUTION→DEPARTMENT changes with responses resolved in reverse order; assert stale broader results are never rendered.
-
+The targeted UserListPage review confirms the existing FE-SEC-017 finding: overlapping list requests are not bound to the selected tenant/institution/department scope, and stale rows can be rendered under a newer scope. This is corroborating evidence, not a second finding.
 
 
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 24 provisional findings (two High, thirteen Medium, nine Low). No application code changed.  
+**Current audit state:** Ongoing; 51 distinct frontend findings in the consolidated register (3 High, 33 Medium, 15 Low), plus 2 cross-layer backend/API observations. No application code changed.  
 **Next review slice:** Complete user-management scope/action review and institution setup, then cross-cutting design-system, accessibility, responsive and performance validation.
+
+
+## 56. Finding-ID and coverage reconciliation
+
+The rolling audit had earlier checkpoint sections that reused some finding IDs as additional page slices were appended. Those duplicate descriptions have now been reconciled: repeated attendance-register, camera-stream, student-detail, public-certificate and user-register observations are treated as corroborating evidence for their existing findings, not counted as new defects.
+
+**Consolidated register at this checkpoint:** 51 distinct frontend findings — 3 High, 33 Medium and 15 Low — plus 2 cross-layer API/backend observations (one High, one Low). The API observations are not included in the frontend finding total. This is a unique-ID count, not a validated defect count or release-readiness score. The finding register remains provisional pending reproduction tests and backend contract verification.
+
+**New unique findings added in the latest continuation:** FE-UX-030 (leave carry-forward preview/apply scope mismatch), FE-SEC-018 (confidential grievance detail scope race) and FE-UX-031 (immediate evidence object-URL revocation). All remain open; no fixes applied.
+
+**Branch and change control:** All report updates are on `sprint-3-development`. Application source files have not been modified by this audit.
