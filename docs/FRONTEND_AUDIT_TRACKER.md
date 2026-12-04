@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **45 / 746** (6.03%); includes ten additional design-system files in batch DS-07.
+- Fully read: **53 / 746** (7.10%); includes ten additional design-system files in batch DS-07.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
 - Last file finished: `app/src/design-system/components/StatusBadge.tsx`.
-- Next file in the prioritized design-system sequence: `app/src/design-system/components/Tabs.test.tsx`.
+- Next file in the prioritized design-system sequence: `app/src/design-system/components/__tests__/FormFields.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -27,6 +27,7 @@
 | DS-05 | 6 | DateField test, JsonDocumentBuilder, MetricCard test/component and Modal test/component reviewed; no new confirmed finding. |
 | DS-06 | 6 | Notice, Pagination, PhoneField test/component, ReasonDialog and SampleNote reviewed; no new confirmed finding. |
 | DS-07 | 10 | SearchBox, SelectField, ShareMenu test/component, Skeleton CSS/test/component, Spinner and StatusBadge test/component reviewed; keyboard focus restoration in ShareMenu flagged for consumer validation. |
+| DS-08 | 8 | Tabs, TextAreaField, TextField and Toast/ToastHost implementations and tests reviewed; Toast manual-dismiss timer lifecycle and Tabs active-disabled state flagged for validation. |
 
 ## File inventory
 
@@ -253,14 +254,14 @@
 | `app/src/design-system/components/Spinner.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/StatusBadge.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
 | `app/src/design-system/components/StatusBadge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/components/Tabs.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/Tabs.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/TextAreaField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/TextField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/TextField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/Toast.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/Toast.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/ToastHost.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Tabs.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/Tabs.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/TextAreaField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/TextField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/TextField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/Toast.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/Toast.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/ToastHost.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/__tests__/FormFields.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/formValidation.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/index.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
