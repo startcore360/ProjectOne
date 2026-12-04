@@ -2094,6 +2094,20 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-SEC-013 — Leave supporting-document reference is retained when the leave type/institution changes
+
+- **Severity:** Medium (sensitive attachment association risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/self-service/components/StaffLeaveApplicationPanel.tsx`
+- **Evidence:** After uploading a supporting document, the component stores `documentFileId`, filename and scan status. The leave-type selector's `onChange` only updates `leaveTypeId`; it does not clear the existing file reference. The uploaded file is scoped using the selected leave type's `institutionId`, while the final request submits the current `leaveTypeId` together with the retained `documentFileId`.
+- **Impact:** In a tenant with leave types belonging to multiple institutions, a user can upload a document for leave type A/institution A, switch to leave type B/institution B, and submit the old file reference with the new leave request. This can associate sensitive supporting evidence with the wrong institution/request or cause a late server-side rejection.
+- **Recommended remediation:** Clear the uploaded file reference, scan status and filename whenever leave type changes. If retaining the file is desired, re-upload/re-validate it against the newly selected institution before submission. The server must verify file tenant, institution, owner, scan status and intended leave request association.
+- **Verification required:** Component test that uploads for leave type A, switches to B and verifies the old file ID is not included in B's request. Add server integration tests for cross-institution file reference rejection.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 27 provisional findings (two High, sixteen Medium, nine Low). No application code changed.  
-**Next review slice:** Continue academic structure and term-lock state tests, then finish remaining platform and campus-operation components.
+**Current audit state:** Ongoing; 28 provisional findings (two High, seventeen Medium, nine Low). No application code changed.  
+**Next review slice:** Continue self-service notification/leave workflows, campus operations and remaining platform components.
