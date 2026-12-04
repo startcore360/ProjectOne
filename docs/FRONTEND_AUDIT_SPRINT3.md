@@ -6742,3 +6742,97 @@ The related Axios request interceptor and the AppLayout/ActionGate integration w
 **Findings logged:** 146.  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 121 — User-management services, guardian/student onboarding and user provisioning (USERMGMT-01)
+
+### Files reviewed
+
+Twenty-five files were fetched from `sprint-3-development` and inspected line by line:
+
+- `app/src/features/user-management/api/guardianService.ts`
+- `app/src/features/user-management/api/studentOnboardingService.ts`
+- `app/src/features/user-management/api/userManagementService.ts`
+- `app/src/features/user-management/components/common/GuardianChildSwitcher.test.tsx`
+- `app/src/features/user-management/components/common/GuardianChildSwitcher.tsx`
+- `app/src/features/user-management/components/common/ScopeFields.test.tsx`
+- `app/src/features/user-management/components/common/ScopeFields.tsx`
+- `app/src/features/user-management/components/common/types.ts`
+- `app/src/features/user-management/components/details/GuardianManagementPanel.test.tsx`
+- `app/src/features/user-management/components/details/GuardianManagementPanel.tsx`
+- `app/src/features/user-management/components/details/StudentDocumentsPanel.test.tsx`
+- `app/src/features/user-management/components/details/StudentDocumentsPanel.tsx`
+- `app/src/features/user-management/components/details/StudentOnboardingSection.tsx`
+- `app/src/features/user-management/components/details/StudentSensitiveDetailsPanel.tsx`
+- `app/src/features/user-management/components/details/StudentStatusPanel.tsx`
+- `app/src/features/user-management/components/users/BulkUploadModal.tsx`
+- `app/src/features/user-management/components/users/CreateStudentModal.test.tsx`
+- `app/src/features/user-management/components/users/CreateStudentModal.tsx`
+- `app/src/features/user-management/components/users/CreateTopUserModal.test.tsx`
+- `app/src/features/user-management/components/users/CreateTopUserModal.tsx`
+- `app/src/features/user-management/components/users/CreateUserCheckModal.tsx`
+- `app/src/features/user-management/components/users/CreateUserModal.test.tsx`
+- `app/src/features/user-management/components/users/CreateUserModal.tsx`
+- `app/src/features/user-management/components/users/CreatedCredentialsModal.tsx`
+- `app/src/features/user-management/components/users/StudentFamilyImportModal.test.tsx`
+
+No application code was changed.
+
+### New findings
+
+**FE-USERMGMT-001 — High — student and guardian panels can commit stale data or complete actions against a changed record context**
+
+- **Files:** `GuardianManagementPanel.tsx`, `StudentDocumentsPanel.tsx`, `StudentStatusPanel.tsx`; related child selector and onboarding section.
+- **Evidence:** Guardian link loading has no effect/request identity guard and does not clear existing links when tenant/student changes. Document loading and mutations similarly have no request identity guard; `refresh()` closes over tenant/student, but a pending mutation can finish after props change and then refresh the old context while the component is now rendering the new one. StudentStatusPanel's status GET and status mutation have no active/request guard and retain the previous status while a new student is loading. The onboarding section guards the student-reference GET and sensitive-details panel clears its previous details and uses an active flag, demonstrating inconsistent protection across sibling panels.
+- **Impact:** During fast student/tenant navigation, old guardian links, document statuses or academic status can appear under the newly selected student; delayed responses can overwrite the new record view. A mutation initiated for the prior student can produce misleading success feedback in the current view.
+- **Recommendation:** Key each panel's state to tenant/student identity, clear record-specific state immediately on identity change, abort requests where supported or use monotonically increasing request IDs, and suppress mutation completions when their captured context no longer matches. Add delayed-response and in-flight mutation tests for student and tenant switches.
+
+**FE-USERMGMT-002 — Medium–High — CreateStudentModal academic-option requests can race across institution selections**
+
+- **File:** `CreateStudentModal.tsx`.
+- **Evidence:** `loadAcademicOptions(selectedInstitutionId)` starts parallel section/session requests but has no cancellation or request-version check. Selecting institution A and then B can allow A's slower response to overwrite B's sections/sessions and set `optionsLoadedFor` back to A. The form checks that the loaded marker matches the current institution, which blocks submission while A is the last response, but the UI can still show stale options and the user must retry/reselect. The institutions retry handler also lacks the active flag used by the initial institution load.
+- **Impact:** Institution-dependent academic choices can become inconsistent with the selected institution, causing confusing validation failures or stale options being presented. Server-side ownership validation remains necessary and is not evaluated by this frontend finding.
+- **Recommendation:** Use an AbortController or request sequence keyed by tenant and institution for both initial and retry loads; commit sections, sessions, errors and loading state only for the latest request. Test A/B selection with deliberately reversed response order and tenant change during load.
+
+**FE-USERMGMT-003 — Medium — bulk-user upload retains asynchronous work and object URLs without complete lifecycle cleanup**
+
+- **File:** `BulkUploadModal.tsx`.
+- **Evidence:** FileReader completion writes CSV content without checking whether the modal is still open or the selected file/context has changed. Template download creates an object URL and clicks a temporary anchor but does not revoke the URL. The institution fetch is guarded on unmount/close, but the CSV reader, pre-validation/error-list sequence and import/start operations do not carry a modal/tenant request identity guard; component state is retained when closed and reopened.
+- **Impact:** A late file read or import response can repopulate stale CSV/job/error state after close/reopen or tenant change. Repeated template downloads can retain object URLs for the page lifetime.
+- **Recommendation:** Abort or invalidate FileReader and all async sequences on close, tenant change and unmount; reset modal-scoped import state when starting a new session; revoke template object URLs after the download handoff (with a safe delayed cleanup if needed). Add close/reopen and tenant-switch race tests.
+
+**FE-USERMGMT-004 — Medium — temporary credentials are exposed through multiple sharing surfaces and clipboard success is optimistic**
+
+- **File:** `CreatedCredentialsModal.tsx`.
+- **Evidence:** The same plaintext temporary password is supplied to two separate ShareMenu instances in one modal (one beside the password field and another in the footer), each embedding it in share/email text. The copy handler invokes `navigator.clipboard.writeText()` without awaiting or catching the returned promise and immediately displays “Copied!”; clipboard denial or unavailable API is therefore reported as success.
+- **Impact:** Two independent sharing controls increase the chance of unintended disclosure of one-time credentials, and the UI can falsely confirm a failed copy. The product intentionally permits credential sharing, so this is a handling/UX risk rather than a claim that the intended sharing capability itself is unauthorized.
+- **Recommendation:** Provide one clearly scoped share action and make the intended recipient/channel explicit; avoid duplicate credential-bearing share surfaces. Await clipboard completion, catch failure, and show success only after resolution. Add tests for clipboard rejection and verify the one-time password is not persisted after modal close.
+
+### Positive controls and observations
+
+- Guardian service endpoints are tenant- and student/link-scoped; change-request and approval calls optionally carry institutionId. The GuardianManagementPanel describes the three-guardian limit and principal review workflow, and its test verifies invalid mobile formatting on blur.
+- GuardianChildSwitcher filters its returned links to ACTIVE children, does not render student IDs/codes in its selector test, and gates fees/receipts behind primary-guardian status and the corresponding permission actions. It also hides notices while the action catalogue lacks a read permission rather than inventing a client-side permission.
+- ScopeFields clears department selection when institution changes and uses effect-local active flags for institution and department lookups. The user-management service centralizes typed request/response contracts and omits institution/department query parameters according to the selected scope.
+- Student document verification is disabled until a submitted file has a CLEAN scan status or the document is marked seen in person; 403 responses switch the panel to a read-only presentation. The tests cover scanner-pending and empty-checklist states.
+- Student sensitive details are cleared on student/tenant change, the fetch is guarded against stale completion, and 403 is distinguished from generic load errors. The panel labels the data restricted and states successful views are audited; backend audit enforcement was not verified in this frontend batch.
+- CreateStudentModal validates institution membership against the loaded list and checks that the selected section is active and belongs to the selected academic session before submission. CreateUserModal sends only the last four digits of a national identifier and has regression tests for duplicate email/mobile field errors and blur validation.
+- CreateTopUserModal provides role-specific governance guidance and tests required name, email and phone validation. CreateUserCheckModal clearly distinguishes the authorization check from actual account creation.
+- StudentFamilyImportModal tests confirm institution-specific college template selection and that pre-validation is disabled without an institution. Only its test file was included in this batch; implementation review is next.
+
+### Progress and verification
+
+- [x] Twenty-five files fully fetched and inspected line by line.
+- [x] Four new findings recorded: FE-USERMGMT-001 through FE-USERMGMT-004.
+- [x] Tracker inventory, progress, finding references, batch log and next-file pointer updated.
+- [ ] Add request-identity and stale-response tests for guardian links, student documents and academic status.
+- [ ] Add institution-selection race tests for student creation.
+- [ ] Add modal lifecycle tests and object-URL cleanup for bulk upload.
+- [ ] Add clipboard rejection and credential-sharing surface tests.
+- [ ] Continue with StudentFamilyImportModal implementation and remaining user-management files.
+
+**Last file finished:** `app/src/features/user-management/components/users/StudentFamilyImportModal.test.tsx`  
+**Next file:** `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx`  
+**Unique inventory progress:** 555 / 746 files (74.40%).  
+**Findings logged:** 150.  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
