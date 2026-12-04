@@ -6352,3 +6352,69 @@ Nineteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 554 / 746 files (74.26%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 115 — Institution helpers, platform reports, role previews and self-service (ROLE-SELF-01)
+
+### Files reviewed
+
+Twenty-five files were fetched and inspected in full on `sprint-3-development`:
+
+- Institution administration helpers and tests: `institution-admin/hooks/useActiveInstitutionId.test.tsx`, `useActiveInstitutionId.ts`, `institution-admin/lib/idFormat.test.ts`, `idFormat.ts`, `permissionLabels.ts`, `roleOptions.test.ts`, `roleOptions.ts` and `sectionLabel.ts`.
+- Platform release management: `platform/components/release/ReleasesView.test.tsx` and `ReleasesView.tsx`.
+- Platform reporting: `platform/components/reports/ReportsView.test.tsx`, `ReportsView.tsx` and `reportExportUtils.ts`.
+- Role preview catalogue: `role-previews/RoleDashboardPage.tsx`, `components/RoleCard.tsx`, `components/RoleDirectoryTools.tsx`, `components/RoleHero.tsx`, `components/index.ts`, `roleDashboardCatalog.test.ts` and `roleDashboardCatalog.ts`.
+- Self-service: `self-service/api/selfServiceApi.ts`, `components/StaffLeaveApplicationPanel.test.tsx`, `components/StaffLeaveApplicationPanel.tsx`, `pages/SelfServicePage.test.tsx` and `pages/SelfServicePage.tsx`.
+
+### New findings
+
+**FE-REPORT-001 — Medium — overlapping report requests can display data from the wrong selected report**
+
+- **File:** `platform/components/reports/ReportsView.tsx`.
+- **Evidence:** The `reportCode` effect calls `loadReport(reportCode)`. Each call launches the report, tenant, invoice and support-ticket requests together with `Promise.allSettled`, then writes all four results into shared component state. There is no request sequence, abort signal or active-request guard.
+- **Impact:** If a user switches report tabs quickly and an earlier request resolves after the newer request, the older report and datasets can overwrite the newer selection. The rendered report branch is still selected using the current `reportCode`, so metrics/layout for one report can be populated with another report's response.
+- **Recommendation:** Give each report load a request identity (or abort the previous request where supported) and commit results only when the response still belongs to the latest selected report. Add a test with deferred promises that resolves two report requests in reverse order.
+- **Status:** Open; report-only.
+
+**FE-SELF-001 — High — self-service leave and notice responses are not isolated across tenant changes**
+
+- **File:** `self-service/pages/SelfServicePage.tsx`.
+- **Evidence:** `loadNotices` and `loadLeaves` are recreated when `tenantId` changes, but their in-flight requests do not carry an active flag, request ID or cancellation guard. Their continuations write notice, balance, request, loading and error state unconditionally. `loadLeaves` uses `Promise.allSettled`, but that only isolates endpoint failures; it does not prevent an old tenant's result from being committed after a tenant switch.
+- **Impact:** When the same page instance remains mounted while the authenticated tenant changes, a slow response for the previous tenant can populate the new tenant's self-service screen. This can expose stale notice/leave information in the wrong tenant context and produce misleading loading/error states.
+- **Recommendation:** Clear tenant-scoped data immediately when `tenantId` changes, and guard every completion with a tenant/request identity (or abort the previous requests). Apply the same identity check to both notices and leave balances/history. Add a test that switches tenant while both requests are pending and resolves the old tenant last.
+- **Status:** Open; high-priority tenant-context isolation issue. Backend authorization remains authoritative.
+
+**FE-SELF-002 — Medium — leave application draft and uploaded document reference survive tenant changes**
+
+- **File:** `self-service/components/StaffLeaveApplicationPanel.tsx`.
+- **Evidence:** The `tenantId` effect reloads leave types and resets the selected leave type, but does not reset the other form state. Existing values for dates, reason, selected `documentFile`, `documentFileId`, filename and scan status remain. On submit, the request uses the current `tenantId` while reusing the retained `documentFileId` if present.
+- **Impact:** If the component remains mounted across a tenant switch, a new tenant's user/context can see a previous tenant's draft and attempt to attach a file ID created under the previous tenant. The backend should reject an out-of-scope file reference, but the UI can leak prior draft content and produce a confusing failed submission.
+- **Recommendation:** Reset the complete leave form and attachment state whenever `tenantId` changes; also invalidate any upload still in flight when the tenant changes. Add a tenant-switch test that verifies no previous reason, dates, file or file ID is retained.
+- **Status:** Open; report-only.
+
+### Positive patterns and observations
+
+- `useActiveInstitutionId` avoids an institution-list request when the active role already carries an institution ID, and caches the one-institution fallback per tenant. Its tests cover institution-scoped roles, standalone tenants, multi-institution tenants and failed lookup.
+- `idFormat.ts` keeps ID-format logic outside page components and its tests cover preset validity, year/sequence previews and institution/short-code suggestions.
+- `roleOptions.ts` centralises active-role filtering, tenant-level filtering and optional learner inclusion; tests cover school, college and university role sets.
+- `sectionLabel.ts` improves ambiguous section names by prefixing the owning class where available.
+- `ReleasesView` has explicit whitespace-aware required-field validation and distinguishes scheduled deployment from Product Owner early deployment with a reason. Its UI still relies on server-side transition enforcement; duplicate action clicks and concurrent refresh ordering should be covered in integration tests.
+- `ReportsView` deliberately uses `Promise.allSettled` so a failed supporting dataset does not suppress a successful report, and exposes per-dataset error messages. The tenant directory is requested with a fixed page size of 100 and no visible pagination in this view; confirm whether that is an intentional reporting limit or whether the full tenant directory is expected.
+- Role previews clearly identify themselves as design previews and explicitly state that they do not grant access or switch the signed-in role. The role catalogue and dashboard content are data-driven, and the same `NO_HERO_ROLES` policy is shared with the signed-in dashboard.
+- Self-service loads notices by default and defers leave history until its tab is first opened. It isolates failures between leave balance and request endpoints and presents a dedicated no-staff-profile state.
+- The leave attachment flow accepts only the documented PDF/JPG/PNG types and 10 MiB maximum through `FileDrop`, uploads before submitting the request, and rejects infected/failed/quarantined upload results. The tests cover pending scan attachment, infected-file rejection and submission without an attachment.
+- The self-service tests cover initial notices, lazy leave/notification tabs, leave submission, and an isolated leave API failure. They do not cover tenant changes during in-flight loads or retained form drafts across tenant changes.
+
+### Progress and verification
+
+- [x] Twenty-five files fully fetched and inspected.
+- [x] Three new findings recorded: FE-REPORT-001, FE-SELF-001 and FE-SELF-002.
+- [x] Tracker inventory statuses and batch log updated.
+- [ ] Add reverse-resolution tests for report-tab requests and tenant-switch tests for self-service data and leave drafts.
+- [ ] Continue with sessions and device-management workflows.
+
+**Last file finished:** `app/src/features/self-service/pages/SelfServicePage.tsx`  
+**Next file:** `app/src/features/sessions/api/sessionsService.ts`  
+**Unique inventory progress:** 579 / 746 files (77.61%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
