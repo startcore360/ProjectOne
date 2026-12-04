@@ -50,7 +50,23 @@ export function FileDrop({
   const errorId = `${id}-error`;
   const visibleError = error ?? validationError;
 
-  const select = (file?: File) => {
+  // FE-UX-002: the picker filters by type, a drop does not, so check dropped files here.
+  const typeAllowed = (file: File) => {
+    const rules = accept.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    if (rules.length === 0) return true;
+    const name = file.name.toLowerCase();
+    const mime = (file.type || "").toLowerCase();
+    return rules.some((rule) => rule.startsWith(".") ? name.endsWith(rule) : rule.endsWith("/*") ? mime.startsWith(rule.slice(0, -1)) : mime === rule);
+  };
+
+  const select = (file?: File, dropped = false) => {
+    if (file && dropped && !typeAllowed(file)) {
+      setValidationError(`That file type is not allowed. ${formatAcceptList(accept)}.`);
+      setFileName("");
+      onFile(null);
+      if (input.current) input.current.value = "";
+      return;
+    }
     if (file && file.size > maxBytes) {
       setValidationError(`The selected file is too large. Choose a file no larger than ${formatMiB(maxBytes)}.`);
       setFileName("");
@@ -71,7 +87,7 @@ export function FileDrop({
         data-dragging={dragging}
         onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
-        onDrop={(event) => { event.preventDefault(); setDragging(false); select(event.dataTransfer.files?.[0]); }}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); select(event.dataTransfer.files?.[0], true); }}
       >
         <button type="button" className="eds-button eds-button--secondary eds-button--sm" aria-controls={id} onClick={() => input.current?.click()}>
           {fileName ? "Change file" : "Choose file"}

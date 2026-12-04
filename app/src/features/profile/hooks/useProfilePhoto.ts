@@ -52,8 +52,9 @@ async function fetchPhoto(cacheKey: string, version: number): Promise<string | n
 // Read-only version of the blob-fetch pattern ProfilePage.tsx uses for its own (editable) photo.
 // Bytes are fetched through the authenticated axios client and exposed as an object URL.
 // Cache entries are keyed by photo URL and revision so remounts do not refetch.
-export function useProfilePhoto(photoUrl: string | null | undefined, revision = 0): string | null {
-  const cacheKey = photoUrl ? `${photoUrl}:${revision}` : null;
+// FE-SEC-003: the key includes the signed-in user, so a second account never gets the first one's photo.
+export function useProfilePhoto(photoUrl: string | null | undefined, revision = 0, userId = ""): string | null {
+  const cacheKey = photoUrl ? `${userId}:${photoUrl}:${revision}` : null;
   const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null);
 
   useEffect(() => {

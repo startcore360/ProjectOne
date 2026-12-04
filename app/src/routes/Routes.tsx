@@ -11,6 +11,7 @@ import PlatformOwnerRoute from "./PlatformOwnerRoute";
 import PrivateRoute from "./PrivateRoute";
 import PublicRoute from "./PublicRoute";
 import ActionGate from "./ActionGate";
+import SectionHub from "./SectionHub";
 import TenantUserRoute from "./TenantUserRoute";
 import { TENANT_ROUTE_ACTIONS } from "./tenantRouteActions";
 import { isSharedLandingHost } from "../lib/tenantHost";
@@ -190,6 +191,15 @@ function RootEntry() {
 
 // Server-backed authorization for tenant and university administration routes.
 // The backend enforces each endpoint independently via PermissionEvaluatorService.
+/** Old addresses (/university/..., /tenants/students, /tenants/users) now live under /admin/. Bookmarks, e-mails and
+ *  server-made setup links still arrive with the old prefix, so send them to the same page under the new one. */
+function PrefixRedirect({ from }: { from: string }) {
+  const location = useLocation();
+  const rest = location.pathname.slice(from.length);
+  const target = `/admin${from.startsWith("/tenants/") ? from.slice("/tenants".length) : ""}${rest}`;
+  return <Navigate to={`${target}${location.search}${location.hash}`} replace />;
+}
+
 function UniversityAdminRoute() {
   const userType = useAppSelector((s) => s.auth.user?.userType);
   const location = useLocation();
@@ -217,45 +227,45 @@ export default function AppRoutes() {
         <Route element={<UniversityAdminRoute />}>
           <Route element={<AppLayout />}>
             <Route element={<LazyRouteView />}>
-              <Route path="/university/institutions" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.institutions}><InstitutionsPage /></ActionGate>} />
-              <Route path="/university/setup/hierarchy" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.institutions}><InstitutionHierarchyPage /></ActionGate>} />
+              <Route path="/admin/institutions" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.institutions}><InstitutionsPage /></ActionGate>} />
+              <Route path="/admin/setup/hierarchy" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.institutions}><InstitutionHierarchyPage /></ActionGate>} />
 
-              <Route path="/university/institutions/:institutionId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.institutions}><InstitutionDetailPage /></ActionGate>} />
-              <Route path="/university/setup/structure/:institutionId/departments/:departmentId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><DepartmentDetailPage /></ActionGate>} />
-              <Route path="/university/setup/structure/:institutionId/programs/:programId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><ProgramDetailPage /></ActionGate>} />
-              <Route path="/university/setup/structure/:institutionId/sections/:sectionId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><SectionDetailPage /></ActionGate>} />
-              <Route path="/university/setup/structure/:institutionId/academic-sessions/:academicSessionId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicSessionDetailPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.institutions}><InstitutionDetailPage /></ActionGate>} />
+              <Route path="/admin/setup/structure/:institutionId/departments/:departmentId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><DepartmentDetailPage /></ActionGate>} />
+              <Route path="/admin/setup/structure/:institutionId/programs/:programId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><ProgramDetailPage /></ActionGate>} />
+              <Route path="/admin/setup/structure/:institutionId/sections/:sectionId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><SectionDetailPage /></ActionGate>} />
+              <Route path="/admin/setup/structure/:institutionId/academic-sessions/:academicSessionId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicSessionDetailPage /></ActionGate>} />
 
-              <Route path="/university/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
+              <Route path="/admin/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
               <Route path="/school/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
               <Route path="/college/staff/:staffId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
-              <Route path="/university/staff" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
-              <Route path="/university/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
+              <Route path="/admin/staff" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffRecordsPage /></ActionGate>} />
+              <Route path="/admin/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
               <Route path="/school/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
               <Route path="/college/payroll" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.payroll}><PayrollPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/leave-calendar" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffLeaveCalendarPage /></ActionGate>} />
-              <Route path="/university/setup/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><LeavePolicyEntryPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><StaffLeavePolicyPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/people-readiness" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffPeopleReadinessPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/appraisals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffAppraisalPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/staff-attendance/check-in" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_SUBMIT"]}><StaffAttendanceCheckInPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/staff-attendance/register" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceRegisterPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/staff-attendance/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/staff-attendance/monthly-report" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceMonthlyReportPage /></ActionGate>} />
-              <Route path="/university/institutions/:institutionId/staff-attendance/rules" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE"]}><StaffAttendanceRulesPage /></ActionGate>} />
-              <Route path="/university/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
-              <Route path="/university/roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.roles}><RolesPermissionsPage /></ActionGate>} />
-              <Route path="/university/missing-roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.missingRoles}><MissingRolesPage /></ActionGate>} />
-              <Route path="/university/setup/mentor" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.mentorAssignment}><MentorAssignmentPage /></ActionGate>} />
-              <Route path="/university/setup/class-teacher" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.classTeacherAssignment}><ClassTeacherAssignmentPage /></ActionGate>} />
-              <Route path="/university/setup/student-login" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.studentLogin}><StudentLoginSwitchPage /></ActionGate>} />
-              <Route path="/university/setup/calendar-events" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.calendarEvents}><CalendarEventsPage /></ActionGate>} />
-              <Route path="/university/setup/weekly-off" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.weeklyOff}><WeeklyOffRulesPage /></ActionGate>} />
-              <Route path="/university/setup/structure" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicStructurePage /></ActionGate>} />
-              <Route path="/university/setup/term-lock" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.termLock}><TermLockPage /></ActionGate>} />
-              <Route path="/university/setup/check-in-location" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckInLocation}><CheckInLocationSettingsPage /></ActionGate>} />
-              <Route path="/university/setup/delegations" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.delegations}><DelegationsApprovalsPage /></ActionGate>} />
-              <Route path="/university/setup/academic-governance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicGovernance}><AcademicGovernancePage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/leave-calendar" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffLeaveCalendarPage /></ActionGate>} />
+              <Route path="/admin/setup/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><LeavePolicyEntryPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/leave-policy" element={<ActionGate anyOf={["LEAVE_TYPES_SET"]}><StaffLeavePolicyPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/people-readiness" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffPeopleReadinessPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/appraisals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffRecords}><StaffAppraisalPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/staff-attendance/check-in" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_SUBMIT"]}><StaffAttendanceCheckInPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/staff-attendance/register" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceRegisterPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/staff-attendance/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/staff-attendance/monthly-report" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_REVIEW"]}><StaffAttendanceMonthlyReportPage /></ActionGate>} />
+              <Route path="/admin/institutions/:institutionId/staff-attendance/rules" element={<ActionGate anyOf={["STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE"]}><StaffAttendanceRulesPage /></ActionGate>} />
+              <Route path="/admin/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
+              <Route path="/admin/roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.roles}><RolesPermissionsPage /></ActionGate>} />
+              <Route path="/admin/missing-roles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.missingRoles}><MissingRolesPage /></ActionGate>} />
+              <Route path="/admin/setup/mentor" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.mentorAssignment}><MentorAssignmentPage /></ActionGate>} />
+              <Route path="/admin/setup/class-teacher" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.classTeacherAssignment}><ClassTeacherAssignmentPage /></ActionGate>} />
+              <Route path="/admin/setup/student-login" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.studentLogin}><StudentLoginSwitchPage /></ActionGate>} />
+              <Route path="/admin/setup/calendar-events" element={<Navigate to="/calendar?tab=events" replace />} />
+              <Route path="/admin/setup/weekly-off" element={<Navigate to="/calendar?tab=weekly-off" replace />} />
+              <Route path="/admin/setup/structure" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicStructurePage /></ActionGate>} />
+              <Route path="/admin/setup/term-lock" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.termLock}><TermLockPage /></ActionGate>} />
+              <Route path="/admin/setup/check-in-location" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckInLocation}><CheckInLocationSettingsPage /></ActionGate>} />
+              <Route path="/admin/setup/delegations" element={<Navigate to="/approvals?tab=delegations" replace />} />
+              <Route path="/admin/setup/academic-governance" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicGovernance}><AcademicGovernancePage /></ActionGate>} />
               <Route path="/academic/assignments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.assignments}><AssignmentManagementPage /></ActionGate>} />
               <Route path="/academic/assignments/review" element={<ActionGate anyOf={["ASSIGNMENT_EVALUATE"]}><AssignmentSubmissionReviewPage /></ActionGate>} />
               <Route path="/academic/homework/compliance" element={<ActionGate anyOf={["HOMEWORK_COMPLIANCE_VIEW"]}><HomeworkCompliancePage /></ActionGate>} />
@@ -275,13 +285,12 @@ export default function AppRoutes() {
               <Route path="/academic/report-cards" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.reportCards}><ReportCardViewerPage /></ActionGate>} />
               <Route path="/academic/results" element={<ActionGate anyOf={["RESULT_VIEW", "RESULT_PUBLISH", "RESULT_WITHDRAW"]}><ResultsAndMarksheetPage /></ActionGate>} />
               <Route path="/academic/student-records/corrections" element={<ActionGate anyOf={["STUDENT_SEARCH", "NOTE_CORRECT", "RECORD_CORRECTION_APPLY"]}><StudentRecordsCorrectionPage /></ActionGate>} />
-              <Route path="/tenants/users" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserListPage /></ActionGate>} />
-              <Route path="/tenants/users/:userId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserDetailPage /></ActionGate>} />
-              <Route path="/tenants/students" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentDirectoryPage /></ActionGate>} />
-              <Route path="/tenants/students/:studentId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentDetailPage /></ActionGate>} />
-              <Route path="/tenants/students/:studentId/guardians/:recordId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentSubrecordDetailPage /></ActionGate>} />
-              <Route path="/tenants/students/:studentId/notes/:recordId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentSubrecordDetailPage /></ActionGate>} />
-              <Route path="/tenants/students/:studentId/legal-holds/:recordId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentSubrecordDetailPage /></ActionGate>} />
+              <Route path="/admin/users/:userId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserDetailPage /></ActionGate>} />
+              <Route path="/admin/students" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentDirectoryPage /></ActionGate>} />
+              <Route path="/admin/students/:studentId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentDetailPage /></ActionGate>} />
+              <Route path="/admin/students/:studentId/guardians/:recordId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentSubrecordDetailPage /></ActionGate>} />
+              <Route path="/admin/students/:studentId/notes/:recordId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentSubrecordDetailPage /></ActionGate>} />
+              <Route path="/admin/students/:studentId/legal-holds/:recordId" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentSubrecordDetailPage /></ActionGate>} />
               <Route path="/tenant/data-protection" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.dataProtection}><TenantDataProtectionPage /></ActionGate>} />
             </Route>
           </Route>
@@ -358,7 +367,14 @@ export default function AppRoutes() {
           <Route element={<LazyRouteView />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/engagement" element={<ActionGate anyOf={["ATTENDANCE_VIEW", "REPORTS_VIEW", "STAFF_RECORD_VIEW"]}><EngagementOverviewPage /></ActionGate>} />
-            <Route path="/approvals" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.approvalsInbox}><ApprovalInboxPage /></ActionGate>} />
+            <Route path="/approvals" element={<ActionGate anyOf={[...TENANT_ROUTE_ACTIONS.approvalsInbox, ...TENANT_ROUTE_ACTIONS.delegations]}><SectionHub ariaLabel="Approvals sections" tabs={[
+              { id: "inbox", label: "Approval inbox", anyOf: TENANT_ROUTE_ACTIONS.approvalsInbox, element: <ApprovalInboxPage /> },
+              { id: "delegations", label: "Delegations", anyOf: TENANT_ROUTE_ACTIONS.delegations, element: <DelegationsApprovalsPage /> },
+            ]} /></ActionGate>} />
+            <Route path="/calendar" element={<ActionGate anyOf={[...TENANT_ROUTE_ACTIONS.calendarEvents, ...TENANT_ROUTE_ACTIONS.weeklyOff]}><SectionHub ariaLabel="Calendar sections" tabs={[
+              { id: "events", label: "Calendar and events", anyOf: TENANT_ROUTE_ACTIONS.calendarEvents, element: <CalendarEventsPage /> },
+              { id: "weekly-off", label: "Weekly off", anyOf: TENANT_ROUTE_ACTIONS.weeklyOff, element: <WeeklyOffRulesPage /> },
+            ]} /></ActionGate>} />
             <Route path="/community" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.community}><CommunityPage /></ActionGate>} />
             <Route path="/admissions/apply" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicantPortal}><ApplicantPortalPage /></ActionGate>} />
             <Route path="/admissions/cycles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.admissionCycles}><AdmissionCyclesPage /></ActionGate>} />
@@ -387,12 +403,22 @@ export default function AppRoutes() {
             <Route path="/finance/payments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feePayments}><FeePaymentPortalPage /></ActionGate>} />
             <Route path="/documents/id-cards" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.identityCards} allowSupportSession={false}><IdCardManagementPage /></ActionGate>} />
             <Route path="/documents/certificates" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.certificates} allowSupportSession={false}><CertificateRequestPage /></ActionGate>} />
-            <Route path="/governance/grievances/submit" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.grievanceSubmission} allowSupportSession={false}><GrievanceCaseManagementPage mode="submit" /></ActionGate>} />
-            <Route path="/governance/grievances" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.confidentialGrievances} allowSupportSession={false}><GrievanceCaseManagementPage mode="review" /></ActionGate>} />
-            <Route path="/governance/disciplinary" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.disciplinaryIncidents} allowSupportSession={false}><DisciplinaryIncidentManagementPage /></ActionGate>} />
+            <Route path="/governance" element={<ActionGate allowSupportSession={false} anyOf={[...TENANT_ROUTE_ACTIONS.confidentialGrievances, ...TENANT_ROUTE_ACTIONS.grievanceSubmission, ...TENANT_ROUTE_ACTIONS.disciplinaryIncidents]}><SectionHub allowSupportSession={false} ariaLabel="Governance sections" tabs={[
+              { id: "grievances", label: "Grievances", anyOf: TENANT_ROUTE_ACTIONS.confidentialGrievances, element: <GrievanceCaseManagementPage mode="review" /> },
+              { id: "raise", label: "Raise a grievance", anyOf: TENANT_ROUTE_ACTIONS.grievanceSubmission, element: <GrievanceCaseManagementPage mode="submit" /> },
+              { id: "disciplinary", label: "Disciplinary", anyOf: TENANT_ROUTE_ACTIONS.disciplinaryIncidents, element: <DisciplinaryIncidentManagementPage /> },
+            ]} /></ActionGate>} />
+            <Route path="/governance/grievances/submit" element={<Navigate to="/governance?tab=raise" replace />} />
+            <Route path="/governance/grievances" element={<Navigate to="/governance?tab=grievances" replace />} />
+            <Route path="/governance/disciplinary" element={<Navigate to="/governance?tab=disciplinary" replace />} />
           </Route>
         </Route>
       </Route>
+      <Route path="/university/*" element={<PrefixRedirect from="/university" />} />
+      <Route path="/tenants/students/*" element={<PrefixRedirect from="/tenants/students" />} />
+      <Route path="/tenants/students" element={<PrefixRedirect from="/tenants/students" />} />
+      <Route path="/tenants/users/*" element={<PrefixRedirect from="/tenants/users" />} />
+      <Route path="/tenants/users" element={<PrefixRedirect from="/tenants/users" />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

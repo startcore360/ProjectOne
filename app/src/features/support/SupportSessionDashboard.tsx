@@ -230,7 +230,7 @@ export function SupportSessionDashboard({ session, onEndSession }: SupportSessio
                   Inspect configured departments, programs, classes, sections, and catalog.
                 </p>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => navigate("/university/setup/structure")}>
+              <Button size="sm" variant="secondary" onClick={() => navigate("/admin/setup/structure")}>
                 Inspect ↗
               </Button>
             </div>
@@ -252,7 +252,7 @@ export function SupportSessionDashboard({ session, onEndSession }: SupportSessio
                   Review calendar master events, exams schedules, and session dates.
                 </p>
               </div>
-              <Button size="sm" variant="secondary" onClick={() => navigate("/university/setup/calendar-events")}>
+              <Button size="sm" variant="secondary" onClick={() => navigate("/admin/setup/calendar-events")}>
                 Inspect ↗
               </Button>
             </div>

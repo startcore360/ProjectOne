@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import Button from "../../../design-system/components/Button";
 import api from "../../../services/axios";
 import PageHeader from "../../../design-system/components/PageHeader";
@@ -6,7 +6,7 @@ import { Panel } from "../../../design-system/components/Panel";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import PrintableCertificate from "../components/PrintableCertificate";
-import { SelectField, useReasonDialog } from "../../../design-system/components";
+import { SelectField, Tabs, useReasonDialog } from "../../../design-system/components";
 import { institutionService, type DepartmentItem, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { StudentPicker } from "../../students/components/StudentPicker";
@@ -67,6 +67,13 @@ export default function CertificateRequestPage() {
   const [issuances,setIssuances]=useState<CertificateIssuance[]>([]);
   const [templateName,setTemplateName]=useState("Official certificate");
   const [templateType,setTemplateType]=useState("BONAFIDE"),[templateHtml,setTemplateHtml]=useState(defaultTemplate);
+  // One job per tab, so the page is no longer one very long stack of forms.
+  const [tab,setTab]=useState("queue");
+  // Preview: the template with sample values filled in. Shown in a sandboxed frame (no scripts run).
+  const previewHtml=useMemo(()=>{
+    const sample:Record<string,string>={studentName:"Asha Rao",academicGroupLabel:"Class",academicGroup:"Grade 10 - A",programName:"Secondary",certificateNumber:"CERT-2026-0001",certificateType:templateType.replace(/_/g," ").toLowerCase(),institutionName:"Your institution",issueDate:new Date().toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}),verificationUrl:"https://example.edu/verify/ABC123"};
+    return templateHtml.replace(/\{\{\s*(\w+)\s*\}\}/g,(_,key:string)=>sample[key]??"");
+  },[templateHtml,templateType]);
   const [prepared,setPrepared]=useState<CertificatePrepared|null>(null);
   const [printHtml,setPrintHtml]=useState(""),[printTitle,setPrintTitle]=useState("");
   const [verificationCode,setVerificationCode]=useState("");
@@ -135,7 +142,7 @@ export default function CertificateRequestPage() {
   }
   async function prepare(r:CertificateRequest){
     if(!tenantId)return;setBusy(true);setError("");setNotice("");
-    try{const result=await documentsApi.prepareCertificate(tenantId,r.certificateRequestId);setPrepared(result);setVerificationCode(result.verificationCode);setNotice(`Certificate ${result.certificateNumber} was issued. Retain the verification code and use the public verification section below; contact your Admin if the code does not verify.`);const html=await documentsApi.printCertificate(tenantId,result.certificateIssuanceId);setPrintHtml(html);setPrintTitle(result.certificateNumber);await load();}
+    try{const result=await documentsApi.prepareCertificate(tenantId,r.certificateRequestId);setPrepared(result);setVerificationCode(result.verificationCode);setNotice(`Certificate ${result.certificateNumber} was issued. Retain the verification code and use the public verification section below; contact your Admin if the code does not verify.`);try{const html=await documentsApi.printCertificate(tenantId,result.certificateIssuanceId);setPrintHtml(html);setPrintTitle(result.certificateNumber);}catch{setNotice(`Certificate ${result.certificateNumber} was issued, but the printable copy could not be prepared. Use Print from the issued list to try again.`);}await load();}
     catch(e){setError(messageOf(e,"The certificate was not issued. Verify that the request is approved, No-Dues is clear or has an audited override, and the signing key is configured; contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function override(r:CertificateRequest){
@@ -182,13 +189,21 @@ export default function CertificateRequestPage() {
     {error&&<p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}
     {notice&&<p role="status" className="rounded-lg border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
     <Panel title="Institution"><div className="app-form-grid"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId}/><div className="app-inline-actions" style={{alignSelf:"end"}}><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Refresh certificates</Button></div></div></Panel>
-    {canTemplate&&<Panel title="Certificate template management"><form className="app-form" onSubmit={createTemplate}>
+    <Tabs ariaLabel="Certificate sections" activeId={tab} onChange={setTab} items={[
+      {id:"queue",label:"Requests and issued"},
+      ...(canRequest?[{id:"request",label:"New request"}]:[]),
+      ...(canTemplate?[{id:"templates",label:"Templates"}]:[]),
+      ...(canDepartmentClearance?[{id:"clearance",label:"Clearance"}]:[]),
+      {id:"verify",label:"Verify a certificate"},
+    ]}/>
+    {tab==="templates"&&canTemplate&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(22rem,1fr))",gap:"var(--space-4)",alignItems:"start"}}><Panel title="Certificate template management"><form className="app-form" onSubmit={createTemplate}>
       <div className="grid gap-3 md:grid-cols-2"><label><span className={labelClass}>Template name</span><input className={inputClass} required value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
       <label><span className={labelClass}>Type</span><select className={inputClass} value={templateType} onChange={e=>setTemplateType(e.target.value)}><option value="BONAFIDE">Bonafide</option><option value="TRANSFER_CERTIFICATE">Transfer certificate</option><option value="CONDUCT">Conduct</option><option value="DEGREE">Degree</option></select></label></div>
-      <label><span className={labelClass}>Template HTML</span><textarea className={inputClass+" min-h-56 font-mono"} value={templateHtml} onChange={e=>setTemplateHtml(e.target.value)}/></label>
+      <label><span className={labelClass}>Template HTML</span><textarea className={inputClass+" min-h-40 font-mono"} value={templateHtml} onChange={e=>setTemplateHtml(e.target.value)}/></label>
       <p className="text-xs text-[var(--color-text-muted)]">Tokens: {"{{studentName}}"}, {"{{academicGroupLabel}}"}, {"{{academicGroup}}"}, {"{{programName}}"}, {"{{certificateNumber}}"}, {"{{certificateType}}"}, {"{{institutionName}}"}, {"{{issueDate}}"}, {"{{verificationUrl}}"}.</p>
-      <Button type="submit" busy={busy}>Create template</Button></form></Panel>}
-    {canDepartmentClearance&&<Panel title="Department equipment clearance" description="Each active college department must record zero outstanding equipment before automated No-Dues can clear.">
+      <Button type="submit" busy={busy}>Create template</Button></form></Panel>
+      <Panel title="Live preview" description="How the certificate will look, with sample student details. Real details are filled in when it is issued."><div className="app-panel__body"><iframe title="Certificate template preview" sandbox="" srcDoc={previewHtml} style={{width:"100%",height:"26rem",border:"1px solid var(--color-border-divider)",borderRadius:"var(--radius-md)",background:"#fff"}}/></div></Panel></div>}
+    {tab==="clearance"&&canDepartmentClearance&&<Panel title="Department equipment clearance" description="Each active college department must record zero outstanding equipment before automated No-Dues can clear.">
       <form className="app-form-grid" onSubmit={recordDepartmentClearance}>
         <SelectField id="clearance-department" label="Department" required value={departmentId} onChange={e=>setDepartmentId(e.target.value)}><option value="">Choose a department</option>{departments.map(item=><option key={item.departmentId} value={item.departmentId}>{item.departmentName}</option>)}</SelectField>
         <StudentPicker id="clearance-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={clearanceStudentId} onChange={(id)=>setClearanceStudentId(id)}/>
@@ -197,7 +212,7 @@ export default function CertificateRequestPage() {
         <div><Button type="submit" busy={busy} disabled={!institutionId||!departmentId||!clearanceStudentId}>Save departmental clearance</Button></div>
       </form>
     </Panel>}
-    {canRequest&&canSearchStudents&&<Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the existing approval and issuance workflow. Outstanding fees, library fines or transport charges block issue unless the existing No-Dues override is recorded with a reason.">
+    {tab==="request"&&canRequest&&canSearchStudents&&<Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the existing approval and issuance workflow. Outstanding fees, library fines or transport charges block issue unless the existing No-Dues override is recorded with a reason.">
       <form className="app-form-grid" onSubmit={requestYearEndTransfer}>
         <StudentPicker id="year-end-transfer-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={yearEndStudentId} onChange={setYearEndStudentId}/>
         <label className="md:col-span-2"><span className={labelClass}>Transfer or withdrawal details</span><textarea className={inputClass} required maxLength={1000} value={yearEndDetails} onChange={e=>setYearEndDetails(e.target.value)}/></label>
@@ -205,7 +220,7 @@ export default function CertificateRequestPage() {
         <div><Button type="submit" busy={busy} disabled={!institutionId||!yearEndStudentId||!yearEndDetails.trim()}>Request transfer certificate</Button></div>
       </form>
     </Panel>}
-    {canRequest&&<Panel title="Request a certificate" description={"Every certificate request is blocked until Fees, Library and Transport confirm No-Dues; active Department equipment clearance is also checked where applicable. Clearance is rechecked at approval and issue. The authorised " + clearanceAuthority + " can apply the documented override with a reason."}>
+    {tab==="request"&&canRequest&&<Panel title="Request a certificate" description={"Every certificate request is blocked until Fees, Library and Transport confirm No-Dues; active Department equipment clearance is also checked where applicable. Clearance is rechecked at approval and issue. The authorised " + clearanceAuthority + " can apply the documented override with a reason."}>
       <form className="app-form-grid" onSubmit={submit}>
         {canSearchStudents
           ?<StudentPicker id="request-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={studentId} onChange={(id)=>setStudentId(id)}/>
@@ -214,7 +229,7 @@ export default function CertificateRequestPage() {
         <label className="md:col-span-2"><span className={labelClass}>Reason</span><textarea className={inputClass} required maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
         <div><Button type="submit" busy={busy} disabled={!institutionId||!studentId||!templateId}>Submit request</Button></div>
       </form></Panel>}
-    {(canRequest||canApprove||canPrepare||canOverride)&&<Panel title="Certificate requests" description="Students and parents raise requests. An approver approves a request here, then Prepare / issue creates the certificate. Nobody can approve their own request.">
+    {tab==="queue"&&(canRequest||canApprove||canPrepare||canOverride)&&<Panel title="Certificate requests" description="Students and parents raise requests. An approver approves a request here, then Prepare / issue creates the certificate. Nobody can approve their own request.">
       <div className="space-y-3">{requests.map(r=>{
         let blockers:Array<{source?:string;code?:string;description?:string}>=[];
         try{blockers=JSON.parse(r.duesJson) as typeof blockers;}catch{/* show request status only */}
@@ -229,13 +244,13 @@ export default function CertificateRequestPage() {
         </article>;
       })}{requests.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No certificate requests are waiting for this institution. A request appears here after a student or parent submits it.</p>}</div>
     </Panel>}
-    {(canPrepare||canRevoke)&&<Panel title="Issued certificates"><div className="space-y-2">{issuances.map(i=><div key={i.issuanceId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] p-3">
+    {tab==="queue"&&(canPrepare||canRevoke)&&<Panel title="Issued certificates"><div className="space-y-2">{issuances.map(i=><div key={i.issuanceId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] p-3">
       <div><p className="font-medium">{i.certificateNumber}</p><p className="text-sm text-[var(--color-text-muted)]">Issued {i.issuedAt} · {i.revokedAt?"REVOKED":"VALID"}</p></div>
       <div className="flex gap-2">{canPrepare&&<Button size="sm" variant="secondary" onClick={()=>void print(i)} busy={busy}>Print</Button>}{canRevoke&&!i.revokedAt&&<Button size="sm" variant="danger" onClick={()=>void revoke(i)} busy={busy}>Revoke</Button>}</div>
     </div>)}{issuances.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No certificates have been issued for this institution yet. Complete the approval and issue workflow, or contact your Admin if an issued certificate is missing.</p>}</div></Panel>}
-    {prepared&&<Panel title="Verification code"><p className="break-all rounded-lg bg-[var(--color-bg-subtle)] p-3 font-mono text-sm">{prepared.verificationCode}</p><div className="mt-3 flex flex-wrap gap-3"><Button size="sm" variant="secondary" onClick={()=>void navigator.clipboard.writeText(prepared.verificationCode)}>Copy code</Button><a className="text-sm font-medium text-[var(--color-text)] underline" href={`/verify/certificate?code=${encodeURIComponent(prepared.verificationCode)}`} target="_blank" rel="noreferrer">Public verification</a></div></Panel>}
-    {printHtml&&<PrintableCertificate html={printHtml} title={printTitle}/>}
-    <Panel title="Public certificate verification" description="Code possession returns only certificate status and minimal public metadata."><div className="flex flex-wrap items-end gap-3">
+    {tab==="queue"&&prepared&&<Panel title="Verification code"><p className="break-all rounded-lg bg-[var(--color-bg-subtle)] p-3 font-mono text-sm">{prepared.verificationCode}</p><div className="mt-3 flex flex-wrap gap-3"><Button size="sm" variant="secondary" onClick={()=>void navigator.clipboard.writeText(prepared.verificationCode)}>Copy code</Button><a className="text-sm font-medium text-[var(--color-text)] underline" href={`/verify/certificate?code=${encodeURIComponent(prepared.verificationCode)}`} target="_blank" rel="noreferrer">Public verification</a></div></Panel>}
+    {tab==="queue"&&printHtml&&<PrintableCertificate html={printHtml} title={printTitle}/>}
+    {tab==="verify"&&<Panel title="Public certificate verification" description="Code possession returns only certificate status and minimal public metadata."><div className="flex flex-wrap items-end gap-3">
       <label className="min-w-[280px] flex-1"><span className={labelClass}>Verification code</span><input className={inputClass} value={verificationCode} onChange={e=>setVerificationCode(e.target.value)}/></label>
       <Button variant="secondary" onClick={()=>void verify()} busy={busy} disabled={!verificationCode.trim()}>Verify</Button></div>
       {verification&&<dl className="mt-4 grid gap-2 rounded-lg border border-[var(--color-border-divider)] p-3 text-sm md:grid-cols-2">
@@ -243,7 +258,7 @@ export default function CertificateRequestPage() {
         <div><dt className="text-[var(--color-text-muted)]">Student</dt><dd>{verification.studentName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Programme</dt><dd>{verification.programName}</dd></div>
         <div><dt className="text-[var(--color-text-muted)]">Institution</dt><dd>{verification.institutionName}</dd></div><div><dt className="text-[var(--color-text-muted)]">Issued</dt><dd>{verification.issuedAt}</dd></div>
       </dl>}
-    </Panel>
+    </Panel>}
   </main>;
 }
 

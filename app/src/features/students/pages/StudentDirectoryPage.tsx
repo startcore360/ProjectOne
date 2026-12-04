@@ -36,10 +36,17 @@ const failure = (error: unknown, fallback: string) => error instanceof Error ? e
 const EXPORT_COLUMNS: [keyof StudentRow, string][] = [["studentCode", "Student code"], ["admissionId", "Admission number"], ["fullName", "Name"], ["rollNumber", "Roll number"], ["status", "Status"]];
 const escapeHtml = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 
+/** FE-SEC-008: stop spreadsheet apps from running a cell that starts like a formula. */
+const csvSafe = (value: unknown) => {
+  const text = String(value ?? "");
+  // eslint-disable-next-line no-control-regex
+  return /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? `'${text}` : text;
+};
+
 function exportCsv(rows: StudentRow[]) {
-  const csv = [EXPORT_COLUMNS.map(([, title]) => title).join(","), ...rows.map((row) => EXPORT_COLUMNS.map(([key]) => `"${String(row[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\r\n");
+  const csv = [EXPORT_COLUMNS.map(([, title]) => title).join(","), ...rows.map((row) => EXPORT_COLUMNS.map(([key]) => `"${csvSafe(row[key]).replaceAll('"', '""')}"`).join(","))].join("\r\n");
   const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a"); a.href = url; a.download = "students.csv"; a.click(); URL.revokeObjectURL(url);
+  const a = document.createElement("a"); a.href = url; a.download = "students.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Opens a clean printable list; the browser's print window saves it as a PDF. */
@@ -119,7 +126,7 @@ export function StudentDirectoryPage() {
     const section = sections.find((item) => item.sectionId === row.sectionId);
     return section ? sectionDisplayLabel(section, classes) : "—";
   };
-  const open = (id: string) => navigate(`/tenants/students/${id}`);
+  const open = (id: string) => navigate(`/admin/students/${id}`);
 
   return (
     <div className="app-page">
@@ -251,7 +258,7 @@ export function StudentDetailPage() {
     studentApi.notes(tenantId, studentId).then((n) => setNotes(n.data)).catch(() => setNotes([]));
   }, [tenantId, studentId, canViewNotes]);
 
-  const back = <Button variant="secondary" onClick={() => navigate("/tenants/students")}>Back to students</Button>;
+  const back = <Button variant="secondary" onClick={() => navigate("/admin/students")}>Back to students</Button>;
   if (!profile) {
     return (
       <div className="app-page">
@@ -465,5 +472,5 @@ function AddNoteForm({ tenantId, studentId, onSaved }: { tenantId: string; stude
 /** Old guardian, note and hold links: everything is now shown on the student's own page. */
 export function StudentSubrecordDetailPage() {
   const { studentId } = useParams();
-  return <Navigate to={`/tenants/students/${studentId}`} replace />;
+  return <Navigate to={`/admin/students/${studentId}`} replace />;
 }

@@ -379,6 +379,7 @@ export function TicketsView() {
       toast.error("Pop-up blocked", "The tenant tab was blocked by the browser. Allow pop-ups and try again.");
       return;
     }
+    opened.opener = null; // FE-SECURITY-008: the tenant tab must not be able to reach back into this window
     try {
       const res = await platformOpsService.assumeSupportSession(ticketId);
       const tenantOrigin = tenantOriginOnCurrentDomain(res.tenantLoginAddress);
@@ -483,13 +484,17 @@ export function TicketsView() {
         </dl>
       </Panel>
       <Panel title="Description" description="What the institution reported.">
-        <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{detailTicket.description}</p>
+        <div className="app-panel__body">
+          <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{detailTicket.description}</p>
+        </div>
       </Panel>
       <Panel title="History" description="Everything that happened on this ticket.">
-        <ul style={{ margin: 0, paddingLeft: "var(--space-5)" }}>
-          {historyEntries(detailTicket, comments).map((entry) => <li key={entry.key}>{entry.text}</li>)}
-        </ul>
-        {commentsError && <Notice tone="warning">{commentsError}</Notice>}
+        <div className="app-panel__body">
+          <ul style={{ margin: 0, paddingLeft: "var(--space-5)" }}>
+            {historyEntries(detailTicket, comments).map((entry) => <li key={entry.key}>{entry.text}</li>)}
+          </ul>
+          {commentsError && <Notice tone="warning">{commentsError}</Notice>}
+        </div>
       </Panel>
       {canManageTickets && (
         <Panel title="Reply" description="Write to the team. The institution does not see this.">

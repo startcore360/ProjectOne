@@ -21,6 +21,15 @@ describe("RouteTitleListener & getTitleForPath", () => {
     expect(getTitleForPath("/platform/invoices")).toBe("Invoices & Billing — EDU 360");
   });
 
+  it("gives the platform detail pages and the combined screens their own titles", () => {
+    expect(getTitleForPath("/platform/tenants/abc-123")).toBe("Tenant Details — EDU 360");
+    expect(getTitleForPath("/platform/invoices/abc-123")).toBe("Invoice Details — EDU 360");
+    expect(getTitleForPath("/platform/tickets/abc-123")).toBe("Ticket Details — EDU 360");
+    expect(getTitleForPath("/platform/users/abc-123")).toBe("Platform User Details — EDU 360");
+    expect(getTitleForPath("/calendar")).toBe("Calendar — EDU 360");
+    expect(getTitleForPath("/governance")).toBe("Governance — EDU 360");
+  });
+
   it("returns correct titles for dashboard and common routes", () => {
     expect(getTitleForPath("/dashboard")).toBe("Dashboard — EDU 360");
     expect(getTitleForPath("/profile")).toBe("Profile — EDU 360");

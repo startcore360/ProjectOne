@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import api from "../../../services/axios";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
@@ -37,19 +37,24 @@ export default function MedicalExemptionReviewPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const loadRef = useRef(0);
+  useEffect(() => { loadRef.current++; setRows([]); }, [institutionId, departmentId]); // SEC-012: drop the previous scope at once
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
+    const requestId = ++loadRef.current;
     setBusy(true);
     setError("");
     try {
       const response = await api.get<Exemption[]>("/api/tenants/" + tenantId + "/attendance/medical-exemptions", {
         params: { institutionId, departmentId: departmentId || undefined },
       });
+      if (requestId !== loadRef.current) return;
       setRows(response.data);
     } catch (cause: unknown) {
+      if (requestId !== loadRef.current) return;
       setError(cause instanceof Error ? cause.message : "Unable to load medical exemption requests.");
     } finally {
-      setBusy(false);
+      if (requestId === loadRef.current) setBusy(false);
     }
   }, [tenantId, institutionId, departmentId]);
 

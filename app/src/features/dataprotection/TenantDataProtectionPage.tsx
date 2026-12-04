@@ -4,7 +4,7 @@ import { useAppSelector } from "../../store/hooks";
 import { useTenantAccess } from "../profile/hooks/useTenantAccess";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { ErrorState } from "../../components/feedback/ErrorState";
-import { Button, SkeletonTable, StatusBadge } from "../../design-system/components";
+import { Button, ConfirmDialog, SkeletonTable, StatusBadge } from "../../design-system/components";
 import {
   tenantDataProtectionService,
   type TenantDeletionRequest,
@@ -77,9 +77,10 @@ export default function TenantDataProtectionPage() {
     }
   };
 
+  const [confirmingDeletion, setConfirmingDeletion] = useState(false);
   const requestDeletion = async () => {
     if (!tenantId || !canRequestDeletion || submitting) return;
-    if (!window.confirm("Submit a tenant deletion request? This starts the approval workflow; it does not delete tenant data immediately.")) return;
+    setConfirmingDeletion(false);
     setSubmitting(true);
     setError("");
     setNotice("");
@@ -121,6 +122,8 @@ export default function TenantDataProtectionPage() {
 
   return (
     <div className="app-page tenant-data-protection">
+      <ConfirmDialog isOpen={confirmingDeletion} onClose={() => setConfirmingDeletion(false)} onConfirm={() => void requestDeletion()}
+        title="Submit a deletion request?" message="This starts the approval workflow. It does not delete any data straight away." confirmLabel="Submit request" />
       <PageHeader
         title="Data protection"
         description="Request a copy of all your institution’s data, or start the process to have it deleted. Both requests need approval. You can follow their progress in the history below."
@@ -144,7 +147,7 @@ export default function TenantDataProtectionPage() {
             <p>Start the tenant deletion workflow. Product Owner confirmation, completion of the required export, the retention period and DPO approval remain mandatory.</p>
             {openDeletionExists && <p className="tenant-data-protection__hint">An open deletion request already exists. A second request cannot be submitted.</p>}
             {tenantDeleted && <p className="tenant-data-protection__hint">This tenant has already been deleted.</p>}
-            <Button type="button" variant="secondary" onClick={() => void requestDeletion()} busy={submitting} disabled={!canSubmitDeletion || submitting || loading}>Request tenant deletion</Button>
+            <Button type="button" variant="secondary" onClick={() => setConfirmingDeletion(true)} busy={submitting} disabled={!canSubmitDeletion || submitting || loading}>Request tenant deletion</Button>
           </article>
         )}
       </section>

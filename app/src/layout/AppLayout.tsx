@@ -260,7 +260,7 @@ export default function AppLayout() {
     effectiveRoleCode === "SCHOOL_PRINCIPAL";
 
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("") || "A";
-  const photoObjectUrl = useProfilePhoto(user?.photoUrl, user?.photoRevision);
+  const photoObjectUrl = useProfilePhoto(user?.photoUrl, user?.photoRevision, user?.id);
   const avatar = photoObjectUrl
     ? <img className="app-user__avatar app-user__avatar--photo" src={photoObjectUrl} alt="" loading="lazy" decoding="async" />
     : <span className="app-user__avatar">{initials}</span>;
@@ -306,7 +306,7 @@ export default function AppLayout() {
           ? "COLLEGE"
           : labelIsSchool
             ? "SCHOOL"
-            : location.pathname.startsWith("/university")
+            : location.pathname.startsWith("/admin")
               ? "UNIVERSITY"
               : "WORKSPACE";
 
@@ -324,7 +324,7 @@ export default function AppLayout() {
           ? (isOwnAdmin ? "College admin" : "College")
           : labelIsSchool
             ? (isOwnAdmin ? "School admin" : "School")
-            : location.pathname.startsWith("/university")
+            : location.pathname.startsWith("/admin")
               ? "University admin"
               : "Workspace";
 
@@ -336,7 +336,7 @@ export default function AppLayout() {
       ? "college"
       : isSchoolLevel
         ? "school"
-        : location.pathname.startsWith("/university")
+        : location.pathname.startsWith("/admin")
           ? "university"
           : "workspace";
   const canSee = (item: NavItem) =>
@@ -509,16 +509,15 @@ export default function AppLayout() {
           <Edu360Logo variant="mark" className={`app-brand__mark${logoSpin === "cw" ? " app-brand__mark--spin-cw" : logoSpin === "ccw" ? " app-brand__mark--spin-ccw" : ""}`} />
         </span>
         <NavLink className="app-brand__name" to={isPlatformConsole ? "/platform" : "/dashboard"}>EDU <strong>360</strong></NavLink>
-        {tenantLogoUrl && !sidebarCollapsed && (
-          <img
-            src={tenantLogoUrl}
-            alt="Institution logo"
-            decoding="async"
-            style={{ maxHeight: "var(--space-6)", maxWidth: "96px", objectFit: "contain", marginLeft: "auto" }}
-          />
-        )}
       </div>
-      <p className="app-sidebar__label">{scopeLabel}</p>
+      {tenantLogoUrl ? (
+        <div className="app-school-chip" title={scopeLabel}>
+          <span className="app-school-chip__logo"><img src={tenantLogoUrl} alt="Institution logo" decoding="async" /></span>
+          <span className="app-school-chip__text"><small>Signed in to</small><strong>{scopeLabel}</strong></span>
+        </div>
+      ) : (
+        <p className="app-sidebar__label">{scopeLabel}</p>
+      )}
       <div className="app-nav-wrap">
         <nav
           ref={navRef}
@@ -631,7 +630,14 @@ export default function AppLayout() {
         {/* On mobile the top-bar role switcher is hidden (no room beside the breadcrumb), so it
             lives here instead - the one place every mobile user already goes for account actions. */}
         <div className="app-more-drawer__role"><RoleSwitcher layout="stacked" /></div>
-        <p className="app-sidebar__label">{scopeLabel}</p>
+        {tenantLogoUrl ? (
+          <div className="app-school-chip" title={scopeLabel}>
+          <span className="app-school-chip__logo"><img src={tenantLogoUrl} alt="Institution logo" decoding="async" /></span>
+          <span className="app-school-chip__text"><small>Signed in to</small><strong>{scopeLabel}</strong></span>
+        </div>
+        ) : (
+          <p className="app-sidebar__label">{scopeLabel}</p>
+        )}
         <div className="app-nav">
           {groupNavigation(moreNav).map((run) => (
             <div className="app-nav__group" key={run.group || "top"}>

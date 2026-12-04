@@ -208,7 +208,11 @@ export default function StaffCheckInPage() {
   }, []);
 
   // Always release the camera when leaving the page.
-  useEffect(() => stopCamera, [stopCamera]);
+  const unmountedRef = useRef(false);
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => { unmountedRef.current = true; stopCamera(); };
+  }, [stopCamera]);
 
   // Attach the live stream once the <video> is on screen (autoPlay starts it).
   useEffect(() => {
@@ -239,7 +243,9 @@ export default function StaffCheckInPage() {
     setCaptureError(null);
     setProblem(null);
     try {
-      streamRef.current = await openCamera();
+      const stream = await openCamera();
+      if (unmountedRef.current) { stopStream(stream); return; } // FE-SEC-011: page closed while camera was opening
+      streamRef.current = stream;
     } catch (error) {
       setCaptureError(asCaptureError(error, "camera-unsupported"));
       setPhase("idle");

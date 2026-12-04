@@ -88,7 +88,7 @@ export default function StaffRecordsPage() {
 
   const handleSelectStaff = useCallback((id: string) => {
     setTab("");
-    navigate(`/university/staff/${id}`);
+    navigate(`/admin/staff/${id}`);
   }, [navigate]);
   const [etag, setEtag] = useState("");
   const [assignments, setAssignments] = useState<StaffAssignment[]>([]);
@@ -161,15 +161,19 @@ export default function StaffRecordsPage() {
     return () => { active = false; };
   }, [tenantId, assignmentDraft.institutionId]);
 
+  const directoryRequestRef = useRef(0);
   const loadDirectory = useCallback(async (search: string) => {
     if (!tenantId) return;
+    const requestId = ++directoryRequestRef.current; // FE-UX-042: newest search wins
     setState("loading");
     setListError("");
     try {
       const result = await staffService.list(tenantId, search.trim());
+      if (requestId !== directoryRequestRef.current) return;
       setStaff(result.items ?? []);
       setState("loaded");
     } catch (error) {
+      if (requestId !== directoryRequestRef.current) return;
       setStaff([]);
       setListError(getApiErrorMessage(error));
       setState("error");
@@ -322,10 +326,11 @@ export default function StaffRecordsPage() {
         designation: assignmentDraft.designation.trim(), effectiveFrom: assignmentDraft.effectiveFrom,
       });
       setAssignmentDraft({ institutionId: "", departmentId: "", designation: "", effectiveFrom: today() });
-      setAssignments(await staffService.listAssignments(tenantId, selected.id));
-      await loadDirectory(query);
+      // FE-ERROR-008: the assignment is saved; a failed refresh must not read as a failed save.
+      let refreshed = true;
+      try { setAssignments(await staffService.listAssignments(tenantId, selected.id)); await loadDirectory(query); } catch { refreshed = false; }
       setDialog("");
-      setFeedback({ tone: "success", message: "Staff assignment added." });
+      setFeedback(refreshed ? { tone: "success", message: "Staff assignment added." } : { tone: "danger", message: "Staff assignment added. Saved, but the list could not be refreshed. Reload the page to see it." });
     } catch (error) { setFeedback({ tone: "danger", message: getApiErrorMessage(error) }); }
     finally { setSavingAssignment(false); }
   };
@@ -365,9 +370,10 @@ export default function StaffRecordsPage() {
     setFeedback(null);
     try {
       await staffService.verifyDocument(tenantId, document.id, { verificationStatus: decision, remark: verifyRemark.trim() || undefined });
-      setDocuments(await staffService.listDocuments(tenantId, document.staffProfileId));
+      let refreshed = true;
+      try { setDocuments(await staffService.listDocuments(tenantId, document.staffProfileId)); } catch { refreshed = false; }
       setVerifyRemark("");
-      setFeedback({ tone: "success", message: `Document marked ${humanize(decision).toLowerCase()}.` });
+      setFeedback(refreshed ? { tone: "success", message: `Document marked ${humanize(decision).toLowerCase()}.` } : { tone: "danger", message: `Document marked ${humanize(decision).toLowerCase()}. Saved, but the list could not be refreshed. Reload the page to see it.` });
     } catch (error) { setFeedback({ tone: "danger", message: getApiErrorMessage(error) }); }
     finally { setVerifyingId(null); }
   };
@@ -380,10 +386,11 @@ export default function StaffRecordsPage() {
     setFeedback(null);
     try {
       await staffService.addServiceRecord(tenantId, selected.id, { ...serviceDraft, details: serviceDraft.details.trim() });
-      setRecords(await staffService.listServiceRecords(tenantId, selected.id));
+      let refreshed = true;
+      try { setRecords(await staffService.listServiceRecords(tenantId, selected.id)); } catch { refreshed = false; }
       setServiceDraft({ eventType: "OTHER", effectiveOn: today(), details: "" });
       setDialog("");
-      setFeedback({ tone: "success", message: "Service history entry added." });
+      setFeedback(refreshed ? { tone: "success", message: "Service history entry added." } : { tone: "danger", message: "Service history entry added. Saved, but the list could not be refreshed. Reload the page to see it." });
     } catch (error) { setFeedback({ tone: "danger", message: getApiErrorMessage(error) }); }
     finally { setSavingService(false); }
   };
@@ -398,7 +405,7 @@ export default function StaffRecordsPage() {
     <PageHeader
       title={selected?.fullName ?? "Staff member"}
       description={selected ? `${selected.staffCode} · ${humanize(selected.employmentStatus)}` : "Staff record"}
-      actions={<>{canManage && selected && <Button onClick={() => { setTab("profile"); setDialog("profile"); }}>Edit profile</Button>}{canManage && selected && <Button variant="secondary" onClick={() => setDialog("status")}>Change status</Button>}<Button variant="secondary" onClick={() => navigate("/university/staff")}>Back to staff</Button></>}
+      actions={<>{canManage && selected && <Button onClick={() => { setTab("profile"); setDialog("profile"); }}>Edit profile</Button>}{canManage && selected && <Button variant="secondary" onClick={() => setDialog("status")}>Change status</Button>}<Button variant="secondary" onClick={() => navigate("/admin/staff")}>Back to staff</Button></>}
     />
   ) : (
     <PageHeader
@@ -415,7 +422,7 @@ export default function StaffRecordsPage() {
         </details>
         <ActionMenu label="More" items={[
           ...(canManage ? [{ label: "Add staff from a file", disabled: !institutionId, onSelect: () => { setImportInstitutionId(institutionId); setStaffImportOpen(true); } }, { label: "Add management user", onSelect: () => setGovernanceOpen(true) }] : []),
-          ...(institutionId ? [{ label: "People readiness", onSelect: () => navigate("/university/institutions/" + institutionId + "/people-readiness") }] : []),
+          ...(institutionId ? [{ label: "People readiness", onSelect: () => navigate("/admin/institutions/" + institutionId + "/people-readiness") }] : []),
         ]} />
       </>}
     />

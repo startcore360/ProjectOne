@@ -61,19 +61,19 @@ const T = (def: TenantNavDef): TenantNavDef => def;
 const TENANT_NAV: readonly TenantNavDef[] = [
   // Top level
   T({ label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.none }),
-  T({ label: "Approvals", to: "/approvals", icon: "check-circle", important: true, group: GROUP.none, anyOf: A.approvalsInbox }),
+  T({ label: "Approvals", to: "/approvals", icon: "check-circle", important: true, group: GROUP.none, anyOf: [...A.approvalsInbox, ...A.delegations] }),
 
   // people
-  T({ label: "Students", to: "/tenants/students", icon: "users", important: true, group: GROUP.people, anyOf: ["STUDENT_SEARCH"] }),
-  T({ label: "Staff", to: "/university/staff", icon: "users", important: false, group: GROUP.people, anyOf: A.staffRecords }),
-  T({ label: "Users & roles", to: "/university/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users, levels: ["university"] }),
-  T({ label: "Roles & permissions", to: "/university/roles", icon: "shield", important: false, group: GROUP.people, anyOf: A.roles }),
-  T({ label: "Missing roles", to: "/university/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
+  T({ label: "Students", to: "/admin/students", icon: "users", important: true, group: GROUP.people, anyOf: ["STUDENT_SEARCH"] }),
+  T({ label: "Staff", to: "/admin/staff", icon: "users", important: false, group: GROUP.people, anyOf: A.staffRecords }),
+  T({ label: "Users & roles", to: "/admin/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users, levels: ["university"] }),
+  T({ label: "Roles & permissions", to: "/admin/roles", icon: "shield", important: false, group: GROUP.people, anyOf: A.roles }),
+  T({ label: "Missing roles", to: "/admin/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
 
   // classes
-  T({ label: { school: "Classes & structure", default: "Academic structure" }, to: "/university/setup/structure", icon: "grid", important: true, group: GROUP.classes, anyOf: A.academicStructure }),
-  T({ label: "Class teachers", to: "/university/setup/class-teacher", icon: "edit", important: false, group: GROUP.classes, anyOf: A.classTeacherAssignment }),
-  T({ label: "Mentors", to: "/university/setup/mentor", icon: "edit", important: false, group: GROUP.classes, anyOf: A.mentorAssignment }),
+  T({ label: { school: "Classes & structure", default: "Academic structure" }, to: "/admin/setup/structure", icon: "grid", important: true, group: GROUP.classes, anyOf: A.academicStructure }),
+  T({ label: "Class teachers", to: "/admin/setup/class-teacher", icon: "edit", important: false, group: GROUP.classes, anyOf: A.classTeacherAssignment }),
+  T({ label: "Mentors", to: "/admin/setup/mentor", icon: "edit", important: false, group: GROUP.classes, anyOf: A.mentorAssignment }),
   T({ label: "Timetable", to: "/academic/timetable", icon: "calendar", important: true, group: GROUP.classes, anyOf: A.timetable }),
   T({ label: "Attendance", to: "/academic/attendance", icon: "check-circle", important: true, group: GROUP.classes, anyOf: A.attendance }),
   T({ label: "Staff check-ins", to: "/attendance/check-ins/review", icon: "check-circle", important: false, group: GROUP.classes, anyOf: A.staffCheckInReview }),
@@ -84,7 +84,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Marks entry", to: "/academic/marks", icon: "edit", important: false, group: GROUP.exams, anyOf: A.marks }),
   T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.exams, anyOf: A.reportCards }),
   T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.exams, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),
-  T({ label: "Academic governance", to: "/university/setup/academic-governance", icon: "book", important: false, group: GROUP.exams, anyOf: A.academicGovernance, levels: ["university", "college"] }),
+  T({ label: "Academic governance", to: "/admin/setup/academic-governance", icon: "book", important: false, group: GROUP.exams, anyOf: A.academicGovernance, levels: ["university", "college"] }),
 
   // admissions
   T({ label: "Applicant portal", to: "/admissions/apply", icon: "file-text", important: true, group: GROUP.admissions, anyOf: A.applicantPortal }),
@@ -96,7 +96,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Fee structures", to: "/finance/structures", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.financeConfiguration }),
   T({ label: "Fee invoices", to: "/finance/invoices", icon: "file-text", important: false, group: GROUP.finance, anyOf: A.feeInvoices }),
   T({ label: "Pay fees", to: "/finance/payments", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feePayments }),
-  T({ label: "Salary & payroll", to: "/university/payroll", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.payroll }),
+  T({ label: "Salary & payroll", to: "/admin/payroll", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.payroll }),
 
   // documents
   T({ label: "Certificates", to: "/documents/certificates", icon: "file-text", important: false, group: GROUP.documents, anyOf: A.certificates }),
@@ -111,19 +111,15 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Transport", to: "/transport", icon: "grid", important: false, group: GROUP.campus, anyOf: A.transport }),
 
   // setup
-  T({ label: { university: "Institutions", default: "Institution" }, to: "/university/institutions", icon: "building", important: false, group: GROUP.setup, anyOf: A.institutions }),
-  T({ label: "Calendar & events", to: "/university/setup/calendar-events", icon: "calendar", important: false, group: GROUP.setup, anyOf: A.calendarEvents }),
-  T({ label: "Leave policy", to: "/university/setup/leave-policy", icon: "calendar", important: false, group: GROUP.setup, anyOf: ["LEAVE_TYPES_SET"] }),
-  T({ label: "Weekly off", to: "/university/setup/weekly-off", icon: "clock", important: false, group: GROUP.setup, anyOf: A.weeklyOff }),
-  T({ label: "Student login", to: "/university/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
-  T({ label: "Delegations & approvals", to: "/university/setup/delegations", icon: "check-circle", important: false, group: GROUP.setup, anyOf: A.delegations }),
-  T({ label: "Term lock", to: "/university/setup/term-lock", icon: "lock", important: false, group: GROUP.setup, anyOf: A.termLock }),
-  T({ label: "Check-in location", to: "/university/setup/check-in-location", icon: "building", important: false, group: GROUP.setup, anyOf: A.staffCheckInLocation }),
+  T({ label: { university: "Institutions", default: "Institution" }, to: "/admin/institutions", icon: "building", important: false, group: GROUP.setup, anyOf: A.institutions }),
+  T({ label: "Calendar", to: "/calendar", icon: "calendar", important: false, group: GROUP.setup, anyOf: [...A.calendarEvents, ...A.weeklyOff] }),
+  T({ label: "Leave policy", to: "/admin/setup/leave-policy", icon: "calendar", important: false, group: GROUP.setup, anyOf: ["LEAVE_TYPES_SET"] }),
+  T({ label: "Student login", to: "/admin/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
+  T({ label: "Term lock", to: "/admin/setup/term-lock", icon: "lock", important: false, group: GROUP.setup, anyOf: A.termLock }),
+  T({ label: "Check-in location", to: "/admin/setup/check-in-location", icon: "building", important: false, group: GROUP.setup, anyOf: A.staffCheckInLocation }),
 
   // governance
-  T({ label: "Grievances", to: "/governance/grievances", icon: "alert", important: false, group: GROUP.governance, anyOf: A.confidentialGrievances }),
-  T({ label: "Raise a grievance", to: "/governance/grievances/submit", icon: "edit", important: false, group: GROUP.governance, anyOf: A.grievanceSubmission }),
-  T({ label: "Disciplinary", to: "/governance/disciplinary", icon: "shield", important: false, group: GROUP.governance, anyOf: A.disciplinaryIncidents }),
+  T({ label: "Governance", to: "/governance", icon: "shield", important: false, group: GROUP.governance, anyOf: [...A.confidentialGrievances, ...A.grievanceSubmission, ...A.disciplinaryIncidents] }),
 
   // help
   T({ label: "Reports", to: "/executive-dashboard", icon: "chart", important: false, group: GROUP.help, anyOf: A.reports }),
@@ -167,8 +163,8 @@ export const studentNavigation: NavItem[] = [
 
 export const supportSessionNavigation: NavItem[] = [
   { label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.none },
-  { label: "Academic Structure", to: "/university/setup/structure", icon: "grid", important: true, group: GROUP.none },
-  { label: "Calendar & Sessions", to: "/university/setup/calendar-events", icon: "calendar", important: true, group: GROUP.none },
+  { label: "Academic Structure", to: "/admin/setup/structure", icon: "grid", important: true, group: GROUP.none },
+  { label: "Calendar & Sessions", to: "/calendar", icon: "calendar", important: true, group: GROUP.none },
   { label: "Support Status", to: "/support", icon: "help", important: true, group: GROUP.none },
 ];
 

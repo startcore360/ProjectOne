@@ -122,7 +122,7 @@ describe("RoleSwitcher component (Story #6: ROLE_SWITCH)", () => {
     // Start on some other page, to prove a successful switch always lands on the dashboard.
     render(
       <Provider store={store}>
-        <MemoryRouter initialEntries={["/university/setup/term-lock"]}>
+        <MemoryRouter initialEntries={["/admin/setup/term-lock"]}>
           <RoleSwitcher />
           <Routes>
             <Route path="/dashboard" element={<p>Dashboard page</p>} />

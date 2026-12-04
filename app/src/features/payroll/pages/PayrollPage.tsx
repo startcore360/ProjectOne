@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   Badge, Button, DateField, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, PermissionDeniedState, SelectField, SkeletonPage, StatusBadge, Tabs, TextAreaField, TextField, CheckboxField, Kpi, Modal,
@@ -84,8 +84,10 @@ export default function PayrollPage() {
   const orgLabel = school ? "school" : "college";
   const staffCategoryLabel = "Staff category";
 
+  const institutionRequestRef = useRef(0);
   const loadInstitutionData = useCallback(async (id: string) => {
     if (!tenantId || !id || !allowed) { setLoading(false); return; }
+    const requestId = ++institutionRequestRef.current; // FE-UX-006: only the newest request may write
     setLoading(true);
     setError("");
     try {
@@ -97,14 +99,16 @@ export default function PayrollPage() {
           : Promise.resolve({ items: [] as StaffProfile[] }),
         canViewIndividualSalary ? payrollService.bankAccounts(tenantId,id) : Promise.resolve([]),
       ]);
+      if (requestId !== institutionRequestRef.current) return;
       setComponents(componentRows);
       setTemplates(templateRows);
       setStaff(staffRows.items ?? []);
       setBankAccounts(bankRows);
     } catch (err) {
+      if (requestId !== institutionRequestRef.current) return;
       setError(getApiErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (requestId === institutionRequestRef.current) setLoading(false);
     }
   }, [tenantId, allowed, canManageStructure, canViewIndividualSalary, canRunPayroll]);
 

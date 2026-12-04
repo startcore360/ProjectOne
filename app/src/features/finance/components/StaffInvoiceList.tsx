@@ -68,14 +68,12 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
 
   return (
     <Panel title="Student invoices" description="Invoices are created when an approved fee structure is assigned to students on the Fee structures screen.">
-      <form className="app-form-grid" onSubmit={submit}>
+      <form className="app-filter-bar" onSubmit={submit}>
         {!activeInstitutionId && (
           <InstitutionPicker id="invoice-institution" institutions={institutions} value={chosenInstitutionId} onChange={setChosenInstitutionId} />
         )}
         <TextField id="invoice-search" label="Student name or ID" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <div className="app-inline-actions" style={{ alignSelf: "center" }}>
-          <Button type="submit" busy={loading} disabled={!institutionId}>Search</Button>
-        </div>
+        <Button type="submit" busy={loading} disabled={!institutionId}>Search</Button>
       </form>
       {error ? (
         <div className="app-panel__body"><Notice tone="danger">{error}</Notice></div>

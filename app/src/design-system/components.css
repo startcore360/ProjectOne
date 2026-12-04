@@ -277,19 +277,7 @@ a {
     transform: rotate(360deg);
   }
 }
-.eds-empty-state {
-  display: flex;
-  min-height: 192px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-10) var(--space-6);
-  border: 1px dashed var(--color-border-control);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg-surface);
-  color: var(--color-text);
-  text-align: center;
-}
+/* .eds-empty-state: single definition lives in the "Shared layout and feedback refinements" section below. */
 .eds-empty-state__title {
   margin: 0;
   font-size: var(--fs-h4);
@@ -301,13 +289,7 @@ a {
   color: var(--color-text-muted);
   font-size: var(--fs-body-sm);
 }
-.eds-error-state {
-  padding: var(--space-5);
-  border: 1px solid var(--color-status-danger-border);
-  border-radius: var(--radius-md);
-  background: var(--color-status-danger-bg);
-  color: var(--color-status-danger-fg);
-}
+/* .eds-error-state: single definition lives in the "Shared layout and feedback refinements" section below. */
 .eds-error-state__title {
   margin: 0;
   color: inherit;
@@ -812,18 +794,7 @@ a {
 }
 /* Overflow hint: fade whichever edge still has hidden items (state set by AppLayout). A mask
    rather than a coloured overlay, so it works on any surface colour in both themes. */
-.app-nav--more-below {
-  -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 56px), transparent);
-  mask-image: linear-gradient(to bottom, black calc(100% - 56px), transparent);
-}
-.app-nav--more-above {
-  -webkit-mask-image: linear-gradient(to top, black calc(100% - 32px), transparent);
-  mask-image: linear-gradient(to top, black calc(100% - 32px), transparent);
-}
-.app-nav--more-above.app-nav--more-below {
-  -webkit-mask-image: linear-gradient(to bottom, transparent, black 32px, black calc(100% - 56px), transparent);
-  mask-image: linear-gradient(to bottom, transparent, black 32px, black calc(100% - 56px), transparent);
-}
+/* The mask values for these hints are defined once, in the "Sidebar scroll hints" block further down. */
 .app-nav__more {
   position: absolute;
   bottom: 2px;
@@ -2445,7 +2416,8 @@ progress.progress--thin { height: 6px; }
 .app-detail-list { display: grid; gap: var(--space-3); margin: 0 0 var(--space-5); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-border-divider); max-width: 720px; }
 .app-detail-list div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .app-detail-list dt { color: var(--color-text-muted); font-size: var(--fs-body-sm); }
-.app-detail-list dd { margin: 0; color: var(--color-text); font-size: var(--fs-body-sm); }
+.app-detail-list dd { min-width: 0; margin: 0; color: var(--color-text); font-size: var(--fs-body-sm); overflow-wrap: anywhere; text-align: right; }
+.app-detail-list dt { flex: none; }
 .app-status-text { margin: 0; font-size: var(--fs-caption); }
 .app-status-text--success { color: var(--color-status-success-fg); }
 .app-status-text--error { color: var(--color-status-danger-fg); }
@@ -2877,6 +2849,26 @@ input[type="number"] {
   white-space: nowrap;
 }
 .app-brand__name:hover { color: var(--color-text-brand); }
+/* The school's own logo: a fixed tile with a border, so any image shape stays sharp and readable. */
+.app-school-chip {
+  display: flex; align-items: center; gap: var(--space-3); min-width: 0; margin: var(--space-2) var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-divider); border-radius: var(--radius-lg); background: var(--color-bg-brand-soft);
+}
+.app-school-chip__logo {
+  display: grid; flex: none; place-items: center; width: 36px; height: 36px; padding: var(--space-1);
+  border-radius: var(--radius-md); background: var(--color-bg-surface); box-shadow: var(--elevation-card);
+}
+.app-school-chip__logo img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.app-school-chip__text { display: grid; min-width: 0; line-height: 1.25; }
+.app-school-chip__text small { color: var(--color-text-muted); font-size: var(--fs-caption); }
+/* Collapsed rail: only the logo tile, centred; the text and tinted card would not fit. */
+.app-sidebar--collapsed .app-school-chip { justify-content: center; margin-inline: 0; padding: 0; border-color: transparent; background: transparent; }
+.app-sidebar--collapsed .app-school-chip__text { display: none; }
+/* Mobile menu drawer: full width card above the links. */
+.app-more-drawer .app-school-chip { margin-inline: 0; }
+.app-school-chip__text strong { overflow: hidden; color: var(--color-text); font-size: var(--fs-body-sm); text-overflow: ellipsis; white-space: nowrap; }
+/* The emblem's greens are tuned for light surfaces; lift them so they read on the dark sidebar. */
+html[data-theme="dark"] .app-brand__mark { filter: brightness(1.35) saturate(1.15); }
 
 /* ── Collapsed state ─────────────────────────────────────────────────────── */
 .app-sidebar--collapsed {
@@ -3776,43 +3768,46 @@ html:has(.app-shell--tenant) .app-modal__body > form > footer {
 .app-approval-layout { display: grid; grid-template-columns: minmax(280px, .82fr) minmax(0, 1.35fr); gap: 1rem; align-items: start; }
 .app-approval-list-tools { margin-bottom: .75rem; }
 .app-approval-list-tools input, .app-approval-decision textarea {
-  width: 100%; min-height: 42px; padding: .65rem .75rem; border: 1px solid var(--color-border-subtle, #dce2ea);
-  border-radius: 9px; background: var(--color-bg-canvas, #fff); color: inherit; font: inherit;
+  width: 100%; min-height: 42px; padding: .65rem .75rem; border: 1px solid var(--color-border-divider);
+  border-radius: 9px; background: var(--color-bg-input); color: inherit; font: inherit;
 }
 .app-approval-list { display: grid; gap: .55rem; }
 .app-approval-item {
   display: grid; gap: .38rem; width: 100%; padding: .8rem; text-align: left; color: inherit;
-  border: 1px solid var(--color-border-subtle, #dce2ea); border-radius: 10px;
-  background: var(--color-bg-surface, #fff); cursor: pointer; font: inherit;
+  border: 1px solid var(--color-border-divider); border-radius: 10px;
+  background: var(--color-bg-surface); cursor: pointer; font: inherit;
 }
-.app-approval-item.is-selected { border-color: var(--color-border-strong, #718096); background: var(--color-bg-subtle, #f7f8fa); }
+.app-approval-item { transition: border-color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard); }
+.app-approval-item:hover { border-color: var(--color-border-control); }
+.app-approval-item:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.app-approval-item.is-selected { border-color: var(--color-action-primary); background: var(--color-bg-brand-soft); }
 .app-approval-item__top, .app-approval-timeline__top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
-.app-approval-item__meta, .app-approval-item__date { color: var(--color-text-muted, #687385); font-size: .78rem; overflow-wrap: anywhere; }
-.app-approval-status { display: inline-flex; width: fit-content; padding: .2rem .5rem; border-radius: 999px; background: var(--color-bg-subtle, #f1f3f6); font-size: .72rem; font-weight: 700; }
-.app-approval-empty { display: grid; justify-items: center; gap: .55rem; padding: 2rem 1rem; text-align: center; color: var(--color-text-muted, #687385); }
-.app-approval-empty strong { color: var(--color-text-primary, #202938); }
+.app-approval-item__meta, .app-approval-item__date { color: var(--color-text-muted); font-size: .78rem; overflow-wrap: anywhere; }
+.app-approval-status { display: inline-flex; width: fit-content; padding: .2rem .5rem; border-radius: 999px; background: var(--color-bg-subtle); font-size: .72rem; font-weight: 700; }
+.app-approval-empty { display: grid; justify-items: center; gap: .55rem; padding: 2rem 1rem; text-align: center; color: var(--color-text-muted); }
+.app-approval-empty strong { color: var(--color-text); }
 .app-approval-empty span { max-width: 28rem; font-size: .85rem; }
-.app-approval-alert, .app-approval-feedback { padding: .8rem 1rem; border: 1px solid var(--color-border-subtle, #dce2ea); border-radius: 9px; font-size: .88rem; }
-.app-approval-alert { color: var(--color-text-danger, #a33232); }
-.app-approval-feedback { color: var(--color-text-primary, #202938); }
+.app-approval-alert, .app-approval-feedback { padding: .8rem 1rem; border: 1px solid var(--color-border-divider); border-radius: 9px; font-size: .88rem; }
+.app-approval-alert { color: var(--color-status-danger-fg); }
+.app-approval-feedback { color: var(--color-text); }
 .app-approval-detail { display: grid; gap: 1rem; min-width: 0; }
 .app-approval-detail__heading h2 { margin: .25rem 0; font-size: 1.25rem; }
-.app-approval-detail__heading p { margin: .25rem 0; color: var(--color-text-muted, #687385); font-size: .8rem; overflow-wrap: anywhere; }
+.app-approval-detail__heading p { margin: .25rem 0; color: var(--color-text-muted); font-size: .8rem; overflow-wrap: anywhere; }
 .app-approval-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: 0; }
-.app-approval-facts > div { min-width: 0; padding: .7rem; border-radius: 9px; background: var(--color-bg-subtle, #f5f6f8); }
-.app-approval-facts dt { color: var(--color-text-muted, #687385); font-size: .75rem; }
+.app-approval-facts > div { min-width: 0; padding: .7rem; border-radius: 9px; background: var(--color-bg-subtle); }
+.app-approval-facts dt { color: var(--color-text-muted); font-size: .75rem; }
 .app-approval-facts dd { margin: .25rem 0 0; overflow-wrap: anywhere; font-size: .85rem; }
 .app-approval-detail h3 { margin: .2rem 0 0; font-size: 1rem; }
 .app-approval-timeline { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
-.app-approval-timeline li { padding: .75rem .85rem; border: 1px solid var(--color-border-subtle, #dce2ea); border-radius: 9px; }
-.app-approval-timeline li.is-current { border-color: var(--color-border-strong, #718096); background: var(--color-bg-subtle, #f7f8fa); }
-.app-approval-timeline li p, .app-approval-timeline li time { display: block; margin: .4rem 0 0; color: var(--color-text-muted, #687385); font-size: .8rem; overflow-wrap: anywhere; }
-.app-approval-decision { display: grid; gap: .6rem; padding-top: .8rem; border-top: 1px solid var(--color-border-subtle, #dce2ea); }
+.app-approval-timeline li { padding: .75rem .85rem; border: 1px solid var(--color-border-divider); border-radius: 9px; }
+.app-approval-timeline li.is-current { border-color: var(--color-action-primary); background: var(--color-bg-brand-soft); }
+.app-approval-timeline li p, .app-approval-timeline li time { display: block; margin: .4rem 0 0; color: var(--color-text-muted); font-size: .8rem; overflow-wrap: anywhere; }
+.app-approval-decision { display: grid; gap: .6rem; padding-top: .8rem; border-top: 1px solid var(--color-border-divider); }
 .app-approval-decision label { font-size: .84rem; font-weight: 650; }
 .app-approval-decision textarea { resize: vertical; }
 .app-approval-decision__actions { display: flex; justify-content: flex-end; gap: .6rem; }
-.app-approval-decision__actions .app-approval-reject { border-color: var(--color-border-subtle, #dce2ea); }
-.app-approval-decision__actions .app-approval-approve { color: #fff; border-color: #256b4b; background: #256b4b; }
+.app-approval-decision__actions .app-approval-reject { border-color: var(--color-border-divider); }
+.app-approval-decision__actions .app-approval-approve { color: var(--color-action-primary-text, #fff); border-color: var(--color-action-primary); background: var(--color-action-primary); }
 @media (max-width: 900px) { .app-approval-layout { grid-template-columns: 1fr; } }
 @media (max-width: 520px) {
   .app-approval-summary { align-items: flex-start; flex-direction: column; }
@@ -4670,9 +4665,20 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 }
 
 /* Timetable: compact toolbar, always-visible "+" cells, clearer cards, legend and first-time checklist. */
-.timetable-toolbar { display: grid; gap: var(--space-2); padding-bottom: var(--space-3); }
-.timetable-toolbar .app-filter-bar { padding-bottom: var(--space-1); }
-.timetable-toolbar__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--space-5); }
+.timetable-toolbar { display: grid; gap: 0; padding-bottom: var(--space-4); }
+/* Filters sit in equal columns, aligned at the top, so a hint under one field never pushes its neighbours out of line. */
+.timetable-toolbar .app-filter-bar {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) var(--space-4);
+}
+.timetable-toolbar .app-filter-bar > * { min-width: 0; max-width: none; }
+/* Buttons get their own divided row on the right instead of floating under the first field. */
+.timetable-toolbar__actions {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2);
+  margin: 0 var(--space-5); padding: var(--space-3) 0 0; border-top: 1px solid var(--color-border-divider);
+}
+/* The extra filters (day, date) continue the same grid under the buttons. */
+.timetable-toolbar__actions + .app-filter-bar { padding-bottom: 0; }
 .timetable-scroll { overflow-x: auto; padding: 0 var(--space-5) var(--space-4); }
 .timetable-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; padding: 0 var(--space-5) var(--space-3); list-style: none; color: var(--color-text-muted); font-size: var(--fs-caption); }
 .timetable-legend li { display: flex; align-items: center; gap: var(--space-2); }
@@ -4815,9 +4821,9 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 @media (prefers-reduced-motion: reduce) { .app-topsearch { transition: none; } }
 .app-topsearch__box {
   display: flex; align-items: center; gap: var(--space-2); height: var(--control-height-compact); padding: 0 var(--space-3);
-  border: 1px solid transparent; border-radius: var(--radius-md); background: var(--color-bg-subtle); color: var(--color-text-muted);
+  border: 1px solid var(--color-border-control); border-radius: var(--radius-md); background: var(--color-bg-surface); color: var(--color-text-muted);
 }
-.app-topsearch__box:hover { border-color: var(--color-border-control); }
+.app-topsearch__box:hover { border-color: var(--color-text-muted); }
 .app-topsearch__box:focus-within { border-color: var(--color-action-primary); background: var(--color-bg-input); }
 .app-topsearch__box svg { flex: 0 0 auto; }
 .app-topsearch__box input {
@@ -4882,3 +4888,9 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 /* The search always sits right beside the tools, so it stays in one place however long the breadcrumb is. */
 .app-topsearch + .app-topbar__tools { margin-left: 0; }
 .app-topbar__context { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Academic-year rollover: counts as a tidy grid of label/value tiles instead of a bare list. */
+.app-rollover-counts { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 var(--space-3); padding: 0; list-style: none; }
+.app-rollover-counts li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-bg-subtle); font-size: var(--fs-body-sm); }
+.app-rollover-counts li span { color: var(--color-text-muted); }
+.app-rollover-counts li strong { color: var(--color-text); }

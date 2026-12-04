@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, PageHeader, Panel } from "../../../design-system/components";
+import { Button, PageHeader, Panel, Tabs } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
@@ -30,6 +30,8 @@ export default function LibraryCatalogPage() {
     "CONCESSION_REQUEST","CONCESSION_APPROVE","LIBRARY_SETTINGS_SET","CATALOG_MANAGE"].some(can);
 
   const [query, setQuery] = useState("");
+  // One job per tab instead of eight panels in one long page. Empty = the first tab this person may use.
+  const [tab, setTab] = useState("");
   const [books, setBooks] = useState<CatalogBook[]>([]);
   const [copies, setCopies] = useState<BookCopy[]>([]);
   const [circulations, setCirculations] = useState<Circulation[]>([]);
@@ -149,14 +151,23 @@ export default function LibraryCatalogPage() {
   }
 
   const policyValue = policy;
+  const tabItems = [
+    ...((can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE")) ? [{ id: "catalog", label: "Catalogue" }] : []),
+    ...(can("BOOK_ISSUE_RETURN") ? [{ id: "circulation", label: "Issue and return" }] : []),
+    ...(can("RESERVATION_MANAGE") ? [{ id: "reservations", label: "Reservations" }] : []),
+    ...((can("FINE_COLLECT") || can("CONCESSION_REQUEST")) ? [{ id: "fines", label: "Fines" }] : []),
+    ...(can("LIBRARY_SETTINGS_SET") ? [{ id: "rules", label: "Fine rules" }] : []),
+  ];
+  const activeTab = tabItems.some((item) => item.id === tab) ? tab : (tabItems[0]?.id ?? "");
   return <main className="app-page">
     <PageHeader title="Library" description="Manage the catalogue, circulation, reservations and member-specific fines for this institution. Borrower rules distinguish students and staff." />
     {!canView && <p role="alert" className="text-[var(--color-status-warning-fg)]">You do not have permission to view library operations for this institution. Ask your Admin to grant the appropriate library access.</p>}
     {loading && <p role="status">Loading library data…</p>}{busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">A library operation is being saved…</p>}
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    {tabItems.length > 0 && <Tabs ariaLabel="Library sections" activeId={activeTab} onChange={setTab} items={tabItems} />}
 
-    {(can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE")) && <Panel title="Catalog"><div className="app-panel__body app-stack">
+    {activeTab === "catalog" && <Panel title="Catalog"><div className="app-panel__body app-stack">
       <label className="app-form-field">Search title or ISBN <input className="app-input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search books" /></label>
       {can("CATALOG_MANAGE") && <div className="app-form-section"><h3>Add a book</h3><form className="app-form-grid" onSubmit={(e) => submit(e, () => campusOperationsApi.addBook(tenant, {
         institutionId: institution, title, author, isbn, category, copies: Number(copyCount),
@@ -195,7 +206,7 @@ export default function LibraryCatalogPage() {
       </div>}
     </div></Panel>}
 
-    {can("BOOK_ISSUE_RETURN") && <Panel title="Issue a copy"><div className="app-panel__body app-stack">
+    {activeTab === "circulation" && <Panel title="Issue a copy"><div className="app-panel__body app-stack">
       <form className="app-form-grid" onSubmit={(e) => submit(e, () => campusOperationsApi.issueBook(tenant, {
         institutionId: institution, bookId: issueBookId, copyId: issueCopyId,
         borrowerUserId: borrowerId, dueDate,
@@ -212,7 +223,7 @@ export default function LibraryCatalogPage() {
       </form>
     </div></Panel>}
 
-    {can("BOOK_ISSUE_RETURN") && <Panel title="Circulation register"><div className="app-panel__body app-stack">
+    {activeTab === "circulation" && <Panel title="Circulation register"><div className="app-panel__body app-stack">
       <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Book / Copy</th><th>Borrower</th><th>Due</th><th>Status</th><th>Accrued fine</th><th>Action</th></tr></thead>
         <tbody>{circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td><td>{item.status.replaceAll("_", " ").toLowerCase()}</td><td>{Number(item.current_fine).toFixed(2)}</td><td>{!item.returned_at && <Button size="sm" variant="secondary" disabled={busy} onClick={() => {
           setBusy(true); setError(""); setNotice("");
@@ -226,7 +237,7 @@ export default function LibraryCatalogPage() {
       </table></div>
     </div></Panel>}
 
-    {can("BOOK_ISSUE_RETURN") && <Panel title="Overdue register"><div className="app-panel__body app-stack">
+    {activeTab === "circulation" && <Panel title="Overdue register"><div className="app-panel__body app-stack">
       <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Book</th><th>Borrower</th><th>Due date</th><th>Days overdue</th><th>Fine</th><th>Renew</th></tr></thead>
         <tbody>{overdue.map((item) => <tr key={item.circulation_id}>
           <td>{item.title}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td>
@@ -243,7 +254,7 @@ export default function LibraryCatalogPage() {
         </tr>)}</tbody></table></div>
       {!loading && overdue.length === 0 && <p>No overdue books are currently recorded. Review the circulation list again after the next return, or contact your Library Admin if an item is missing.</p>}
     </div></Panel>}
-    {can("RESERVATION_MANAGE") && <Panel title="Reservations"><div className="app-panel__body app-stack">
+    {activeTab === "reservations" && <Panel title="Reservations"><div className="app-panel__body app-stack">
       <form className="app-form-grid" onSubmit={(e) => submit(e, () => campusOperationsApi.reserveBook(tenant, {
         institutionId: institution, bookId: reserveBookId, borrowerUserId: reserveBorrowerId,
       }), "Reservation added to the queue.")}>
@@ -256,7 +267,7 @@ export default function LibraryCatalogPage() {
       <ul>{reservations.map((r) => <li key={r.id}>{r.title} — queue #{r.queue_position} — {borrowerName(r.borrower_user_id)}</li>)}</ul>
     </div></Panel>}
 
-    {can("LIBRARY_SETTINGS_SET") && <Panel title="Member-type fine rules"><div className="app-panel__body app-stack">
+    {activeTab === "rules" && <Panel title="Member-type fine rules"><div className="app-panel__body app-stack">
       <p>Set grace days, daily fine, maximum fine and renewal limit separately for students and staff.</p>
       {memberPolicies.map((item) => <form key={item.member_type} className="app-form-grid" onSubmit={(e) => {
         e.preventDefault(); setBusy(true); setError(""); setNotice("");
@@ -275,7 +286,7 @@ export default function LibraryCatalogPage() {
       {memberPolicies.length === 0 && !loading && <p>No member-type fine rules are configured yet. Ask your Admin to review library settings.</p>}
     </div></Panel>}
 
-    {can("LIBRARY_SETTINGS_SET") && <Panel title="Overdue fine policy"><div className="app-panel__body app-stack">
+    {activeTab === "rules" && <Panel title="Overdue fine policy"><div className="app-panel__body app-stack">
       {policyValue?.is_placeholder_default && <p role="note">This is an unapproved placeholder policy. Review and save the institution's actual policy before relying on fine amounts.</p>}
       <form className="app-form-grid" onSubmit={(e) => submit(e, () => campusOperationsApi.updateFinePolicy(tenant, {
         institutionId: institution, gracePeriodDays: Number(grace), calculationMode: "FLAT_DAILY_AMOUNT",
@@ -295,7 +306,7 @@ export default function LibraryCatalogPage() {
       </form>
     </div></Panel>}
 
-    {(can("FINE_COLLECT") || can("CONCESSION_REQUEST")) && <Panel title="Outstanding assessed fines"><div className="app-panel__body app-stack">
+    {activeTab === "fines" && <Panel title="Outstanding assessed fines"><div className="app-panel__body app-stack">
       <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Book</th><th>Borrower</th><th>Fine</th><th>Outstanding</th><th>Action</th></tr></thead>
         <tbody>{fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine.borrower_user_id)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
           {can("FINE_COLLECT") && <Button size="sm" variant="secondary" disabled={busy} onClick={() => {

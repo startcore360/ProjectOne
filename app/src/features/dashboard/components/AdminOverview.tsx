@@ -73,15 +73,15 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
   const overdue = read<MoneyDue>("overdueFees");
   const notMarked = studentDay && students != null ? Math.max(0, students - Number(studentDay.marked ?? 0)) : 0;
   const approvals = read<number>("pendingApprovals") ?? 0;
-  const staffRegister = institutionId ? `/university/institutions/${institutionId}/staff-attendance/register` : "/university/staff";
+  const staffRegister = institutionId ? `/admin/institutions/${institutionId}/staff-attendance/register` : "/admin/staff";
 
   // Always four cards: the most useful ones the role can read, then totals fill any gap.
   const cards: CardData[] = [];
-  cards.push({ label: staffLabel, value: staff == null ? "—" : String(staff), context: "View staff", icon: "users", to: "/university/staff" });
+  cards.push({ label: staffLabel, value: staff == null ? "—" : String(staff), context: "View staff", icon: "users", to: "/admin/staff" });
   if (staffDay) cards.push({ label: `${staffLabel} in today`, value: `${staffDay.present ?? 0} of ${staff ?? 0}`, context: `${staffDay.notYetIn ?? 0} not yet in`, icon: "calendar", to: staffRegister, progress: [Number(staffDay.present ?? 0), Math.max(1, staff ?? 1), "Share of staff in"] });
   if (feesReady && allowed("feesCollectedThisMonth")) cards.push({ label: "Fees collected this month", value: rupees(read("feesCollectedThisMonth")), context: "View invoices", icon: "chart", to: "/finance/invoices" });
   if (feesReady && allowed("overdueFees")) cards.push({ label: "Overdue fees", value: rupees(overdue?.amount), context: plural(Number(overdue?.invoices ?? 0), "invoice"), icon: "clock", to: "/finance/invoices" });
-  cards.push({ label: "Students", value: students == null ? "—" : String(students), context: "View students", icon: "users", to: "/tenants/students" });
+  cards.push({ label: "Students", value: students == null ? "—" : String(students), context: "View students", icon: "users", to: "/admin/students" });
 
   // Only real jobs are listed; a figure that failed to load stays visible with a retry.
   const jobs: Job[] = [];
@@ -113,12 +113,12 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
           : { kicker: "Today", title: "You are all caught up", text: "Nothing needs your action right now.", to: "/executive-dashboard", action: "View reports" };
 
   const shortcuts: [string, string, string][] = [
-    ["Add student", "Admit one child or upload a file", "/tenants/students?add=1"],
-    ["Add staff", "Create a staff account", "/university/staff?add=1"],
-    [college ? "Academic setup" : "Classes & sections", college ? "Departments and programmes" : "Classes, sections and subjects", "/university/setup/structure"],
+    ["Add student", "Admit one child or upload a file", "/admin/students?add=1"],
+    ["Add staff", "Create a staff account", "/admin/staff?add=1"],
+    [college ? "Academic setup" : "Classes & sections", college ? "Departments and programmes" : "Classes, sections and subjects", "/admin/setup/structure"],
     ["Timetable", "Plan teaching periods", "/academic/timetable"],
     ["Fee structure", "Set up what families pay", "/finance/structures"],
-    ["Users & roles", "Give people access", "/university/users"],
+    ["Users & roles", "Give people access", "/admin/users"],
   ];
 
   const todayLabel = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -192,7 +192,7 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
           <Panel title="Notices and dates" description="Your latest notices and what is coming up" action={<Link className="eds-button eds-button--secondary eds-button--sm" to="/notices">Post notice</Link>}>
             <div className="app-panel__body">
               {upcoming.events.length === 0 && upcoming.notices.length === 0 && <p>No notices or upcoming dates yet.</p>}
-              {upcoming.events.map((event) => <p key={event.academicCalendarEventId}><strong>{shortDate(event.startDate)}</strong> · <Link to="/university/setup/calendar-events">{event.title}</Link></p>)}
+              {upcoming.events.map((event) => <p key={event.academicCalendarEventId}><strong>{shortDate(event.startDate)}</strong> · <Link to="/admin/setup/calendar-events">{event.title}</Link></p>)}
               {upcoming.notices.map((notice) => <p key={notice.id}><strong>{shortDate(notice.date)}</strong> · <Link to="/notices">{notice.title}</Link></p>)}
             </div>
           </Panel>

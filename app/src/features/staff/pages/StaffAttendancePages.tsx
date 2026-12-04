@@ -413,7 +413,7 @@ export function StaffAttendanceRulesPage() {
       )}
       <Panel title="Principal leave approver" description="C7 provides a separate institution-level setting for who approves the Principal’s own leave.">
         <p>Choose an eligible Management or Governing Body approver in the institution settings. If the option is unavailable to your role, contact your University Admin.</p>
-        <Link to="/university/institutions">Open institution settings</Link>
+        <Link to="/admin/institutions">Open institution settings</Link>
       </Panel>
     </div>
   );

@@ -11,14 +11,20 @@ export function usePinnedNav(userId: string | undefined) {
       return [];
     }
   };
-  const [pinned, setPinned] = useState<string[]>(read);
+  // FE-LAYOUT-001: the list is stored together with the key it belongs to. If the signed-in person changes while
+  // the menu stays mounted, their own pins are read from storage and the previous person's are never shown or copied.
+  const [saved, setSaved] = useState<{ key: string; pinned: string[] }>(() => ({ key, pinned: read() }));
+  const pinned = saved.key === key ? saved.pinned : read();
 
   const toggle = useCallback((to: string) => {
-    setPinned((current) => {
-      const next = current.includes(to) ? current.filter((item) => item !== to) : [...current, to].slice(-8);
-      try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage unavailable: keep it for this visit only */ }
-      return next;
-    });
+    let current: string[] = [];
+    try {
+      const stored = JSON.parse(localStorage.getItem(key) ?? "[]");
+      current = Array.isArray(stored) ? stored.filter((value): value is string => typeof value === "string") : [];
+    } catch { current = []; }
+    const next = current.includes(to) ? current.filter((item) => item !== to) : [...current, to].slice(-8);
+    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage unavailable: keep it for this visit only */ }
+    setSaved({ key, pinned: next });
   }, [key]);
 
   return { pinned, toggle, isPinned: (to: string) => pinned.includes(to) };

@@ -95,5 +95,5 @@ export const documentsApi = {
   recordDepartmentClearance: (tenantId: string, body: object) =>
     api.put(`/tenants/${tenantId}/governance/department-equipment-clearances`, body).then(r => r.data),
   verifyCertificate: (code: string) =>
-    api.get<CertificateVerification>(`/public/certificates/verify/${code}`).then(r => r.data),
+    api.get<CertificateVerification>(`/public/certificates/verify/${encodeURIComponent(code)}`).then(r => r.data),
 };

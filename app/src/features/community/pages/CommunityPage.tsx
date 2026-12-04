@@ -103,8 +103,8 @@ export default function CommunityPage() {
         isParent ? communityApi.photoConsents(tenant,institution) : Promise.resolve([]),
       ]);
       setAudiences(audienceRows); setPosts(feedRows); setEvents(eventRows); setChildren(childRows);
-      if (!audienceChoice && audienceRows.length) setAudienceChoice(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
-      if (!eventAudience && audienceRows.length) setEventAudience(`${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
+      if (audienceRows.length) setAudienceChoice((current) => current || `${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`); // FE-PERF-001: no state in deps, so no second load
+      if (audienceRows.length) setEventAudience((current) => current || `${audienceRows[0].kind}|${audienceRows[0].targetId ?? ""}`);
       if (canModerate) { const [items, hidden] = await Promise.all([communityApi.moderation(tenant,institution),communityApi.hiddenComments(tenant,institution)]); setQueue(items); setHiddenComments(hidden); }
     } catch (e) {
       const status=(e as {response?:{status?:number}})?.response?.status;
@@ -113,7 +113,7 @@ export default function CommunityPage() {
         ? "Your current role cannot access this Community area. Contact your institution Admin if you believe this is incorrect."
         : "Community could not be loaded. Check your connection and retry; contact your institution Admin if the problem continues.");
     } finally { setLoading(false); }
-  },[tenant,institution,canModerate,isParent,audienceChoice,eventAudience]);
+  },[tenant,institution,canModerate,isParent]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {

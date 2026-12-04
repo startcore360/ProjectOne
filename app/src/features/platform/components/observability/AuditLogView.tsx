@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./AuditLogView.css";
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import {
@@ -103,14 +103,16 @@ export function AuditLogView() {
   }, []);
 
   const [actorsLoading, setActorsLoading] = useState(false);
+  const actorsRequestRef = useRef(0);
   const loadActors = () => {
+    const requestId = ++actorsRequestRef.current; // FE-UX-016: only the newest request may write
     setActorsLoading(true);
     api.get<AuditActor[]>("/platform/audit-logs/actors", {
       params: draftFilters.tenantId ? { tenantId: draftFilters.tenantId } : {},
     })
-      ?.then((res) => { setActors(Array.isArray(res?.data) ? res.data : []); })
-      ?.catch(() => { setActors([]); })
-      ?.finally(() => { setActorsLoading(false); });
+      ?.then((res) => { if (requestId === actorsRequestRef.current) setActors(Array.isArray(res?.data) ? res.data : []); })
+      ?.catch(() => { if (requestId === actorsRequestRef.current) setActors([]); })
+      ?.finally(() => { if (requestId === actorsRequestRef.current) setActorsLoading(false); });
   };
 
   // Load the actor list up front (and again when the school changes) so the dropdown is never empty.
@@ -334,13 +336,13 @@ export function AuditLogView() {
       {selectedEvent && (
         <Modal isOpen onClose={() => setSelectedEvent(null)} title="Audit event details" description="The full record of one action: who did it, when, and what it changed." kicker="Platform audit" size="lg">
           <dl className="app-detail-list">
-            <dt>Action</dt><dd>{describeAudit(selectedEvent.eventType, selectedEvent.operation, selectedEvent.entityType)}</dd>
-            <dt>Permission used</dt><dd>{plainPermission(selectedEvent.actionCode)}</dd>
-            <dt>Audit ID</dt><dd>{selectedEvent.auditOutboxId}</dd>
-            <dt>Correlation ID</dt><dd>{selectedEvent.correlationId ?? "—"}</dd>
-            <dt>School</dt><dd>{(selectedEvent.tenantId && tenantNames[selectedEvent.tenantId]) || "—"}</dd>
-            <dt>Tenant ID</dt><dd>{selectedEvent.tenantId ?? "—"}</dd>
-            <dt>Actor</dt><dd>{(selectedEvent.actorUserId && actorNames[selectedEvent.actorUserId]) || selectedEvent.actorUserId || selectedEvent.actorKind}</dd>
+            <div><dt>Action</dt><dd>{describeAudit(selectedEvent.eventType, selectedEvent.operation, selectedEvent.entityType)}</dd></div>
+            <div><dt>Permission used</dt><dd>{plainPermission(selectedEvent.actionCode)}</dd></div>
+            <div><dt>Audit ID</dt><dd>{selectedEvent.auditOutboxId}</dd></div>
+            <div><dt>Correlation ID</dt><dd>{selectedEvent.correlationId ?? "—"}</dd></div>
+            <div><dt>School</dt><dd>{(selectedEvent.tenantId && tenantNames[selectedEvent.tenantId]) || "—"}</dd></div>
+            <div><dt>Tenant ID</dt><dd>{selectedEvent.tenantId ?? "—"}</dd></div>
+            <div><dt>Actor</dt><dd>{(selectedEvent.actorUserId && actorNames[selectedEvent.actorUserId]) || selectedEvent.actorUserId || selectedEvent.actorKind}</dd></div>
           </dl>
           <h3>Payload</h3>
           <pre style={{ maxHeight: "22rem", overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>

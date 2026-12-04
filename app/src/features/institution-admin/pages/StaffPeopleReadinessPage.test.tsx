@@ -11,12 +11,12 @@ describe("StaffPeopleReadinessPage",()=>{
   it("shows readiness counts and an actionable gap route",async()=>{
     vi.mocked(staffReadinessService.get).mockResolvedValue({data:{
       staffCount:12,onboardingPending:3,gapCount:1,
-      gaps:[{code:"NO_PRINCIPAL",message:"This institution has no active Principal.",route:"/university/staff"}],
+      gaps:[{code:"NO_PRINCIPAL",message:"This institution has no active Principal.",route:"/admin/staff"}],
     }} as never);
     render(<MemoryRouter><StaffPeopleReadinessPage tenantId="tenant" institutionId="institution" institutionType="SCHOOL"/></MemoryRouter>);
     expect(await screen.findByText("This institution has no active Principal.")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
-    expect(screen.getByRole("link",{name:"Fix this gap"})).toHaveAttribute("href","/university/staff");
+    expect(screen.getByRole("link",{name:"Fix this gap"})).toHaveAttribute("href","/admin/staff");
   });
   it("shows a success state when no gaps remain",async()=>{
     vi.mocked(staffReadinessService.get).mockResolvedValue({data:{staffCount:8,onboardingPending:0,gapCount:0,gaps:[]}} as never);

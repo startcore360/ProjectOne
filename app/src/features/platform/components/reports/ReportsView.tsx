@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useMemo } from "react";
+﻿import { useEffect, useRef, useState, useMemo } from "react";
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import { Button, MetricCard, Notice, Panel, SkeletonMetricCard } from "../../../../design-system/components";
 import { ErrorState } from "../../../../components/feedback/ErrorState";
@@ -38,7 +38,9 @@ export function ReportsView() {
   const [invoiceFilter, setInvoiceFilter] = useState<"ALL" | "PAID" | "PENDING">("ALL");
   const [ticketFilter, setTicketFilter] = useState<"ALL" | "OPEN" | "RESOLVED">("ALL");
 
+  const reportRequestRef = useRef(0);
   const loadReport = async (code: string) => {
+    const requestId = ++reportRequestRef.current; // FE-UX-015: only the newest request may write
     setLoading(true);
     setError("");
     setTenantsError("");
@@ -53,6 +55,7 @@ export function ReportsView() {
         platformOpsService.listInvoices(),
         platformOpsService.listSupportTickets(),
       ]);
+      if (requestId !== reportRequestRef.current) return;
 
       if (reportResult.status === "fulfilled") {
         setReport(reportResult.value);
@@ -85,7 +88,7 @@ export function ReportsView() {
         setTicketsError(getApiErrorMessage(ticketsResult.reason));
       }
     } finally {
-      setLoading(false);
+      if (requestId === reportRequestRef.current) setLoading(false);
     }
   };
 

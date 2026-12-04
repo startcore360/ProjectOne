@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage, getPermissionDenialDetails } from "../../../services/apiHelper";
@@ -96,19 +96,22 @@ export default function AttendanceRegisterPage() {
       setClasses([]);
       return;
     }
+    let cancelled = false; // FE-UX-010: ignore answers for an earlier institution
     void institutionService
       .listSections(tenantId, institutionId)
       .then((res) => {
+        if (cancelled) return;
         if (Array.isArray(res)) {
           const valid = res.filter((s) => s && typeof s.sectionId === "string");
           setSections(valid);
         }
       })
-      .catch(() => setSections([]));
+      .catch(() => { if (!cancelled) setSections([]); });
     void institutionService
       .listSchoolClasses(tenantId, institutionId)
-      .then((res) => setClasses(Array.isArray(res) ? res : []))
-      .catch(() => setClasses([]));
+      .then((res) => { if (!cancelled) setClasses(Array.isArray(res) ? res : []); })
+      .catch(() => { if (!cancelled) setClasses([]); });
+    return () => { cancelled = true; };
   }, [tenantId, institutionId]);
 
   // Synchronize activeInstitutionId from Redux if institutionId was unset
@@ -124,11 +127,13 @@ export default function AttendanceRegisterPage() {
       setSlots([]);
       return;
     }
+    let cancelled = false;
     void api
       .get<TimetableSlot[]>("/api/tenants/" + tenantId + "/academic/timetable/slots", {
         params: { institutionId, sectionId, date },
       })
       .then((res) => {
+        if (cancelled) return;
         if (Array.isArray(res.data)) {
           const valid = res.data.filter((s) => s && typeof s.timetable_slot_id === "string");
           setSlots(valid);
@@ -138,11 +143,16 @@ export default function AttendanceRegisterPage() {
           }
         }
       })
-      .catch(() => setSlots([]));
-  }, [tenantId, institutionId, sectionId, sessionKind, date, slotId]);
+      .catch(() => { if (!cancelled) setSlots([]); });
+    return () => { cancelled = true; };
+    // FE-PERF-002: slotId is only read to pick a default, so changing it must not refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId, institutionId, sectionId, sessionKind, date]);
 
+  const rosterRequestRef = useRef(0);
   const loadRoster = useCallback(async () => {
     if (!tenantId || !institutionId || !sectionId) return;
+    const requestId = ++rosterRequestRef.current; // FE-UX-010: only the newest roster may be shown
     setBusy(true);
     setFeedback("");
     try {
@@ -150,16 +160,18 @@ export default function AttendanceRegisterPage() {
         "/api/tenants/" + tenantId + "/academic/attendance/sections/" + sectionId + "/roster",
         { params: { institutionId, date } }
       );
+      if (requestId !== rosterRequestRef.current) return;
       const rosterData = Array.isArray(res.data) ? res.data : [];
       setStudents(rosterData);
       setMarks(Object.fromEntries(rosterData.map((x) => [x.enrollment_id, ""])));
       setIsError(false);
 
     } catch (e) {
+      if (requestId !== rosterRequestRef.current) return;
       setFeedback(e instanceof Error ? e.message : "Unable to load class roster.");
       setIsError(true);
     } finally {
-      setBusy(false);
+      if (requestId === rosterRequestRef.current) setBusy(false);
     }
   }, [tenantId, institutionId, sectionId, date]);
 
@@ -404,7 +416,7 @@ export default function AttendanceRegisterPage() {
 
         {students.length === 0 ? (
           <p className="att-register__empty">
-            No students to mark yet. Choose the class and section above and press "Load class roster". If that class has no students, add them under <a href="/tenants/students">Students</a>.
+            No students to mark yet. Choose the class and section above and press "Load class roster". If that class has no students, add them under <a href="/admin/students">Students</a>.
           </p>
         ) : (
           <div className="att-roster" role="table" aria-label="Students to mark">

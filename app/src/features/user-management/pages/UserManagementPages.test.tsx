@@ -91,7 +91,7 @@ function renderDetail(initialPath: string, tenantId: string | null = "tenant-1")
     <Provider store={storeWithTenantUser(tenantId)}>
       <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
-          <Route path="/tenants/users/:userId" element={<UserDetailPage />} />
+          <Route path="/admin/users/:userId" element={<UserDetailPage />} />
         </Routes>
       </MemoryRouter>
     </Provider>,
@@ -329,14 +329,14 @@ describe("UserDetailPage", () => {
 
   it("loads a user immediately when the scope is already supplied via the URL", async () => {
     vi.mocked(userManagementService.getUser).mockResolvedValueOnce({ data: sampleUser } as never);
-    renderDetail("/tenants/users/ua-1?scopeType=TENANT");
+    renderDetail("/admin/users/ua-1?scopeType=TENANT");
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
     expect(userManagementService.getUser).toHaveBeenCalledWith("tenant-1", "ua-1", { scopeType: "TENANT", institutionId: "", departmentId: "" });
   });
 
   it("asks for a scope first when none was supplied in the URL", () => {
-    renderDetail("/tenants/users/ua-1");
+    renderDetail("/admin/users/ua-1");
     expect(screen.getByText(/Choose a scope/i)).toBeInTheDocument();
     expect(userManagementService.getUser).not.toHaveBeenCalled();
   });
@@ -345,7 +345,7 @@ describe("UserDetailPage", () => {
     vi.mocked(userManagementService.getUser).mockResolvedValueOnce({
       data: { ...sampleUser, status: "DEACTIVATED" },
     } as never);
-    renderDetail("/tenants/users/ua-1?scopeType=TENANT");
+    renderDetail("/admin/users/ua-1?scopeType=TENANT");
 
     await waitFor(() => expect(screen.getByText(/no longer be edited/i)).toBeInTheDocument());
     expect(screen.getByLabelText(/Display name/i)).toBeDisabled();
@@ -353,7 +353,7 @@ describe("UserDetailPage", () => {
 
   it("fires blur-triggered format validation when an invalid mobile number is entered and blurred", async () => {
     vi.mocked(userManagementService.getUser).mockResolvedValueOnce({ data: sampleUser } as never);
-    renderDetail("/tenants/users/ua-1?scopeType=TENANT");
+    renderDetail("/admin/users/ua-1?scopeType=TENANT");
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
 
@@ -372,7 +372,7 @@ describe("UserDetailPage", () => {
     vi.mocked(userManagementService.resetPassword).mockResolvedValueOnce({
       data: { actionCode: "USER_PASSWORD_RESET_UNLOCK", reasonCode: "ALLOWED", message: "Password reset.", temporaryPassword: "one-time-secret" },
     } as never);
-    renderDetail("/tenants/users/ua-1?scopeType=TENANT");
+    renderDetail("/admin/users/ua-1?scopeType=TENANT");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC", hidden: true })).toBeInTheDocument());
 
@@ -394,7 +394,7 @@ describe("UserDetailPage", () => {
     vi.mocked(userManagementService.deactivateUser).mockResolvedValueOnce({
       data: { actionCode: "USER_DEACTIVATE", reasonCode: "ALLOWED", message: "User deactivated (soft delete; the row was never removed)." },
     } as never);
-    renderDetail("/tenants/users/ua-1?scopeType=TENANT");
+    renderDetail("/admin/users/ua-1?scopeType=TENANT");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC", hidden: true })).toBeInTheDocument());
 
@@ -417,7 +417,7 @@ describe("UserDetailPage", () => {
     vi.mocked(userManagementService.unlockUser).mockResolvedValueOnce({
       data: { actionCode: "USER_PASSWORD_RESET_UNLOCK", reasonCode: "ALLOWED", message: "User unlocked: Keycloak credential reset and brute-force lockout cleared." },
     } as never);
-    renderDetail("/tenants/users/ua-1?scopeType=TENANT");
+    renderDetail("/admin/users/ua-1?scopeType=TENANT");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC", hidden: true })).toBeInTheDocument());
 
@@ -461,7 +461,7 @@ describe("UserDetailPage", () => {
     fireEvent.click(openBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Link Parent or Guardian/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Link a parent or guardian/i })).toBeInTheDocument();
     });
 
     const nameInput = screen.getByLabelText(/Full Name \*/i);
@@ -537,7 +537,7 @@ describe("UserDetailPage", () => {
     fireEvent.click(reqBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Request Change or Block/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Request a change or block/i })).toBeInTheDocument();
     });
 
     const reasonInput = screen.getByLabelText(/Reason for Change \/ Block \*/i);
@@ -606,7 +606,7 @@ describe("UserDetailPage", () => {
     fireEvent.click(reviewBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Review Guardian Change/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Review a guardian change/i })).toBeInTheDocument();
     });
 
     const approveBtn = screen.getByRole("button", { name: /Approve & Block/i });
@@ -655,7 +655,7 @@ describe("UserDetailPage", () => {
     fireEvent.click(changeBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Change Student Academic Status/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Change the student.s status/i })).toBeInTheDocument();
     });
 
     const reasonInput = screen.getByLabelText(/Statutory Justification \/ Reason \*/i);

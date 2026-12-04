@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Button from "../../../design-system/components/Button";
-import { useReasonDialog } from "../../../design-system/components";
+import { Tabs, useReasonDialog } from "../../../design-system/components";
 import PageHeader from "../../../design-system/components/PageHeader";
 import { Panel } from "../../../design-system/components/Panel";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
@@ -69,6 +69,8 @@ export default function IdCardManagementPage() {
   }, [isCollege, batchScopeType]);
   const [previewSvg, setPreviewSvg] = useState("");
   const [previewTitle, setPreviewTitle] = useState("");
+  // One job per tab. Empty = the first tab this person is allowed to use.
+  const [tab, setTab] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -136,8 +138,9 @@ export default function IdCardManagementPage() {
         expiryDate: expiryDate || null,
       });
       setNotice(`The identity card was issued to ${card.fullName}. Scan its QR code to verify it publicly, then download the PDF; contact your Admin if verification fails.`);
-      await load();
-      await showCard(card);
+      // FE-UX-035: the card exists now; a failed list refresh or preview must not read as "not issued".
+      try { await load(); await showCard(card); }
+      catch { setNotice(`The identity card was issued to ${card.fullName}, but the list or preview could not be loaded. Reload the page to see it.`); }
     } catch (cause) { setError(messageOf(cause, "The identity card was not issued. Check that the profile is active in this institution and the template is valid, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
@@ -148,6 +151,7 @@ export default function IdCardManagementPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const issued=await documentsApi.issueIdCardBatch(tenantId,{ institutionId, scopeType: batchScopeType, scopeId: batchScopeId, templateId, expiryDate: expiryDate || null });
+      setTab("issued");
       setNotice(`Issued ${issued.length} identity cards for the selected academic group. Cards without a stored photo show the standard photo placeholder. Select the issued cards below to download a PDF batch; contact your Admin if a student is missing.`);
       await load();
     } catch (cause) {
@@ -172,6 +176,7 @@ export default function IdCardManagementPage() {
     try {
       const svg = await documentsApi.idCardSvg(tenantId, card.issuanceId);
       setPreviewSvg(svg);
+      setTab("issued"); // the preview lives on the Issued cards tab
       setPreviewTitle(`${card.fullName} · ${card.cardNumber}`);
     } catch (cause) { setError(messageOf(cause, "The card was issued, but its printable view could not be loaded. Confirm the card remains active and contact your Admin if it continues.")); }
   }
@@ -247,6 +252,13 @@ export default function IdCardManagementPage() {
   const selectedCount = selectedIds.length;
 
   if (!tenantId) return <main className="app-page"><p role="status">Loading account…</p></main>;
+  const tabItems = [
+    ...((canIssue || canRequestReplacement || canExport) ? [{ id: "issued", label: "Issued cards" }] : []),
+    ...(canIssue ? [{ id: "issue", label: "Issue one card" }, { id: "bulk", label: "Issue in bulk" }] : []),
+    ...(canManageTemplate ? [{ id: "templates", label: "Card designs" }] : []),
+    ...(canProcessReplacement ? [{ id: "replacements", label: "Replacement requests" }] : []),
+  ];
+  const activeTab = tabItems.some((item) => item.id === tab) ? tab : (tabItems[0]?.id ?? "");
   return (
     <main className="app-page">
       {dialog}
@@ -264,8 +276,9 @@ export default function IdCardManagementPage() {
           <Button onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Load records</Button>
         </div>
       </Panel>
+      <Tabs ariaLabel="ID card sections" activeId={activeTab} onChange={setTab} items={tabItems} />
 
-      {canManageTemplate && <Panel title="Card template management" description="Configure portrait or landscape layouts, visible card fields, and validated hexadecimal theme colours.">
+      {activeTab === "templates" && canManageTemplate && <Panel title="Card template management" description="Configure portrait or landscape layouts, visible card fields, and validated hexadecimal theme colours.">
         <form className="grid gap-3 md:grid-cols-2" onSubmit={createTemplate}>
           <label><span className={labelClass}>Template name</span><input className={inputClass} required value={templateName} onChange={e => setTemplateName(e.target.value)} /></label>
           <label><span className={labelClass}>Layout</span><select className={inputClass} value={layout} onChange={e => setLayout(e.target.value as "PORTRAIT" | "LANDSCAPE")}><option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option></select></label>
@@ -278,7 +291,7 @@ export default function IdCardManagementPage() {
         </ul>
       </Panel>}
 
-      {canIssue && <Panel title="Batch issue student cards" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
+      {activeTab === "bulk" && canIssue && <Panel title="Batch issue student cards" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
         <form className="grid gap-3 md:grid-cols-2" onSubmit={issueBatch}>
           <label><span className={labelClass}>Academic scope</span><select className={inputClass} value={batchScopeType} onChange={e => setBatchScopeType(e.target.value as typeof batchScopeType)}>
             {!isCollege && <><option value="CLASS">Class</option><option value="SECTION">Section</option></>}{isCollege && <><option value="PROGRAM">Program</option><option value="SEMESTER">Semester</option></>}
@@ -294,7 +307,7 @@ export default function IdCardManagementPage() {
         </form>
       </Panel>}
 
-      {canIssue && <Panel title="Issue a card" description="Issue an identity card to a student or staff member in this institution.">
+      {activeTab === "issue" && canIssue && <Panel title="Issue a card" description="Issue an identity card to a student or staff member in this institution.">
         <form className="grid gap-3 md:grid-cols-2" onSubmit={issueCard}>
           <label><span className={labelClass}>Subject type</span><select className={inputClass} value={subjectType} onChange={e => setSubjectType(e.target.value as "STUDENT" | "STAFF")}><option value="STUDENT">Student</option><option value="STAFF">Staff</option></select></label>
           {subjectType === "STUDENT"
@@ -306,7 +319,9 @@ export default function IdCardManagementPage() {
         </form>
       </Panel>}
 
-      {(canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
+      {activeTab === "issued" && previewSvg && <Panel title="Card preview" description={previewTitle} action={<Button size="sm" onClick={printPreview}>Open print preview</Button>}><div className="app-panel__body"><PrintableIdCard svg={previewSvg} title={previewTitle} /></div></Panel>}
+
+      {activeTab === "issued" && (canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead><tr className="border-b border-[var(--color-border-divider)] text-[var(--color-text-muted)]"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
@@ -325,7 +340,7 @@ export default function IdCardManagementPage() {
         </div>
       </Panel>}
 
-      {canProcessReplacement && <Panel title="Replacement request queue" description="Approve or reject replacement requests after the backend revalidates the paid, non-void fee receipt.">
+      {activeTab === "replacements" && canProcessReplacement && <Panel title="Replacement request queue" description="Approve or reject replacement requests after the backend revalidates the paid, non-void fee receipt.">
         <div className="space-y-3">
           {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] p-3">
             <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-[var(--color-text-muted)]">{request.reason} · {idCardStatusLabel(request.status)}</p></div>
@@ -335,7 +350,6 @@ export default function IdCardManagementPage() {
         </div>
       </Panel>}
 
-      {previewSvg && <div className="space-y-3"><PrintableIdCard svg={previewSvg} title={previewTitle} /><div className="flex justify-end"><Button onClick={printPreview}>Open print preview</Button></div></div>}
     </main>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import api from "../../../../services/axios";
 import { Button, DataTable, EmptyState, ErrorState, Kpi, Modal, Notice, Panel, SelectField, SkeletonTable, TextAreaField, TextField } from "../../../../design-system/components";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
@@ -13,20 +13,26 @@ const rupees = (value: unknown) => new Intl.NumberFormat("en-IN", { style: "curr
 const readable = (code: string) => code.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
 const showDate = (value: string) => new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
+// FE-STAFF-003: results are stored together with the address they came from, and only shown
+// for the address now on screen, so another person's rows never appear under this person.
 function useRows<T>(url: string) {
-  const [rows, setRows] = useState<T[] | null>(null);
-  const [error, setError] = useState("");
+  const [state, setState] = useState<{ url: string; rows: T[] | null; error: string }>({ url, rows: null, error: "" });
+  const latestUrl = useRef(url);
   const load = useCallback(() => {
-    setError("");
-    api.get<T[]>(url).then((response) => setRows(Array.isArray(response.data) ? response.data : [])).catch((cause) => setError(getApiErrorMessage(cause)));
+    latestUrl.current = url;
+    setState({ url, rows: null, error: "" });
+    api.get<T[]>(url)
+      .then((response) => { if (latestUrl.current === url) setState({ url, rows: Array.isArray(response.data) ? response.data : [], error: "" }); })
+      .catch((cause) => { if (latestUrl.current === url) setState({ url, rows: null, error: getApiErrorMessage(cause) }); });
   }, [url]);
   useEffect(() => { load(); }, [load]);
-  return { rows, error, load };
+  const current = state.url === url;
+  return { rows: current ? state.rows : null, error: current ? state.error : "", load };
 }
 
 /** The bank account on record, with only the last four digits of the number. */
 function StaffBankPanel({ tenantId, institutionId, staffId }: { tenantId: string; institutionId: string; staffId: string }) {
-  const { rows, error, load } = useRows<BankAccount>(`/tenants/${tenantId}/institutions/${institutionId}/payroll/bank-accounts`);
+  const { rows, error, load } = useRows<BankAccount>(`/tenants/${tenantId}/institutions/${institutionId}/payroll/bank-accounts?staffProfileId=${staffId}`);
   const account = rows?.find((row) => row.staffProfileId === staffId);
   return (
     <Panel title="Bank account" description="Only the last four digits are shown.">

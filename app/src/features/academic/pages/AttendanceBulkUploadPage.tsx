@@ -97,6 +97,10 @@ export default function AttendanceBulkUploadPage() {
           onChange={async (event) => {
             const file = event.target.files?.[0];
             setFilename(file?.name ?? ""); setResult(null); setError(""); setMessage("");
+            if (file && file.size > 10_485_760) { // FE-UX-011: same 10 MiB limit as the shared file box
+              setCsvContent(""); setFilename(""); event.target.value = ""; setError("That file is too large. Choose a CSV no larger than 10 MB.");
+              return;
+            }
             setCsvContent(file ? await file.text() : "");
           }} />
         <div className="app-inline-actions"><Button type="button" disabled={!csvContent.trim() || !institutionId || busy} busy={busy} onClick={() => void validate()}>Validate whole file</Button></div>

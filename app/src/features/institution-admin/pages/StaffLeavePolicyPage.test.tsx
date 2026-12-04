@@ -47,9 +47,9 @@ function renderPolicyPage(listError?: unknown) {
   if (listError) vi.mocked(staffLeavePolicyService.list).mockRejectedValue(listError);
   return render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={["/university/institutions/institution-1/leave-policy"]}>
+      <MemoryRouter initialEntries={["/admin/institutions/institution-1/leave-policy"]}>
         <Routes>
-          <Route path="/university/institutions/:institutionId/leave-policy" element={<StaffLeavePolicyPage />} />
+          <Route path="/admin/institutions/:institutionId/leave-policy" element={<StaffLeavePolicyPage />} />
         </Routes>
       </MemoryRouter>
     </Provider>,

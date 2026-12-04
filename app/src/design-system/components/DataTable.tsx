@@ -133,7 +133,7 @@ export function DataTable({
   const decorate = (row: TableRowElement) => !rowDetails || (row.props as HTMLAttributes<HTMLElement>).onClick ? row : cloneElement(row as ReactElement<HTMLAttributes<HTMLElement>>, {
     tabIndex: 0, style: { cursor: "pointer" }, title: "Open details",
     onClick: (event) => { if (!(event.target as HTMLElement).closest(INTERACTIVE)) openDetails(event.currentTarget); },
-    onKeyDown: (event) => { if (event.key === "Enter" && event.target === event.currentTarget) openDetails(event.currentTarget); },
+    onKeyDown: (event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); openDetails(event.currentTarget); } },
   });
   const decoratedRows = visibleRows.map(decorate);
   const visibleCards = decoratedRows.filter((row) => cardRows.includes(visibleRows[decoratedRows.indexOf(row)]));
@@ -160,7 +160,7 @@ export function DataTable({
             const cells = Children.toArray(row.props.children).filter((cell): cell is TableCellElement => isValidElement(cell) && (cell.type === "td" || cell.type === "th"));
             const action = row.props as unknown as HTMLAttributes<HTMLElement>;
             return <article className="app-table-card" role="listitem" key={row.key ?? rowIndex}
-              onClick={action.onClick} onKeyDown={action.onKeyDown} tabIndex={action.onClick ? 0 : undefined}
+              onClick={action.onClick} onKeyDown={action.onKeyDown ?? (action.onClick ? (event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); event.currentTarget.click(); } } : undefined)} tabIndex={action.onClick ? 0 : undefined}
               aria-label={action["aria-label"]} style={action.onClick ? { cursor: "pointer" } : undefined}>
               {cells.map((cell, cellIndex) => {
                 const header = headers[cellIndex] ?? `Field ${cellIndex + 1}`;

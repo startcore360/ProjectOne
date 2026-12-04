@@ -188,7 +188,9 @@ export function numberToIndianWords(amount: number): string {
  * Formats a clean, high-impact text message for WhatsApp, Telegram, Email, and Clipboard.
  */
 export function formatEstimateShareText(data: EstimateData): string {
-  const sym = "Rs. ";
+  // FE-BILLING-001: use the estimate's own currency; the "Rupees Only" words line is for INR only.
+  const isInr = !data.currencyCode || data.currencyCode === "INR";
+  const sym = isInr ? "Rs. " : `${data.currencySymbol || data.currencyCode} `;
   const linesFormatted = data.lines
     .map((l, i) => {
       const qtyStr = l.quantity && l.quantity > 1 ? ` (x${l.quantity})` : "";
@@ -238,7 +240,7 @@ export function formatEstimateShareText(data: EstimateData): string {
       ? `Subtotal: ${sym}${Number(data.subtotal).toLocaleString("en-IN")}\nDiscount: -${sym}${Number(data.discount).toLocaleString("en-IN")}`
       : "",
     `*TOTAL PAYABLE: ${sym}${Number(data.total).toLocaleString("en-IN")}*`,
-    `_${numberToIndianWords(data.total)}_`,
+    ...(isInr ? [`_${numberToIndianWords(data.total)}_`] : []),
     "",
     `*BANK TRANSFER / NEFT:*`,
     `Bank: ${data.bankName || DEFAULT_ISSUER.bank}`,
@@ -280,7 +282,8 @@ export async function renderInvoiceCanvas(data: EstimateData): Promise<HTMLCanva
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not initialize 2D canvas context");
 
-  const curPrefix = "₹";
+  const isInr = !data.currencyCode || data.currencyCode === "INR";
+  const curPrefix = isInr ? "₹" : `${data.currencySymbol || data.currencyCode} `;
   const institution = data.institutionName || data.recipientName || "Valued Academic Institution";
 
   // Crisp White Document background
@@ -634,7 +637,7 @@ export async function renderInvoiceCanvas(data: EstimateData): Promise<HTMLCanva
 
   ctx.fillStyle = "#0f172a";
   ctx.font = "bold 13px system-ui, sans-serif";
-  ctx.fillText(`Amount in Words: ${numberToIndianWords(data.total)}`, padding + 18, wordsY + 23);
+  if (isInr) ctx.fillText(`Amount in Words: ${numberToIndianWords(data.total)}`, padding + 18, wordsY + 23);
 
   // 7. Terms & Digital Authorization Seal
   const footerAreaY = wordsY + 54;

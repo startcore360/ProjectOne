@@ -19,7 +19,7 @@ export function PendingCredentials({ load, name, email, reloadKey }: { load: () 
   }, [reloadKey]);
 
   if (!password) return null;
-  const copy = () => { void navigator.clipboard?.writeText(password); setCopied(true); setTimeout(() => setCopied(false), 2000); };
+  const copy = () => { void Promise.resolve(navigator.clipboard?.writeText(password)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => setCopied(false)); };
   return (
     <div className="app-form">
       <Notice tone="info"><strong>Not activated yet.</strong> {name} has not set their own password. This stays here until they sign in and choose one.</Notice>

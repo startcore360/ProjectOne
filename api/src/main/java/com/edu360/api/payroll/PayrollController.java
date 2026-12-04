@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.edu360.api.config.TenantPrincipal;
@@ -173,8 +174,13 @@ public class PayrollController {
 
     @GetMapping("/bank-accounts")
     public ResponseEntity<java.util.List<StaffPayoutBankAccountService.AdminBankAccountView>> bankAccounts(
-            @PathVariable UUID tenantId,@PathVariable UUID institutionId,Authentication authentication) {
-        return ResponseEntity.ok(bankAccounts.adminAccounts(tenantId,principal(tenantId,authentication),institutionId));
+            @PathVariable UUID tenantId,@PathVariable UUID institutionId,
+            @RequestParam(required=false) UUID staffProfileId,Authentication authentication) {
+        // FE-SECURITY-003: when one staff member is asked for, send only that person's row. The service call
+        // (and its permission check) is unchanged; this only trims what leaves the server.
+        var rows=bankAccounts.adminAccounts(tenantId,principal(tenantId,authentication),institutionId);
+        return ResponseEntity.ok(staffProfileId==null?rows
+                :rows.stream().filter(row->staffProfileId.equals(row.staffProfileId())).toList());
     }
 
     @GetMapping("/drafts/{runId}/bank-accounts")

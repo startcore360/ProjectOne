@@ -26,7 +26,7 @@ export default function LeavePolicyEntryPage() {
   }, [activeInstitutionId, tenantId]);
 
   const target = activeInstitutionId || picked || (institutions?.length === 1 ? institutions[0].institutionId : "");
-  if (target) return <Navigate to={`/university/institutions/${target}/leave-policy`} replace />;
+  if (target) return <Navigate to={`/admin/institutions/${target}/leave-policy`} replace />;
 
   return (
     <div className="app-page">

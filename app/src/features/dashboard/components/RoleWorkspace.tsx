@@ -149,13 +149,13 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     : TEACHING_ROLES.has(role.code)
       ? [
           { label: "Leave and requests", href: "/self-service", description: "Apply for leave and see your requests" },
-          ...(activeInstitutionId ? [{ label: "My check-in", href: "/university/institutions/" + activeInstitutionId + "/staff-attendance/check-in", description: "Check in and out for your own work day (separate from student attendance)" }] : []),
+          ...(activeInstitutionId ? [{ label: "My check-in", href: "/admin/institutions/" + activeInstitutionId + "/staff-attendance/check-in", description: "Check in and out for your own work day (separate from student attendance)" }] : []),
         ]
     : role.code === "SCHOOL_ADMIN"
       ? [
-          { label: "Classes & sections", href: "/university/setup/structure", description: "School academic structure and sections" },
-          { label: "Users & roles", href: "/university/users", description: "Manage school identities and access" },
-          { label: "Staff directory", href: "/university/staff", description: "Staff records and assignments" },
+          { label: "Classes & sections", href: "/admin/setup/structure", description: "School academic structure and sections" },
+          { label: "Users & roles", href: "/admin/users", description: "Manage school identities and access" },
+          { label: "Staff directory", href: "/admin/staff", description: "Staff records and assignments" },
           { label: "Admissions", href: "/admissions/scrutiny", description: "Review applications and documents" },
           { label: "Timetable", href: "/academic/timetable", description: "Plan classes and teaching periods" },
           { label: "Fee structure", href: "/finance/structures", description: "Set up fees and invoices" },
@@ -163,9 +163,9 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         ]
       : role.code === "COLLEGE_ADMIN"
         ? [
-            { label: "Academic setup", href: "/university/setup/structure", description: "Departments, programmes and academic structure" },
-            { label: "Users & roles", href: "/university/users", description: "Manage college identities and access" },
-            { label: "Staff directory", href: "/university/staff", description: "Faculty and staff records" },
+            { label: "Academic setup", href: "/admin/setup/structure", description: "Departments, programmes and academic structure" },
+            { label: "Users & roles", href: "/admin/users", description: "Manage college identities and access" },
+            { label: "Staff directory", href: "/admin/staff", description: "Faculty and staff records" },
             { label: "Admissions", href: "/admissions/scrutiny", description: "Review applications and documents" },
             { label: "Timetable", href: "/academic/timetable", description: "Plan classes and teaching periods" },
             { label: "Fee structure", href: "/finance/structures", description: "Set up fees and invoices" },
@@ -193,15 +193,15 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       { key: "studentAttendanceToday", label: "Attendance today", icon: "users" as IconName, href: "/academic/attendance" },
       { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text" as IconName, href: "/academic/results" },
       { key: "overdueFees", label: "Overdue fees", icon: "clock" as IconName, href: "/finance/invoices" },
-      { key: "staffOnLeave", label: "Staff on leave", icon: "users" as IconName, href: "/university/institutions" },
+      { key: "staffOnLeave", label: "Staff on leave", icon: "users" as IconName, href: "/admin/institutions" },
       { key: "pendingApprovals", label: "Pending approvals", icon: "file-text" as IconName, href: "/approvals" },
       { key: "substitutesNeededToday", label: "Substitutes needed today", icon: "calendar" as IconName, href: "/academic/timetable" },
     ] : ADMIN_ROLES.has(role.code) ? [
-      { key: "students", label: "Students", icon: "users" as IconName, href: "/tenants/students" },
-      { key: "staff", label: role.code === "COLLEGE_ADMIN" ? "Faculty and staff" : "Staff", icon: "users" as IconName, href: "/university/staff" },
+      { key: "students", label: "Students", icon: "users" as IconName, href: "/admin/students" },
+      { key: "staff", label: role.code === "COLLEGE_ADMIN" ? "Faculty and staff" : "Staff", icon: "users" as IconName, href: "/admin/staff" },
       { key: "pendingAdmissions", label: "Pending admissions", icon: "file-text" as IconName, href: "/admissions/scrutiny" },
       { key: "documentsPending", label: "Documents pending", icon: "file-text" as IconName, href: "/admissions/scrutiny" },
-      { key: "staffAttendanceToday", label: "Staff attendance today", icon: "calendar" as IconName, href: "/university/institutions" },
+      { key: "staffAttendanceToday", label: "Staff attendance today", icon: "calendar" as IconName, href: "/admin/institutions" },
       { key: "studentAttendanceToday", label: "Student attendance today", icon: "users" as IconName, href: "/academic/attendance" },
       { key: "feesCollectedThisMonth", label: "Fees collected this month", icon: "chart" as IconName, href: "/finance/invoices" },
       { key: "feesDueToday", label: "Fees due today", icon: "clock" as IconName, href: "/finance/invoices" },
@@ -237,8 +237,8 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
 
   const liveMetrics: LiveMetric[] = role.code === "UNIVERSITY_ADMIN" && institutionSummary
     ? [
-        { key: "all-colleges", label: "All colleges", value: String(institutionSummary.total), context: "Tenant-wide institution total", icon: "building", href: "/university/institutions", status: "SUCCESS" },
-        { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/university/institutions", status: "SUCCESS" },
+        { key: "all-colleges", label: "All colleges", value: String(institutionSummary.total), context: "Tenant-wide institution total", icon: "building", href: "/admin/institutions", status: "SUCCESS" },
+        { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/admin/institutions", status: "SUCCESS" },
       ]
     : role.code === "UNIVERSITY_ADMIN" ? []
     : metricSpecs.length > 0 ? metricSpecs.flatMap((spec): LiveMetric[] => {
@@ -253,11 +253,11 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         const formatted = formatMetric(spec.key, base.value);
         const institutionId = summary?.institutionId;
         const scopedHref = institutionId && spec.key === "staffAttendanceToday"
-          ? "/university/institutions/" + institutionId + "/staff-attendance/register"
+          ? "/admin/institutions/" + institutionId + "/staff-attendance/register"
           : institutionId && spec.key === "staffOnLeave"
-            ? "/university/institutions/" + institutionId + "/leave-calendar"
+            ? "/admin/institutions/" + institutionId + "/leave-calendar"
             : institutionId && spec.key === "substitutesNeededToday"
-              ? "/university/institutions/" + institutionId + "/staff-attendance/register"
+              ? "/admin/institutions/" + institutionId + "/staff-attendance/register"
               : spec.href;
         return [{ ...spec, ...formatted, href: scopedHref, status: "SUCCESS" }];
       })

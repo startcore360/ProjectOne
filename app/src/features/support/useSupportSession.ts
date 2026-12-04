@@ -64,7 +64,8 @@ export function useSupportSession() {
     const timer = window.setTimeout(() => setExpiredAtMs(expiresAtMs), Math.max(0, expiresAtMs - Date.now()));
     return () => window.clearTimeout(timer);
   }, [expiresAtMs]);
-  const isExpired = expiresAtMs !== null && expiredAtMs === expiresAtMs;
+  // FE-UX-001: an expiry date that cannot be read counts as expired (fail closed).
+  const isExpired = expiresAtMs !== null && (Number.isNaN(expiresAtMs) || expiredAtMs === expiresAtMs);
   return {
     session,
     isSupportSession: !!session && !isExpired,

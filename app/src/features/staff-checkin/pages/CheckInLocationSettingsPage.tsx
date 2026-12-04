@@ -182,6 +182,7 @@ export default function CheckInLocationSettingsPage() {
   }, [lookupAddress]);
 
   const runSearch = async () => {
+    if (searching) return; // FE-PERF-003: one place search at a time
     setSearchNote("");
     if (searchText.trim().length < 3) {
       setPlaces([]);

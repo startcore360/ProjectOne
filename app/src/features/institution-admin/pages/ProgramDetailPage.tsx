@@ -18,7 +18,7 @@ export default function ProgramDetailPage() {
   return (
     <DetailFrame
       title="Program details" description="See the main details of this degree program."
-      backTo="/university/setup/structure"
+      backTo="/admin/setup/structure"
       backLabel="Academic structure"
       load={load}
       fields={[

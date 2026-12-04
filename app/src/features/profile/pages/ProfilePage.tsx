@@ -79,8 +79,11 @@ export default function ProfilePage() {
     setPhotoObjectUrl(url);
   };
 
+  const photoMountedRef = useRef(true);
   useEffect(() => {
+    photoMountedRef.current = true;
     return () => {
+      photoMountedRef.current = false;
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     };
   }, []);
@@ -93,6 +96,7 @@ export default function ProfilePage() {
     setPhotoLoading(true);
     try {
       const { data } = await profileService.getPhoto();
+      if (!photoMountedRef.current) return; // FE-UX-008: page closed before the photo arrived
       setDisplayedPhoto(URL.createObjectURL(data));
     } catch {
       setDisplayedPhoto(null);

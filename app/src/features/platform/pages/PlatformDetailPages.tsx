@@ -176,7 +176,7 @@ export function PlatformUserDetailPage() {
   if (user === undefined) return frame(<SkeletonCard><SkeletonText height="1.25rem" width="40%" /><SkeletonText lines={4} /></SkeletonCard>);
   if (user === null) return frame(<EmptyState title="Person not found" description="They may have been removed. Go back to the list." />);
 
-  const canManage = (access as { can?: (action: string) => boolean }).can?.("PLATFORM_USER_MANAGE") ?? true;
+  const canManage = (access as { can?: (action: string) => boolean }).can?.("PLATFORM_USER_MANAGE") ?? false; // FE-SECURITY-006: fail closed when the checker is missing
   const run = async () => {
     setBusy(true); setNotice(null);
     try {

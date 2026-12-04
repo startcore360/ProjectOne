@@ -201,7 +201,7 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
   it("never folds away the group that holds the page the person is on", () => {
     mockCanTenantAny.mockReturnValue(true);
     localStorage.setItem("edu360-nav-closed-groups-v2", JSON.stringify(["Setup"]));
-    renderLayout(UNIVERSITY_ADMIN, "/university/setup/term-lock");
+    renderLayout(UNIVERSITY_ADMIN, "/admin/setup/term-lock");
     expect(within(sidebar()).getByRole("link", { name: /Term lock/i })).toBeInTheDocument();
   });
 

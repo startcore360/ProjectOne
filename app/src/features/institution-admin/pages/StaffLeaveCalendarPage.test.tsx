@@ -29,9 +29,9 @@ function renderCalendar(institutionType: "SCHOOL" | "COLLEGE", data: unknown[] =
   vi.mocked(staffLeaveCalendarService.list).mockResolvedValue({ data } as never);
   return render(
     <Provider store={store}>
-      <MemoryRouter initialEntries={["/university/institutions/institution-1/leave-calendar"]}>
+      <MemoryRouter initialEntries={["/admin/institutions/institution-1/leave-calendar"]}>
         <Routes>
-          <Route path="/university/institutions/:institutionId/leave-calendar" element={<StaffLeaveCalendarPage />} />
+          <Route path="/admin/institutions/:institutionId/leave-calendar" element={<StaffLeaveCalendarPage />} />
         </Routes>
       </MemoryRouter>
     </Provider>,

@@ -7,8 +7,8 @@ import { usePinnedNav } from "./usePinnedNav";
 import { renderHook, act } from "@testing-library/react";
 
 const PAGES = [
-  { label: "Students", to: "/tenants/students", group: "People" },
-  { label: "Staff", to: "/university/staff", group: "People" },
+  { label: "Students", to: "/admin/students", group: "People" },
+  { label: "Staff", to: "/admin/staff", group: "People" },
   { label: "Fee invoices", to: "/finance/invoices", group: "Money" },
 ];
 
@@ -29,13 +29,13 @@ describe("searchNav", () => {
   });
 
   it("opens an action straight to its dialog where the page supports it", () => {
-    expect(searchNav("add a student", PAGES, TENANT_FEATURES).find((hit) => hit.label === "Add a student")?.to).toBe("/tenants/students?add=1");
+    expect(searchNav("add a student", PAGES, TENANT_FEATURES).find((hit) => hit.label === "Add a student")?.to).toBe("/admin/students?add=1");
   });
 
   it("finds a tab inside a page, such as Subjects, and opens that tab", () => {
-    const pages = [{ label: "Classes & structure", to: "/university/setup/structure", group: "Classes & teaching" }];
+    const pages = [{ label: "Classes & structure", to: "/admin/setup/structure", group: "Classes & teaching" }];
     const hit = searchNav("subject", pages, TENANT_FEATURES)[0];
-    expect(hit).toMatchObject({ label: "Subjects", to: "/university/setup/structure?tab=subjects", where: "Classes & structure" });
+    expect(hit).toMatchObject({ label: "Subjects", to: "/admin/setup/structure?tab=subjects", where: "Classes & structure" });
   });
 
   it("returns nothing for an empty or unmatched search", () => {
@@ -67,7 +67,7 @@ describe("NavSearch", () => {
     const options = within(screen.getByRole("listbox")).getAllByRole("option");
     expect(options[0]).toHaveTextContent("Add a student");
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(screen.getByTestId("where")).toHaveTextContent("/tenants/students?add=1");
+    expect(screen.getByTestId("where")).toHaveTextContent("/admin/students?add=1");
     expect(screen.queryByRole("listbox")).toBeNull();
   });
 
@@ -94,11 +94,11 @@ describe("usePinnedNav", () => {
   it("starts with nothing pinned, pins and unpins, and remembers per user", () => {
     const first = renderHook(() => usePinnedNav("u1"));
     expect(first.result.current.pinned).toEqual([]);
-    act(() => first.result.current.toggle("/tenants/students"));
-    expect(first.result.current.isPinned("/tenants/students")).toBe(true);
-    expect(renderHook(() => usePinnedNav("u1")).result.current.pinned).toEqual(["/tenants/students"]);
+    act(() => first.result.current.toggle("/admin/students"));
+    expect(first.result.current.isPinned("/admin/students")).toBe(true);
+    expect(renderHook(() => usePinnedNav("u1")).result.current.pinned).toEqual(["/admin/students"]);
     expect(renderHook(() => usePinnedNav("u2")).result.current.pinned).toEqual([]);
-    act(() => first.result.current.toggle("/tenants/students"));
+    act(() => first.result.current.toggle("/admin/students"));
     expect(first.result.current.pinned).toEqual([]);
   });
 

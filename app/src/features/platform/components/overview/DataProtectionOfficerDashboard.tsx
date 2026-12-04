@@ -33,11 +33,14 @@ export function DataProtectionOfficerDashboard() {
     setLoading(true);
     setError(null);
     try {
+      // FE-PLATFORM-007: a queue that failed to load must not look like an empty queue.
+      const failed: string[] = [];
       const [exportRes, deletionRes, retentionRes] = await Promise.all([
-        platformDataProtectionService.listExports().catch(() => ({ data: [] })),
-        platformDataProtectionService.listDeletions().catch(() => ({ data: [] })),
-        platformDataProtectionService.listRetentionChanges().catch(() => ({ data: [] })),
+        platformDataProtectionService.listExports().catch(() => { failed.push("export requests"); return { data: [] }; }),
+        platformDataProtectionService.listDeletions().catch(() => { failed.push("deletion requests"); return { data: [] }; }),
+        platformDataProtectionService.listRetentionChanges().catch(() => { failed.push("retention changes"); return { data: [] }; }),
       ]);
+      if (failed.length > 0) setError(`Could not load: ${failed.join(", ")}. The counts below are incomplete. Use Refresh to try again.`);
       setExports(Array.isArray(exportRes?.data) ? exportRes.data : []);
       setDeletions(Array.isArray(deletionRes?.data) ? deletionRes.data : []);
       setRetentionChanges(Array.isArray(retentionRes?.data) ? retentionRes.data : []);

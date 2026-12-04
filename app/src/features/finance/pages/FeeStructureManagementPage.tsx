@@ -337,7 +337,7 @@ export default function FeeStructureManagementPage() {
       {!loading && !institutions.length && <Notice tone="info">No institutions are available for fee setup. Check your institution assignment or contact your administrator.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
-      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <a href="/tenants/users" className="underline font-semibold">Open Users</a>, add a Principal or Management approver, then return here and submit.</Notice>}
+      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <a href="/admin/users" className="underline font-semibold">Open Users</a>, add a Principal or Management approver, then return here and submit.</Notice>}
 
       <Tabs ariaLabel="Fee sections" activeId={tab} onChange={setTab} items={[
         { id: "structures", label: "Fee structures", count: structures.length },

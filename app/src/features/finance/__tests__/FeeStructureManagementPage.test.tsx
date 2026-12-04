@@ -87,7 +87,7 @@ describe("FeeStructureManagementPage", () => {
     render(<FeeStructureManagementPage />);
     await user.click(await screen.findByRole("button", { name: "Submit" }));
     expect(await screen.findByText(/Fees need a second person to approve/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Users" })).toHaveAttribute("href", "/tenants/users");
+    expect(screen.getByRole("link", { name: "Open Users" })).toHaveAttribute("href", "/admin/users");
     expect(mocks.post).not.toHaveBeenCalledWith(expect.stringContaining("/submit"), undefined);
   });
 

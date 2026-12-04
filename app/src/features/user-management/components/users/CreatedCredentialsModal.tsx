@@ -31,9 +31,11 @@ export function CreatedCredentialsModal({
 
   const copyToClipboard = () => {
     if (user.temporaryPassword) {
-      void navigator.clipboard.writeText(user.temporaryPassword);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      // FE-UX-038: say "copied" only once the browser has really copied it.
+      void Promise.resolve(navigator.clipboard.writeText(user.temporaryPassword)).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }).catch(() => setCopied(false));
     }
   };
 

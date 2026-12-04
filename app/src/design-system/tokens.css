@@ -71,9 +71,7 @@
   --color-border-divider: var(--p-neutral-200);
   --color-border-control: var(--p-neutral-500);
   --color-border-disabled: var(--p-neutral-200);
-  --color-border: var(--p-neutral-200);
   --color-bg-muted: var(--p-neutral-100);
-  --color-text-secondary: var(--color-text-muted);
   --color-action-primary: var(--p-green-700);
   --color-action-primary-hover: var(--p-green-800);
   --color-action-accent: var(--p-gold-200);
@@ -222,7 +220,7 @@
   --sidebar-width: 232px;
   --sidebar-rail: 72px;
   --topbar-height: 64px;
-  --content-max: 1440px;
+  --content-max: 1440px; /* FE-UX-009: design guide says 1280px. Kept at 1440 until the product owner decides. */
   --reading-max: 72ch;
   --elevation-0: none;
   --elevation-card: 0 4px 14px rgba(36, 65, 54, 0.05);

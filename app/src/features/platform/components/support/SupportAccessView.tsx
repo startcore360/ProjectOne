@@ -83,6 +83,7 @@ export function SupportAccessView() {
       setError("The tenant tab was blocked by the browser. Allow pop-ups and try again.");
       return;
     }
+    opened.opener = null; // FE-SECURITY-008: the tenant tab must not be able to reach back into this window
     try {
       const res = await platformOpsService.assumeSupportSession(ticketId);
       const tenantOrigin = tenantOriginOnCurrentDomain(res.tenantLoginAddress);

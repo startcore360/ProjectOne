@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Button from "./Button";
 import Modal from "./Modal";
 import TextAreaField from "./TextAreaField";
@@ -30,6 +30,9 @@ export function useReasonDialog() {
   const [request, setRequest] = useState<ReasonRequest | null>(null);
   const [text, setText] = useState("");
   const resolver = useRef<((value: string | null) => void) | null>(null);
+
+  // FE-UX-039: if the page goes away while the box is open, answer "cancelled" so callers are not left waiting.
+  useEffect(() => () => { resolver.current?.(null); resolver.current = null; }, []);
 
   const ask = useCallback((next: ReasonRequest) => new Promise<string | null>((resolve) => {
     resolver.current = resolve;

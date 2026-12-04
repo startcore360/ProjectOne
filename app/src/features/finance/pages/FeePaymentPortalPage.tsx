@@ -51,16 +51,22 @@ export default function FeePaymentPortalPage() {
     return () => { active = false; };
   }, [tenantId]);
 
+  const latestAccountRef = useRef(accountId);
+  useEffect(() => { latestAccountRef.current = accountId; }, [accountId]);
+
   const loadInvoices = useCallback(async () => {
     if (!tenantId || !accountId.trim()) return;
+    const requestedAccount = accountId;
     setInvoicesLoading(true);
     try {
       const response = await api.get<Invoice[]>(`/tenants/${tenantId}/student-fee-accounts/${accountId.trim()}/invoices`);
+      if (latestAccountRef.current !== requestedAccount) return; // FE-UX-007: account changed while loading
       setInvoices(response.data);
       setHasLoadedInvoices(true);
       setSelected((current) => current.filter((id) => response.data.some((invoice) => invoice.invoiceId === id && invoice.outstandingAmount > 0)));
       setError("");
     } catch {
+      if (latestAccountRef.current !== accountId) return;
       setInvoices([]);
       setSelected([]);
       setHasLoadedInvoices(false);

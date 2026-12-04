@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState, type FormEvent } from "react";
+﻿import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
@@ -58,14 +58,23 @@ export default function TenantSupportPage() {
     return () => { active = false; };
   }, [tenantId]);
 
+  // FE-SUPPORT-001/002: a new tenant starts with nothing selected and no old tickets or grants.
+  const tenantRef = useRef(tenantId);
+  useEffect(() => {
+    tenantRef.current = tenantId;
+    setTicketId(""); setInstitutionId(""); setTickets([]); setGrants([]);
+  }, [tenantId]);
+
   const load = useCallback(async () => {
     if (isSupportSession || !tenantId) { setLoading(false); return; }
+    const requestedTenant = tenantId;
     setLoading(true);
     try {
       const [ticketResponse, grantResponse] = await Promise.all([
         api.get<Ticket[]>(`/tenants/${tenantId}/support-tickets`),
         api.get<Grant[]>(`/tenants/${tenantId}/support-access-grants`),
       ]);
+      if (tenantRef.current !== requestedTenant) return;
       setTickets(ticketResponse.data);
       setGrants(grantResponse.data);
       setTicketId((current) => current || ticketResponse.data[0]?.supportTicketId || "");

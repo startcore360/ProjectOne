@@ -367,7 +367,7 @@ export function UserListPage() {
   );
   const types = Array.from(new Set(users.map((u) => u.userType))).sort();
   const statuses = Array.from(new Set(users.map((u) => u.status))).sort();
-  const openUser = (id: string) => navigate(`/tenants/users/${id}?scopeType=${scope.scopeType}${scope.institutionId ? `&institutionId=${scope.institutionId}` : ""}${scope.departmentId ? `&departmentId=${scope.departmentId}` : ""}`);
+  const openUser = (id: string) => navigate(`/admin/users/${id}?scopeType=${scope.scopeType}${scope.institutionId ? `&institutionId=${scope.institutionId}` : ""}${scope.departmentId ? `&departmentId=${scope.departmentId}` : ""}`);
 
   return (
     <div className="app-page">
@@ -379,10 +379,10 @@ export function UserListPage() {
             <MoreActionsMenu
               items={[
                 { label: "Check if I can create a user", onClick: () => setShowCreateCheck(true) },
-                { label: "Add a student", onClick: () => navigate("/tenants/students?add=1") },
-                { label: "Add students from a file", onClick: () => navigate("/tenants/students?import=1") },
+                { label: "Add a student", onClick: () => navigate("/admin/students?add=1") },
+                { label: "Add students from a file", onClick: () => navigate("/admin/students?import=1") },
                 { label: "Bulk import user accounts", onClick: () => setShowBulkModal(true) },
-                { label: "Add staff", onClick: () => navigate("/university/staff?add=1") },
+                { label: "Add staff", onClick: () => navigate("/admin/staff?add=1") },
               ]}
             />
             <Button variant="primary" onClick={() => setShowCreateModal(true)}>
@@ -476,7 +476,7 @@ export function UserListPage() {
                     <Link
                       onClick={(e) => e.stopPropagation()}
                       className="eds-link-button"
-                      to={`/tenants/users/${u.userAccountId}?scopeType=${scope.scopeType}${
+                      to={`/admin/users/${u.userAccountId}?scopeType=${scope.scopeType}${
                         scope.institutionId ? `&institutionId=${scope.institutionId}` : ""
                       }${scope.departmentId ? `&departmentId=${scope.departmentId}` : ""}`}
                     >
@@ -760,7 +760,7 @@ export function UserDetailPage() {
         title="User detail"
         description="View, edit and manage one user’s account. Some changes depend on your role and the institution you manage."
         actions={
-          <Button variant="secondary" onClick={() => navigate("/university/users")}>
+          <Button variant="secondary" onClick={() => navigate("/admin/users")}>
             Back to users
           </Button>
         }

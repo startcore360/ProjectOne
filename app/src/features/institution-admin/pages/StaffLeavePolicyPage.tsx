@@ -153,6 +153,9 @@ export default function StaffLeavePolicyPage() {
   const [success, setSuccess] = useState("");
   const [leaveYear, setLeaveYear] = useState(new Date().getFullYear() - 1);
   const [preview, setPreview] = useState<CarryForwardPreview | null>(null);
+  // FE-LEAVE-001: remember which institution and year the preview was for; it only counts while they still match.
+  const [previewKey, setPreviewKey] = useState("");
+  const previewCurrent = previewKey === `${institutionId}|${leaveYear}`;
   const [previewLoading, setPreviewLoading] = useState(false);
   const [applyLoading, setApplyLoading] = useState(false);
 
@@ -250,6 +253,7 @@ export default function StaffLeavePolicyPage() {
     try {
       const result = await staffLeavePolicyService.previewCarryForward(tenantId, institutionId, leaveYear);
       setPreview(result.data);
+      setPreviewKey(`${institutionId}|${leaveYear}`);
     } catch (cause) {
       const status = (cause as { response?: { status?: number } })?.response?.status;
       setDenied(status === 403);
@@ -260,7 +264,7 @@ export default function StaffLeavePolicyPage() {
   }
 
   async function applyPreview() {
-    if (!preview) return;
+    if (!preview || !previewCurrent) { setError("The institution or leave year changed after the preview. Preview again before applying."); return; }
     setApplyLoading(true); setError(""); setSuccess("");
     try {
       const result = await staffLeavePolicyService.applyCarryForward(tenantId, institutionId, leaveYear);
@@ -417,7 +421,7 @@ export default function StaffLeavePolicyPage() {
               {previewLoading ? "Calculating…" : "Preview carry-forward"}
             </Button>
           </div>
-          {preview && (
+          {preview && previewCurrent && (
             <div className="app-stack">
               <Notice tone="info" inline>{preview.message}</Notice>
               <div className="kpi-grid">

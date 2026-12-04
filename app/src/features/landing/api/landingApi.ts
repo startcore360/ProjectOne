@@ -283,9 +283,10 @@ export function toEmbeddableVideoUrl(raw: string): string {
       return `https://player.vimeo.com/video/${url.pathname.split("/")[1]}?autoplay=1`;
     }
   } catch {
-    /* not a valid address: fall through and use as given */
+    /* not a valid address: handled below */
   }
-  return raw;
+  // FE-SECURITY-004: only web addresses may be embedded; javascript:, data: and the like are refused.
+  return /^https?:\/\//i.test(raw.trim()) ? raw : "about:blank";
 }
 
 /** A cover picture for a YouTube link (YouTube publishes one for every video); null for any other link. */

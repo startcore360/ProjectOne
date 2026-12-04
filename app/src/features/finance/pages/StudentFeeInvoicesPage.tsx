@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
-import { Button, PageHeader, SelectField, TextField } from "../../../design-system/components";
+import { Badge, Button, DataTable, Notice, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import StaffInvoiceList from "../components/StaffInvoiceList";
 
@@ -107,31 +107,30 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
           </div>
         </div>
       </form>
-      {accountsLoading && <p role="status" className="text-sm text-slate-500">Loading your fee accounts…</p>}
-      {accountsError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{accountsError}</div>}
-      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-4 py-3"><h2 className="font-semibold text-slate-900">Installment schedule</h2></div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Installment</th><th className="px-4 py-3">Due date</th><th className="px-4 py-3">Base</th><th className="px-4 py-3">Concession / scholarship</th><th className="px-4 py-3">Late fee</th><th className="px-4 py-3">Paid</th><th className="px-4 py-3">Outstanding</th><th className="px-4 py-3">Status</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {busy && <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Loading invoices…</td></tr>}
-              {!busy && invoices.map((invoice) => <tr key={invoice.invoiceId}>
-                <td className="px-4 py-3">#{invoice.installmentNumber}</td>
-                <td className="px-4 py-3">{invoice.dueDate}</td>
-                <td className="px-4 py-3 tabular-nums">{money(invoice.baseAmount)}</td>
-                <td className="px-4 py-3 tabular-nums">{money(Number(invoice.concessionAmount) + Number(invoice.scholarshipAmount))}</td>
-                <td className="px-4 py-3 tabular-nums">{money(invoice.lateFeeAmount)}</td>
-                <td className="px-4 py-3 tabular-nums">{money(invoice.paidAmount)}</td>
-                <td className="px-4 py-3 font-semibold tabular-nums">{money(invoice.outstandingAmount)}</td>
-                <td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{invoice.status}</span></td>
-              </tr>)}
-              {!busy && !error && invoices.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">{hasLoadedInvoices ? "No invoices were found for this student." : "Choose a student to see their invoices."}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      {accountsLoading && <Notice tone="info">Loading your fee accounts…</Notice>}
+      {accountsError && <Notice tone="danger">{accountsError}</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      <Panel title="Installment schedule">
+        <DataTable
+          headers={["Installment", "Due date", "Base", "Concession / scholarship", "Late fee", "Paid", "Outstanding", "Status"]}
+          ariaLabel="Installment schedule"
+          loading={busy}
+          loadingLabel="Loading invoices"
+          empty={!busy && !error && invoices.length === 0}
+          emptyMessage={hasLoadedInvoices ? "No invoices were found for this student." : "Choose a student to see their invoices."}
+        >
+          {invoices.map((invoice) => <tr key={invoice.invoiceId}>
+            <td>#{invoice.installmentNumber}</td>
+            <td>{invoice.dueDate}</td>
+            <td>{money(invoice.baseAmount)}</td>
+            <td>{money(Number(invoice.concessionAmount) + Number(invoice.scholarshipAmount))}</td>
+            <td>{money(invoice.lateFeeAmount)}</td>
+            <td>{money(invoice.paidAmount)}</td>
+            <td><strong>{money(invoice.outstandingAmount)}</strong></td>
+            <td><Badge tone={invoice.status === "PAID" ? "success" : invoice.status === "OVERDUE" ? "danger" : "neutral"}>{invoice.status}</Badge></td>
+          </tr>)}
+        </DataTable>
+      </Panel>
     </main>
   );
 }

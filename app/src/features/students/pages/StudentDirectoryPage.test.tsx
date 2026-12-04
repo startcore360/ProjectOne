@@ -34,9 +34,9 @@ describe("StudentDirectoryPage", () => {
   });
 
   it("renders the directory and navigates from a student row", async () => {
-    render(<Provider store={store}><MemoryRouter initialEntries={["/tenants/students"]}><Routes>
-      <Route path="/tenants/students" element={<StudentDirectoryPage />} />
-      <Route path="/tenants/students/:id" element={<div>Student detail route</div>} />
+    render(<Provider store={store}><MemoryRouter initialEntries={["/admin/students"]}><Routes>
+      <Route path="/admin/students" element={<StudentDirectoryPage />} />
+      <Route path="/admin/students/:id" element={<div>Student detail route</div>} />
     </Routes></MemoryRouter></Provider>);
     expect(await screen.findByText("Asha Rao")).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: /open asha rao/i }));
@@ -52,8 +52,8 @@ describe("StudentDirectoryPage", () => {
   });
 
   it("edits and saves a student profile through the profile API", async () => {
-    render(<Provider store={store}><MemoryRouter initialEntries={["/tenants/students/student-1"]}><Routes>
-      <Route path="/tenants/students/:studentId" element={<StudentDetailPage />} />
+    render(<Provider store={store}><MemoryRouter initialEntries={["/admin/students/student-1"]}><Routes>
+      <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
     </Routes></MemoryRouter></Provider>);
     expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
@@ -64,8 +64,8 @@ describe("StudentDirectoryPage", () => {
 
   it("opens student details, adds a guardian, saves preferences and refreshes the guardian list", async () => {
     const user = userEvent.setup();
-    render(<Provider store={store}><MemoryRouter initialEntries={["/tenants/students/student-1"]}><Routes>
-      <Route path="/tenants/students/:studentId" element={<StudentDetailPage />} />
+    render(<Provider store={store}><MemoryRouter initialEntries={["/admin/students/student-1"]}><Routes>
+      <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
     </Routes></MemoryRouter></Provider>);
     await screen.findByRole("heading", { name: "Asha Rao" });
     await user.click(screen.getByRole("tab", { name: /Guardians/ }));
@@ -95,8 +95,8 @@ describe("StudentDetailPage notes access", () => {
     vi.mocked(studentApi.guardians).mockResolvedValue({ data: [] } as never);
     vi.mocked(studentApi.guardianPreferencesList).mockResolvedValue({ data: [] } as never);
     vi.mocked(studentApi.holds).mockResolvedValue({ data: [] } as never);
-    render(<Provider store={store}><MemoryRouter initialEntries={["/tenants/students/student-1"]}><Routes>
-      <Route path="/tenants/students/:studentId" element={<StudentDetailPage />} />
+    render(<Provider store={store}><MemoryRouter initialEntries={["/admin/students/student-1"]}><Routes>
+      <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
     </Routes></MemoryRouter></Provider>);
     await screen.findByRole("heading", { name: "Asha Rao" });
     expect(screen.queryByText("Immutable notes")).toBeNull();
@@ -115,8 +115,8 @@ describe("StudentDetailPage attendance and results", () => {
     vi.mocked(studentApi.attendance).mockResolvedValue({ data: { summary: { held: 10, present: 8, absent: 2, on_leave: 0 }, entries: [] } } as never);
     vi.mocked(studentApi.results).mockResolvedValue({ data: { results: [], reportCards: [] } } as never);
     const viewer = configureStore({ reducer: { auth: (state = { user: { tenantId: "tenant-1" } }) => state, tenantPermissions: (state = { current: { allowedActions: ["ATTENDANCE_VIEW", "RESULT_VIEW"] }, loading: false }) => state } });
-    render(<Provider store={viewer}><MemoryRouter initialEntries={["/tenants/students/student-1"]}><Routes>
-      <Route path="/tenants/students/:studentId" element={<StudentDetailPage />} />
+    render(<Provider store={viewer}><MemoryRouter initialEntries={["/admin/students/student-1"]}><Routes>
+      <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
     </Routes></MemoryRouter></Provider>);
     await screen.findByRole("heading", { name: "Asha Rao" });
     expect(screen.getByRole("tab", { name: "Results" })).toBeTruthy();

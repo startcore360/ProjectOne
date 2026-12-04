@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
@@ -21,7 +21,9 @@ export default function ApplicationScrutinyPage(){
    return()=>{active=false;};
  },[tenantId]);
 
- const load=async()=>{if(!tenantId||!institutionId)return;try{const r=await api.get(`/tenants/${tenantId}/admissions/scrutiny`,{params:{institutionId}});setRows(r.data);}catch(e){setError(getApiErrorMessage(e));}};
+ const institutionRef=useRef(institutionId);
+ useEffect(()=>{institutionRef.current=institutionId;setRows([]);},[institutionId]);
+ const load=async()=>{if(!tenantId||!institutionId)return;const requested=institutionId;try{const r=await api.get(`/tenants/${tenantId}/admissions/scrutiny`,{params:{institutionId}});if(institutionRef.current!==requested)return;setRows(r.data);}catch(e){if(institutionRef.current!==requested)return;setError(getApiErrorMessage(e));}};
  const decide=async(id:string,decision:string)=>{setBusy(id);setError("");try{await api.post(`/tenants/${tenantId}/admissions/applications/${id}/scrutiny`,{decision,defectNotes:notes[id]??""});await load();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy("");}};
  const documents=(raw:Applicant["documents_json"]):AdmissionDocument[]=>{try{const value=typeof raw==="string"?JSON.parse(raw):raw;return Array.isArray(value)?value:[];}catch{return [];}};
  const download=async(fileId:string,documentType:string)=>{setBusy(fileId);setError("");try{const response=await api.get(`/tenants/${tenantId}/files/${fileId}/download`,{responseType:"blob"});const url=window.URL.createObjectURL(response.data);const link=document.createElement("a");link.href=url;link.download=`${documentType}-${fileId}`;document.body.appendChild(link);link.click();link.remove();window.URL.revokeObjectURL(url);}catch(e){setError(getApiErrorMessage(e));}finally{setBusy("");}};

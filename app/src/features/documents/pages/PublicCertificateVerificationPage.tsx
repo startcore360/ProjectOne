@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Button from "../../../design-system/components/Button";
 import PageHeader from "../../../design-system/components/PageHeader";
@@ -11,18 +11,19 @@ export default function PublicCertificateVerificationPage(){
  const [code,setCode]=useState(params.get("code")??"");
  const [result,setResult]=useState<CertificateVerification|null>(null);
  const [error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const requestRef=useRef(0);
  async function verify(value=code){
-  if(!value.trim())return;setBusy(true);setError("");setResult(null);
-  try{setResult(await documentsApi.verifyCertificate(value.trim()));}
-  catch(e){setError((e as {response?:{data?:{message?:string}}})?.response?.data?.message??"Certificate could not be verified. Check the code or contact the issuing institution.");}
-  finally{setBusy(false);}
+  if(!value.trim())return;const id=++requestRef.current;setBusy(true);setError("");setResult(null);
+  try{const r=await documentsApi.verifyCertificate(value.trim());if(id===requestRef.current)setResult(r);}
+  catch(e){if(id!==requestRef.current)return;setError((e as {response?:{data?:{message?:string}}})?.response?.data?.message??"Certificate could not be verified. Check the code or contact the issuing institution.");}
+  finally{if(id===requestRef.current)setBusy(false);}
  }
  useEffect(()=>{
   const initial=params.get("code");if(!initial)return;
-  setCode(initial);setBusy(true);setError("");
-  documentsApi.verifyCertificate(initial).then(setResult)
-   .catch(e=>setError((e as {response?:{data?:{message?:string}}})?.response?.data?.message??"Certificate could not be verified."))
-   .finally(()=>setBusy(false));
+  setCode(initial);setBusy(true);setError("");setResult(null);const id=++requestRef.current;
+  documentsApi.verifyCertificate(initial).then(r=>{if(id===requestRef.current)setResult(r);})
+   .catch(e=>{if(id===requestRef.current)setError((e as {response?:{data?:{message?:string}}})?.response?.data?.message??"Certificate could not be verified.");})
+   .finally(()=>{if(id===requestRef.current)setBusy(false);});
  },[params]);
  return <main className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
   <PageHeader title="Public certificate verification" description="Check whether an EDU 360 certificate is genuine. Enter the verification code shown on the certificate. You do not need to sign in."/>

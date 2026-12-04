@@ -160,7 +160,7 @@ export function AddStudentModal({
               <EmptyState
                 title="No class or section yet"
                 description="A student needs a class and section. Create them first, then come back."
-                action={<Link to="/university/setup/structure?tab=sections"><Button type="button">Create classes and sections</Button></Link>}
+                action={<Link to="/admin/setup/structure?tab=sections"><Button type="button">Create classes and sections</Button></Link>}
               />
             </div>
           ) : (

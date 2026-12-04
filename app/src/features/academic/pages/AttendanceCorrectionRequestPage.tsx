@@ -31,7 +31,7 @@ export default function AttendanceCorrectionRequestPage() {
   const [institutionId, setInstitutionId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [groupId, setGroupId] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   const [rows, setRows] = useState<RegisterRow[]>([]);
   const [entryKey, setEntryKey] = useState("");
   const [newStatus, setNewStatus] = useState("PRESENT");

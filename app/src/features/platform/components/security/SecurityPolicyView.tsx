@@ -64,8 +64,9 @@ export function SecurityPolicyView() {
       const pol = await platformOpsService.getSecurityPolicy();
       setPolicy(pol);
       setMinPasswordLength(pol.minPasswordLength);
-      setRequireSpecialChar(pol.requireSpecialChar);
-      setRequireDigit(pol.requireDigit);
+      // FE-SECURITY-007: these two are shown as "always on", so the form must hold true, never a different stored value.
+      setRequireSpecialChar(true);
+      setRequireDigit(true);
       setMaxFailedLogins(pol.maxFailedLogins);
       setLockoutMinutes(pol.lockoutMinutes);
       setIdleSessionTimeoutMinutes(pol.idleSessionTimeoutMinutes);

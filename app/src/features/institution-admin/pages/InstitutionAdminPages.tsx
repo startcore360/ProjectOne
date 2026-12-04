@@ -199,7 +199,7 @@ export function InstitutionsPage() {
         actions={
           canManageInstitutions ? (
             <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
-              <Link className="app-link" to="/university/setup/hierarchy">View hierarchy</Link>
+              <Link className="app-link" to="/admin/setup/hierarchy">View hierarchy</Link>
               {canSetVcApprover && (
                 <Button
                   variant="secondary"
@@ -215,7 +215,7 @@ export function InstitutionsPage() {
             </div>
           ) : (
             <>
-              <Link className="app-link" to="/university/setup/hierarchy">View hierarchy</Link>
+              <Link className="app-link" to="/admin/setup/hierarchy">View hierarchy</Link>
               <Badge tone="neutral">Scope: Read-only View</Badge>
             </>
           )
@@ -321,7 +321,7 @@ export function InstitutionsPage() {
                       <code>{institution.institutionCode}</code>
                     </td>
                     <td>
-                      <strong><Link to={`/university/institutions/${institution.institutionId}`}>{institution.institutionName}</Link></strong>
+                      <strong><Link to={`/admin/institutions/${institution.institutionId}`}>{institution.institutionName}</Link></strong>
                       {institution.externalUniversityMode && (
                         <span
                           style={{

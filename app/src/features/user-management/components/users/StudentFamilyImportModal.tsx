@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Badge, Button, DataTable, Modal, Notice, SelectField, SkeletonText, TextAreaField } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { institutionService, type InstitutionItem } from "../../../institution-admin/api/institutionService";
@@ -20,6 +20,8 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
   const [templateLoading, setTemplateLoading] = useState(false);
   const [validating, setValidating] = useState(false);
   const [starting, setStarting] = useState(false);
+  const pollerRef = useRef<number | null>(null);
+  useEffect(() => () => { if (pollerRef.current !== null) window.clearInterval(pollerRef.current); }, []); // FE-UX-003: stop polling if the window goes away
   const [error, setError] = useState("");
   const [job, setJob] = useState<ImportJobResponse | null>(null);
   const [rowErrors, setRowErrors] = useState<ImportRowErrorResponse[]>([]);
@@ -81,16 +83,21 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
   const startImport = async () => {
     if (!job) return;
     setStarting(true); setError("");
+    let polling = false; // FE-UX-003: never start a poll while the last one is still running
     const poller = window.setInterval(() => {
+      if (polling) return;
+      polling = true;
       void userManagementService.getImportJob(tenantId, job.importJobId)
         .then(({ data }) => setJob(data))
-        .catch(() => { /* The import request remains authoritative; final failure is shown below. */ });
+        .catch(() => { /* The import request remains authoritative; final failure is shown below. */ })
+        .finally(() => { polling = false; });
     }, 1200);
+    pollerRef.current = poller;
     try {
       const { data } = await userManagementService.startImport(tenantId, job.importJobId, "GOOD_ROWS_ONLY");
       setJob(data); onImportComplete();
     } catch (cause) { setError(getApiErrorMessage(cause)); }
-    finally { window.clearInterval(poller); setStarting(false); }
+    finally { window.clearInterval(poller); pollerRef.current = null; setStarting(false); }
   };
 
   const close = () => {

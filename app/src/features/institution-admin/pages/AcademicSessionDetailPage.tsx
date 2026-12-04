@@ -41,7 +41,7 @@ export default function AcademicSessionDetailPage() {
         key={revision}
         actions={<Button onClick={() => void makeCurrent()} busy={saving} disabled={!tenantId || !institutionId || !academicSessionId}>Make current academic session</Button>}
         title="Academic session details" description="See the name, dates and status of this academic session."
-        backTo="/university/setup/calendar-events"
+        backTo="/admin/setup/calendar-events"
         backLabel="Academic calendar"
         load={load}
         fields={[

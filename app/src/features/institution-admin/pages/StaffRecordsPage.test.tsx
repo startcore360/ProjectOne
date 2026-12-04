@@ -55,7 +55,7 @@ function renderWithActions(allowedActions: string[] = ["STAFF_RECORD_VIEW"]) {
     activeRoleName: "HR Manager",
     allowedActions,
   }));
-  return render(<MemoryRouter initialEntries={["/university/staff"]}><Provider store={store}><StaffRecordsPage /></Provider></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={["/admin/staff"]}><Provider store={store}><StaffRecordsPage /></Provider></MemoryRouter>);
 }
 
 describe("StaffRecordsPage", () => {
@@ -115,7 +115,7 @@ describe("StaffRecordsPage", () => {
       tenantId: "tenant-1", userAccountId: "u-1", activeRoleCode: "HR_MANAGER",
       activeRoleName: "HR Manager", allowedActions: ["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"],
     }));
-    rerender(<MemoryRouter initialEntries={["/university/staff"]}><Provider store={store}><StaffRecordsPage /></Provider></MemoryRouter>);
+    rerender(<MemoryRouter initialEntries={["/admin/staff"]}><Provider store={store}><StaffRecordsPage /></Provider></MemoryRouter>);
     expect(screen.getAllByRole("button", { name: "Add staff member" }).length).toBeGreaterThan(0);
   });
   it("paginates a long staff directory and reports the visible page", async () => {

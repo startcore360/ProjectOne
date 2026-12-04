@@ -14,10 +14,10 @@ import LeavePolicyEntryPage from "./LeavePolicyEntryPage";
 
 function renderEntry() {
   return render(
-    <MemoryRouter initialEntries={["/university/setup/leave-policy"]}>
+    <MemoryRouter initialEntries={["/admin/setup/leave-policy"]}>
       <Routes>
-        <Route path="/university/setup/leave-policy" element={<LeavePolicyEntryPage />} />
-        <Route path="/university/institutions/:id/leave-policy" element={<p>Policy page opened</p>} />
+        <Route path="/admin/setup/leave-policy" element={<LeavePolicyEntryPage />} />
+        <Route path="/admin/institutions/:id/leave-policy" element={<p>Policy page opened</p>} />
       </Routes>
     </MemoryRouter>,
   );

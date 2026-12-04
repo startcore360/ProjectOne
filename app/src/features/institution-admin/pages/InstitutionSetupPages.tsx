@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import api from "../../../services/axios";
@@ -29,6 +29,7 @@ import {
   Toast,
   toast,
   DataTable,
+  useReasonDialog,
 } from "../../../design-system/components";
 import { JsonDocumentBuilder, type DocumentValue } from "../../../design-system/components/JsonDocumentBuilder";
 import { ErrorState } from "../../../components/feedback/ErrorState";
@@ -311,7 +312,7 @@ export function InstitutionHierarchyPage() {
         description={standalone
           ? "Your institution's details. Open it to set the Principal's leave approver and other settings."
           : "See how your organisation is arranged: the main university group, its colleges and schools, and the academic departments inside each college."}
-        actions={standalone ? undefined : <Link className="app-link" to="/university/institutions">Institution register</Link>}
+        actions={standalone ? undefined : <Link className="app-link" to="/admin/institutions">Institution register</Link>}
       />
       {!tenantId ? <NoTenantNotice /> : (
         <>
@@ -338,7 +339,7 @@ export function InstitutionHierarchyPage() {
                             <span>{sentence(institution.institutionType)} · {institution.institutionCode} · {sentence(institution.status)}</span>
                           </div>
                           <div className="app-hierarchy-actions">
-                            <Link to={`/university/institutions/${institution.institutionId}`}>View details</Link>
+                            <Link to={`/admin/institutions/${institution.institutionId}`}>View details</Link>
                             <Button size="sm" variant="secondary" onClick={() => beginEdit({ institution, departments })}>Edit profile</Button>
                           </div>
                         </div>
@@ -352,7 +353,7 @@ export function InstitutionHierarchyPage() {
                                   <span><strong>{department.departmentName}</strong> <code>{department.departmentCode}</code></span>
                                   <span>{department.hodStaffAssignmentId ? "HOD assigned" : "HOD not assigned"}</span>
                                   <span>{department.facultyCount ?? 0} faculty · {department.studentCount ?? 0} students</span>
-                                  <Link to={`/university/setup/structure/${institution.institutionId}/departments/${department.departmentId}`}>Open department</Link>
+                                  <Link to={`/admin/setup/structure/${institution.institutionId}/departments/${department.departmentId}`}>Open department</Link>
                                   <Button size="sm" variant="secondary" onClick={() => void beginHodAssignment(institution.institutionId, department)}>
                                     Assign HOD
                                   </Button>
@@ -935,14 +936,14 @@ export function CalendarEventsPage() {
             {sessions !== null && sessions.length > 0 && !isSupportSession && (
               <div className="app-inline-actions app-form">
                 <span>Academic year is ready.</span>
-                <Link to="/university/setup/structure?tab=classes"><Button type="button">Next: add classes and sections</Button></Link>
+                <Link to="/admin/setup/structure?tab=classes"><Button type="button">Next: add classes and sections</Button></Link>
               </div>
             )}
             {sessions !== null && sessions.length > 0 && (
               <DataTable headers={["Academic year", "Year", "Starts", "Ends", "Status"]}>
                 {sessions.map((s) => (
                   <tr key={s.academicSessionId}>
-                    <td><strong>{s.institutionId ? <Link to={`/university/setup/structure/${s.institutionId}/academic-sessions/${s.academicSessionId}`}>{s.sessionLabel}</Link> : s.sessionLabel}</strong></td>
+                    <td><strong>{s.institutionId ? <Link to={`/admin/setup/structure/${s.institutionId}/academic-sessions/${s.academicSessionId}`}>{s.sessionLabel}</Link> : s.sessionLabel}</strong></td>
                     <td>{s.academicYear}</td>
                     <td>{formatDay(s.startDate)}</td>
                     <td>{formatDay(s.endDate)}</td>
@@ -1594,6 +1595,9 @@ export function AcademicStructurePage() {
   const [offerSessionId, setOfferSessionId] = useState("");
   const [offerSaving, setOfferSaving] = useState(false);
   const [offerNotice, setOfferNotice] = useState("");
+  // FE-STATE-018: remember which institution is on screen and which request is newest.
+  const structureRequestRef = useRef(0);
+  const loadedInstitutionRef = useRef("");
 
   useEffect(() => {
     if (!tenantId) return;
@@ -1622,6 +1626,14 @@ export function AcademicStructurePage() {
     }
     const target = availableInstitutions.find((institution) => institution.institutionId === id);
     const schoolContext = target?.institutionType === "SCHOOL" || roleCode === "SCHOOL_ADMIN";
+    const requestId = ++structureRequestRef.current;
+    if (loadedInstitutionRef.current !== id) {
+      // A different institution: forget everything that belonged to the previous one.
+      loadedInstitutionRef.current = id;
+      setSelectedProgramId(""); setProgramYears([]); setSelectedProgramYearId(""); setSemesters([]);
+      setCurriculumVersions([]); setSubjects([]); setOfferings([]); setOfferSubjectId(""); setOfferClassId("");
+      setDepartments([]); setPrograms([]); setSchoolClasses([]); setSchoolSections([]); setSchoolSessions([]);
+    }
     setLoading(true);
     setError(null);
     try {
@@ -1633,6 +1645,7 @@ export function AcademicStructurePage() {
           institutionService.listSubjects(tenantId, id).catch(() => [] as SubjectItem[]),
           institutionService.listCourseOfferings(tenantId, id).catch(() => [] as CourseOfferingItem[]),
         ]);
+        if (requestId !== structureRequestRef.current) return;
         setSubjects(subjectList);
         setOfferings(offeringList);
         setOfferSessionId((current) => sessions.some((item) => item.academicSessionId === current)
@@ -1655,6 +1668,7 @@ export function AcademicStructurePage() {
           institutionService.listDepartments(tenantId, id),
           institutionService.listPrograms(tenantId, id),
         ]);
+        if (requestId !== structureRequestRef.current) return;
         setDepartments(deptRes);
         setPrograms(progRes);
         setSchoolClasses([]);
@@ -1662,6 +1676,7 @@ export function AcademicStructurePage() {
         setSchoolSessions([]);
       }
     } catch (err) {
+      if (requestId !== structureRequestRef.current) return;
       setDepartments([]);
       setPrograms([]);
       setSchoolClasses([]);
@@ -1669,7 +1684,7 @@ export function AcademicStructurePage() {
       setSchoolSessions([]);
       setError(getApiErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (requestId === structureRequestRef.current) setLoading(false);
     }
   };
 
@@ -1792,7 +1807,9 @@ export function AcademicStructurePage() {
     setCurriculumBusy(true);
     setCurriculumError("");
     try {
-      setCurriculumVersions(await institutionService.listCurriculumVersions(tenantId, institutionId, selectedProgramId));
+      // FE-ERROR-007: the version is saved; a failed refresh must not read as a failed save.
+      try { setCurriculumVersions(await institutionService.listCurriculumVersions(tenantId, institutionId, selectedProgramId)); }
+      catch { setCurriculumError("Saved, but the list could not be refreshed. Reload the page to see it."); }
     } catch (cause) {
       setCurriculumError(getApiErrorMessage(cause));
       setCurriculumVersions([]);
@@ -1871,10 +1888,12 @@ export function AcademicStructurePage() {
         yearNumber,
         label: programYearDraft.label.trim(),
       });
-      const items = await institutionService.listProgramYears(tenantId, institutionId, selectedProgramId);
-      setProgramYears(items);
-      setSelectedProgramYearId(created.programYearId);
-      setSemesters(await institutionService.listSemesters(tenantId, institutionId, created.programYearId));
+      try {
+        const items = await institutionService.listProgramYears(tenantId, institutionId, selectedProgramId);
+        setProgramYears(items);
+        setSelectedProgramYearId(created.programYearId);
+        setSemesters(await institutionService.listSemesters(tenantId, institutionId, created.programYearId));
+      } catch { setCatalogError("Saved, but the list could not be refreshed. Reload the page to see it."); }
     } catch (cause) {
       setCatalogError(getApiErrorMessage(cause));
     } finally {
@@ -1917,7 +1936,8 @@ export function AcademicStructurePage() {
         startDate: semesterDraft.startDate,
         endDate: semesterDraft.endDate,
       });
-      setSemesters(await institutionService.listSemesters(tenantId, institutionId, selectedProgramYearId));
+      try { setSemesters(await institutionService.listSemesters(tenantId, institutionId, selectedProgramYearId)); }
+      catch { setCatalogError("Saved, but the list could not be refreshed. Reload the page to see it."); }
     } catch (cause) {
       setCatalogError(getApiErrorMessage(cause));
     } finally {
@@ -2200,7 +2220,7 @@ export function AcademicStructurePage() {
               <EmptyState
                 title="Create the academic year first"
                 description="Sections belong to an academic year. Create the current year, then come back here."
-                action={!isSupportSession ? <Link to="/university/setup/calendar-events"><Button type="button">Create academic year</Button></Link> : undefined}
+                action={!isSupportSession ? <Link to="/admin/setup/calendar-events"><Button type="button">Create academic year</Button></Link> : undefined}
               />
             ) : schoolClasses.length === 0 ? (
               <EmptyState
@@ -2268,7 +2288,7 @@ export function AcademicStructurePage() {
                   <tbody>
                     {schoolSections.map((section) => (
                       <tr key={section.sectionId}>
-                        <td><strong><Link to={`/university/setup/structure/${institutionId}/sections/${section.sectionId}`}>Section {section.sectionName}</Link></strong></td>
+                        <td><strong><Link to={`/admin/setup/structure/${institutionId}/sections/${section.sectionId}`}>Section {section.sectionName}</Link></strong></td>
                         <td>{schoolClasses.find((item) => item.classId === section.classId)?.className ?? "Class unavailable"}</td>
                         <td>{schoolSessions.find((item) => item.academicSessionId === section.academicSessionId)?.sessionLabel ?? section.academicSessionId}</td>
                         <td>{section.capacity ?? "Not set"}</td>
@@ -2404,9 +2424,9 @@ export function AcademicStructurePage() {
 
           <Panel title="Related school setup" description="Continue with teacher assignments and academic calendar configuration." className="app-structure-shortcuts">
             <div className="app-structure-shortcuts__links">
-              <a href="/university/setup/class-teacher">Assign class teachers</a>
-              <a href="/university/setup/weekly-off">Configure weekly off</a>
-              <a href="/university/setup/calendar-events">Manage academic sessions and calendar events</a>
+              <a href="/admin/setup/class-teacher">Assign class teachers</a>
+              <a href="/admin/setup/weekly-off">Configure weekly off</a>
+              <a href="/admin/setup/calendar-events">Manage academic sessions and calendar events</a>
             </div>
           </Panel>
         </>
@@ -2443,7 +2463,7 @@ export function AcademicStructurePage() {
                       {departments.map((d) => (
                         <tr key={d.departmentId}>
                           <td><strong><code>{d.departmentCode}</code></strong></td>
-                          <td><Link to={`/university/setup/structure/${institutionId}/departments/${d.departmentId}`}>{d.departmentName}</Link></td>
+                          <td><Link to={`/admin/setup/structure/${institutionId}/departments/${d.departmentId}`}>{d.departmentName}</Link></td>
                           <td>{d.facultyCount ?? 0}</td>
                           <td>{d.studentCount ?? 0}</td>
                           <td><Badge tone={d.status === "ACTIVE" ? "success" : "neutral"}>{d.status}</Badge></td>
@@ -2518,7 +2538,7 @@ export function AcademicStructurePage() {
                       {programs.map((p) => (
                         <tr key={p.programId}>
                           <td><strong><code>{p.programCode}</code></strong></td>
-                          <td><Link to={`/university/setup/structure/${institutionId}/programs/${p.programId}`}>{p.programName}</Link></td>
+                          <td><Link to={`/admin/setup/structure/${institutionId}/programs/${p.programId}`}>{p.programName}</Link></td>
                           <td>{p.durationYears} {p.durationYears === 1 ? "Year" : "Years"}</td>
                           <td>{p.semestersPerYear}</td>
                           <td><Badge tone={p.status === "ACTIVE" ? "success" : "neutral"}>{p.status}</Badge></td>
@@ -3111,6 +3131,7 @@ export function TermLockPage() {
 // ============================================================================
 export function DelegationsApprovalsPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
+  const { ask, dialog } = useReasonDialog();
   const { can } = useTenantAccess();
   const canDelegate = can("APPROVAL_DELEGATE");
   const [delegations, setDelegations] = useState<DelegationItem[]>([]);
@@ -3191,12 +3212,13 @@ export function DelegationsApprovalsPage() {
     if (!requestId) return;
     let remark: string | undefined;
     if (decision === "REJECTED") {
-      const promptRemark = window.prompt("Please provide a rejection reason:");
-      if (!promptRemark || !promptRemark.trim()) {
+      const promptRemark = await ask({ title: "Reject this approval", description: "The reason is recorded and the person who asked can read it.",
+        label: "Reason for rejecting", confirmLabel: "Reject", confirmTone: "danger" });
+      if (!promptRemark) {
         setFeedback({ tone: "danger", message: "A reason is required when rejecting an approval." });
         return;
       }
-      remark = promptRemark.trim();
+      remark = promptRemark;
     }
     setDecidingId(requestId);
     try {
@@ -3310,6 +3332,7 @@ export function DelegationsApprovalsPage() {
 
   return (
     <div className="app-page">
+      {dialog}
       <PageHeader
         title="Approvals & delegations"
         description="Hand over your approval duties to someone else for a fixed period, or review several requests together in one place."

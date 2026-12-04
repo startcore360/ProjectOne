@@ -4,17 +4,17 @@ import { describe, expect, it } from "vitest";
 import { SetupGuideCard } from "./SetupGuideCard";
 
 const steps = [
-  { key: "year", label: "Academic year", done: true, path: "/university/setup/structure", hint: "Create the year." },
-  { key: "program", label: "Programme", done: false, path: "/university/setup/structure", hint: "Create a programme." },
-  { key: "semester", label: "Semester", done: false, path: "/university/setup/structure", hint: "Create a semester." },
-  { key: "subjects", label: "Subjects", done: false, path: "/university/setup/structure", hint: "Create courses." },
-  { key: "staff", label: "Staff", done: false, path: "/university/staff", hint: "Add faculty." },
-  { key: "staff_category", label: "Staff category", done: false, path: "/university/staff", hint: "Classify staff." },
-  { key: "principal_approver", label: "Principal approver", done: false, path: "/university/institutions", hint: "Assign the approver." },
-  { key: "attendance_location", label: "Attendance location", done: false, path: "/university/institutions/inst-1/staff-attendance/rules", hint: "Set attendance location." },
-  { key: "leave_policy", label: "Leave policy", done: false, path: "/university/institutions/inst-1/leave-policy", hint: "Set leave policy." },
+  { key: "year", label: "Academic year", done: true, path: "/admin/setup/structure", hint: "Create the year." },
+  { key: "program", label: "Programme", done: false, path: "/admin/setup/structure", hint: "Create a programme." },
+  { key: "semester", label: "Semester", done: false, path: "/admin/setup/structure", hint: "Create a semester." },
+  { key: "subjects", label: "Subjects", done: false, path: "/admin/setup/structure", hint: "Create courses." },
+  { key: "staff", label: "Staff", done: false, path: "/admin/staff", hint: "Add faculty." },
+  { key: "staff_category", label: "Staff category", done: false, path: "/admin/staff", hint: "Classify staff." },
+  { key: "principal_approver", label: "Principal approver", done: false, path: "/admin/institutions", hint: "Assign the approver." },
+  { key: "attendance_location", label: "Attendance location", done: false, path: "/admin/institutions/inst-1/staff-attendance/rules", hint: "Set attendance location." },
+  { key: "leave_policy", label: "Leave policy", done: false, path: "/admin/institutions/inst-1/leave-policy", hint: "Set leave policy." },
   { key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Set fee structure." },
-  { key: "students", label: "Students and guardians", done: false, path: "/tenants/students", hint: "Upload one file." },
+  { key: "students", label: "Students and guardians", done: false, path: "/admin/students", hint: "Upload one file." },
   { key: "timetable", label: "Timetable", done: false, path: "/academic/timetable", hint: "Create timetable." },
   { key: "notice", label: "First notice", done: false, path: "/notices", hint: "Publish a notice." },
 ];
@@ -29,7 +29,7 @@ function renderCard(list = steps, institutionType: "SCHOOL" | "COLLEGE" = "SCHOO
     <MemoryRouter>
       <Routes>
         <Route path="/" element={<><SetupGuideCard steps={list} institutionType={institutionType} /><CurrentPath /></>} />
-        <Route path="/tenants/students" element={<><p>Students screen</p><CurrentPath /></>} />
+        <Route path="/admin/students" element={<><p>Students screen</p><CurrentPath /></>} />
         <Route path="*" element={<CurrentPath />} />
       </Routes>
     </MemoryRouter>,
@@ -74,19 +74,19 @@ describe("SetupGuideCard", () => {
   it("links attendance location to the C13 rules screen", () => {
     renderCard(steps.map((step) => ({ ...step, done: step.key !== "attendance_location" })));
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
-    expect(screen.getByText("/university/institutions/inst-1/staff-attendance/rules")).toBeInTheDocument();
+    expect(screen.getByText("/admin/institutions/inst-1/staff-attendance/rules")).toBeInTheDocument();
   });
 
   it("links Principal approver setup to the institution register", () => {
     renderCard(steps.map((step) => ({ ...step, done: step.key !== "principal_approver" })));
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
-    expect(screen.getByText("/university/institutions")).toBeInTheDocument();
+    expect(screen.getByText("/admin/institutions")).toBeInTheDocument();
   });
 
   it("links leave policy setup to the existing institution leave policy screen", () => {
     renderCard(steps.map((step) => ({ ...step, done: step.key !== "leave_policy" })));
     fireEvent.click(screen.getByRole("button", { name: "Do this next" }));
-    expect(screen.getByText("/university/institutions/inst-1/leave-policy")).toBeInTheDocument();
+    expect(screen.getByText("/admin/institutions/inst-1/leave-policy")).toBeInTheDocument();
   });
 
   it("uses college Program, Semester, Course and Faculty wording", () => {
@@ -106,7 +106,7 @@ describe("SetupGuideCard", () => {
 
   it("uses school Class and Section, Subject and Staff wording", () => {
     const schoolSteps = steps.filter((step) => step.key !== "program" && step.key !== "semester");
-    schoolSteps.splice(1, 0, { key: "classes", label: "Classes", done: false, path: "/university/setup/structure", hint: "Add classes and sections." });
+    schoolSteps.splice(1, 0, { key: "classes", label: "Classes", done: false, path: "/admin/setup/structure", hint: "Add classes and sections." });
     renderCard(schoolSteps);
     fireEvent.click(screen.getByRole("button", { name: "Show all steps" }));
     expect(screen.getByText("Class and Section")).toBeInTheDocument();

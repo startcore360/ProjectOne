@@ -44,21 +44,19 @@ function loadLoginDraft(): LoginDraft | null {
       sessionStorage.removeItem(LOGIN_DRAFT_KEY);
       return null;
     }
-    return parsed;
+    // FE-SEC-001: never restore secrets. Drop any password/enrolment an older build stored.
+    if ("password" in parsed || "enrolment" in parsed) sessionStorage.removeItem(LOGIN_DRAFT_KEY);
+    return { email: typeof parsed.email === "string" ? parsed.email : "", step: "password", savedAt: parsed.savedAt };
   } catch {
     return null;
   }
 }
 
-function saveLoginDraft(draft: Partial<LoginDraft>) {
+// FE-SEC-001: only the email is kept. Password, MFA secret and QR stay in memory.
+function saveLoginDraft(draft: { email: string }) {
   try {
-    const existing = loadLoginDraft() || { email: "", step: "password", savedAt: Date.now() };
-    const merged: LoginDraft = {
-      ...existing,
-      ...draft,
-      savedAt: Date.now(),
-    };
-    sessionStorage.setItem(LOGIN_DRAFT_KEY, JSON.stringify(merged));
+    const safe: LoginDraft = { email: draft.email, step: "password", savedAt: Date.now() };
+    sessionStorage.setItem(LOGIN_DRAFT_KEY, JSON.stringify(safe));
   } catch {
     // Graceful fallback if storage disabled
   }
@@ -182,7 +180,7 @@ export default function LoginPage() {
         setStep("code");
         setCode("");
         setBusy(false);
-        saveLoginDraft({ email: email.trim(), password, step: "code" });
+        saveLoginDraft({ email: email.trim() });
         return;
       }
       if (body?.code === "MFA_ENROLMENT_REQUIRED" && body.enrolmentId && body.qrCode && body.secret) {
@@ -195,7 +193,7 @@ export default function LoginPage() {
         setBackupCode("");
         setStep("enrol");
         setBusy(false);
-        saveLoginDraft({ email: email.trim(), password, step: "enrol", enrolment: pending });
+        saveLoginDraft({ email: email.trim() });
         return;
       }
       if (body?.code === "MFA_ENROLMENT_REQUIRED") {

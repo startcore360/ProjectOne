@@ -16,7 +16,7 @@ export function StaffPeopleReadinessPage({tenantId,institutionId,institutionType
   const readableCode=(code:string)=>code.replaceAll("_"," ").toLowerCase().replace(/^./,c=>c.toUpperCase());
   return <div className="app-page">
     <PageHeader title="People readiness" description={institutionType==="COLLEGE"?"What is still missing for staff, joining tasks and department heads.":"What is still missing for staff, joining tasks and class and subject cover."}
-      actions={<><Link className="eds-button eds-button--secondary" to="/university/staff">Back to staff</Link><Link className="eds-button eds-button--secondary" to={`/university/institutions/${institutionId}/leave-policy`}>Manage leave policy</Link><Link className="eds-button eds-button--secondary" to={`/university/institutions/${institutionId}/leave-calendar`}>Staff away calendar</Link></>}/>
+      actions={<><Link className="eds-button eds-button--secondary" to="/admin/staff">Back to staff</Link><Link className="eds-button eds-button--secondary" to={`/admin/institutions/${institutionId}/leave-policy`}>Manage leave policy</Link><Link className="eds-button eds-button--secondary" to={`/admin/institutions/${institutionId}/leave-calendar`}>Staff away calendar</Link></>}/>
     {loading?<SkeletonTable rows={4}/>:denied?<Notice tone="danger" inline>Access denied. Your role cannot view People readiness. Contact your Admin if you need access.</Notice>:error?<Notice tone="danger" inline>{error}</Notice>:!data?<Notice tone="info" inline>People readiness is not available yet. Refresh this page or contact your Admin.</Notice>:
       <>
         <div className="kpi-grid">

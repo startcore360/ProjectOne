@@ -10,6 +10,8 @@ export default function AcademicYearRolloverWizard({ tenantId, institutionId, fr
   const [endDate,setEndDate]=useState("");
   const [academicYear,setAcademicYear]=useState("");
   const [preview,setPreview]=useState<AcademicYearRolloverResult|null>(null);
+  // FE-ROLLOVER-001: the exact inputs the preview was made for. Opening is allowed only while the form still matches them.
+  const [previewKey,setPreviewKey]=useState("");
   const [result,setResult]=useState<AcademicYearRolloverResult|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
@@ -19,20 +21,21 @@ export default function AcademicYearRolloverWizard({ tenantId, institutionId, fr
   const runPreview=async()=>{
     if(!validate()){setError("Enter a year label, valid academic year, and an end date after the start date.");return;}
     setBusy(true);setError("");setMessage("");
-    try{setPreview(await academicYearRolloverService.preview(tenantId,request()));setResult(null);}
+    try{const key=JSON.stringify(request());setPreview(await academicYearRolloverService.preview(tenantId,request()));setPreviewKey(key);setResult(null);}
     catch(e){setError(getApiErrorMessage(e));}
     finally{setBusy(false);}
   };
   const open=async()=>{
-    if(!preview){setError("Preview the next academic year before opening it.");return;}
+    if(!preview||previewKey!==JSON.stringify(request())){setError("Preview the next academic year again. The details changed after the last preview.");return;}
     setBusy(true);setError("");setMessage("");
     try{const opened=await academicYearRolloverService.openNextYear(tenantId,request());setResult(opened);setMessage(opened.message);if(opened.academicSessionId)onOpened?.(opened.academicSessionId);}
     catch(e){setError(getApiErrorMessage(e));}
     finally{setBusy(false);}
   };
   const denied = /denied|forbidden|permission/i.test(error);
-  const counts=(values:Record<string,number>)=>Object.entries(values).map(([key,value])=><li key={key}>{key.replace(/[A-Z]/g," x").replace(/x/g," ").replace(/^./,s=>s.toUpperCase())}: {value}</li>);
+  const counts=(values:Record<string,number>)=>Object.entries(values).map(([key,value])=><li key={key}><span>{key.replace(/([A-Z])/g," $1").trim().toLowerCase().replace(/^./,s=>s.toUpperCase())}</span><strong>{value}</strong></li>);
   return <Panel title="Open next academic year">
+    <div className="app-panel__body">
     <p>Prepare the next {institutionType === "SCHOOL" ? "school year and class sections" : "college year and programme sections"}. Preview the copy before opening it. Fee structures are copied as drafts and are never published by this action.</p>
     {busy&&<Notice tone="info">Preparing the academic-year preview or copying eligible records…</Notice>}
     {error&&(denied?<Notice tone="warning" title="Access denied">You cannot open an academic year with your current permissions. Ask the institution administrator to review your active role and calendar scope.</Notice>:<Notice tone="danger">{error} Correct the year details or contact the institution administrator if it continues.</Notice>)}
@@ -45,9 +48,10 @@ export default function AcademicYearRolloverWizard({ tenantId, institutionId, fr
     </div>
     <div className="app-inline-actions">
       <Button variant="secondary" onClick={()=>void runPreview()} busy={busy} disabled={!institutionId||!fromSessionId}>Preview next year</Button>
-      <Button onClick={()=>void open()} busy={busy} disabled={!preview||!!result}>Open next academic year</Button>
+      <Button onClick={()=>void open()} busy={busy} disabled={!preview||previewKey!==JSON.stringify(request())||!!result}>Open next academic year</Button>
     </div>
-    {preview&&<section><h3>Preview counts</h3><ul>{counts(preview.copied)}</ul><p>Existing target records will be skipped. Unpaid balances remain on the student's existing fee account; no duplicate receivable is created.</p></section>}
-    {result&&<section><h3>What was copied</h3><ul>{counts(result.copied)}</ul><h3>What was skipped</h3>{Object.keys(result.skipped).length?<ul>{counts(result.skipped)}</ul>:<EmptyState title="Nothing was skipped" description="All eligible source items were copied."/>}</section>}
+    {preview&&<section><h3>Preview counts</h3><ul className="app-rollover-counts">{counts(preview.copied)}</ul><p>Existing target records will be skipped. Unpaid balances remain on the student's existing fee account; no duplicate receivable is created.</p></section>}
+    {result&&<section><h3>What was copied</h3><ul className="app-rollover-counts">{counts(result.copied)}</ul><h3>What was skipped</h3>{Object.keys(result.skipped).length?<ul className="app-rollover-counts">{counts(result.skipped)}</ul>:<EmptyState title="Nothing was skipped" description="All eligible source items were copied."/>}</section>}
+    </div>
   </Panel>;
 }

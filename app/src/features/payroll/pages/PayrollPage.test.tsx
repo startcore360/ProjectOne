@@ -35,7 +35,7 @@ function renderPayroll(actions:string[]=["STAFF_RECORD_MANAGE","STAFF_RECORD_VIE
     platformRole:null,roleCode:"SCHOOL_ADMIN",roleName:"School Admin",photoUrl:null,mustChangePassword:false}));
   store.dispatch(setTenantPermissions({tenantId:"tenant-1",userAccountId:"user-1",
     activeRoleCode:"SCHOOL_ADMIN",activeRoleName:"School Admin",allowedActions:actions}));
-  return render(<MemoryRouter initialEntries={["/university/payroll"]}><Provider store={store}><PayrollPage/></Provider></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={["/admin/payroll"]}><Provider store={store}><PayrollPage/></Provider></MemoryRouter>);
 }
 
 describe("PayrollPage",()=>{

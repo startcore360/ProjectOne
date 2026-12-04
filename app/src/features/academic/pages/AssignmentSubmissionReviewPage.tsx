@@ -99,8 +99,13 @@ export default function AssignmentSubmissionReviewPage() {
       });
       setMessage("Submission graded and feedback saved. The student's status is now updated.");
       setFeedback(""); setSubmissionId("");
-      const response = await api.get<Submission[]>(`/api/tenants/${tenantId}/academic/assignments/${assignmentId}/submissions`);
-      setSubmissions(response.data ?? []);
+      // FE-ERROR-001: the grade is saved; if only the list refresh fails, say so instead of "not graded".
+      try {
+        const response = await api.get<Submission[]>(`/api/tenants/${tenantId}/academic/assignments/${assignmentId}/submissions`);
+        setSubmissions(response.data ?? []);
+      } catch {
+        setMessage("Submission graded and feedback saved, but the list could not be refreshed. Reload the page to see the latest status.");
+      }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The submission was not graded. Check rubric totals or contact the academic office."); }
     finally { setBusy(false); }
   }

@@ -57,8 +57,12 @@ export default function ReportCardViewerPage() {
     {error && <Notice tone="danger">{error}</Notice>}
     {feedback && <Notice tone="success">{feedback}</Notice>}
     <Panel title="Find report card" description="Enter the report card reference supplied by the examination office.">
-      <TextField id="report-card-reference" label="Report card reference" value={reportCardId} onChange={(event) => setReportCardId(event.target.value)} />
-      <Button type="button" busy={loading} disabled={!reportCardId.trim() || loading} onClick={() => void load()}>Load report card</Button>
+      <div className="app-panel__body">
+        <form className="app-form" style={{ maxWidth: "36rem" }} onSubmit={(event) => { event.preventDefault(); if (reportCardId.trim() && !loading) void load(); }}>
+          <TextField id="report-card-reference" label="Report card reference" value={reportCardId} onChange={(event) => setReportCardId(event.target.value)} />
+          <Button type="submit" busy={loading} disabled={!reportCardId.trim() || loading}>Load report card</Button>
+        </form>
+      </div>
     </Panel>
     {loading && <p role="status">Loading report card…</p>}
     {!loading && !card && !error && <EmptyState title="No report card loaded" description="Enter a report card reference to view the official academic record." />}

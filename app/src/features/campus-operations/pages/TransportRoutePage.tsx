@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
+import { Button, PageHeader, Panel, SelectField, Tabs, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { campusOperationsApi, type RouteStop, type TransportAllocation, type TransportRoute } from "../api/campusOperationsApi";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
@@ -15,6 +15,7 @@ export default function TransportRoutePage() {
   const canManage = actions.includes("TRANSPORT_MANAGE");
   const canView = canManage || actions.includes("DRIVER_ROUTE_VIEW");
 
+  const [tab, setTab] = useState("routes");
   const [routes, setRoutes] = useState<TransportRoute[]>([]);
   const [allocations, setAllocations] = useState<TransportAllocation[]>([]);
   const [passengers, setPassengers] = useState<UserSummary[]>([]);
@@ -92,13 +93,19 @@ export default function TransportRoutePage() {
       ? { ...stop, [field]: field === "order" ? Number(value) : value } : stop));
   }
 
+  const tabItems = [
+    { id: "routes", label: "Routes and seats" },
+    ...(canManage ? [{ id: "create", label: "Create route" }, { id: "allocate", label: "Allocate passenger" }, { id: "allocations", label: "Passenger allocations" }] : []),
+  ];
+  const activeTab = tabItems.some((item) => item.id === tab) ? tab : "routes";
   return <main className="app-page">
     <PageHeader title="Transport" description="Set up transport routes and stops, assign passengers to routes, and keep track of available seats. Student pickup fees can reference an existing fee structure." />
     {!canView && <p role="alert" className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to view transport routes for this institution. Ask your Admin to grant transport access.</p>}{loading && <p role="status">Loading transport routes and allocations…</p>}{busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">A transport operation is being saved…</p>}
     {error && <p role="alert" className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}
     {notice && <p role="status" className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
 
-    <Panel title="Routes and seats" description="Each route, its vehicle and how many seats are taken.">
+    <Tabs ariaLabel="Transport sections" activeId={activeTab} onChange={setTab} items={tabItems} />
+    {activeTab === "routes" && <Panel title="Routes and seats" description="Each route, its vehicle and how many seats are taken.">
       <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Route</th><th>Vehicle</th><th>Driver</th><th>Allocated / Capacity</th><th>Transport fee code</th>{canManage && <th>Actions</th>}</tr></thead>
         <tbody>{routes.map((route) => <tr key={route.id}>
           <td>{route.route_name}</td><td>{route.vehicle_number}</td><td>{route.driver_name}</td>
@@ -115,9 +122,9 @@ export default function TransportRoutePage() {
         </tr>)}</tbody>
       </table></div>
       {!loading && routes.length === 0 && <p className="app-form">No transport routes are configured for this institution. Add a route and its stops if you manage transport, or contact your Admin to confirm the transport setup.</p>}
-    </Panel>
+    </Panel>}
 
-    {canManage && <Panel title="Create route" description="Add the vehicle, the driver and the stops in the order the bus visits them.">
+    {activeTab === "create" && canManage && <Panel title="Create route" description="Add the vehicle, the driver and the stops in the order the bus visits them.">
       <form className="app-form" onSubmit={(e) => submit(e, () => campusOperationsApi.createRoute(tenant, {
         institutionId: institution, routeName, vehicleNumber, driverName, driverPhone,
         capacity: Number(capacity), transportFeeCode: feeCode,
@@ -150,7 +157,7 @@ export default function TransportRoutePage() {
       </form>
     </Panel>}
 
-    {canManage && <Panel title="Allocate passenger" description="Give a student or staff member a seat on a route.">
+    {activeTab === "allocate" && canManage && <Panel title="Allocate passenger" description="Give a student or staff member a seat on a route.">
       <form className="app-form" onSubmit={(e) => submit(e, () => campusOperationsApi.allocate(tenant, {
         institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, passengerUserId: passengerId,
       }), "Passenger allocated to the route.")}>
@@ -219,7 +226,7 @@ export default function TransportRoutePage() {
         }
       `}</style>
     </>}
-    {canManage && <Panel title="Passenger allocations" description="Who has a seat on which route.">
+    {activeTab === "allocations" && canManage && <Panel title="Passenger allocations" description="Who has a seat on which route.">
       <div className="app-table-wrap"><table className="app-table"><thead><tr><th>Route</th><th>Stop</th><th>Passenger</th><th>Stop fee</th><th>Status</th><th>Action</th></tr></thead>
         <tbody>{allocations.map((allocation) => <tr key={allocation.id}>
           <td>{allocation.route_name}</td><td>{allocation.stop_name}</td><td>{passengers.find((person) => person.userAccountId === allocation.passenger_user_id)?.displayName ?? "Assigned passenger"}</td>

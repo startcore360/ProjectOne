@@ -130,10 +130,15 @@ export default function TimetableGridView(){
     &&((created.teacher_id&&created.teacher_id===slot.teacher_id)||(created.room_id&&created.room_id===slot.room_id)));
    if(conflicts.length)setToast("Saved with a clash warning: a teacher or room is already scheduled during this period. Review before publishing.");
    if(isOnline&&meetingUrl){
-    const meeting=await api.post("/api/tenants/"+tenantId+"/timetable/slots/"+response.data.timetable_slot_id+"/meeting-link",{
-     institutionId,occurrenceDate,provider:meetingProvider,joinUrl:meetingUrl,externalMeetingId:null,tokenExpiresAt:new Date(tokenExpiry).toISOString(),
-    });
-    setFeedback("Draft timetable slot created. One-time student meeting token: "+meeting.data.accessToken);
+    // FE-ERROR-004: the slot already exists here, so a meeting-link failure must not read as "slot not created".
+    try{
+     const meeting=await api.post("/api/tenants/"+tenantId+"/timetable/slots/"+response.data.timetable_slot_id+"/meeting-link",{
+      institutionId,occurrenceDate,provider:meetingProvider,joinUrl:meetingUrl,externalMeetingId:null,tokenExpiresAt:new Date(tokenExpiry).toISOString(),
+     });
+     setFeedback("Draft timetable slot created. One-time student meeting token: "+meeting.data.accessToken);
+    }catch{
+     setFeedback("Draft timetable slot created, but the online meeting link could not be saved. Open the period and add the meeting link again.");
+    }
    }else setFeedback("Draft timetable slot created.");
    setPeriodOpen(false);
    await load();

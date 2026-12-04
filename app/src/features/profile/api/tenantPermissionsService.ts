@@ -26,9 +26,14 @@ export const tenantPermissionsService = {
       store.dispatch(clearTenantPermissions());
       return null;
     }
+    // FE-SECURITY-012: drop another tenant's permissions at once instead of keeping them while the new ones load.
+    const held = store.getState().tenantPermissions.current;
+    if (held && held.tenantId !== user.tenantId) store.dispatch(clearTenantPermissions());
     store.dispatch(tenantPermissionsLoading());
     try {
       const { data } = await api.get<UserPermissionsResponse>("/me/permissions");
+      const now = store.getState().auth.user;
+      if (now?.tenantId !== user.tenantId || now?.id !== user.id) return null; // the signed-in person changed while this was loading
       const permissions: TenantPermissions = {
         tenantId: data.tenantId,
         userAccountId: data.userAccountId,

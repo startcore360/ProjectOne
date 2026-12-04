@@ -32,12 +32,12 @@ describe("AcademicSessionDetailPage", () => {
     render(
       <MemoryRouter
         initialEntries={[
-          "/university/setup/structure/inst-test/academic-sessions/s1",
+          "/admin/setup/structure/inst-test/academic-sessions/s1",
         ]}
       >
         <Routes>
           <Route
-            path="/university/setup/structure/:institutionId/academic-sessions/:academicSessionId"
+            path="/admin/setup/structure/:institutionId/academic-sessions/:academicSessionId"
             element={<AcademicSessionDetailPage />}
           />
         </Routes>
