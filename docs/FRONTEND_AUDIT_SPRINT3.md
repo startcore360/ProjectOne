@@ -1273,6 +1273,69 @@ There are now **32 provisional findings**:
 This count is provisional and may change as the remaining 92 files are reviewed.
 
 
+
+
+## 37. Staff records, leave management, readiness and tenant support review — sixteenth pass
+
+### Pages reviewed
+
+- `StaffRecordsPage.tsx` — 809 lines; directory search, profile detail, assignments, documents, service records and staff provisioning sampled.
+- `StaffLeavePolicyPage.tsx` — 440 lines; policy/type loading, policy editing, accrual and carry-forward workflows sampled.
+- `StaffLeaveCalendarPage.tsx` — 218 lines; month, institution, department and class-teacher filter loading sampled.
+- `StaffPeopleReadinessPage.tsx` — 51 lines; institution readiness and type lookup reviewed.
+- `LeavePolicyEntryPage.tsx` — 42 lines; route wrapper reviewed; delegated leave policy form remains pending.
+- `YearEndOperationsPage.tsx` — 51 lines; institution/session/promotion-run lifecycle reviewed.
+- `TenantSupportPage.tsx` — 215 lines; support ticket and access-grant lifecycle sampled.
+- `AcademicSessionDetailPage.tsx` — 55 lines; wrapper reviewed.
+
+### FE-UX-019 — Staff leave and tenant support loaders can commit stale scoped data after context changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `StaffLeavePolicyPage.tsx`, `StaffLeaveCalendarPage.tsx`, `TenantSupportPage.tsx`
+- **Evidence:**
+  - `StaffLeavePolicyPage.tsx` lines 159–177 loads policies and leave types for `tenantId/institutionId` and commits the results in success/error/finally handlers without checking that the captured context is still active.
+  - `StaffLeaveCalendarPage.tsx` lines 47–69 loads approved leave for `tenantId/institutionId/month/department/classTeachersOnly` and commits rows without a request-generation guard. Its effect at line 97 reruns the loader when any filter changes.
+  - `TenantSupportPage.tsx` lines 61–75 loads support tickets and access grants for the current tenant and writes both results without an active/request-generation check.
+- **Impact:** A slow response for an earlier institution/month/tenant can overwrite the currently selected scope's leave policy, staff absence calendar, support tickets or access grants. These screens contain employment and support-access information; stale context can mislead operators and expose records from a previously selected scope in the current UI.
+- **Recommended remediation:** Use request generations keyed by principal, tenant, institution and all relevant filters. Clear scoped state immediately on selection changes; ignore stale success, error and finally handlers. Abort obsolete requests where supported.
+- **Verification required:** Deferred-response tests for institution A→B, month M1→M2 and tenant A→B; assert that only the latest scope is rendered.
+
+### Positive patterns and remaining notes
+
+- `StaffRecordsPage.tsx` uses `latestStaffIdRef` to discard late profile/assignment/document/service-record responses after a staff member selection changes. Institution and department lookup effects also use active flags.
+- `StaffLeaveCalendarPage.tsx` uses active flags for institution-type and department lookups, and resets the selected day when month/department/class-teacher filters change. The main leave-calendar query itself lacks the same protection.
+- `StaffPeopleReadinessPage.tsx` uses live flags for readiness and institution-type lookups, and explains when the institution is outside the current access scope.
+- `YearEndOperationsPage.tsx` uses active flags for institution, session and promotion-run lookups and clears institution-dependent session/run state when selection is absent. Its compact one-line formatting makes maintenance and review difficult, but no separate finding is assigned yet.
+- `StaffLeavePolicyPage.tsx` synchronizes draft state from the selected policy with an effect. This is a source of the React Hooks `set-state-in-effect` lint warnings and should be reviewed for a controlled-form design that does not overwrite in-progress edits when the policy object is refreshed.
+- `TenantSupportPage.tsx` prevents ticket/grant loading while in a support session and disables support access creation in that context. The backend must still enforce that support-session tokens cannot create grants or tickets.
+- `StaffRecordsPage.loadProfile()` checks the latest staff ID before writing profile/assignment/document/service-record data. This is a good pattern for the student detail page issue FE-UX-014.
+- Staff records contain personal email/mobile, national-ID last four digits, employment history, emergency contacts and staff documents. The full field-level minimization, document download, retention and export review remains pending.
+
+## 38. Updated coverage status
+
+- [x] Reviewed staff records and profile/assignment/document data loading.
+- [x] Reviewed leave policy and leave calendar loading patterns.
+- [x] Reviewed staff readiness and year-end operations lifecycle.
+- [x] Reviewed tenant support ticket and support access grant loading.
+- [x] Added FE-UX-019 (Medium).
+- [ ] Complete all 809 lines of StaffRecordsPage and its 800+ line test file.
+- [ ] Complete all 440 lines of StaffLeavePolicyPage and all form/modal workflows.
+- [ ] Complete all 218 lines of StaffLeaveCalendarPage, including keyboard and month-grid accessibility.
+- [ ] Review LeavePolicyEntryPage's delegated form and all staff leave policy modals.
+- [ ] Review tenant support grant creation/withdrawal, ticket creation and read-only support session boundaries.
+- [ ] Verify staff PII minimization, retention, export and document access against the V4.0 security specification.
+
+### Updated provisional finding count
+
+There are now **33 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002, FE-SEC-011 (3)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015, FE-UX-017, FE-ARCH-001, FE-UX-018, FE-UX-019 (17)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016, FE-PERF-003, FE-PERF-004 (13)
+
+This is a provisional working register, not a final severity distribution.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 32 provisional findings (three High, sixteen Medium, thirteen Low). No application code changed.  
-**Next review slice:** Continue institution-admin detail pages and forms, then HR/staff management and student academic workflows.
+**Current audit state:** Ongoing; 33 provisional findings (three High, seventeen Medium, thirteen Low). No application code changed.  
+**Next review slice:** Continue remaining student academic, HR and finance workflows; then complete test/route/permission coverage reconciliation.
