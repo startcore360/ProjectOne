@@ -1671,6 +1671,77 @@ There are now **45 provisional findings**:
 The findings remain provisional pending complete UI, backend contract, and test verification.
 
 
+
+## 25. Academic attendance and admissions workflow review — tenth pass
+
+### Pages reviewed in this pass
+
+- Academic attendance: `AttendanceBulkUploadPage.tsx`, `AttendanceCorrectionRequestPage.tsx`, `AttendanceOversightPage.tsx`, `AttendanceRegisterPage.tsx`, `AttendanceShortagePage.tsx`, `DailyAttendanceSheetPage.tsx`, `MarksEntrySheetPage.tsx`, and `ResultsAndMarksheetPage.tsx`.
+- Admissions: `AdmissionCyclesPage.tsx`, `ApplicantPortalPage.tsx`, `ApplicationScrutinyPage.tsx`, and `MeritListGenerationPage.tsx`.
+- Student and staff workflows: `StudentDirectoryPage.tsx`, `StaffRecordsPage.tsx), and `StaffAttendancePages.tsx` (check-in, register and correction flow sampled).
+- This pass is targeted to data loading, selection changes, file handling and async lifecycle. It is not a complete visual or form validation audit of these large pages.
+
+### FE-UX-010 — Attendance register can submit a roster loaded for a previous institution, section or date
+
+- **Severity:** Medium (academic-record integrity risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/academic/pages/AttendanceRegisterPage.tsx`
+- **Evidence:**
+  - Lines 145–161: `loadRoster` returns immediately when tenant/institution/section is absent; otherwise it fetches the roster and stores it in `students` and `marks`.
+  - Lines 166–168: the effect reruns `loadRoster` when the captured tenant/institution/section/date changes, but the early-return path does not clear the previous roster or marks.
+  - Lines 273–278: changing institution clears only `sectionId`; it does not clear `students` or `marks`. Changing section/date likewise does not clear the loaded roster.
+  - Lines 388–480: the register and Save attendance action remain rendered from the current `students` state. The save handler posts the current institution/section/date together with entries derived from the retained `students` and `marks`.
+- **Impact:** After loading section A, changing to section B (or changing institution/date) can leave A's students visible and the Save action available. The user can then create an attendance session scoped to B/date X while submitting A's enrollment IDs. Depending on backend validation, this can fail late or create incorrect attendance associations; the UI does not bind the roster to the scope for which it was fetched.
+- **Recommended remediation:** Store the roster together with an immutable scope key `{tenantId, institutionId, sectionId, date}` and enable marking/saving only when it matches the current selection. Clear students, marks and slots synchronously whenever any scope field changes. Add a request-generation guard so late responses for the previous scope cannot repopulate the roster.
+- **Verification required:** Component tests for A→B section, institution, and date changes; ensure the old roster disappears immediately, Save is disabled until the new roster is loaded, and a delayed A response cannot overwrite B.
+
+### FE-SEC-008 — Staff camera stream can remain active if camera permission resolves after unmount
+
+- **Severity:** Medium (camera privacy/resource lifecycle)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/staff/pages/StaffAttendancePages.tsx`
+- **Evidence:** The component's `stopCamera` callback stops tracks held in `streamRef`, and an unmount effect invokes it. However, `startCamera` awaits `navigator.mediaDevices.getUserMedia()` and only then assigns the returned stream to `streamRef.current`. If the user navigates away while the permission prompt/request is pending, the unmount cleanup can run while the ref is still null; a later successful permission resolution can then assign a live stream after cleanup, with no subsequent cleanup.
+- **Impact:** The camera can remain active after the attendance page is no longer mounted, until the browser or operating system stops the stream. This is a privacy and device-resource lifecycle issue; no remote transmission occurs from the stream merely because it remains active.
+- **Recommended remediation:** Track an active/mounted generation around the permission request. If the request resolves after unmount or after the camera panel is closed, immediately stop every returned track instead of storing the stream. Also handle the case where `video.play()` rejects after stream acquisition.
+- **Verification required:** Mock a deferred `getUserMedia` promise, unmount before resolving it, then assert all returned tracks are stopped and no camera-ready state is committed. Add a separate test for play rejection.
+
+### Additional academic workflow observations
+
+- `AttendanceCorrectionRequestPage.tsx` uses an active flag on institution/section/register requests and therefore prevents stale results from committing after scope changes. This is a positive contrast with the register page.
+- `AttendanceOversightPage.tsx` loads institution/section/register data without an active/generation guard. Rapid section/date changes can cause out-of-order rows to replace the latest scope. The institution-list effect also depends on `institutionId`, causing a second institutions request after default selection. These remain candidate issues pending dedicated tests and complete component review.
+- `AttendanceBulkUploadPage.tsx` validates the entire CSV on the server before application and explains the approval boundary. The file is read using `File.text()` without a local size limit; server-side request limits and CSV validation must be confirmed. Template download revokes its object URL immediately after click, which should use the shared tested download lifecycle.
+- `AttendanceRegisterPage.tsx` saves a session, then entries, then submits the session through three sequential API calls. If the second or third request fails, the earlier server-side writes may remain. The UI reports a generic failure but does not reconcile/refresh the partially created session. Confirm backend transaction/idempotency behavior and provide a recoverable draft/retry flow if the operations are not atomic.
+- `ResultsAndMarksheetPage.tsx` loads institution-specific exams/publications and marksheets without stale-response guards. Its PDF download immediately revokes the object URL. The marksheet displays personal academic data and needs verification of ownership/role authorization at the API.
+- `ApplicantPortalPage.tsx` validates file extension and 5 MiB size in the client and communicates server scanning. Uploads are sequential; if a later upload fails, earlier files remain uploaded but the UI reports the entire batch as failed without identifying completed items. A user may retry and create duplicates unless the API deduplicates by document type/content. The server must remain authoritative for file validation.
+- `ApplicationScrutinyPage.tsx` exposes document download, fee-reference confirmation, and verify/defective/reject actions. These are high-impact administrative actions; per-row busy state exists, but loading a new institution does not synchronously clear the old queue and request results are not scope-guarded. Confirm backend authorization and add explicit confirmation/audit context for rejection and fee confirmation.
+- `MeritListGenerationPage.tsx` supports provisional generation, approval, allocation, fee confirmation and student conversion. The list/item/seat loading callbacks do not bind results to the current cycle; selecting a new cycle while requests are in flight can show the previous cycle's merit lists/seats under the new cycle. Selecting a merit list also leaves the previous `items` visible until the new response completes.
+- `AdmissionCyclesPage.tsx` uses active flags for the institution-specific session/program/class requests. The cycle list is tenant-wide and is not institution-filtered in the UI; confirm that this matches the intended API contract.
+- `StudentDirectoryPage.tsx` uses a tenant-keyed institution lookup and active flags for institution metadata. Its student list fetch is not protected against overlapping filter submissions or stale responses, and pagination appends to the existing rows. A request-generation key should include tenant and all filters/cursor to prevent old responses from overwriting or appending into a newer result set.
+- `StaffRecordsPage.tsx` uses a latest-staff-ID ref to prevent a previous staff profile request from overwriting the currently selected staff record. This is a positive stale-response control. Department lookup uses an active flag.
+- `StaffAttendancePages.tsx` explicitly stops camera tracks on ordinary unmount and after successful check-in, but the pending-permission race is FE-SEC-008. The check-in captures geolocation, three liveness frames and a selfie upload; privacy notice, retention, consent and server-side verification must be validated against the security/compliance spec and backend.
+
+## 26. Updated coverage status
+
+- [x] Reviewed eight academic attendance/results page files (targeted).
+- [x] Reviewed four admissions workflow pages.
+- [x] Sampled student directory, staff records and staff attendance workflows.
+- [x] Added FE-UX-010 (Medium) and FE-SEC-008 (Medium).
+- [ ] Complete remaining academic/exam/assessment pages and all related components.
+- [ ] Review all student detail tabs and sensitive health/legal-hold/guardian workflows in full.
+- [ ] Review admissions document storage/scanning, fee reconciliation and seat-allocation backend contracts.
+- [ ] Test attendance multi-step partial-failure recovery and idempotency.
+- [ ] Continue full responsive/accessibility/form validation review across all route targets.
+
+### Updated provisional finding count
+
+There are now **18 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-SEC-007, FE-UX-006, FE-UX-007, FE-UX-010, FE-SEC-008 (9)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009 (7)
+
+These findings are still provisional. The severity distribution is not a release-readiness score.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 45 provisional findings (three High, thirty Medium, thirteen Low). No application code changed.  
-**Next review slice:** Continue remaining finance/payroll forms and HR modules; then complete global UI/accessibility/performance and test coverage.
+**Current audit state:** Ongoing; 18 provisional findings (two High, nine Medium, seven Low). No application code changed.  
+**Next review slice:** Complete student detail and guardian/health/legal-hold workflows, remaining academic/exam pages, then proceed through finance, payroll, platform and support routes.
