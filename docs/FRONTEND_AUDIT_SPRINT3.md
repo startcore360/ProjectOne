@@ -6923,3 +6923,83 @@ No application code was changed.
 **Findings logged:** 153.  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 123 — Shared utilities, application bootstrap and route authorization/navigation (ROUTE-01)
+
+### Files reviewed
+
+Twenty-five files were fetched from `sprint-3-development` and inspected line by line:
+
+- `app/src/lib/trimInputs.ts`
+- `app/src/lib/utils.ts`
+- `app/src/main.css`
+- `app/src/main.tsx`
+- `app/src/routes/ActionGate.test.tsx`
+- `app/src/routes/ActionGate.tsx`
+- `app/src/routes/PlatformConsoleRoute.test.tsx`
+- `app/src/routes/PlatformConsoleRoute.tsx`
+- `app/src/routes/PlatformOwnerRoute.test.tsx`
+- `app/src/routes/PlatformOwnerRoute.tsx`
+- `app/src/routes/PrivateRoute.tsx`
+- `app/src/routes/PublicRoute.tsx`
+- `app/src/routes/RootEntry.test.tsx`
+- `app/src/routes/RouteActionContracts.test.ts`
+- `app/src/routes/RouteErrorBoundary.test.tsx`
+- `app/src/routes/RouteErrorBoundary.tsx`
+- `app/src/routes/RouteTitleListener.test.tsx`
+- `app/src/routes/RouteTitleListener.tsx`
+- `app/src/routes/Routes.tsx`
+- `app/src/routes/StudentFeatureRoutes.tsx`
+- `app/src/routes/TenantUserRoute.test.tsx`
+- `app/src/routes/TenantUserRoute.tsx`
+- `app/src/routes/tenantRouteActions.test.ts`
+- `app/src/routes/tenantRouteActions.ts`
+- `app/src/services/activeRoleRequired.test.ts`
+
+No application code was changed.
+
+### New findings
+
+**FE-ROUTE-001 — Low — route-title lookup omits parameterized platform detail routes**
+
+- **File:** `app/src/routes/RouteTitleListener.tsx`.
+- **Evidence:** The title table matches the platform collection paths `/platform/tenants`, `/platform/invoices`, `/platform/tickets` and `/platform/users`, but does not define corresponding parameterized patterns for the actual detail routes `/platform/tenants/:tenantId`, `/platform/invoices/:invoiceId`, `/platform/tickets/:ticketId` and `/platform/users/:userId`. The route table in `Routes.tsx` registers these detail paths. `getTitleForPath` therefore falls through to the generic `EDU 360` title on those pages.
+- **Impact:** Browser-tab and assistive-technology page context is less informative on platform detail pages; users cannot distinguish the active detail view from an unknown route by its document title.
+- **Recommendation:** Add parameterized title patterns for the registered detail routes (and tests for each), keeping the more specific patterns ahead of collection patterns if any future patterns overlap.
+
+### Existing finding cross-reference
+
+- `ActionGate.tsx` immediately renders children for an active support session when the route permits the support bypass; it intentionally denies confidential grievance actions and honors `allowSupportSession={false}`. This route-level behavior is consistent with the previously recorded support-session review. The earlier audit already notes that the Axios layer does not establish a generic write-method blocker, so this batch does not duplicate that finding or claim that route visibility alone proves a backend authorization bypass.
+- `PrivateRoute.tsx` permits a support session to pass its signed-in check and delegates route-specific exclusions to `ActionGate`; first-time password change is skipped for support sessions. The backend remains the security boundary.
+- `PlatformConsoleRoute` separates console entry (platform identity) from per-page action checks; `PlatformOwnerRoute` restricts role-preview routes to `PRODUCT_OWNER`.
+- `TenantUserRoute` checks for a tenant identity before rendering self-service. `UniversityAdminRoute` additionally redirects student/guardian identities away from most administrative routes, with explicit student-facing exceptions.
+- `tenantRouteActions.ts` centralizes route action sets; route-action tests assert selected mappings and a static role/action contract. These tests do not replace backend endpoint authorization.
+- RootEntry tests cover shared landing-host behavior, tenant subdomains, Cloudflare quick tunnels and authentication redirects. Route error-boundary tests cover chunk failures and reload behavior. Input trimming is installed once at bootstrap and removes listeners through the returned cleanup function; the utility tests cover opted-out and non-text input types.
+
+### Positive controls and observations
+
+- ActionGate distinguishes permission-loading, permission-fetch failure, denied and allowed states; retry invokes permission reload. Tests cover these states and support-session exclusion for confidential grievances.
+- Platform console tests cover platform-role entry, per-page denial, server-provided action permissions overriding standard role defaults, and non-platform redirection.
+- PlatformOwnerRoute tests verify Product Owner access and redirect platform-admin/tenant identities away from role preview.
+- RootEntry regression tests cover landing behavior on localhost and Cloudflare quick tunnels, tenant-subdomain login redirection, and authentication requirements for student/guardian portal/payment routes.
+- RouteErrorBoundary catches lazy chunk errors and offers a reload action; its tests cover normal rendering, chunk failure and Suspense/lazy success.
+- RouteTitleListener restores the prior document title during effect cleanup and has baseline tests for platform collection/common routes and unknown-route fallback.
+- TenantUserRoute denies a platform identity without a tenant ID; tests cover student, guardian, staff and platform identity cases.
+- The global CSS adds high-contrast and forced-colors focus affordances. The shared `cn` helper is a thin `clsx` wrapper.
+- `main.tsx` initializes theme and input trimming, installs Axios response interceptors before auth bootstrap, and clears auth/permission state for unauthenticated startup. The HMR disconnect handler intentionally suppresses a reload that would otherwise discard mobile form state.
+
+### Progress and verification
+
+- [x] Twenty-five files fully fetched and inspected line by line.
+- [x] One new finding recorded: FE-ROUTE-001.
+- [x] Tracker inventory, progress, finding references, batch log and next-file pointer updated.
+- [ ] Add document-title tests for parameterized platform detail routes.
+- [ ] Continue with the active-role-required service implementation and remaining API/authentication service files.
+
+**Last file finished:** `app/src/services/activeRoleRequired.test.ts`  
+**Next file:** `app/src/services/activeRoleRequired.ts`  
+**Unique inventory progress:** 605 / 746 files (81.10%).  
+**Findings logged:** 154.  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
