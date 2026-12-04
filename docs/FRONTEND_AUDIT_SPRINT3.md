@@ -6069,3 +6069,135 @@ Fourteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 512 / 746 files (68.63%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 111 — Platform tenant creation, lifecycle and compliance controls (PLATFORM-TENANTS-01)
+
+### Files reviewed
+Nineteen files were fetched and inspected in full on `sprint-3-development`:
+
+- Activation: `ActivateTenantModal.test.tsx`, `ActivateTenantModal.tsx`.
+- Creation: `CreateTenantModal.test.tsx`, `CreateTenantModal.tsx`.
+- Branding/credentials: `TenantBrandingModal.test.tsx`, `TenantBrandingModal.tsx`, `TenantCredentialsNotice.tsx`.
+- Compliance: `TenantDataProtectionModal.test.tsx`, `TenantDataProtectionModal.tsx`.
+- Lifecycle: `TenantLifecycleModals.tsx`.
+- Settings: `TenantSettingsModal.test.tsx`, `TenantSettingsModal.tsx`.
+- Provisioning: `TenantSetupModal.test.tsx`, `TenantSetupModal.tsx`.
+- Usage: `TenantUsageModal.test.tsx`, `TenantUsageModal.tsx`.
+- Directory/address: `TenantsView.tsx`, `tenantAddress.test.ts`, `tenantAddress.ts`.
+
+### New findings
+
+**FE-PLATFORM-021 — High — tenant type changes can retain an incompatible plan**
+
+- **File:** `CreateTenantModal.tsx`.
+- **Evidence:** `planForType` matches plan names by substring. When no college/university match exists, it returns undefined; the tenant-type change handler then uses `match?.planId ?? draft.planId`, retaining the previous type's plan. For schools, the fallback is the first non-Enterprise plan, which can still be a college/university plan. The plan dropdown itself lists all plans without filtering by tenant type.
+- **Impact:** The create form can submit a tenant type and a plan intended for another institution type. This can create incorrect entitlement/pricing configuration or rely on backend rejection.
+- **Recommendation:** Use explicit plan eligibility metadata (supported tenant types) rather than plan-name substring matching. Clear the selected plan when the new type has no compatible plan and disable submission until a compatible plan is selected. Filter the plan dropdown to eligible plans.
+- **Status:** Open; high-priority tenant/plan integrity.
+
+**FE-PLATFORM-022 — Medium — tenant retention and operational limits have incomplete client-side numeric/reason validation**
+
+- **Files:** `CreateTenantModal.tsx`, `TenantSettingsModal.tsx`, `TenantDataProtectionModal.tsx`.
+- **Evidence:** Tenant creation's retention months and backup retention days inputs have no `min`/`max` attributes despite the displayed 1–240 and 7–3650 ranges. Tenant settings' user/storage/SMS/API limit fields have no non-negative minimums. The retention-change reason uses HTML `required` but the submit handler does not trim/validate it, so whitespace-only text can be sent.
+- **Impact:** The UI can submit negative/out-of-range limits or meaningless retention reasons, producing avoidable backend errors and weakening audit quality if the server accepts blank-like text.
+- **Recommendation:** Add numeric min/max constraints matching server rules and validate finite integers before submission. Trim and require a meaningful retention-change reason. Keep the same validation in the backend.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-023 — Medium — TenantSetupModal can show setup status from the previous tenant after its tenant prop changes**
+
+- **File:** `TenantSetupModal.tsx`.
+- **Evidence:** The load effect reruns when `tenantId` changes, but the loader has no active flag/request identity, does not clear the old `status` and does not set `loading=true` for the new tenant. An earlier request can still update status after a later tenant has been selected.
+- **Impact:** The modal title can show tenant B while the steps/retryability belong to tenant A. Retrying then uses tenant B's ID with stale readiness/status context.
+- **Recommendation:** Reset status/errors/retention draft and set loading at the start of each tenant-scoped load. Ignore stale responses by tenant ID or abort the prior request. Only enable Retry when the displayed status belongs to the current tenant.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-024 — Medium — TenantUsageModal can render a previous tenant's usage under the newly selected tenant**
+
+- **File:** `TenantUsageModal.tsx`.
+- **Evidence:** The component prevents duplicate fetches for the same tenant using `requestedTenantIdRef`, but `fetchUsage` has no request identity or cancellation. It does not clear `usageList` when the tenant changes. A slower old request can overwrite the new tenant's usage list, and old rows remain visible while the new request is loading.
+- **Impact:** Resource usage records can be shown under the wrong tenant name, creating a cross-tenant data presentation risk.
+- **Recommendation:** Key usage state by tenant ID, clear it immediately on tenant change, and apply results only if the captured tenant ID still matches. Add cancellation or request-version protection.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-025 — High — TenantDataProtectionModal retains tenant-specific request state and accepts stale responses across tenant changes**
+
+- **File:** `TenantDataProtectionModal.tsx`.
+- **Evidence:** The tab loader starts exports, retention-policy or deletion-request requests when `tenantId`/tab changes, but has no active flag or request identity. Existing arrays, `confirmTarget`, waiver reason, retention draft and active tab are not reset when the tenant changes. The deletion request list is fetched globally and filtered by tenant in the browser.
+- **Impact:** A modal can show one tenant's export/retention/deletion rows while titled for another tenant. A stale `confirmTarget` can remain actionable after the tenant changes, and the browser receives deletion-request records for other tenants even though the modal displays one tenant.
+- **Recommendation:** Reset all tenant-specific data/drafts/confirmation state when tenant ID changes. Guard every response by tenant ID. Prefer a server-side tenant-scoped deletion-request endpoint instead of fetching the global list and filtering client-side.
+- **Status:** Open; high-priority compliance data isolation.
+
+**FE-PLATFORM-026 — Medium — TenantsView loads only the first 50 tenants despite describing the register as the full directory**
+
+- **File:** `TenantsView.tsx`.
+- **Evidence:** `loadTenants` calls `platformTenantService.getTenants()` with the default page size of 50, maps only `data.items` and never requests subsequent pages. Search, status counts and row actions all operate on this first page.
+- **Impact:** Tenants beyond the first page cannot be found, filtered, activated, suspended, archived or opened from the main register.
+- **Recommendation:** Implement cursor/page traversal or server-side search and filtering. Display totalElements and page state instead of labelling the first page as the complete tenant register.
+- **Status:** Open; high-priority operational completeness.
+
+**FE-PLATFORM-027 — Medium — archive reason can be whitespace-only and is then submitted as undefined**
+
+- **File:** `TenantsView.tsx`, used by `TenantLifecycleModals.tsx`.
+- **Evidence:** The archive modal marks the reason field required, but `handleConfirmArchive` sends `archiveReason.trim() || undefined` without rejecting an empty trimmed value. A value consisting only of spaces passes the browser's required check and is sent as no reason. The suspension handler explicitly validates the trimmed reason; archive does not.
+- **Impact:** A tenant can be archived without a meaningful audit reason, despite the required field label.
+- **Recommendation:** Apply the same trimmed non-empty validation used by suspension before enabling/processing archive. Enforce the requirement on the server as well.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-028 — High — TenantSettings can be saved with stale settings/plan limits after the current tenant settings request fails**
+
+- **File:** `TenantsView.tsx`, `TenantSettingsModal.tsx`.
+- **Evidence:** `handleOpenSettings` sets the selected tenant and opens the modal but does not clear `settingsDraft` or `settingsPlan` before fetching the new tenant's settings. If the request fails, it only sets `settingsError`; the previous tenant's draft/plan remains and the Save button is not disabled by the error. If there was no prior plan, `plan=null` causes the modal's `blocked` calculation to skip plan-limit restrictions.
+- **Impact:** A user can save settings copied from another tenant or change limits beyond the plan when the authoritative plan limits failed to load. This is a fail-open control on tenant configuration.
+- **Recommendation:** Clear settings/plan state before each tenant load and disable Save unless the current tenant's settings and plan limits have loaded successfully. Guard the response by tenant ID. Never treat missing plan data as permission to exceed plan limits.
+- **Status:** Open; high-priority tenant settings integrity.
+
+**FE-PLATFORM-030 — Medium — TenantsView reports one open gate for every trial tenant without reading actual readiness**
+
+- **File:** `TenantsView.tsx`.
+- **Evidence:** The tenant mapper assigns `gates: t.state === "TRIAL" ? 1 : 0`. The table then renders this value as the number of open gates, but the actual activation-readiness endpoint is fetched only when an operator opens the activation modal.
+- **Impact:** Every trial tenant is shown as having exactly one pending gate, regardless of the actual statutory/payment/setup blockers. The table's “Open gates” value is not a real readiness count.
+- **Recommendation:** Populate gate count from an authoritative readiness summary endpoint or label the column as “Trial status” rather than a gate count. Do not synthesize a readiness metric from tenant state.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-031 — Low — TenantsView labels tenant creation date as “Last updated”**
+
+- **File:** `TenantsView.tsx`.
+- **Evidence:** The tenant row's `updated` display value is derived from `t.createdAt`, while the table header says “Last updated”. The `TenantItem` contract currently exposes `createdAt` but not an updated timestamp.
+- **Impact:** Operators can mistake the tenant creation date for the last time the tenant record changed, which is misleading when tracking recent lifecycle/configuration changes.
+- **Recommendation:** Rename the column to “Created” if creation time is the only available value, or expose/use an authoritative `updatedAt` field from the backend.
+- **Status:** Open; low-priority UI/data label correction.
+
+### Existing finding refinement
+
+- **FE-PLATFORM-011** also applies to `TenantsView.tsx`: it maps every `CREATED` tenant to “Setup failed” even though the comment describes that state as “setup has not finished”. ProductOwnerDashboard already checks the provisioning endpoint to distinguish failed provisioning from an unfinished/in-progress setup. The tenant register should use the same provisioning status or label CREATED as “Setup pending” rather than “Setup failed”.
+
+### Additional observations and validation candidates
+
+- `ActivateTenantModal` itself is a controlled form and relies on the parent to load activation readiness and verified paid invoices. The parent uses a cancellation flag keyed by selected tenant ID, clears old readiness/payment options when opening and blocks activation until readiness is ready and a paid invoice is selected. This is a good pattern.
+- `TenantBrandingModal` uses a tenant-scoped load guard and supports logo preview, color fields and reset. Verify that uploaded media is scanned and that a failed save does not leave an unreferenced public logo.
+- `TenantCredentialsNotice` displays a temporary first-admin password after creation/reset and provides copy/share controls. Confirm the password is never persisted in localStorage/sessionStorage, logs or analytics and that it is invalidated after first sign-in.
+- `TenantSetupModal` test covers failed step explanation, retention re-entry only when the retention step failed and permission gating for retry. It does not cover tenant switching during a pending setup fetch or the stale status/retention state.
+- `TenantUsageModal` test covers usage metrics and the not-measured state. It does not cover tenant switching, overlapping requests or stale rows during a new tenant load.
+- `TenantDataProtectionModal` requires exact tenant-name confirmation for a deletion request, displays the staged deletion workflow and requires a waiver reason when retention wait is waived. The server must still enforce Product Owner confirmation, DPO decision, export completion, retention wait, rowVersion and immutable audit.
+- `TenantSettingsModal` correctly prevents Platform Admin from increasing limits above the plan when the current plan data is loaded and allows Product Owner override with a reminder. The plan-load failure path must not bypass that control; see FE-PLATFORM-028.
+- `tenantAddress.ts` derives the tenant login address from the platform console's current host and supports localhost, hosts-file and DuckDNS patterns. The tests cover these four address forms. Validate subdomain syntax before calling the helper and ensure production wildcard DNS/TLS is configured.
+- `TenantsView` plan change uses an idempotency key per change dialog and schedules V2 changes for renewal, while legacy immediate upgrades create a pro-rata invoice. Verify that the same key is reused for retries of the same logical action and that downgrade restrictions are enforced server-side.
+- The tenant register maps every TRIAL to one gate and every CREATED state to Setup failed; both values should come from provisioning/readiness, not a fixed state mapping.
+- The tenant list and the platform plan/invoice/audit selectors use fixed first-page tenant queries in different components. Standardize on one server-side paginated/searchable tenant lookup to prevent inconsistent counts and missing records.
+
+### Progress and verification
+
+- [x] Nineteen tenant administration files fully fetched and inspected.
+- [x] Ten new findings recorded: FE-PLATFORM-021 through FE-PLATFORM-028, plus FE-PLATFORM-030 and FE-PLATFORM-031.
+- [x] Existing FE-PLATFORM-011 refined to include the tenant directory state label.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for tenant-type/plan mismatch, retention/settings validation, stale tenant modal requests, tenant pagination, archive reason, plan-limit load failure and actual readiness gate counts.
+- [ ] Continue platform user administration and tenant detail support.
+
+**Last file finished:** `app/src/features/platform/components/tenants/tenantAddress.ts`  
+**Next file:** `app/src/features/platform/components/users/PlatformUsersView.test.tsx`  
+**Unique inventory progress:** 531 / 746 files (71.18%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
