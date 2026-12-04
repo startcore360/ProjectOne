@@ -6529,3 +6529,60 @@ Thirteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 509 / 746 files (68.23%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 118 — Staff appraisal and attendance administration (STAFF-01)
+
+### Files reviewed
+
+Four files were fetched and inspected in full on `sprint-3-development`:
+
+- `app/src/features/staff/pages/StaffAppraisalPage.tsx`.
+- `app/src/features/staff/pages/StaffAttendancePages.tsx`.
+- `app/src/features/staff/pages/StaffAttendancePages.test.tsx`.
+- `app/src/features/staff/pages/StaffAttendancePages.css`.
+
+### New findings
+
+**FE-STAFF-001 — High — appraisal cycle and submission state is not isolated when institution context changes**
+
+- **File:** `staff/pages/StaffAppraisalPage.tsx` (cycle load at lines 46–55; submission load at lines 57–64; context effects at lines 66–74).
+- **Evidence:** The cycles request and submission request write to shared component state without a request identity/current-context check. Changing `institutionId` or `tenantId` starts another load but does not invalidate the earlier request. `selectedCycle`, `selectedSubmission`, and the submission list are not reset when the institution changes. The academic-session request has an active flag, but the cycle/submission requests do not.
+- **Impact:** If the route changes institution while the component remains mounted, an earlier response can replace the current institution's cycle or submission list. A previously selected cycle/submission can remain selected while the visible institution changes. Subsequent self-evaluation/review actions can then submit identifiers selected in the previous context against the current tenant API path. Backend ownership checks should remain the security boundary, but the frontend context and selected record can be inconsistent.
+- **Recommendation:** On tenant/institution change, clear cycles, sessions, selected cycle/submission, submissions, errors and draft state as appropriate. Use request-version or cancellation guards for both cycle and submission loads. Before mutation, ensure the selected cycle/submission belongs to the currently loaded institution context. Add deferred-promise tests that switch institutions while both requests are in flight.
+- **Status:** Open; high-priority context isolation issue.
+
+**FE-STAFF-002 — Medium–High — attendance register and monthly report can display stale institution/date results**
+
+- **File:** `staff/pages/StaffAttendancePages.tsx` (register load at lines 230–241; monthly report load at lines 269–280).
+- **Evidence:** Both pages issue a new request when tenant, institution or selected date/month changes, but neither load uses an abort controller, request counter or stale-response guard. Each request unconditionally writes response data and loading/error state when it completes.
+- **Impact:** When the user changes the date/month quickly, or navigates between institution routes while the component remains mounted, an older slower response can overwrite the latest register/report. The page can therefore show attendance totals and staff rows for a different date or institution than the current selector and route indicate.
+- **Recommendation:** Apply request-version or cancellation guards keyed by tenant, institution and date/month. Clear prior data when context changes and ensure only the latest request controls loading/error state. Add deferred-response tests for rapid date/month changes and institution navigation.
+- **Status:** Open; medium–high data-context correctness issue.
+
+### Positive patterns and observations
+
+- The attendance rules page already uses a monotonically increasing request-version ref to ignore stale policy/location loads and save completions; it also clears the old form state when a new institution load begins. This is a useful pattern to apply to the other screens.
+- The institution-type lookup hook in the attendance pages uses an active flag to prevent a stale institution lookup from changing school/college terminology after cleanup.
+- The attendance rules workflow keeps the timezone with the attendance location, derives the weekly-off days from ISO weekday numbers and documents that holidays come from the academic calendar.
+- The attendance register and monthly report surface recoverable errors and use institution-scoped endpoints with date/month parameters.
+- The attendance correction flow requires a reason and at least one corrected time in the UI; the correction test verifies the institution ID, date and reason in the request.
+- The appraisal UI explicitly labels KPI dimensions and the 20/50/30 rating formula as provisional placeholders, warns that KPI weights are not an approved institutional framework and does not invent a numeric promotion-readiness threshold.
+- Appraisal cycle, self-evaluation, peer-feedback, HOD and Principal review operations are separated into explicit actions. The API is called with tenant-scoped routes; server-side role and ownership enforcement still needs to be verified in the backend audit.
+- The inspected attendance tests cover school/college wording, register empty/data states, correction submission, permission denial, monthly report error recovery and attendance policy loading/saving. They do not cover stale response ordering across date/month or institution changes.
+- No dedicated appraisal test file was present in the inspected `staff/pages` directory. Appraisal lifecycle, permissions, score bounds, status transitions and tenant/institution switching therefore remain candidates for backend/API and integration-test verification.
+
+### Progress and verification
+
+- [x] Four staff appraisal/attendance files fully fetched and inspected.
+- [x] Two new findings recorded: FE-STAFF-001 and FE-STAFF-002.
+- [x] Tracker inventory statuses, finding IDs and batch log updated.
+- [ ] Add appraisal institution-switch and stale-response tests.
+- [ ] Add register/report date/month and institution-switch race tests.
+- [ ] Continue with the next prioritized staff-management workflows.
+
+**Last file finished:** `app/src/features/staff/pages/StaffAttendancePages.css`  
+**Next file:** `app/src/features/staff/pages/StaffAppraisalPage.tsx`  
+**Unique inventory progress:** 513 / 746 files (68.77%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
