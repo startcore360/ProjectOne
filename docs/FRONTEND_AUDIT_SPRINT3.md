@@ -5521,3 +5521,97 @@ Eight files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 442 / 746 files (59.25%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 105 — Payroll and employee self-service review (PAYROLL-01)
+
+### Files reviewed
+Seven files were fetched and inspected in full on `sprint-3-development`:
+
+- `payroll/api/payrollService.ts`
+- `payroll/pages/MyBankAccountSection.tsx`
+- `payroll/pages/MyPayslipsPage.test.tsx`
+- `payroll/pages/MyPayslipsPage.tsx`
+- `payroll/pages/PayrollPage.css`
+- `payroll/pages/PayrollPage.test.tsx`
+- `payroll/pages/PayrollPage.tsx` (820 lines, inspected in line ranges)
+
+### New findings
+
+**FE-PAYROLL-001 — High — payroll administration can retain and reapply data from a previous institution**
+
+- **File:** `PayrollPage.tsx`.
+- **Evidence:** `loadInstitutionData` loads salary components, templates, staff and bank accounts for the selected institution, but it has no request identity/cancellation. Changing institution starts another load without clearing every dependent list or preventing the previous request from writing its response later. The tenant institution-list effect also retains a non-empty `institutionId` when tenant context changes instead of validating it against the new tenant's institution list.
+- **Impact:** Salary components, templates, staff choices or bank-account rows from the previous institution can remain visible or overwrite the current institution's data. This can lead to a salary assignment or payroll action being prepared against the wrong scope.
+- **Recommendation:** Key all payroll setup data by tenant/institution, clear dependent data and selections immediately on scope change, and apply results only if the response key still matches. On tenant change, reset the selected institution unless it exists in the new tenant's list.
+- **Status:** Open; high-priority financial scope remediation.
+
+**FE-PAYROLL-002 — Medium — payroll preview can be replaced by a response for a previously selected month**
+
+- **File:** `PayrollPage.tsx`.
+- **Evidence:** `loadPreview` fetches a payroll run by current institution and month, then writes `preview` unconditionally. Changing the month clears the current preview but does not cancel or version an already pending preview request.
+- **Impact:** A slower response for the earlier month can arrive after the new month is selected and display the wrong payroll run/period under the current month field.
+- **Recommendation:** Key preview state by tenant, institution and month. Abort/ignore prior requests and only display a preview whose key matches the current form state.
+- **Status:** Open; report-only.
+
+**FE-PAYROLL-003 — Medium — salary history can show a previous staff member's records after staff selection changes**
+
+- **File:** `PayrollPage.tsx`.
+- **Evidence:** `loadSalaryHistory` fetches by staff ID and writes `salaryHistory` after awaiting the response. It has no request ID or active guard and does not clear the old history immediately when `selectedStaffId` changes.
+- **Impact:** A slower history response for a previously selected staff member can overwrite the history for the currently selected employee, exposing salary history in the wrong profile context.
+- **Recommendation:** Key history state by staff ID and apply only the latest response. Clear or mark old history stale when the selected staff member changes.
+- **Status:** Open; report-only.
+
+**FE-PAYROLL-004 — High — employee payslip and bank-account pages can retain previous tenant data during tenant changes**
+
+- **Files:** `MyPayslipsPage.tsx`, `MyBankAccountSection.tsx`.
+- **Evidence:** The payslip loader and bank-account loader apply results without a tenant-scoped request identity. `MyPayslipsPage` can continue rendering old rows while a new tenant request is loading, and a slower earlier request can overwrite the latest state. `MyBankAccountSection` also retains its selected institution ID and `noStaffProfile` state across tenant changes.
+- **Impact:** Payslips or bank-account details for a previous tenant can remain visible or be restored after the active tenant changes. This is a high-sensitivity cross-tenant presentation risk.
+- **Recommendation:** Clear tenant-scoped rows, selected institution and profile status on tenant change. Guard every request by tenant ID and only render records whose tenant key matches the active tenant.
+- **Status:** Open; high-priority privacy remediation.
+
+**FE-PAYROLL-005 — Medium — payroll staff selection is not institution-scoped and ignores staff cursor pagination**
+
+- **File:** `PayrollPage.tsx`.
+- **Evidence:** `loadInstitutionData` calls `staffService.list(tenantId, "")` without an institution filter or cursor. The service requests a fixed limit of 100 and returns cursor metadata, but the page stores only the first page as the staff choices for salary assignment.
+- **Impact:** The salary-assignment dropdown can include staff from other institutions in the tenant and omit staff beyond the first 100 records. The user can prepare an assignment for an employee outside the currently selected institution or fail to find a valid employee.
+- **Recommendation:** Use an institution-scoped staff lookup with cursor/search support. Apply server-side institution filtering and display only eligible active staff assigned to the current institution.
+- **Status:** Open; report-only.
+
+**FE-PAYROLL-006 — Medium — payslip generation can be reported as failed after the generation request succeeds**
+
+- **File:** `PayrollPage.tsx`.
+- **Evidence:** `generatePayslips` posts the generation request and then fetches the generated payslip list inside the same `try/catch`. If the POST succeeds but the subsequent GET fails, the catch reports that generation failed.
+- **Impact:** The payroll administrator may retry generation even though the server has already created payslips, risking duplicate or confusing generation attempts.
+- **Recommendation:** Treat generation and result refresh as separate outcomes. Confirm generation as soon as the POST succeeds; if the list refresh fails, show a separate warning and offer a refresh-only retry.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The payroll workflow correctly separates DRAFT, SUBMITTED, APPROVED, LOCKED and PAID stages and uses distinct actions for submission, approval, locking, payment and payslip generation. Verify the backend enforces role separation, approval thresholds, period locking, payment reconciliation and idempotency.
+- The page uses permission gates for salary structure, individual salary and bank information. Hiding controls is not a security boundary; each payroll API must enforce the same permissions and institution scope.
+- Salary templates expose staff categories, while the assignment UI currently presents the template list without visibly filtering it by the selected staff member's category. Confirm the backend rejects category mismatches and consider filtering the dropdown by the selected employee's employment category.
+- The payroll page requests a list of bank accounts for the institution when the viewer has salary access. It renders masked account values in the admin screen; confirm the API does not return full account numbers unless a separate audited export action requires them.
+- The employee bank-account section intentionally displays full account numbers and states that access is audited. Confirm the backend records each read, restricts the response to the authenticated employee and does not return other staff bank accounts.
+- `MyPayslipsPage.tsx` uses a tenant-scoped payslip service and separates own payslip access from staff payroll administration. Its test covers a successful payslip list and PDF action, but not tenant switching, stale response races, expired sessions or PDF access after role changes.
+- `MyBankAccountSection.tsx` submits a bank-change request with the selected institution, account number, IFSC and effective date. Validate the account number/IFSC format and ensure the backend records the request as pending rather than overwriting the active account directly.
+- `PayrollPage.tsx` has a 60-second lock countdown and disables edits when the lock expires. The client timer is only a UX aid; the backend must enforce lock expiry on every mutation.
+- The page exports bank-transfer files only after the payroll run is locked/paid and warns about missing bank accounts. Verify that the server export uses the same locked run snapshot and that no later profile edit changes the exported amounts.
+- `generatePayslips` and payment confirmation are sensitive bulk operations. Add a clear confirmation step with the run period, staff count and expected amount before irreversible bulk actions, while retaining backend idempotency.
+- `PayrollPage.css` styles the payroll console independently from the shared design system. A future consistency pass should align tabs, tables, modal spacing and responsive breakpoints after data-scope and mutation correctness are fixed.
+- The current payroll tests cover key page headings, role access, unpaid installment selection, retry key stability, payslip receipt details and print output. They do not cover institution/month/staff races, server-side staff pagination, mutation success followed by refresh failure or tenant changes.
+
+### Progress and verification
+
+- [x] Seven payroll files fully fetched and inspected.
+- [x] Six new findings recorded: FE-PAYROLL-001 through FE-PAYROLL-006.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for tenant/institution scope reset, month/staff request races, server-side staff lookup and payslip-generation refresh failure.
+- [ ] Continue platform administration and tenant billing.
+
+**Last file finished:** `app/src/features/payroll/pages/PayrollPage.tsx`  
+**Next file:** `app/src/features/platform/api/platformDataProtectionService.ts`  
+**Unique inventory progress:** 449 / 746 files (60.19%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
