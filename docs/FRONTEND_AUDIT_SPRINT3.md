@@ -888,6 +888,82 @@ There are now **21 provisional findings**:
 All findings remain provisional pending full codebase and server-contract review.
 
 
+
+
+## 27. Student directory, student detail, guardian and user-provisioning review — eleventh pass
+
+### Files reviewed
+
+- `app/src/features/students/pages/StudentDirectoryPage.tsx` (470 lines; directory filters, CSV/PDF export and student detail data loading sampled)
+- `app/src/features/students/pages/StudentDirectoryPage.test.tsx` (130 lines; directory/profile/guardian/notes/attendance/results test cases)
+- `app/src/features/students/components/AddStudentModal.tsx` (214 lines)
+- `app/src/features/students/components/GuardianManagerModal.tsx` (171 lines)
+- `app/src/features/user-management/components/details/GuardianManagementPanel.tsx` (439 lines)
+- `app/src/features/user-management/components/details/GuardianManagementPanel.test.tsx` (37 lines; one focused validation test)
+- `app/src/features/user-management/components/details/StudentStatusPanel.tsx` (146 lines)
+- `app/src/features/user-management/pages/UserManagementPages.tsx` (1,036 lines; user-list and user-detail async flows sampled)
+- `app/src/features/user-management/components/users/CreateStudentModal.tsx` (327 lines)
+- `app/src/features/user-management/components/users/CreateStudentModal.test.tsx` (114 lines)
+- `app/src/features/user-management/components/users/CreatedCredentialsModal.tsx` (158 lines)
+
+### FE-SEC-008 — Student CSV export is vulnerable to spreadsheet formula injection
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/students/pages/StudentDirectoryPage.tsx`
+- **Evidence:** Lines 35–42 export student-controlled values from student code, admission number, full name, roll number and status into a CSV. Values are quoted and embedded double quotes are escaped, but leading formula characters such as `=`, `+`, `-` or `@` are not neutralized.
+- **Impact:** If an exported field begins with a spreadsheet formula, spreadsheet software may evaluate it when a staff member opens the CSV. This is a stored-data-to-export risk (CSV injection); quoting a field alone is not a reliable mitigation.
+- **Recommended remediation:** Apply a CSV-safe formula neutralization policy to every untrusted text cell before quoting/escaping (including leading whitespace/control characters followed by formula markers). Keep the CSV quoting logic separate from the formula-safety function and document compatibility trade-offs for spreadsheet software.
+- **Verification required:** Tests for values beginning with each formula marker, whitespace/control prefixes, quotes, commas, CR/LF, and normal Unicode names. Confirm the exported file opens as literal text in supported spreadsheet applications.
+
+### FE-UX-014 — Student detail and guardian requests can commit data from a previous student after route-param changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `app/src/features/students/pages/StudentDirectoryPage.tsx`, `app/src/features/user-management/components/details/GuardianManagementPanel.tsx`
+- **Evidence:**
+  - Student detail page lines 243–248 fetch profile, guardian links/preferences and legal holds when `studentId` changes, but do not clear the previous profile first, use an active flag, or check the captured student ID before committing results.
+  - Notes fetch at lines 249–252 also commits without a stale-request guard.
+  - `GuardianManagementPanel.tsx` lines 61–81 fetch guardian links for `studentId` and writes them to component state without checking whether the student ID still matches after the request resolves.
+  - Existing StudentDirectoryPage tests mount a single student ID and do not change the route parameter while requests are pending. GuardianManagementPanel tests do not exercise student changes or stale responses.
+- **Impact:** Navigating directly from student A to student B while the same route component remains mounted can allow A's delayed profile/guardian/hold/note response to overwrite B's state. Sensitive student and guardian information can therefore be displayed under the wrong record URL, and subsequent UI actions may use a mismatched student context.
+- **Recommended remediation:** Clear record-specific state synchronously when the student ID changes; use a request generation or active flag for each request group; capture and verify tenant/student identity before every state commit. Consider aborting obsolete requests.
+- **Verification required:** Deferred-promise tests for A→B navigation where A resolves last for profile, guardians, preferences, holds and notes; assert only B's data remains visible and actions use B's IDs.
+
+### Additional observations
+
+- The student directory uses cursor-based pagination and sends selected filters to the API. Its list loader does not currently use a request-generation guard for rapid repeated filter submissions; this remains queued for review.
+- CSV export correctly limits columns to a documented allowlist and excludes internal record IDs. PDF export inserts values into HTML text cells after escaping ampersands and less-than signs; no raw HTML sink is confirmed in the reviewed print export.
+- CSV and some other download paths revoke object URLs immediately after triggering the click; this is part of the inconsistent download lifecycle already tracked under FE-UX-004.
+- Student detail tabs are conditionally shown based on tenant actions, and notes API calls are skipped when the user lacks note permission. Existing tests verify this positive UI permission behavior.
+- `UserManagementPages.tsx` uses a latest-user-ID ref to discard stale user-detail responses when the route user ID changes. This is a positive pattern that should be reused in student detail and guardian panels.
+- The temporary-password reset dialog in `UserManagementPages.tsx` clears its local password state on close and explicitly tells the operator it is no longer available. The page also resets temporary-password state when the user ID changes.
+- `CreateStudentModal.tsx` uses an active flag for institution-list loading but its institution-specific section/session option loader does not cancel or generation-check concurrent requests. This is queued for follow-up; form submission is gated by `optionsLoadedFor` matching the selected institution.
+- `CreatedCredentialsModal.tsx` writes temporary passwords to the clipboard and reports "Copied" without awaiting or handling clipboard rejection; it also creates a timeout without cleanup. This is a small feedback/lifecycle issue and remains queued for follow-up.
+- The current GuardianManagementPanel test file contains only a focused mobile-number validation test; link, change request, decision review, failure recovery and student-switch behavior are not covered by that test file.
+
+## 28. Updated coverage status
+
+- [x] Reviewed student directory exports, profile/guardian/hold/note loading and associated tests.
+- [x] Reviewed guardian management panel and its focused validation test.
+- [x] Reviewed user list/detail async guards and temporary-password dialog lifecycle.
+- [x] Added FE-SEC-008 (Medium) and FE-UX-014 (Medium).
+- [ ] Add regression coverage for student route-param changes and guardian panel student switches.
+- [ ] Add CSV formula-injection tests and review other CSV/XLSX export paths.
+- [ ] Complete the long user-management page and all modals/panels line by line.
+- [ ] Review create-student option loading races and credentials-modal clipboard/timer behavior.
+- [ ] Continue through remaining student, guardian and role-management modules.
+
+### Updated provisional finding count
+
+There are now **23 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014 (11)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012 (10)
+
+The count is provisional; duplicate/root-cause consolidation will be done during final reconciliation.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 21 provisional findings (two High, nine Medium, ten Low). No application code changed.  
-**Next review slice:** Continue remaining academic, admissions and student/guardian route targets, including delegated page implementations and tests.
+**Current audit state:** Ongoing; 23 provisional findings (two High, eleven Medium, ten Low). No application code changed.  
+**Next review slice:** Complete student/user management pages and forms, then proceed to institution administration and platform console modules.
