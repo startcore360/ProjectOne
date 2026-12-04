@@ -3404,3 +3404,65 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 45 / 746 Read fully (6.03%); 701 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 74 — Tabs, TextAreaField, TextField, Toast and ToastHost review (DS-08)
+
+### Files read fully
+- app/src/design-system/components/Tabs.test.tsx — 36 lines
+- app/src/design-system/components/Tabs.tsx — 122 lines
+- app/src/design-system/components/TextAreaField.tsx — 53 lines
+- app/src/design-system/components/TextField.test.tsx — 109 lines
+- app/src/design-system/components/TextField.tsx — 103 lines
+- app/src/design-system/components/Toast.test.tsx — 123 lines
+- app/src/design-system/components/Toast.tsx — 302 lines
+- app/src/design-system/components/ToastHost.tsx — 150 lines
+
+### Component observations
+
+**Tabs**
+- Implements tablist/tab semantics, roving tabindex, arrow-key wrap, Home/End navigation, disabled-tab exclusion, and button-group mode with aria-pressed.
+- Uses ResizeObserver for overflow indicators and scrolls the active tab into view.
+- If controlled activeId points to a disabled tab, that disabled button still receives tabIndex=0 (while native disabled prevents focus). Consumer state should guarantee activeId is enabled or component should normalize the roving target.
+- aria-controls references panel-{id}; panel rendering is delegated to consumers. Verify consumers provide matching tabpanel IDs and relationships.
+- Tests cover basic ArrowRight behavior and button-mode semantics, but not Home/End, reverse wrap, disabled active state, or panels.
+
+**TextAreaField**
+- Associates visible label, hint, error, and caller-provided aria-describedby; sets aria-invalid and exposes error with role=alert.
+- Native textarea props are forwarded. No dedicated test file in this batch.
+
+**TextField**
+- Controlled/uncontrolled native input props are forwarded; blur validation supports required, email, and custom validator; change clears errors and caller callbacks are retained.
+- Error and hint IDs are composed into aria-describedby; error uses role=alert.
+- aria-invalid is forced to Boolean(error or callerInvalid); string "true" becomes true. Check compatibility with caller usage.
+- Existing tests cover label/hint, required/email/custom validation, and clearing errors on change.
+
+**Toast / ToastHost**
+- Toast supports five semantic variants, action button, manual dismissal, optional popup wrapper, and auto-dismiss timer cleanup.
+- ToastHost isolates each toast in a child component so stable per-item onDismiss callbacks do not reset existing toast timers on every host update; registry subscription is cleaned up.
+- Manual dismiss schedules a 200ms timeout without retaining/clearing its handle. Repeated dismiss clicks can schedule multiple callbacks, and unmount during the exit interval can still invoke onDismiss. Validate whether reachable in consumers; candidate lifecycle issue.
+- Toast root uses role=alert with aria-live=polite; role=alert normally carries assertive live semantics, so explicit polite may conflict with intended announcement behavior. Confirm with assistive technology.
+- Root card also invokes onDismiss on any click when supplied, while an explicit dismiss button is present; broad click-to-dismiss may cause accidental dismissal.
+- ToastHostProps declares popup, but ToastHost does not destructure or use it. Confirm whether intentionally obsolete or missing behavior.
+- Tests cover popup/host placement, dismiss, Notice popup behavior, and token variants; no tests cover repeated dismissal, unmount during exit, timer stability when a new toast arrives, or action interaction.
+
+### Findings
+- No new issue ID assigned in DS-08; observations remain validation candidates pending consumer and assistive-technology checks.
+- No application code changed and no tests run.
+
+### Progress
+- [x] Tabs.test.tsx read fully.
+- [x] Tabs.tsx read fully.
+- [x] TextAreaField.tsx read fully.
+- [x] TextField.test.tsx read fully.
+- [x] TextField.tsx read fully.
+- [x] Toast.test.tsx read fully.
+- [x] Toast.tsx read fully.
+- [x] ToastHost.tsx read fully.
+- [ ] Continue remaining design-system components and tests.
+
+**Last file finished:** app/src/design-system/components/ToastHost.tsx  
+**Next file:** app/src/design-system/components/__tests__/FormFields.test.tsx  
+**Tracker:** 53 / 746 Read fully (7.10%); 693 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
