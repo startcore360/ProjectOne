@@ -3689,3 +3689,39 @@ Reviewed the next 25 tracker entries after the confirmed 83-file checkpoint. All
 **Tracker:** 108 / 746 files reviewed (14.48%); 638 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 78 — Playwright screenshot asset metadata review (ROOT-03)
+
+### Scope
+Reviewed the next 25 unreviewed tracker entries after the 108-file checkpoint. All are PNG screenshot assets under `app/playwright-report/edu360-audit/2026-11-19_23-43-52/`.
+
+### Coverage
+- Integration-types: light theme, desktop and mobile.
+- Invoices: dark and light themes, desktop and mobile.
+- Plans: dark and light themes, desktop and mobile.
+- Releases: dark and light themes, desktop and mobile.
+- Reports: dark theme at desktop/mobile and light theme at desktop.
+
+### Metadata observations
+- All 25 fetched assets have valid PNG signatures.
+- Dimensions and byte sizes were recorded in the tracker at the individual file rows.
+- Desktop files named 1366×768 are generally 1356px wide and those named 1440×900 are generally 1430px wide for the full-page captures. The reports dark and light desktop files are exact 1366×768 / 1440×900 viewport captures.
+- Mobile captures are 380px wide in this batch, with full-page heights varying by route (including plans at 9,173px and invoices at 4,517px).
+- No image decode was performed beyond PNG signature/IHDR metadata; no visual conclusion is inferred from dimensions.
+
+### Limitations and findings
+- This was a binary-metadata pass, not pixel-level visual inspection. No claim is made about visual defects, accessibility, responsive correctness, or content accuracy based on dimensions alone.
+- No confirmed defect or new finding ID assigned. The recurring desktop filename/width difference remains a metadata observation, not a confirmed defect.
+- No application code changed and no tests run.
+
+### Progress
+- [x] 25 PNG files fetched; signatures, dimensions and byte sizes inspected.
+- [ ] Pixel-level visual inspection and screenshot-to-test traceability.
+- [ ] Continue with the next 25 unreviewed tracker entries.
+
+**Last file finished:** app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-light-1440x900.png  
+**Next file:** app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_reports-light-390x844.png  
+**Tracker:** 133 / 746 files reviewed (17.83%); 613 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
