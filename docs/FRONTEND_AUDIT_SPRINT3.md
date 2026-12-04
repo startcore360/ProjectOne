@@ -2149,6 +2149,51 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+## 33. V4.0 action/role baseline reconciliation — first crosswalk pass
+
+### Normative sources consulted
+
+- `EDU360_V4.0_02_Product_Governance_and_Action_Register.xlsx`, Data sheet and V4.0 Added Actions.
+- `EDU360_V4.0_03_Master_Roles_and_Permission_Specification.xlsx`, Master Matrix, Baseline Templates, Template Governance, Custom Role Governance, Delegation & SoD Rules, and Role Lifecycle & Audit.
+- `EDU360_V4.0_06_Requirements_Traceability_and_QA.xlsx`, V4.0 Action Trace and Phase 1 Action Tests.
+- `EDU360_V4.0_07_Unified_Workflow_and_UX_Specification.html`, role workflow descriptions.
+- `EDU360_V4.0_08_Security_Compliance_and_Final_Validation_Report.md`, application-readiness and source-gap statements.
+
+### Key baseline rules to apply to the remaining audit
+
+- The V4.0 matrix contains **71 roles × 28 functional areas**, but the Action List's per-action actors, scope, rules and “Never allowed” columns control where they are more specific than area-level letters.
+- Permission letters are not interchangeable with effective access: the action-specific list and approval chains control. Approval power comes only from the approval chain; self-approval is prohibited.
+- Baseline templates are draft starting profiles only. Selecting a template must not assign a role or grant access. Template activation and assignment are separate, authorized and audited operations.
+- The Product Owner does not access tenant academic, attendance, exams, results, student, fee or payroll records. Platform Admin also must not see tenant academic/financial data; support access is the only ticket-bound, tenant-granted, read-only exception for Support Manager.
+- `PLATFORM_REPORTS_VIEW` is explicitly limited to the role's own area: Billing Manager gets revenue/collections/outstanding; Support Manager gets ticket-volume/resolution-time. It is platform-level data, never tenant data.
+- The Action List explicitly limits `ATTENDANCE_MARK` to Professor, Associate Professor, Assistant Professor, Head of Department, Class Teacher and Subject Teacher within assigned subject/class/section or substitute scope; Admins, Principals and HOD-as-approver must never mark for others.
+- The V4.0 security report states that database tests and design validation do not establish application production readiness; application authorization, browser E2E, penetration, load, restore and UAT evidence are not established by the deliverable itself.
+
+### FE-SEC-015 — Platform Reports screen fetches cross-domain billing and support datasets for every report-authorized role
+
+- **Severity:** Medium (potential cross-area platform data exposure / authorization-boundary violation)
+- **Status:** Open; backend enforcement not yet verified
+- **File:** `app/src/features/platform/components/reports/ReportsView.tsx`
+- **Evidence:**
+  - `loadReport(code)` invokes `getReport(code)`, `getTenants(0,100)`, `listInvoices()` and `listSupportTickets()` together in `Promise.allSettled`, regardless of the selected report code or current platform role.
+  - All report tabs are rendered from the same component; the current UI does not filter report codes or the supporting datasets by the role's area.
+  - The V4.0 Action Register / Traceability source defines `PLATFORM_REPORTS_VIEW` for Billing Manager and Support Manager only within their own area: Billing Manager receives revenue/collections/outstanding; Support Manager receives ticket volume/resolution time. It explicitly says platform-level data only and never tenant data.
+  - The V4.0 Baseline Templates grant Support Manager `SUPPORT_TICKET_MANAGE`, `SUPPORT_ACCESS_USE` and `PLATFORM_REPORTS_VIEW`, but no billing action; Billing Manager receives invoice/report actions but no support-management action.
+- **Impact:** A Support Manager opening Reports causes a billing invoice-list request even though billing is outside that role's report area; a Billing Manager similarly causes a support-ticket-list request. The page also exposes report tabs that are not relevant to the current role. If the corresponding endpoints do not independently enforce the relevant action, this can expose cross-area operational/financial data. Even with correct server denial, the frontend issues unnecessary unauthorized requests and displays misleading partial-data errors.
+- **Recommended remediation:** Derive allowed report codes and supporting datasets from the active platform role/action set. Load only the report and datasets for that role's permitted area. Keep `PLATFORM_REPORTS_VIEW` server-enforced at report-code and dataset level; never infer data access from the fact that the user can open the Reports route.
+- **Verification required:** Integration tests for Product Owner, Platform Admin, Billing Manager and Support Manager. Assert each role can request only its permitted report codes and supporting datasets; assert forbidden endpoints return 403 and no sensitive response body is delivered.
+
+### Crosswalk status
+
+- [x] Established that action-level permissions, scope and “Never allowed” rules override broad area-level summaries.
+- [x] Confirmed the platform reports own-area restriction and the attendance-mark actor/scope rule from the source register.
+- [ ] Compare every `PLATFORM_PAGE_ACTIONS` and `TENANT_ROUTE_ACTIONS` mapping with the 278-action register and exact role list.
+- [ ] Compare all sensitive data selectors (student health/discipline, guardian contacts, bank details, payroll, selfies, audit exports, support sessions) with the Sensitive Data column and action-specific scopes.
+- [ ] Verify every frontend permission gate is backed by server authorization and that no UI action implies authority beyond the source action list.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 30 provisional findings (two High, nineteen Medium, nine Low). No application code changed.  
-**Next review slice:** Complete document issuance state-machine tests, then continue platform and feature-component review.
+**Current audit state:** Ongoing; 31 provisional findings (two High, twenty Medium, nine Low). No application code changed.  
+**Next review slice:** Continue the role/action crosswalk and verify route/page/action permissions against the V4.0 register.
