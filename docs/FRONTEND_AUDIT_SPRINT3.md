@@ -2108,6 +2108,19 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+### FE-SEC-014 — Transport driver manifest response is not bound to the institution/route that requested it
+
+- **Severity:** Medium (student/guardian contact-data display risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/campus-operations/pages/TransportRoutePage.tsx`
+- **Evidence:** The Driver manifest action fetches `routeManifest(tenant, institution, route.id)` and writes the returned rows and route name directly into shared `manifest`/`manifestRoute` state. The request has no generation or current-institution/current-route check. The institution-scoped `load` callback clears manifest state when it begins, but a previously pending manifest request can resolve afterward and repopulate the print view.
+- **Impact:** If an operator requests a manifest for institution A and switches the active institution or route before the request resolves, the earlier manifest can appear in the current page context and print view. The manifest includes student names and, for transport managers, parent phone numbers. This is a client-side cross-institution context leak; backend authorization still must restrict the manifest endpoint.
+- **Recommended remediation:** Bind manifest state to the tenant/institution/route identity and render/print it only when the key matches the current selection. Invalidate the request whenever institution/route changes and ignore late results; abort where supported.
+- **Verification required:** Deferred-request tests for institution A→B and route A→B, proving the old manifest is never displayed or printable after the context changes.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 28 provisional findings (two High, seventeen Medium, nine Low). No application code changed.  
-**Next review slice:** Continue self-service notification/leave workflows, campus operations and remaining platform components.
+**Current audit state:** Ongoing; 29 provisional findings (two High, eighteen Medium, nine Low). No application code changed.  
+**Next review slice:** Continue campus operations and platform modal families, then reconcile remaining components, tests and UI/accessibility coverage.
