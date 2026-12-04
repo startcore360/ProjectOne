@@ -4533,3 +4533,86 @@ Four files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 321 / 746 files (43.03%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 92 — Certificates and identity cards review (DOCS-01)
+
+### Files reviewed
+Six files were fetched and inspected in full on `sprint-3-development`:
+
+- `documents/api/documentsApi.ts`
+- `documents/components/PrintableCertificate.tsx`
+- `documents/components/PrintableIdCard.tsx`
+- `documents/pages/CertificateRequestPage.tsx`
+- `documents/pages/IdCardManagementPage.tsx`
+- `documents/pages/PublicCertificateVerificationPage.tsx`
+
+### New findings
+
+**FE-API-001 — Low — public certificate verification code is interpolated into a URL without path encoding**
+
+- **File:** `documentsApi.ts`.
+- **Evidence:** `verifyIdCard` correctly applies `encodeURIComponent(token)` when building the public ID-card verification path, but `verifyCertificate` interpolates `code` directly into the URL path.
+- **Impact:** A verification code containing reserved URL characters such as `/`, `?` or `#` can alter the request path or query instead of being treated as one opaque code. The UI accepts free-form input.
+- **Recommendation:** Apply `encodeURIComponent(code)` consistently, matching `verifyIdCard`, and add tests for reserved characters and malformed input.
+- **Status:** Open; report-only.
+
+**FE-ERROR-006 — Medium — certificate issuance can succeed while the UI reports that issuance failed if printing fails**
+
+- **File:** `CertificateRequestPage.tsx`.
+- **Evidence:** `prepare` first calls `documentsApi.prepareCertificate`, which issues/prepares the certificate and returns an issuance ID. It then calls `documentsApi.printCertificate` inside the same `try`. If the print HTML request fails after the prepare endpoint succeeds, the shared catch displays “The certificate was not issued.”
+- **Impact:** The user may believe no certificate exists and retry the preparation action, potentially attempting a duplicate issuance. The error message conflates issuance outcome with printable-view retrieval.
+- **Recommendation:** Handle the prepare mutation and print-view fetch as separate steps. Once the issuance succeeds, preserve its certificate number and verification code and show a distinct “issued, but preview unavailable” message with a print retry that does not call prepare again.
+- **Status:** Open; report-only.
+
+**FE-STATE-010 — Medium — certificate and ID-card records can be repopulated by requests from a previously selected institution**
+
+- **Files:** `CertificateRequestPage.tsx`, `IdCardManagementPage.tsx`.
+- **Evidence:** Both pages clear institution-scoped state when `institutionId` changes. Their loaders then fetch templates/requests/issuances or templates/cards/replacements and unconditionally apply results after the requests complete. Neither loader has an active-request guard or request identity. The ID-card batch-audience lookup effect also writes its result without checking whether the institution/scope selection still matches.
+- **Impact:** If a user switches institutions while an earlier load is pending, the earlier response can repopulate the new institution's screen with records, templates or academic scope choices from the previous institution.
+- **Recommendation:** Use request IDs or AbortController for all institution- and scope-dependent loads. Clear dependent selections and lists on scope change and apply results only when the response's institution/scope key matches the current selection.
+- **Status:** Open; report-only.
+
+**FE-STATE-011 — Medium — public verification can display a result for an earlier code after the user enters a new code**
+
+- **File:** `PublicCertificateVerificationPage.tsx`.
+- **Evidence:** The initial query-string code is verified in an effect with no active guard or request identity. The user can edit the input and start a second verification while that initial request remains pending. Both requests write to the same `result` and `error` state, with no check that the response matches the current input.
+- **Impact:** A slower response for the original query-string code can overwrite the result for the newly entered code, so the displayed verification status may not correspond to the code currently in the input.
+- **Recommendation:** Use a request version or AbortController keyed by the trimmed verification code. Clear the old result on input changes or display the code associated with each returned result.
+- **Status:** Open; report-only.
+
+**FE-UX-003 — Low — ID-card print preview can report a popup-blocked error even when the browser opens the preview**
+
+- **File:** `IdCardManagementPage.tsx`.
+- **Evidence:** `printPreview` calls `window.open(url, "_blank", "noopener,noreferrer")` and treats a falsy return value as proof that the browser blocked the popup. The `noopener` feature deliberately severs the opener relationship and can cause `window.open` to return `null` even when a new browsing context was opened.
+- **Impact:** Users may see a misleading popup-blocked error after the print preview has actually opened.
+- **Recommendation:** Do not use the return value as a reliable popup-block signal when `noopener` is requested. Use a pre-opened safe link with `rel="noopener noreferrer"`, or a print-preview route/window flow that can report its own load state.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The certificate template preview uses an iframe with `sandbox="allow-same-origin"` and does not grant script execution. The ID-card SVG preview uses an empty sandbox. Keep these restrictions; do not add `allow-scripts` or relax the sandbox without a separate security review.
+- Certificate templates are user-editable HTML. Validate server-side sanitization, token replacement escaping and the generated print document's handling of untrusted student/institution fields. The frontend sandbox alone does not establish safe server-side rendering.
+- The certificate request page has separate permissions for request, approve, prepare, template management, No-Dues override, revoke and department clearance. Frontend role gating does not prove the backend enforces separation of duties or rechecks clearance immediately before issuance.
+- The No-Dues workflow is described as including fees, library, transport and applicable departmental equipment clearance. Backend integration tests must verify that missing/unavailable clearance fails closed and that an override is reasoned and audited.
+- Year-end transfer and withdrawal actions use separate API paths from the shared certificate request workflow. Confirm their state transitions, issuance immutability and audit history in backend tests.
+- The ID-card management page supports individual and batch issue, replacement requests, reasoned replacement decisions, revocation and PDF export. Backend tests must confirm active-card uniqueness, receipt validation, atomic batch behaviour, QR-token revocation and institution isolation.
+- `PrintableCertificate.tsx` calls `print()` on a sandboxed iframe that does not include `allow-modals`. Validate whether printing is permitted in supported browsers; if it is blocked, provide a dedicated print route or carefully scoped sandbox capability.
+- `downloadBlob` and print-preview object URL cleanup use delayed revocation for generated PDFs/SVGs, which is safer than immediate cleanup. Other download helpers in previously reviewed modules still need consistent browser verification.
+- The public certificate verification page intentionally displays certificate type, student name, program, institution and issue date, and explicitly says it does not disclose the underlying request or student record. Confirm that this is the approved public metadata policy and that revoked/invalid codes do not disclose additional personal data.
+- The public verification page test coverage was not present in the inspected inventory; no dedicated component test file was listed for this page. Add tests for valid, revoked, invalid, query-string and manual-code verification, plus out-of-order responses.
+
+### Progress and verification
+
+- [x] Six document files fully fetched and inspected.
+- [x] Five new findings recorded: FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011 and FE-UX-003.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for print-preview failure after issuance, institution-switch races, encoded verification codes and overlapping public verification requests.
+- [ ] Continue the finance workflows.
+
+**Last file finished:** `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx`  
+**Next file:** `app/src/features/finance/__tests__/FeePaymentPortalPage.test.tsx`  
+**Unique inventory progress:** 327 / 746 files (43.83%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
