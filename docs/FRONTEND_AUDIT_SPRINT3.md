@@ -2121,6 +2121,18 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### Fee-account and payroll self-service follow-up
+
+- `StudentFeeInvoicesPage.tsx` uses a ref to prevent duplicate invoice requests and clears rows when the selected account changes. However, the account selector remains enabled while an invoice request is in flight; a late response for account A can repopulate the invoice table after account B has been selected. This is the same stale-account class as FE-UX-007 and should be included in its regression suite.
+- `MyBankAccountSection.tsx` displays the staff member's own bank-account rows, sends change requests through the approval workflow, and communicates that new details are not used until an authorised approver accepts them and the effective date arrives. Full masking/access-log behavior and server-side bank-data encryption still require verification.
+- `MyPayslipsPage.tsx` gates the payslip list behind `SELF_SERVICE_VIEW`, handles missing staff profiles separately, and downloads the user's own payslip through the service. The Blob URL is revoked immediately after the click; use the shared delayed/revocation-safe download helper.
+- `StaffAppraisalPage.tsx` exposes annual cycle management, self-evaluation, peer feedback, HOD score and Principal review. The KPI labels/weights and 20/50/30 final-rating formula are explicitly described in the UI as provisional; do not treat the scorecard as an approved institutional appraisal policy. Its cycle/submission requests lack stale-response protection when the route institution or selected cycle changes. Verify role-specific endpoint authorization because the page renders several review forms in the same component.
+- `ApprovalInboxPage.tsx` uses an active flag for request-detail loads, requires a remark for rejection, and tells the user the server rechecks active role, approval sequence, delegation and institution/department scope. The inbox list load itself is not cancellation/generation-scoped; the detailed request panel is better protected.
+- `CertificateRequestPage.tsx` and `IdCardManagementPage.tsx` contain multi-stage request/prepare/approve/issue/revoke/replacement/template workflows and were retrieved for structural review. Complete validation, state-machine, permission, print and responsive review remains pending; their API endpoints and print templates must be reconciled with the V4.0 roles and documents specifications.
+
+
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 29 provisional findings (two High, eighteen Medium, nine Low). No application code changed.  
-**Next review slice:** Continue campus operations and platform modal families, then reconcile remaining components, tests and UI/accessibility coverage.
+**Next review slice:** Complete documents, finance and payroll detail workflows, then remaining platform component families and test/accessibility reconciliation.
