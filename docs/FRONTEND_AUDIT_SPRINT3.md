@@ -3760,3 +3760,34 @@ Reviewed the next 25 unreviewed tracker entries after the 133-file checkpoint. A
 **Tracker:** 158 / 746 files reviewed (21.18%); 588 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 80 — Tenant, ticket, usage-counts and users captures; Playwright report JSON review (ROOT-05)
+
+### Files inspected
+- 24 PNG screenshot assets: tenant, ticket, usage-counts and users routes across the available light/dark desktop and mobile capture profiles. All fetched assets have valid PNG signatures; dimensions and byte sizes are recorded per file in the tracker.
+- `app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.json` — complete JSON fetched, parsed and all 108 finding records plus aggregate counters inspected.
+
+### Report JSON observations
+- Generated at 2026-11-19T18:19:26.750Z against the local platform URL recorded in the report; the run is explicitly described as read-only with no form submissions.
+- 108 captures cover 18 routes, with six captures per route (three viewport profiles in light and dark themes).
+- Aggregate counters: zero reported errors, horizontal overflow, missing accessible names, unnamed buttons, images without alt, failed API calls, repeated-API pages, page errors or failed requests.
+- The report separately records two console errors on the login page: a 404 for `/favicon.ico` and a 401 response from the login API endpoint. These are not reflected in the top-level `errors` count. The 401 may be related to the unauthenticated login-page audit; confirm intended behavior before classifying it. The favicon 404 merits checking against the HTML shell's declared favicon assets.
+- All six data-protection captures (three viewport profiles in both themes) display the H2 heading “Access unavailable”; their main and nav landmarks are present, banner landmark is absent, and each records 12 API calls with no failed or repeated calls. Whether this reflects intended role-based access cannot be established from the report alone.
+
+### Limitations and findings
+- PNG review remains metadata-only; no pixel-level visual inspection was performed.
+- The report is a point-in-time local audit snapshot. It does not establish behavior beyond the captured routes, themes, viewport profiles and test data.
+- No new defect ID assigned. Console errors and the repeated “Access unavailable” state are validation candidates requiring expected-behavior and source-level correlation.
+- No application code changed and no tests run.
+
+### Progress
+- [x] 24 PNG assets fetched; signatures, dimensions and byte sizes inspected.
+- [x] Complete report.json parsed; all 108 findings and aggregate counters inspected.
+- [ ] Correlate console errors and data-protection access state with source, permissions and intended audit behavior.
+- [ ] Continue with the next 25 unreviewed tracker entries.
+
+**Last file finished:** app/playwright-report/edu360-audit/2026-11-19_23-43-52/report.json  
+**Tracker:** 183 / 746 files reviewed (24.53%); 563 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
