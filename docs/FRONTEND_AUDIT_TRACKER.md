@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **23 / 746** (3.08%); includes four additional design-system files in batch DS-04.
+- Fully read: **29 / 746** (3.89%); includes six additional design-system files in batch DS-05.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
-- Last file finished: `app/src/design-system/components/DataTable.tsx`.
-- Next file in the prioritized design-system sequence: `app/src/design-system/components/DateField.test.tsx`.
+- Last file finished: `app/src/design-system/components/Modal.tsx`.
+- Next file in the prioritized design-system sequence: `app/src/design-system/components/Notice.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
