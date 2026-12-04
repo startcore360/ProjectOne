@@ -6286,3 +6286,69 @@ Two files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 535 / 746 files (71.72%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 114 — Profile, self-service permissions and account devices (PROFILE-01)
+
+### Files reviewed
+Nineteen files were fetched and inspected in full on `sprint-3-development`:
+
+- APIs: `meService.ts`, `profileService.ts`, `tenantPermissionsService.ts`.
+- Components: `ProfileAvatarSection.tsx`, `ProfileDetailsTab.test.tsx`, `ProfileDetailsTab.tsx`, `ProfileDevicesTab.test.tsx`, `ProfileDevicesTab.tsx`, `ProfileHeader.test.tsx`, `ProfileHeader.tsx`, `ProfileIcons.tsx`, `ProfileSecurityTab.tsx`, `components/index.ts`, `profileFormatting.ts`.
+- Hooks: `useProfilePhoto.test.ts`, `useProfilePhoto.ts`, `useTenantAccess.ts`.
+- Page: `ProfilePage.test.tsx`, `ProfilePage.tsx`.
+
+### New findings
+
+**FE-SECURITY-012 — High — tenant permission state remains active while a different tenant/user's permissions are loading**
+
+- **Files:** `tenantPermissionsService.ts`, `useTenantAccess.ts`, `tenantPermissionsSlice.ts`.
+- **Evidence:** `tenantPermissionsService.reload` dispatches `tenantPermissionsLoading()` before fetching the current user's permissions. The reducer sets `loading=true` but does not clear `current`. `useTenantAccess` continues to derive `can` and `canAny` from `permissions.current` without checking the current auth user's tenant/user ID or the loading state. The reload request also does not verify that the authenticated user/tenant is still the same before dispatching its response.
+- **Impact:** After switching accounts or tenants, the previous user's allowed actions can remain active while the new permission request is pending. A slow earlier request can also dispatch old permission data after the newer user's request. Backend authorization remains authoritative, but the UI can expose stale tenant actions and show incorrect access.
+- **Recommendation:** Clear or invalidate current permissions immediately when a reload starts for a different tenant/user. Key requests by tenant ID and userAccountId, ignore stale responses and have `useTenantAccess` return no permissions unless the stored permission identity matches the current authenticated user and tenant.
+- **Status:** Open; high-priority tenant authorization-state remediation.
+
+**FE-SECURITY-013 — High — profile photo cache key does not distinguish authenticated users**
+
+- **File:** `useProfilePhoto.ts`.
+- **Evidence:** The global cache key is `${photoUrl}:${revision}`. The self-profile endpoint is the same relative path (for example `/me/profile/photo`) for every authenticated user, and the key does not include userAccountId/tenantId. The module-level cache survives hook unmounts until `clearProfilePhotoCache` is explicitly called.
+- **Impact:** If the application switches accounts without a full page reload, the next user's hook can reuse the previous user's cached object URL for the same `/me/profile/photo` path and revision. This can display another user's private profile photo.
+- **Recommendation:** Include the authenticated user identity in the cache key and clear the cache on logout/account/tenant switch. Ensure pending requests from a previous identity cannot populate the new identity's cache.
+- **Status:** Open; high-priority privacy remediation.
+
+**FE-PROFILE-001 — Medium — ProfilePage fetches profile data only on mount and does not guard responses against account changes**
+
+- **File:** `ProfilePage.tsx`.
+- **Evidence:** The profile fetch effect has an empty dependency array and calls `fetchProfile()` once. The component does not track the authenticated user ID. The profile/photo loaders also have no request identity, so a response started for one authenticated account can update the page after the auth context changes.
+- **Impact:** If the application switches accounts without unmounting the profile route, the page can continue displaying the previous user's name, email, mobile and photo. A late photo response can also overwrite the new account's avatar.
+- **Recommendation:** Key profile and photo loads by authenticated user ID, clear old profile/photo state on identity change and ignore stale responses. Revoke old object URLs on identity change as well as unmount.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `ProfileDetailsTab` intentionally leaves email and role read-only because email is the Keycloak login name and role is administrator-managed. Guardian mobile editing is also intentionally disabled until phone verification is available; the test covers this backend constraint.
+- `ProfileDetailsTab` validates trimmed display name and E.164-style mobile values on blur and submit, maps backend field errors to the corresponding controls and announces general failures through a Notice. The test covers blur validation for invalid mobile and blank display name.
+- `ProfilePage` protects unsaved profile edits when changing tabs, following same-origin in-app links and unloading the browser. The tests cover the tab discard dialog, in-app navigation interception and URL query state.
+- `ProfilePage` fetches the photo blob through authenticated axios and creates an object URL rather than using a plain `img src` request without bearer authentication. It revokes the previous object URL when replacing the image and on unmount. The account-change lifecycle still needs the identity guard in FE-PROFILE-001.
+- `ProfilePage.onPhotoSelected` validates MIME type and 2 MB size before upload and clears the file input so the same file can be selected again. The upload test coverage is limited; add cases for upload failure, successful upload followed by photo GET failure, rapid repeat upload and account switch while upload is pending.
+- `ProfileDevicesTab` uses an active flag for the session summary request and provides retry/refresh actions. It fetches only when the Devices tab is selected, as verified by the ProfilePage test.
+- `ProfileSecurityTab` routes password changes to the existing password flow and shows two-step login as On only for platform accounts, where the product policy requires it. It does not claim tenant MFA state when the profile API does not provide that data.
+- `tenantPermissionsService.reload` correctly clears tenant permissions for platform accounts or when no tenant is present, and records a distinct failed state when the permission endpoint fails. The missing identity guard/current-state invalidation is the remaining issue.
+- `meService.getMe` returns active role assignments and the role-switch endpoint accepts an assignment ID. The profile page reviewed here does not expose role switching; ensure the separate role-switch flow reloads tenant permissions after a successful switch.
+- `ProfileAvatarSection.tsx` and `ProfileHeader.tsx` both implement avatar/photo controls. The profile page currently uses ProfileHeader; confirm whether ProfileAvatarSection is legacy/unused and remove duplicate presentation code if it is not required.
+- The profile test suite covers initial loading, retry, read-only identity fields, successful profile update, guardian restrictions, validation, unsaved navigation, platform security display and lazy device count. It does not cover identity changes while mounted, tenant permission reload races, profile photo cache identity or object URL lifecycle across logout.
+
+### Progress and verification
+
+- [x] Nineteen profile/self-service files fully fetched and inspected.
+- [x] Three new findings recorded: FE-SECURITY-012, FE-SECURITY-013 and FE-PROFILE-001.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add account-switch tests for profile state, permission store and profile photo cache.
+- [ ] Continue role preview dashboards and self-service workflows.
+
+**Last file finished:** `app/src/features/profile/pages/ProfilePage.tsx`  
+**Next file:** `app/src/features/role-previews/RoleDashboardPage.tsx`  
+**Unique inventory progress:** 554 / 746 files (74.26%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
