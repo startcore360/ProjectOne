@@ -6243,3 +6243,46 @@ No new finding was assigned.
 **Unique inventory progress:** 533 / 746 files (71.45%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 113 — Platform permission hook and navigation authorization (PLATFORM-ACCESS-01)
+
+### Files reviewed
+Two files were fetched and inspected in full on `sprint-3-development`:
+
+- `platformAccess.test.ts`
+- `platformAccess.ts`
+
+### New finding
+
+**FE-SECURITY-011 — Medium — usePlatformAccess grants static standard-role actions before the server permission list is loaded**
+
+- **File:** `platformAccess.ts`.
+- **Evidence:** `usePlatformAccess` computes `actions = current?.actions ?? STANDARD_ACTIONS[platformRole] ?? null`. Until `/platform/me/permissions` returns, components calling `can`/ `canAny` receive the full static standard-role action set. This hook is used for page-level action controls as well as navigation, not only for route visibility. Custom-role and server-restricted action sets are therefore not applied until the request resolves.
+- **Impact:** During initial load, a custom or restricted platform user can briefly see standard-role management controls that the server later removes. Backend authorization should reject the calls, but the UI is temporarily inconsistent with the user's actual permissions and may expose privileged workflows.
+- **Recommendation:** Fail closed for action-level controls until server permissions are loaded. If standard-role defaults are retained for navigation skeletons, expose a separate navigation-only fallback and do not use it for mutation/action controls. Add a test that renders a restricted custom role before the permission request resolves.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `loadPlatformPermissions` dispatches an empty action set with `failed=true` on request failure, and the existing test verifies that failed requests do not substitute role defaults after the failure has been recorded.
+- `filterPlatformNavigation` uses any-of semantics for route groups and always retains items with `anyOf=null`, allowing the Overview route to remain visible. Confirm that each route's component independently checks the required action and that the backend authorizes every API.
+- `platformLandingPath` sends Release Managers and DPOs to their role-specific landing routes and other platform roles to `/platform`. The test covers the standard platform roles.
+- The static `STANDARD_ACTIONS` table duplicates backend permission definitions. It can drift when new actions are added or role templates change. Prefer server-provided actions as the source of truth and keep any fallback minimal.
+- `usePlatformAccess` sorts the action list before building its memo key, avoiding unnecessary callback recreation when the server returns the same actions in a different order. This is a good stability pattern.
+- The hook filters the stored permission object by current user ID, so a previous user's stored actions are not reused for a different authenticated user. Ensure the auth/logout reducer also clears platform permission state.
+
+### Progress and verification
+
+- [x] Two platform access files fully fetched and inspected.
+- [x] One new finding recorded: FE-SECURITY-011.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add a pre-permission-load render test for a custom role with restricted actions.
+- [ ] Continue profile, account security, sessions and tenant-permission flows.
+
+**Last file finished:** `app/src/features/platform/platformAccess.ts`  
+**Next file:** `app/src/features/profile/api/meService.ts`  
+**Unique inventory progress:** 535 / 746 files (71.72%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
