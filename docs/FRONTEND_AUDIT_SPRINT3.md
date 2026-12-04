@@ -2050,6 +2050,32 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-PERF-004 — Calendar page duplicates its initial session, master-event and local-event requests
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx` (`CalendarEventsPage`)
+- **Evidence:** The component has two separate effects keyed to `tenantId` that both call `loadSessions()` and `loadMasterEvents()` (around lines 778–785 and 887–894). It also has two effects that both call `loadEvents()` when the institution is selected (around lines 853–856 and 894–897). These effects run on the same mount/selection transitions.
+- **Impact:** The calendar page can issue duplicate requests for academic sessions, master calendar events and institution-local events. This adds avoidable API load and can produce competing loading/error state updates.
+- **Recommended remediation:** Retain one tenant-scoped effect for master sessions/events and one institution-scoped effect for local events. Keep explicit Refresh actions for manual reloads.
+- **Verification required:** Component test asserting exactly one initial request per endpoint and one local-event request per institution selection.
+
+### Institution setup workflow observations
+
+- `StudentLoginSwitchPage.tsx` uses cancellation flags for institution, class and class-login-setting reads. The save request includes an `If-Match` row version, which is a positive optimistic-concurrency control.
+- `InstitutionHierarchyPage` loads the hierarchy through a single callback and exposes HOD assignment/edit operations; the page's full validation and permission-state review remains pending.
+- HOD, mentor and class-teacher assignment pages use separate institution/department/section and staff lookups. Several effects have cancellation flags, but the full role-assignment permission matrix and stale selection behavior still need verification.
+- `CalendarEventsPage` has duplicate effects (FE-PERF-004). It also loads tenant-wide master academic sessions/events separately from institution-local events; verify the intended visibility and authorization boundary for tenant-wide calendar data.
+- `WeeklyOffRulesPage` loads rules automatically on institution selection and uses local effective dates. Its load is invoked from two effects (institution and tenant/institution), which can also duplicate the first selected-institution request; include it in the same effect consolidation/test.
+- `AcademicStructurePage` (over 1,300 lines) manages departments, programs, classes, sections and curriculum versioning. It contains multiple dependent asynchronous lookups and remains a priority for detailed state-reset and institution-switch testing.
+- `TermLockPage` includes explicit `TERM_LOCK` permission gating and requires institution/session selection before locking. The lock call and optimistic state update need API-level transaction/row-version verification. Its institution/lock list fetch does not yet have a generation guard.
+- `DelegationsApprovalsPage` uses tenant-scoped eligible-delegate loading with cancellation, validates delegation start/end times, excludes self-approval in its success messaging and supports step-by-step and bulk approval decisions. Its main delegation/inbox list requests are not generation-scoped; the bulk UI should be tested for partial-success reporting and refreshed inbox state.
+- `AcademicGovernancePage` loads the active tab's program rules, grading schemes, subject allocations or promotion runs. The active-tab fetch has no cleanup/generation guard; a slow response from a prior tab can update its backing state and loading flag after a newer tab request. Promotion submit/approve calls are separate and the backend must enforce the principal approval boundary.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 25 provisional findings (two High, fifteen Medium, eight Low). No application code changed.  
-**Next review slice:** Complete platform billing/tenant lifecycle modal families and campus operations; then reconcile component tests, design-system usage and responsive/accessibility checks.
+**Current audit state:** Ongoing; 26 provisional findings (two High, fifteen Medium, nine Low). No application code changed.  
+**Next review slice:** Continue detailed academic structure/term-lock/delegation tests and review all remaining feature components.
