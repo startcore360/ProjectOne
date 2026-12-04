@@ -3896,3 +3896,65 @@ Reviewed the next 25 unreviewed tracker entries after the 133-file checkpoint. A
 **Tracker:** 233 / 746 files reviewed (31.23%); 513 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+
+## Section 83 — Shared UI adapters and design-system primitives (DS-10)
+
+### Files inspected
+- Shared UI adapters: `Spinner.tsx`, `ThemeToggle.tsx`, and the UI component barrel.
+- Full design-system stylesheet: `components.css` (4,885 lines), including responsive, theme, focus, motion, navigation, form, table, modal, dashboard, tenant and feature-specific rules.
+- Menu/loading/status/action primitives: `ActionMenu.test.tsx`, `ActionMenu.tsx`, `AppLoader.tsx`, `Badge.tsx`, and `Button.tsx`.
+- Form and confirmation primitives: `CheckboxField.tsx`, `ConfirmDialog.test.tsx`, `ConfirmDialog.tsx`, `DateField.test.tsx`, `DateField.tsx`, and `DateTimeField.tsx`.
+- Table and feedback primitives: `DataTable.test.tsx`, `DataTable.tsx`, `EmptyState.tsx`, and `ErrorState.tsx`.
+- Structured content and metrics: `JsonDocumentBuilder.tsx`, `Kicker.tsx`, `LinkButton.tsx`, `MetricCard.test.tsx`, and `MetricCard.tsx`.
+- Dialog regression coverage: `Modal.test.tsx`.
+
+### File observations
+
+**Design-system stylesheet and shared UI**
+- The complete 4,885-line stylesheet was retrieved. It contains responsive rules at multiple breakpoints, light/dark theme selectors, focus-visible treatments, touch-target sizing and reduced-motion overrides. This is positive source-level coverage, not proof of visual consistency or accessibility across real devices.
+- The stylesheet contains repeated selectors and media-query blocks, including repeated `.eds-empty-state`, `.eds-error-state`, `.eds-page-header` and navigation rules. This reinforces the already documented cascade/maintainability issue FE-DS-001; no duplicate issue ID was created.
+- The `.theme-toggle--fab` rule contains repeated min-width/min-height declarations, and the stylesheet mixes shared tokens with feature-specific geometry and fallback literals. These remain part of FE-DS-001's consolidation scope; no broad token conversion is recommended before consumer review.
+- `ThemeToggle` exposes a pressed state and uses stored-theme helpers; the shared UI barrel exports the common controls. `Spinner` and `Badge` are thin design-system adapters.
+- `Button` centralizes variant class names as explicit literals, avoiding dynamic class construction that could be removed by Tailwind scanning. Busy state disables the native button and exposes `aria-busy`.
+
+**ActionMenu and loading/feedback primitives**
+- ActionMenu's current implementation and test coverage reconfirm FE-A11Y-004: the trigger remains focused when opened, and Tab/Shift+Tab focus departure does not close the menu. Arrow navigation and Escape restoration are implemented. No new ID was assigned.
+- AppLoader uses a status role, busy state and accessible label. Its reduced-motion styling is present in the shared stylesheet.
+- Badge renders a semantic tone class and forwards span attributes. EmptyState marks its decorative icon hidden from assistive technology. ErrorState uses an alert region.
+
+**Forms and confirmation**
+- CheckboxField associates its visible label through a required ID and combines hint and caller-provided `aria-describedby` values.
+- DateField and DateTimeField reuse TextField rather than duplicating field markup; DateField's test checks label association and change forwarding.
+- ConfirmDialog delegates to Modal, uses a string message as the dialog description, and keeps rich React-node content in the dialog body. Its tests cover both message forms and confirmation callback.
+- LinkButton remains a native button for in-place actions; Kicker is a simple presentational heading label.
+
+**DataTable**
+- DataTable supports desktop table rendering, responsive mobile cards, loading skeletons, client-side pagination, optional row-details dialogs and caller-supplied server pagination.
+- Existing tests cover desktop cells/actions, mobile-card content, pagination, empty/loading states and row-details behavior.
+- The mobile clickable-card test still validates pointer activation only. The renderer creates a focusable `article role="listitem"` for a source row with `onClick`, without built-in Enter/Space activation or button semantics. This is the existing FE-A11Y-003 issue; this batch adds supporting evidence but does not duplicate the finding.
+- Row-details mode adds focusability and Enter handling to a table row; Space activation and the corresponding accessible interaction model are not covered by the inspected tests. Retain this as a targeted validation point under the existing table accessibility review.
+
+**Structured document builder and metric cards**
+- JsonDocumentBuilder is controlled by its parent and supports text, number, boolean, object, array and null values, with add/remove/rename operations. Object-key renames reject empty and duplicate names. Array items use their current index as React keys, so removing an earlier item shifts subsequent keys; inspect focus/interaction behavior in a future targeted test before deciding whether stable item identity is required.
+- MetricCard only draws a sparkline when real history is supplied; its test explicitly protects against synthesizing a positive trend for a zero value. The optional progress element forwards caller-supplied values and maximum without component-level range validation.
+- KpiSparkline derives its SVG gradient ID from the sum of the data and label length. Different cards with the same derived value can produce duplicate document IDs; actual collision in a rendered page depends on the consumer data. Retain as a targeted validation candidate rather than assigning a finding without tracing live usages.
+
+### Findings and validation candidates
+- No new finding ID assigned in this batch.
+- Existing issues reinforced: FE-DS-001 (duplicate/cascade-dependent stylesheet definitions), FE-A11Y-003 (clickable mobile DataTable cards lack built-in keyboard activation/appropriate action semantics), and FE-A11Y-004 (ActionMenu focus management and keyboard departure).
+- Additional validation candidates: DataTable row-details keyboard semantics; JsonDocumentBuilder array item identity after removal; caller range validation for MetricCard progress; and uniqueness of KpiSparkline SVG gradient IDs when multiple cards render together.
+- Tests were inspected only; none were executed. No visual or responsive browser run was performed.
+
+### Progress
+- [x] 25 tracker entries fully inspected; full 4,885-line component stylesheet retrieved.
+- [x] Tracker inventory updated; existing finding IDs cross-referenced without duplication.
+- [ ] Validate the remaining candidates against actual component consumers and rendered multi-instance pages.
+- [ ] Continue with the next 25 unreviewed tracker entries.
+
+**Last file finished:** `app/src/design-system/components/Modal.test.tsx`  
+**Next file:** `app/src/design-system/components/Modal.tsx`  
+**Tracker:** 258 / 746 files reviewed (34.58%); 488 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
