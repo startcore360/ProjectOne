@@ -5373,3 +5373,85 @@ No new defect was assigned.
 **Unique inventory progress:** 429 / 746 files (57.51%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 103 — Public landing page, institution selector and theme review (LANDING-01)
+
+### Files reviewed
+Five files were fetched and inspected in full on `sprint-3-development`:
+
+- `landing/LandingPage.css` (2,637 lines)
+- `landing/LandingPage.test.tsx`
+- `landing/LandingPage.tsx` (1,643 lines, inspected in line ranges)
+- `landing/api/landingApi.ts`
+- `landing/components/InstitutionSelectorModal.tsx`
+
+### New findings
+
+**FE-LANDING-001 — Medium — changing to ?switch=1 after mount does not reliably open the institution selector**
+
+- **File:** `LandingPage.tsx`.
+- **Evidence:** `redirecting` and `selectorOpen` are initialized with `useState` from the initial `isSwitching` query value. They are not synchronized when `useSearchParams` changes after the component is already mounted. The effect clears remembered institution state and removes the `switch` query parameter, but it does not set `selectorOpen=true` or recompute `redirecting`.
+- **Impact:** If the router navigates to `/?switch=1` without remounting LandingPage while a remembered institution had already set `redirecting=true`, the page can remain stuck on the redirecting screen. If `redirecting=false`, the selector still may not open because `selectorOpen` was initialized before the query change.
+- **Recommendation:** Derive switch handling from the current query state in an effect and explicitly set `redirecting=false` and `selectorOpen=true` when `switch=1` is observed. Add a test that changes search params after the component is mounted.
+- **Status:** Open; report-only.
+
+**FE-SECURITY-004 — Medium — video embed URL accepts arbitrary schemes and untrusted hosts**
+
+- **File:** `landingApi.ts`, used by `LandingPage.tsx`.
+- **Evidence:** `toEmbeddableVideoUrl` converts recognized YouTube/Vimeo URLs but returns every other input unchanged. It does not require HTTPS or reject schemes such as `javascript:`/other non-HTTP protocols, and the landing page uses the returned value as an iframe `src` for non-MP4/WebM URLs without a sandbox.
+- **Impact:** A compromised or incorrectly configured testimonial URL can cause the public landing page to embed content from an arbitrary origin or unsafe scheme. This is a stored-content attack surface, even though the CMS is intended for platform administrators.
+- **Recommendation:** Validate URLs at the API boundary and in the client: require HTTPS, allowlist approved video hosts, and permit direct video files only from approved media hosts. Reject all other schemes/hosts. Add tests for javascript:, data:, HTTP, malformed and unapproved domains.
+- **Status:** Open; security remediation.
+
+**FE-PERF-009 — Medium — institution selector downloads the full public directory before filtering suggestions**
+
+- **File:** `InstitutionSelectorModal.tsx`.
+- **Evidence:** The API helper supports a query argument, but the selector calls `landingApi.listPublicInstitutions()` with no query when the modal opens. It then filters and ranks the complete returned array in the browser, showing only five suggestions.
+- **Impact:** The interface visually shows only five results, but every public directory record is downloaded to the browser on opening the modal. As the institution directory grows, this increases response size, parsing and client-side filtering work.
+- **Recommendation:** Debounce the search input and call `listPublicInstitutions(query)` with the current query. Keep only the top five server-ranked suggestions and avoid loading the directory until the user types. Add loading, empty and error states keyed to the query.
+- **Status:** Open; report-only.
+
+**FE-CSS-001 — Medium — landing CSS contains multiple stacked design revisions and conflicting overrides**
+
+- **File:** `LandingPage.css`.
+- **Evidence:** The 2,637-line stylesheet repeats major selectors such as `.landing-page`, `.landing-wrap`, `.landing-nav`, `.landing-hero`, `.landing-section`, and several component classes across base rules, a V4 refresh, an editorial direction and later polish sections. Later blocks override earlier rules with repeated media queries and many `!important` declarations.
+- **Impact:** The effective styling depends on long-range source order and specificity. This makes responsive fixes difficult to reason about, increases regression risk and makes the page inconsistent with the shared design system.
+- **Recommendation:** Consolidate to one authoritative rule set per component. Remove superseded blocks, group responsive rules by component, replace avoidable `!important` declarations with scoped selectors and use design tokens for shared colors, spacing and radii.
+- **Status:** Open; medium-priority maintainability/design-system remediation.
+
+**FE-UX-006 — Medium — landing page dark theme is partially overridden by hard-coded light-theme styles**
+
+- **File:** `LandingPage.css`.
+- **Evidence:** The page exposes a ThemeToggle and reads the `data-theme` attribute to select dark/light hero images. However, the later editorial CSS hard-codes light surfaces and text values (for example `#f7f8f4`, `#172c26`, `#40564d`, `rgba(247,248,244,.86)`) without equivalent dark-theme overrides.
+- **Impact:** Switching the global theme changes the hero image but leaves much of the page in a hard-coded light palette. This can produce a mixed theme and poor contrast/visual consistency.
+- **Recommendation:** Replace hard-coded surface/text colors with design tokens or add a complete `html[data-theme="dark"] .landing-page` token mapping. Verify contrast and image selection in both themes.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The landing page uses an active flag for the public landing data request, and the institution selector uses an active flag for its directory request when the modal closes. These are good lifecycle patterns.
+- The selector's directory failure is caught by setting an empty array, but no explicit load error is shown. The UI then says no institution matched or suggests manual entry. Distinguish directory lookup failure from a genuine no-match result.
+- The public institution list endpoint is expected to return only institutions intentionally listed in the directory. Confirm that hidden/unlisted tenants are excluded server-side; client filtering is not a privacy boundary.
+- `LandingPage.tsx` uses server-managed public content for hero copy, capability modules, solutions, role benefits, testimonials and contact details. The fallback content is clearly labelled as workflow concepts rather than fabricated customer testimonials.
+- The video testimonial modal uses an iframe without a sandbox for non-file URLs. This should be safe only after FE-SECURITY-004 host/scheme validation is enforced. Add an appropriate referrer policy and a restrictive sandbox if the supported video providers permit it.
+- Direct video detection uses case-sensitive `.endsWith(".mp4")` / `.endsWith(".webm")`. URLs with uppercase extensions or query strings may be treated as iframe URLs rather than direct media. Parse the URL pathname and compare extensions case-insensitively.
+- The landing page has a large amount of content and a 2,637-line stylesheet. The CSS includes responsive breakpoints at 960/900/640/600/480px and repeated overrides; a visual regression suite should cover desktop, tablet, mobile, dark mode and reduced motion.
+- The testimonial marquee has a reduced-motion CSS rule, but the component still renders movement controls when there are four or fewer testimonials and the track is static. Hide or disable the controls when the list is not looping.
+- The page has strong form validation for quotation/demo contact details and maps server field errors to field-level messages. The test suite covers email/phone validation, public enquiry submission, initial remembered-institution redirect, initial switch query, selector search/manual code, testimonials and security/FAQ content.
+- The landing tests do not cover SPA query-param switching after mount, video URL allowlisting, failed directory lookup, dark-theme visual states, reduced-motion controls or directory request volume.
+
+### Progress and verification
+
+- [x] Five landing files fully fetched and inspected.
+- [x] Five new findings recorded: FE-LANDING-001, FE-SECURITY-004, FE-PERF-009, FE-CSS-001 and FE-UX-006.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add tests for SPA switch flow, video URL validation, directory search volume and theme switching.
+- [ ] Consolidate landing CSS in a dedicated remediation pass after design approval.
+
+**Last file finished:** `app/src/features/landing/components/InstitutionSelectorModal.tsx`  
+**Next file:** `app/src/features/library/api/libraryApi.ts`  
+**Unique inventory progress:** 434 / 746 files (58.18%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
