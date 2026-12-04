@@ -24,6 +24,7 @@
 | DS-02 | 1 | Complete 4,885-line component stylesheet reviewed; FE-DS-001 recorded. |
 | DS-03 | 3 | ActionMenu test/component and AppLoader reviewed; FE-A11Y-004 recorded. |
 | DS-04 | 4 | ConfirmDialog and DataTable tests/components reviewed; existing FE-A11Y-003 cross-referenced. |
+| DS-05 | 6 | DateField test, JsonDocumentBuilder, MetricCard test/component and Modal test/component reviewed; no new confirmed finding. |
 
 ## File inventory
 
@@ -218,18 +219,18 @@
 | `app/src/design-system/components/ConfirmDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/DataTable.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
 | `app/src/design-system/components/DataTable.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Findings logged | FE-A11Y-003 |
-| `app/src/design-system/components/DateField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
+| `app/src/design-system/components/DateField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
 | `app/src/design-system/components/DateField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/DateTimeField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/EmptyState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/ErrorState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/components/JsonDocumentBuilder.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/JsonDocumentBuilder.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Kicker.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/LinkButton.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/components/MetricCard.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/MetricCard.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/Modal.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/Modal.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/MetricCard.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/MetricCard.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/Modal.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/Modal.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Notice.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/PageHeader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Pagination.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
