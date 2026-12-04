@@ -4257,3 +4257,53 @@ Nine files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 282 / 746 files (37.80%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 88 — Tenant branding and trial-state review (BRAND-01)
+
+### Files reviewed
+Four files were fetched and inspected in full on `sprint-3-development`:
+
+- `branding/TrialExpiredBanner.test.tsx`
+- `branding/TrialExpiredBanner.tsx`
+- `branding/useTenantBranding.test.ts`
+- `branding/useTenantBranding.ts`
+
+Related service dependencies were also inspected for context:
+
+- `app/src/services/trialNotice.ts`
+- `app/src/App.tsx`
+- `app/src/main.tsx`
+
+### Review outcome
+
+No new confirmed defect was assigned in this batch.
+
+- Trial-expiry state is stored per browser tab in sessionStorage and broadcast through a custom event. The banner listens for that event and cleans up its listener on unmount.
+- The banner test covers the no-notice state, a dated trial-expiry event and persistence within the same tab.
+- Tenant branding validates primary/accent colours against a six-digit hexadecimal pattern before applying design-system CSS variables.
+- Branding is cached by tenant ID; in-flight fetches are shared through a pending-promise map. The logo is fetched as a blob and represented by an object URL.
+- The hook guards state application after unmount and removes CSS variables that it applied during cleanup.
+- Tests cover initial fetch, logo fetch, cache reuse on remount, CSS token application/cleanup and switching between tenant A, tenant B and a null tenant.
+
+### Additional validation candidates
+
+- `clearBrandingCache` removes a pending-promise entry, but it does not cancel the underlying network request. If a fetch completes after the cache is cleared, `fetchBranding` can still write the result into the cache. Confirm all cache-clear call sites and whether this can repopulate a cache after logout or a branding reset.
+- Validate object URL lifecycle when branding is cleared while a logo request is still in flight. The current cache cleanup revokes object URLs already in the cache; it cannot revoke an object URL that has not yet been created.
+- The tests do not cover two concurrent hook consumers for the same tenant, stale in-flight cache completion after explicit clearing, invalid colour values, or logo-fetch failure after branding succeeds.
+- `trialNotice.ts` intentionally retains the expiry signal for the rest of the current tab and exposes a clear operation. Confirm the sign-out/new-sign-in flow calls `clearTrialExpired` at the appropriate point; the inspected files show the service and app shell but not every caller.
+
+### Progress and verification
+
+- [x] Four branding files fully fetched and inspected.
+- [x] Related trial-notice service and app bootstrap context inspected.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Validate cache clearing against logout, tenant switching and branding update call sites.
+- [ ] Continue campus operations workflows.
+
+**Last file finished:** `app/src/features/branding/useTenantBranding.ts`  
+**Next file:** `app/src/features/campus-operations/api/campusOperationsApi.ts`  
+**Unique inventory progress:** 286 / 746 files (38.34%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
