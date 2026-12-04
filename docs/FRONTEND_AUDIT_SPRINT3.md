@@ -7003,3 +7003,77 @@ No application code was changed.
 **Findings logged:** 154.  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 124 — Authentication services, API infrastructure and Redux session state (SERVICE-01)
+
+### Files reviewed
+
+Twenty-five files were fetched from `sprint-3-development` and inspected line by line:
+
+- `app/src/services/activeRoleRequired.ts`
+- `app/src/services/apiHelper.test.ts`
+- `app/src/services/apiHelper.ts`
+- `app/src/services/authManager.test.ts`
+- `app/src/services/authManager.tsx`
+- `app/src/services/axios.ts`
+- `app/src/services/axiosInterceptor.ts`
+- `app/src/services/bootstrapAuth.tsx`
+- `app/src/services/browserId.ts`
+- `app/src/services/forceLogout.ts`
+- `app/src/services/inactivityTracker.ts`
+- `app/src/services/index.ts`
+- `app/src/services/logoutNotice.ts`
+- `app/src/services/modules/authService.tsx`
+- `app/src/services/modules/index.ts`
+- `app/src/services/sessionCleanup.ts`
+- `app/src/services/tokenStorage.ts`
+- `app/src/services/trialNotice.ts`
+- `app/src/store/hooks.tsx`
+- `app/src/store/index.tsx`
+- `app/src/store/slices/authSlice.test.ts`
+- `app/src/store/slices/authSlice.ts`
+- `app/src/store/slices/index.ts`
+- `app/src/store/slices/notificationsSlice.ts`
+- `app/src/store/slices/platformPermissionsSlice.ts`
+
+No application code was changed.
+
+### New findings
+
+No new findings were raised in this batch. The review did identify several controls and cross-references that should remain explicit:
+
+- **Support-session expiry:** `axios.ts` and `axiosInterceptor.ts` both treat a missing expiry as active. This is the same missing/malformed-expiry issue already recorded as FE-SUPPORT-003 in the support-session batch; it is not duplicated here.
+- **Password-change session invalidation:** The frontend `changePassword` path refreshes the current tab's token and keeps the current session. This is consistent with the previously recorded AUTH-C01 backend/session-lifecycle concern: changing a password does not itself demonstrate termination of other sessions. No new finding is created from this frontend call path.
+- **Refresh behavior:** `axiosInterceptor.ts` shares one in-flight refresh promise across concurrent 401 responses, marks each original request as retried, excludes login/refresh/public requests, and locally clears credentials and session-scoped Redux state when refresh fails.
+- **Permission bootstrap:** login and session hydration clear prior tenant permissions and trigger a server permission reload for tenant identities. `ActionGate` is responsible for the loading gap; this batch did not establish a stale-permission race.
+- **Credential storage:** access and refresh tokens are stored in tab-scoped `sessionStorage`, not localStorage. The source explicitly acknowledges that same-origin JavaScript can read them and that this is not an XSS defense; HttpOnly cookie migration requires coordinated backend work.
+
+### Positive controls and observations
+
+- `activeRoleRequired.ts` recognizes only HTTP 409 with the exact `ACTIVE_ROLE_REQUIRED` code and dispatches a dedicated window event; tests cover exact status/code matching and event delivery.
+- `apiHelper.ts` normalizes 401/403/404/409/412/5xx and validation errors, avoids exposing common backend/internal error strings, and supports structured permission-denial details. Tests cover field-level email/phone errors, sensitive-action role-name suppression, and non-403 behavior.
+- `authManager.tsx` clears token and Redux session state in logout's finally path, clears stale permission state during login/hydration, and clears the current session locally if password-change token refresh fails. Hydration clears local credentials and identity after a failed `/me` request.
+- `axios.ts` rejects requests whose resolved origin differs from the configured API origin, does not forward the normal bearer token to login/refresh bootstrap requests, and scopes a support token to tenant API paths. Production API origin is same-origin; the explicit API base override is development-only.
+- `axiosInterceptor.ts` deduplicates concurrent refresh attempts, avoids recursive refresh on login/refresh failures, excludes public requests, and handles password-change-required, active-role-required and trial-expired response signals.
+- `authService.tsx` centralizes authentication endpoints and sends the browser identifier header only when a browser ID can be generated/stored. The browser ID is a random per-browser identifier, not an authentication credential; storage failure allows login to proceed without same-browser replacement semantics.
+- `inactivityTracker.ts` installs activity listeners and returns cleanup that removes listeners and clears the timeout. `sessionCleanup.ts` clears identity, tenant/platform permissions and notifications together.
+- `tokenStorage.ts` removes an old refresh token when a token response intentionally contains none and emits a token-refreshed event after setting tokens. Its source comment correctly notes the XSS limitation of web storage.
+- `trialNotice.ts` treats storage as best-effort and still dispatches the event if storage is unavailable. `logoutNotice.ts` uses tab-scoped storage to carry a logout reason across a page reload.
+- Redux auth state derives `isAuthenticated` from whether a user object exists; profile updates increment a photo revision to force avatar refresh even when the URL remains constant. Notification reducers update unread state locally and reset the full notification slice on session cleanup. Platform permissions are stored with a user ID and support a failed-load state.
+
+### Progress and verification
+
+- [x] Twenty-five files fully fetched and inspected line by line.
+- [x] No new findings added; existing FE-SUPPORT-003 and AUTH-C01 cross-referenced.
+- [x] Tracker inventory, progress, batch log and next-file pointer updated.
+- [ ] Add malformed/missing support-session expiry regression tests (tracked under FE-SUPPORT-003).
+- [ ] Add explicit cross-session password-change invalidation tests (tracked under AUTH-C01).
+- [ ] Continue with tenant-permission Redux slice and remaining store/test utilities.
+
+**Last file finished:** `app/src/store/slices/platformPermissionsSlice.ts`  
+**Next file:** `app/src/store/slices/tenantPermissionsSlice.test.ts`  
+**Unique inventory progress:** 630 / 746 files (84.45%).  
+**Findings logged:** 154.  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
