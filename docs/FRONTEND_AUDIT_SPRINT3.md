@@ -2213,6 +2213,23 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-UX-019 — Attendance register exposes marking controls to correction approvers without ATTENDANCE_MARK
+
+- **Severity:** Low (unauthorized action affordance; backend must deny)
+- **Status:** Open; no remediation applied
+- **Files:** `app/src/routes/tenantRouteActions.ts`, `app/src/routes/Routes.tsx`, `app/src/features/academic/pages/AttendanceRegisterPage.tsx`
+- **Evidence:**
+  - `TENANT_ROUTE_ACTIONS.attendance` includes `ATTENDANCE_VIEW`, `ATTENDANCE_MARK` and `ATTENDANCE_CORRECTION_APPROVE`; the attendance register route is admitted when any one is present.
+  - `AttendanceRegisterPage.tsx` does not derive a `canMark` flag or hide/disable the marking and Save controls when `ATTENDANCE_MARK` is absent. It renders the attendance-entry UI and its step-in dialog with `actionCode="ATTENDANCE_MARK"`.
+  - The V4.0 Action Register says `ATTENDANCE_MARK` is limited to specified teaching roles and assigned subject/class/section scope; Admins, Principals and HOD-as-approver are never allowed to mark for others.
+- **Impact:** A Principal or correction approver who has `ATTENDANCE_CORRECTION_APPROVE` but not `ATTENDANCE_MARK` can open the marking page and interact with controls that will ultimately be denied by the server. This creates a misleading action affordance and avoidable failed requests; it is not a confirmed backend authorization bypass.
+- **Recommended remediation:** Split attendance viewing, marking and correction approval into distinct screen states. Require `ATTENDANCE_MARK` for the editable register and show a read-only state to users with only `ATTENDANCE_VIEW` or `ATTENDANCE_CORRECTION_APPROVE`.
+- **Verification required:** Role-based route/component tests for teacher, HOD-as-teacher, HOD-as-approver, Principal, Admin and correction approver. Assert marking controls are present only for actors with `ATTENDANCE_MARK`, while the server still rejects out-of-scope marking.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 32 provisional findings (two High, twenty-one Medium, nine Low). No application code changed.  
-**Next review slice:** Complete platform permission route/action crosswalk and verify every sensitive data endpoint against the V4.0 role/action register.
+**Current audit state:** Ongoing; 33 provisional findings (two High, twenty-one Medium, ten Low). No application code changed.  
+**Next review slice:** Continue systematic action-to-route reconciliation across all 127 routes and complete remaining platform/campus modules.
