@@ -286,6 +286,64 @@ This is a targeted security/control-flow review, not yet a full line-by-line aud
 - [ ] UI/UX, forms, design-system, responsive, accessibility, performance and bundle analysis.
 - [ ] Reconcile all 607 frontend-relevant files to a final inspected/partial/excluded status.
 
+
+
+## 11. API-service inventory and initial data-boundary review — third pass
+
+The frontend tree contains **38 feature-level API service files** under `app/src/features/**/api/`. All 38 paths were enumerated from the recursive tree. A subset was retrieved and targeted-reviewed; the remainder are inventoried but not yet audited line by line.
+
+### API service paths inventoried
+
+- Campus operations: `campusOperationsApi.ts`
+- Community: `communityApi.ts`
+- Dashboard: `dashboardService.ts`
+- Documents: `documentsApi.ts`
+- Governance: `governanceApi.ts`
+- Institution administration: `academicHierarchyApi.ts`, `academicService.ts`, `academicYearRolloverService.ts`, `approvalDelegationService.ts`, `institutionService.ts`, `leaveApproverService.ts`, `roleAssignmentService.ts`, `rolldownService.ts`, `staffImportService.ts`, `staffLeaveCalendarService.ts`, `staffLeavePolicyService.ts`, `staffReadinessService.ts`, `staffService.ts`, `termLockService.ts`
+- Landing: `landingApi.ts`
+- Notifications: `notificationsApi.ts`
+- Payroll: `payrollService.ts`
+- Platform: `platformDataProtectionService.ts`, `platformNotificationsApi.ts`, `platformOpsService.ts`, `platformRoleService.ts`, `platformTenantService.ts`, `platformUserService.ts`
+- Profile: `meService.ts`, `profileService.ts`, `tenantPermissionsService.ts`
+- Self-service: `selfServiceApi.ts`
+- Sessions: `sessionsService.ts`
+- Staff check-in: `staffCheckInApi.ts`
+- Students: `studentApi.ts`
+- User management: `guardianService.ts`, `studentOnboardingService.ts`, `userManagementService.ts`
+
+### Targeted-reviewed API service examples
+
+- `staffCheckInApi.ts`: strongly typed request/response DTOs; check-in consent, selfie upload/download, geolocation and review operations; download uses Blob response; server is documented as authoritative for geofence, accuracy, one-per-day, review rights and selfie visibility.
+- `studentApi.ts`: student profile, attendance, results, report-card PDF, guardian links/preferences, notes and legal holds. Types expose sensitive student details and legal-hold records; backend authorization and tenant isolation must be verified for every route.
+- `studentOnboardingService.ts`: student document checklist, upload, verification, rejection, sensitive details and pending counts. Upload uses FormData; client-side type/size checks were not established from this service file alone and need review in the calling UI.
+- `userManagementService.ts`: documents that temporary passwords are one-time and should not be logged or persisted; includes reset/show temporary-password endpoints, user creation, bulk import and sign-in-sheet download. UI lifecycle and clipboard/logging behavior need follow-up.
+- `academicService.ts`: central service for program rules, grading schemes, subject allocations, promotion preview/execution/undo and student status. Optional institution IDs are interpolated into query strings in several list methods rather than passed via Axios `params`; UUID-like identifiers are expected, but parameter encoding and malformed-input behavior should be verified.
+- `academicYearRolloverService.ts`: separates preview from the mutating rollover call; API authorization/idempotency and confirmation UX remain to be checked.
+- `guardianService.ts`: separate link, change-request and decision endpoints with optional institution scope; no local authorization is implied by the service.
+- `communityApi.ts`, `documentsApi.ts`, `payrollService.ts`, and `platformDataProtectionService.ts` include file/blob or FormData paths and are queued for focused upload/download lifecycle and sensitive-data review.
+
+### Cross-cutting service review notes
+
+- The shared Axios instance is used throughout the reviewed service examples; tenant services consistently include tenant IDs in route paths. This is not proof of tenant isolation: server-side authorization and object-level checks remain mandatory and are outside a frontend-only conclusion.
+- Both `/api/tenants/...` and `/tenants/...` / `/v1/tenants/...` call forms exist. The shared request interceptor normalizes the former prefixes. This convention should be tested for every service path and documented to prevent accidental double-prefix or path drift.
+- Blob download endpoints exist across documents, payroll, platform data-protection, student report cards, and user-import sign-in sheets. Object URL creation/revocation, filename handling, cache policy, and error handling in their consuming components are not yet reviewed.
+- Several high-sensitivity data shapes are represented in client DTOs: student medical details, guardian contact information, legal holds, staff attendance coordinates/selfies, payroll data, temporary passwords, and platform data-protection exports. The presence of these types is not itself a vulnerability; each consuming screen's authorization, minimization, logging and lifecycle must be inspected.
+- A source scan of these API service files found no direct `dangerouslySetInnerHTML` / `innerHTML`, localStorage/sessionStorage access, or raw `fetch()` use in the retrieved subset. This statement applies only to the service files sampled, not the application as a whole.
+
+### New findings
+
+No additional confirmed severity-ranked defect is assigned from this service inventory pass alone. Potential file-validation and query-encoding concerns remain provisional until the calling components and API contract are inspected.
+
+## 12. Updated coverage status
+
+- [x] Enumerated all 38 feature-level API service paths.
+- [x] Retrieved all 38 service files in bounded batches for structural inventory; a targeted subset received content review.
+- [ ] Complete line-by-line review of the 38 service files, including every endpoint, parameter, response shape, upload/download and error path.
+- [ ] Trace each API method to its calling hooks/components and inspect duplicate requests, cancellation, stale response handling and cache behavior.
+- [ ] Verify upload validation in all calling forms and file components.
+- [ ] Review all download flows for object URL revocation, filename sanitization, sensitive-data caching and error states.
+- [ ] Continue through feature components/pages, hooks, styles and tests with a reconciled per-file ledger.
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Early-to-intermediate targeted review; no app code changed. Three findings recorded (two High, one Medium).  
-**Next review slice:** Complete authentication edge-case review and API-service inventory, then proceed systematically by feature area.
+**Current audit state:** Ongoing targeted review; 38 API service files inventoried, selected security-sensitive services sampled, three findings recorded. No application code changed.  
+**Next review slice:** File upload/download components and sensitive student/staff/payroll workflows, then continue feature-by-feature through remaining React components and hooks.
