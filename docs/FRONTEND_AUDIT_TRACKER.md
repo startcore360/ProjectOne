@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **68 / 746** (9.12%); includes ten additional files in batch ROOT-01.
+- Fully read: **83 / 746** (11.13%); includes fifteen additional app-root and Playwright report files in batch ROOT-02.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
-- Last file finished: `app/.prettierrc.json`.
-- Next file in the prioritized frontend sequence: `app/README.md`.
+- Last file finished: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1440x900.png`.
+- Next file in the prioritized frontend sequence: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-390x844.png`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -28,7 +28,7 @@
 | DS-06 | 6 | Notice, Pagination, PhoneField test/component, ReasonDialog and SampleNote reviewed; no new confirmed finding. |
 | DS-07 | 10 | SearchBox, SelectField, ShareMenu test/component, Skeleton CSS/test/component, Spinner and StatusBadge test/component reviewed; keyboard focus restoration in ShareMenu flagged for consumer validation. |
 | DS-08 | 8 | Tabs, TextAreaField, TextField and Toast/ToastHost implementations and tests reviewed; Toast manual-dismiss timer lifecycle and Tabs active-disabled state flagged for validation. |
-| DS-09 | 5 | Form control tests, validation helpers, component barrel exports, phone validation and toast registry reviewed; validation coverage and toast eviction/dismissal lifecycle flagged for follow-up. |\n| ROOT-01 | 10 | Design-system root export and nine app-root environment/tooling files reviewed; API-host configuration and Lighthouse thresholds documented; no confirmed defects. |
+| DS-09 | 5 | Form control tests, validation helpers, component barrel exports, phone validation and toast registry reviewed; validation coverage and toast eviction/dismissal lifecycle flagged for follow-up. |\n| ROOT-01 | 10 | Design-system root export and nine app-root environment/tooling files reviewed; API-host configuration and Lighthouse thresholds documented; no confirmed defects. |\n| ROOT-02 | 15 | README, Playwright audit script, ESLint, HTML shell, full 5,789-line lockfile, package manifest, ZIP report archive and eight PNGs reviewed; audit script's documented sign-out is not invoked; binary limitations recorded. |
 
 ## File inventory
 
@@ -43,21 +43,21 @@
 | `app/.lighthouserc.cjs` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
 | `app/.prettierignore` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
 | `app/.prettierrc.json` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
-| `app/README.md` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/edu360-playwright-audit.mjs` | Application source/support file; exact responsibility to be established during full read | app-root | logic | Not started | — |
-| `app/eslint.config.js` | Build, tooling or package configuration | app-root | logic | Not started | — |
-| `app/index.html` | Application source/support file; exact responsibility to be established during full read | app-root | config | Not started | — |
-| `app/package-lock.json` | Build, tooling or package configuration | app-root | config | Not started | — |
-| `app/package.json` | Build, tooling or package configuration | app-root | config | Not started | — |
-| `app/playwright-report/edu360-audit.zip` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary zip asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
-| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
+| `app/README.md` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/edu360-playwright-audit.mjs` | Application source/support file; exact responsibility to be established during full read | app-root | logic | Read fully | — |
+| `app/eslint.config.js` | Build, tooling or package configuration | app-root | logic | Read fully | — |
+| `app/index.html` | Application source/support file; exact responsibility to be established during full read | app-root | config | Read fully | — |
+| `app/package-lock.json` | Build, tooling or package configuration | app-root | config | Read fully | — |
+| `app/package.json` | Build, tooling or package configuration | app-root | config | Read fully | — |
+| `app/playwright-report/edu360-audit.zip` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary zip asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/login-light-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
+| `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Read fully | — |
 | `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-dark-390x844.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
 | `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-light-1366x768.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
 | `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform-light-1440x900.png` | Binary/static asset; inspect metadata and references; bytes not line-readable; exact limitation: binary png asset has no source lines | playwright-report | style | Not started | — |
