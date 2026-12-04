@@ -2133,6 +2133,22 @@ The count is provisional. Findings require confirmation against tests, backend c
 - `CertificateRequestPage.tsx` and `IdCardManagementPage.tsx` contain multi-stage request/prepare/approve/issue/revoke/replacement/template workflows and were retrieved for structural review. Complete validation, state-machine, permission, print and responsive review remains pending; their API endpoints and print templates must be reconciled with the V4.0 roles and documents specifications.
 
 
+
+
+### FE-UX-018 — Certificate and ID-card issuance can succeed before a later preview/read failure is reported as issuance failure
+
+- **Severity:** Medium (duplicate-issuance and operator-recovery risk)
+- **Status:** Open; no remediation applied
+- **Files:** `app/src/features/documents/pages/CertificateRequestPage.tsx`, `app/src/features/documents/pages/IdCardManagementPage.tsx`
+- **Evidence:**
+  - Certificate `prepare(r)` first calls the mutating `prepareCertificate` endpoint, stores the returned issuance/verification code, and then calls the separate `printCertificate` endpoint in the same `try`. Any print-fetch failure falls into a catch message stating that the certificate was not issued.
+  - ID-card `issueCard` first calls the mutating `issueIdCard` endpoint, then reloads the card lists and calls `showCard` to fetch the SVG preview in the same `try`. A list or preview failure falls into a catch message stating that the identity card was not issued.
+- **Impact:** The server-side issuance may already be complete while the UI reports a failed issuance. An operator/requester may retry and create duplicate or replacement issuance attempts, or may not realise that a valid credential already exists. The issuance and preview are separate operations and must not share one success/failure message.
+- **Recommended remediation:** Treat the issuance response as the transaction result and show a clear “issued; preview unavailable” state if the follow-up read fails. Refresh issuance records independently. Use an idempotency key or server-side uniqueness guard for retries, and never tell the user issuance failed unless the issuance endpoint itself failed.
+- **Verification required:** Mock successful issuance followed by failed list/preview fetch; assert the UI confirms issuance, retains the issuance ID/verification reference and offers a separate retry for preview/list loading. Verify repeated submit cannot create duplicate active issuance.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 29 provisional findings (two High, eighteen Medium, nine Low). No application code changed.  
-**Next review slice:** Complete documents, finance and payroll detail workflows, then remaining platform component families and test/accessibility reconciliation.
+**Current audit state:** Ongoing; 30 provisional findings (two High, nineteen Medium, nine Low). No application code changed.  
+**Next review slice:** Complete document issuance state-machine tests, then continue platform and feature-component review.
