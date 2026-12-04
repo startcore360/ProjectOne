@@ -4487,3 +4487,49 @@ Nineteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 317 / 746 files (42.49%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 91 — Tenant data-protection workflow review (DATA-PROTECTION-01)
+
+### Files reviewed
+Four files were fetched and inspected in full on `sprint-3-development`:
+
+- `dataprotection/TenantDataProtectionPage.css`
+- `dataprotection/TenantDataProtectionPage.test.tsx`
+- `dataprotection/TenantDataProtectionPage.tsx`
+- `dataprotection/tenantDataProtectionService.ts`
+
+### New finding
+
+**FE-STATE-009 — Medium — tenant export/deletion history can be overwritten by a stale response after tenant context changes**
+
+- **File:** `TenantDataProtectionPage.tsx`.
+- **Evidence:** `refresh` fetches export and deletion history for the current `tenantId`, then unconditionally writes both results into component state. The effect reruns when the tenant ID changes, but the previous request is not cancelled and has no active-request guard or request identity. The error path also leaves previously loaded export/deletion arrays intact.
+- **Impact:** If tenant context changes while the previous request is pending, the older response can replace the new tenant's history. If the new refresh fails, the previous tenant's history can remain visible alongside an error message. This is a cross-tenant presentation risk; server-side isolation was not tested.
+- **Recommendation:** Guard refresh responses with an effect-scoped active flag or request ID keyed by tenant ID. Clear tenant-scoped histories immediately when tenant ID changes and avoid rendering history unless it matches the current tenant. Keep backend tenant authorization authoritative.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- Export and deletion histories are loaded in parallel, which avoids unnecessary serial latency. The page uses separate submitting and downloading states and disables a second deletion request while an open request exists.
+- The UI clearly states that export requires DPO review and deletion requires Product Owner confirmation, export completion, retention and DPO approval. The page does not itself perform immediate deletion.
+- The page checks export expiry on the client before showing Download ZIP. The backend must independently enforce READY state, tenant ownership, expiry and one-time/authorized download rules.
+- Download handling revokes the ZIP object URL immediately after clicking the anchor. Validate this in supported browsers and delay cleanup if required.
+- The deletion confirmation uses `window.confirm`. Consider a design-system confirmation dialog for consistent accessibility, focus handling and application styling.
+- The test suite covers role-based action visibility, tenant-scoped history calls, export submission and refresh, duplicate open-deletion prevention, and hiding expired downloads. It does not cover tenant-switch races, refresh failure retaining old history, download expiry crossing while the page remains open, or server-side retention/deletion workflow integrity.
+- The service uses tenant path encoding and separate export/deletion endpoints. API source alone does not prove backend tenant isolation, immutable audit history, DPO separation of duties, export completeness, retention-period enforcement or irreversible purge controls.
+
+### Progress and verification
+
+- [x] Four tenant data-protection files fully fetched and inspected.
+- [x] One new finding recorded: FE-STATE-009.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add a regression test for a tenant switch while history requests are pending and for failed refresh clearing stale history.
+- [ ] Continue document and finance workflows.
+
+**Last file finished:** `app/src/features/dataprotection/tenantDataProtectionService.ts`  
+**Next file:** `app/src/features/documents/api/documentsApi.ts`  
+**Unique inventory progress:** 321 / 746 files (43.03%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
