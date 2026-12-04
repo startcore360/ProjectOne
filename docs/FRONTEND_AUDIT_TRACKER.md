@@ -13,7 +13,7 @@
 - Fully read: **158 / 746** (21.18%); includes 25 additional Playwright screenshot assets in batch ROOT-04.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
 - Last file finished: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-light-390x844.png`.
-- Next file in the prioritized frontend sequence: next unreviewed tracker entry after the platform support screenshots.
+- Next file in the prioritized frontend sequence: `app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_tenants-dark-1366x768.png`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -30,8 +30,9 @@
 | DS-08 | 8 | Tabs, TextAreaField, TextField and Toast/ToastHost implementations and tests reviewed; Toast manual-dismiss timer lifecycle and Tabs active-disabled state flagged for validation. |
 | DS-09 | 5 | Form control tests, validation helpers, component barrel exports, phone validation and toast registry reviewed; validation coverage and toast eviction/dismissal lifecycle flagged for follow-up. |
 | ROOT-01 | 10 | Design-system root export and nine app-root environment/tooling files reviewed; API-host configuration and Lighthouse thresholds documented; no confirmed defects. |
-| ROOT-02 | 15 | README, Playwright audit script, ESLint, HTML shell, full 5,789-line lockfile, package manifest, ZIP report archive and eight PNGs reviewed; audit script's documented sign-out is not invoked; binary limitations recorded. |
-| ROOT-03 | 25 | Next 25 Playwright PNG assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review, no pixel-level conclusions. |\n| ROOT-04 | 25 | Reports-light, role-templates, roles, security-policy and support screenshot assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review. |
+| ROOT-02A | 15 | README, Playwright audit script, ESLint, HTML shell, full 5,789-line lockfile, package manifest, ZIP report archive and eight PNGs reviewed; audit script's documented sign-out is not invoked; binary limitations recorded. |
+| ROOT-03 | 25 | Next 25 Playwright PNG assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review, no pixel-level conclusions. |
+| ROOT-04 | 25 | Reports-light, role-templates, roles, security-policy and support screenshot assets fetched; valid PNG signatures, dimensions and byte sizes recorded; metadata-only review. |
 
 ## File inventory
 
@@ -784,4 +785,4 @@
 | `app/vite.tunnel.config.ts` | Build, tooling or package configuration | app-root | logic | Not started | — |
 | `app/vitest.config.ts` | Build, tooling or package configuration | app-root | util | Not started | — |
 
-| ROOT-02 | 25 | Playwright screenshot PNG batch: binary headers and dimensions inspected across platform, audit, backup-status, data-protection and integration-types views; metadata only, not visual sign-off. |
+| ROOT-02B | 25 | Playwright screenshot PNG batch: binary headers and dimensions inspected across platform, audit, backup-status, data-protection and integration-types views; metadata only, not visual sign-off. |
