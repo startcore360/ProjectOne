@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **340 / 746** (45.58%), reconciled from unique file-inventory statuses; includes online fee payment, checkout, receipts, fee structures, fee handover and student/staff invoice workflows with tests.
-- Findings logged: **40** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013 and FE-STATE-014); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/finance/pages/StudentFeeInvoicesPage.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/governance/__tests__/GrievanceCaseManagementPage.test.tsx`.
+- Fully read: **345 / 746** (46.25%), reconciled from unique file-inventory statuses; includes confidential grievance submission/review, disciplinary incident handling, hearing minutes and governance API contracts.
+- Findings logged: **44** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003 and FE-PERF-006); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/institution-admin/api/academicHierarchyApi.ts`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -394,11 +394,11 @@
 | `app/src/features/finance/pages/FeePaymentPortalPage.tsx` | Feature implementation: finance | features/finance | UI | Findings logged | FE-STATE-012 / FE-DATA-013 |
 | `app/src/features/finance/pages/FeeStructureManagementPage.tsx` | Feature implementation: finance | features/finance | UI | Findings logged | FE-STATE-013 |
 | `app/src/features/finance/pages/StudentFeeInvoicesPage.tsx` | Feature implementation: finance | features/finance | UI | Findings logged | FE-STATE-012 |
-| `app/src/features/governance/__tests__/GrievanceCaseManagementPage.test.tsx` | Automated tests for adjacent feature/component | features/governance | util | Not started | — |
-| `app/src/features/governance/api/governanceApi.ts` | Feature implementation: governance | features/governance | logic | Not started | — |
-| `app/src/features/governance/components/HearingMinutesModal.tsx` | Feature implementation: governance | features/governance | UI | Not started | — |
-| `app/src/features/governance/pages/DisciplinaryIncidentManagementPage.tsx` | Feature implementation: governance | features/governance | UI | Not started | — |
-| `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx` | Feature implementation: governance | features/governance | UI | Not started | — |
+| `app/src/features/governance/__tests__/GrievanceCaseManagementPage.test.tsx` | Automated tests for adjacent feature/component | features/governance | util | Read fully | — |
+| `app/src/features/governance/api/governanceApi.ts` | Feature implementation: governance | features/governance | logic | Read fully | — |
+| `app/src/features/governance/components/HearingMinutesModal.tsx` | Feature implementation: governance | features/governance | UI | Findings logged | FE-GOV-003 |
+| `app/src/features/governance/pages/DisciplinaryIncidentManagementPage.tsx` | Feature implementation: governance | features/governance | UI | Findings logged | FE-GOV-001 / FE-GOV-002 |
+| `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx` | Feature implementation: governance | features/governance | UI | Findings logged | FE-GOV-001 / FE-GOV-002 / FE-PERF-006 |
 | `app/src/features/institution-admin/api/academicHierarchyApi.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
 | `app/src/features/institution-admin/api/academicService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
 | `app/src/features/institution-admin/api/academicYearRolloverService.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
