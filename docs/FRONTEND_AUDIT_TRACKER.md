@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **282 / 746** (37.80%), reconciled from unique file-inventory statuses; includes the approvals inbox and 14 authentication components, tests and pages.
+- Fully read: **286 / 746** (38.34%), reconciled from unique file-inventory statuses; includes approvals, authentication and tenant-branding/trial-state workflows with tests.
 - Findings logged: **19** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001 and FE-SECURITY-001); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/auth/serverMessage.ts`.
-- Next file in the prioritized frontend sequence: `app/src/features/branding/TrialExpiredBanner.test.tsx`.
+- Last file finished: `app/src/features/branding/useTenantBranding.ts`.
+- Next file in the prioritized frontend sequence: `app/src/features/campus-operations/api/campusOperationsApi.ts`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -336,10 +336,10 @@
 | `app/src/features/auth/pages/LoginPage.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Read fully | — |
 | `app/src/features/auth/pages/LoginPage.tsx` | Feature implementation: auth | features/auth | UI | Findings logged | FE-SECURITY-001 |
 | `app/src/features/auth/serverMessage.ts` | Feature implementation: auth | features/auth | logic | Read fully | — |
-| `app/src/features/branding/TrialExpiredBanner.test.tsx` | Automated tests for adjacent feature/component | features/branding | util | Not started | — |
-| `app/src/features/branding/TrialExpiredBanner.tsx` | Feature implementation: branding | features/branding | UI | Not started | — |
-| `app/src/features/branding/useTenantBranding.test.ts` | Automated tests for adjacent feature/component | features/branding | util | Not started | — |
-| `app/src/features/branding/useTenantBranding.ts` | Feature implementation: branding | features/branding | logic | Not started | — |
+| `app/src/features/branding/TrialExpiredBanner.test.tsx` | Automated tests for adjacent feature/component | features/branding | util | Read fully | — |
+| `app/src/features/branding/TrialExpiredBanner.tsx` | Feature implementation: branding | features/branding | UI | Read fully | — |
+| `app/src/features/branding/useTenantBranding.test.ts` | Automated tests for adjacent feature/component | features/branding | util | Read fully | — |
+| `app/src/features/branding/useTenantBranding.ts` | Feature implementation: branding | features/branding | logic | Read fully | — |
 | `app/src/features/campus-operations/api/campusOperationsApi.ts` | Feature implementation: campus-operations | features/campus-operations | logic | Not started | — |
 | `app/src/features/campus-operations/pages/C16ScreenCopyAndStateContract.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
 | `app/src/features/campus-operations/pages/ExecutiveDashboardPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
