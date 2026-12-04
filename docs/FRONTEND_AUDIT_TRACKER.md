@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **276 / 746** (37.00%), reconciled from unique file-inventory statuses; includes the results/marksheet and timetable workflows plus nine admissions tests, components and pages.
-- Findings logged: **16** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004 and FE-DATA-005); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/admissions/pages/MeritListGenerationPage.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/approvals/pages/ApprovalInboxPage.tsx`.
+- Fully read: **282 / 746** (37.80%), reconciled from unique file-inventory statuses; includes the approvals inbox and 14 authentication components, tests and pages.
+- Findings logged: **19** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001 and FE-SECURITY-001); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/auth/serverMessage.ts`.
+- Next file in the prioritized frontend sequence: `app/src/features/branding/TrialExpiredBanner.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -321,21 +321,21 @@
 | `app/src/features/admissions/pages/ApplicantPortalPage.tsx` | Feature implementation: admissions | features/admissions | UI | Read fully | — |
 | `app/src/features/admissions/pages/ApplicationScrutinyPage.tsx` | Feature implementation: admissions | features/admissions | UI | Findings logged | FE-DATA-005 |
 | `app/src/features/admissions/pages/MeritListGenerationPage.tsx` | Feature implementation: admissions | features/admissions | UI | Findings logged | FE-DATA-004 |
-| `app/src/features/approvals/pages/ApprovalInboxPage.tsx` | Feature implementation: approvals | features/approvals | UI | Not started | — |
-| `app/src/features/auth/components/AuthenticatorSetup.css` | Feature implementation: auth | features/auth | style | Not started | — |
-| `app/src/features/auth/components/AuthenticatorSetup.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
-| `app/src/features/auth/components/AuthenticatorSetup.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
-| `app/src/features/auth/components/BackupCodes.css` | Feature implementation: auth | features/auth | style | Not started | — |
-| `app/src/features/auth/components/BackupCodes.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
-| `app/src/features/auth/components/BackupCodesSection.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
-| `app/src/features/auth/components/MfaRecovery.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
-| `app/src/features/auth/components/MfaResetDialog.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
-| `app/src/features/auth/components/authenticatorLink.ts` | Feature implementation: auth | features/auth | UI | Not started | — |
-| `app/src/features/auth/pages/ChangePasswordPage.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
-| `app/src/features/auth/pages/ChangePasswordPage.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
-| `app/src/features/auth/pages/LoginPage.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
-| `app/src/features/auth/pages/LoginPage.tsx` | Feature implementation: auth | features/auth | UI | Not started | — |
-| `app/src/features/auth/serverMessage.ts` | Feature implementation: auth | features/auth | logic | Not started | — |
+| `app/src/features/approvals/pages/ApprovalInboxPage.tsx` | Feature implementation: approvals | features/approvals | UI | Findings logged | FE-APPROVAL-001 |
+| `app/src/features/auth/components/AuthenticatorSetup.css` | Feature implementation: auth | features/auth | style | Read fully | — |
+| `app/src/features/auth/components/AuthenticatorSetup.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Read fully | — |
+| `app/src/features/auth/components/AuthenticatorSetup.tsx` | Feature implementation: auth | features/auth | UI | Read fully | — |
+| `app/src/features/auth/components/BackupCodes.css` | Feature implementation: auth | features/auth | style | Read fully | — |
+| `app/src/features/auth/components/BackupCodes.tsx` | Feature implementation: auth | features/auth | UI | Read fully | — |
+| `app/src/features/auth/components/BackupCodesSection.tsx` | Feature implementation: auth | features/auth | UI | Findings logged | FE-UX-001 |
+| `app/src/features/auth/components/MfaRecovery.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Read fully | — |
+| `app/src/features/auth/components/MfaResetDialog.tsx` | Feature implementation: auth | features/auth | UI | Read fully | — |
+| `app/src/features/auth/components/authenticatorLink.ts` | Feature implementation: auth | features/auth | UI | Read fully | — |
+| `app/src/features/auth/pages/ChangePasswordPage.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Read fully | — |
+| `app/src/features/auth/pages/ChangePasswordPage.tsx` | Feature implementation: auth | features/auth | UI | Read fully | — |
+| `app/src/features/auth/pages/LoginPage.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Read fully | — |
+| `app/src/features/auth/pages/LoginPage.tsx` | Feature implementation: auth | features/auth | UI | Findings logged | FE-SECURITY-001 |
+| `app/src/features/auth/serverMessage.ts` | Feature implementation: auth | features/auth | logic | Read fully | — |
 | `app/src/features/branding/TrialExpiredBanner.test.tsx` | Automated tests for adjacent feature/component | features/branding | util | Not started | — |
 | `app/src/features/branding/TrialExpiredBanner.tsx` | Feature implementation: branding | features/branding | UI | Not started | — |
 | `app/src/features/branding/useTenantBranding.test.ts` | Automated tests for adjacent feature/component | features/branding | util | Not started | — |
