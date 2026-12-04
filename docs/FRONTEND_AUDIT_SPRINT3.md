@@ -2416,6 +2416,47 @@ There are now **22 provisional findings**:
 All findings remain provisional until relevant tests, backend contracts and role/permission policy are validated.
 
 
+
+
+## 33. Approval, identity, profile and document workflows — fourteenth pass
+
+### FE-UX-013 — Public certificate verification can display a stale result after the query code changes
+
+- **Severity:** Low (verification-result integrity)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx`
+- **Evidence:** Lines 20–26 issue a verification request when the URL query parameter changes, but the effect has no active flag, abort controller or request-generation check. The manual `verify` handler at lines 11–16 also writes its result directly when the request resolves.
+- **Impact:** If verification code A is requested and code B is submitted or loaded from a changed URL before A resolves, the slower A response can overwrite the B result. A visitor may then associate a valid/invalid result with the wrong code shown in the input.
+- **Recommended remediation:** Associate each request with the exact normalized verification code and render the result only when its request key equals the current input/query code. Abort or ignore stale requests, and clear the prior result whenever a new verification begins.
+- **Verification required:** Deferred-promise test for A→B requests resolved in reverse order, plus query-string navigation between codes.
+
+### Additional observations
+
+- `ApprovalInboxPage.tsx` protects selected-request detail loading with an active flag and requires a remark for rejection. The decision call sends the current approval step number so the server can reject stale workflow decisions. The inbox loader itself has no request-generation guard; refresh overlapping with another load should be tested. The UI explicitly states that server authorization rechecks active role, sequence, delegation and scope.
+- `ChangePasswordPage.tsx` keeps current/new/confirmation passwords in component state only, uses appropriate autocomplete values and delegates the mandatory-change gate to a server-side filter. The client minimum is eight characters; password policy strength, breached-password screening, history and rate limiting must be verified on the identity provider/backend. The inactivity tracker is stopped through its returned cleanup.
+- `PublicCertificateVerificationPage.tsx` is intentionally unauthenticated and presents a limited verification result; confirm that its public DTO does not expose student personal data or internal issuance metadata.
+- `CertificateRequestPage.tsx` separates request, approval, No-Dues override, issuance, revocation and public verification; requires reasoned override/rejection/revocation and communicates the clearance authority. The main institution-scoped loader is not request-generation guarded, while an institution-change effect clears lists; an earlier institution response can repopulate the screen after the change. Its issuance sequence obtains the certificate then requests printable HTML; if the second call fails, the issuance has succeeded while the UI presents a general failure, so refresh/reconciliation must be tested.
+- `IdCardManagementPage.tsx` uses action-derived controls for issue/template/replacement/revoke/export and reason dialogs for replacement decisions. It clears institution-scoped lists and preview on institution changes, but template/card/replacement/audience loaders do not consistently guard late responses. Template configuration is accepted as JSON text; server schema validation and safe SVG rendering are required. Batch issue must be idempotent under retries.
+- `ProfilePage.tsx` uses a ref-managed object URL for the profile photo and revokes it on replacement/unmount; this is a positive resource lifecycle pattern. Profile and photo loads have active/request guards in the reviewed paths. Verify photo upload type/size/content checks, private caching and account-specific API authorization.
+- `CommunityPage.tsx` uses active flags for its main loads and gallery downloads, revokes preview URLs on cleanup and renders user-generated content through React text nodes in the reviewed sections rather than raw HTML. Its direct download handler revokes the object URL immediately after click. Verify attachment scan status, access controls and moderation/audit behavior for private groups.
+- `DashboardPage.tsx` is a role-based composition shell; data ownership and role-specific visibility are delegated to dashboard components. Each role dashboard still needs route/action coverage and data-query review.
+- `UserManagementPages.tsx` (1,036 lines) includes tenant/institution user creation, role assignment, credential reset and account lifecycle. This pass identified it as a critical remaining review target; the full modal, validation, role scoping and async request paths are not yet fully audited.
+
+## 34. Repository page-level coverage checkpoint
+
+The current recursive tree contains **71 frontend feature page modules** across 20 feature groups. This count excludes non-page components, hooks, API services, styles, tests, design-system assets and public shell routes. The audit has now sampled or reviewed page workflows across academic, admissions, students, staff, institution administration, finance, payroll, governance, campus operations, platform, approvals, auth, community, dashboard, documents, profile, sessions, staff check-in and user management. "Reviewed" here means targeted source inspection; it does not mean every line, visual state or interaction has been fully verified.
+
+Remaining high-priority work includes:
+- Full segmented review of `InstitutionSetupPages.tsx` (3,943 lines), `UserManagementPages.tsx` (1,036 lines), `InstitutionAdminPages.tsx` (899 lines), and the remaining large page modules.
+- Complete staff check-in capture and location-settings lifecycle review, including deferred permission/device APIs and tests.
+- Complete all modal, picker, table, upload, download and responsive states used by the 71 page modules.
+- Trace all frontend API calls to backend authorization, tenant scoping, validation, transaction, idempotency, audit and retention controls.
+- Full route-by-route WCAG 2.2 AA review, including keyboard-only use, focus management, screen-reader semantics, zoom/reflow, contrast and reduced motion.
+- Design-system conformance comparison against the supplied EDU 360 V4.0 design-system specification, including token drift, duplicate styles, component variants and legacy utility classes.
+- Performance validation using production bundle graph, browser traces, Core Web Vitals and representative low-end/mobile devices.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 22 provisional findings (two High, twelve Medium, eight Low). No application code changed.  
-**Next review slice:** Complete staff check-in, notice/messaging and institution-admin workflows; then continue remaining features and cross-cutting accessibility/responsive/design-system review.
+**Current audit state:** Ongoing; 23 provisional findings (two High, twelve Medium, nine Low). No application code changed.  
+**Next review slice:** Complete UserManagementPages, institution setup, remaining check-in capture/settings, then cross-cutting design system, accessibility, responsive and performance validation.
