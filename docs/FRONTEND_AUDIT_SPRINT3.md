@@ -2934,3 +2934,86 @@ Relevant implementation inspected:
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing. Three additional Medium requirements-traceability findings recorded; RP-07 is an unverified UI coverage gap; RP-05/RP-08 require dedicated route-level tracing. No application code changed. No tests run in this pass.  
 **Next review slice:** Complete route-level RP-05/RP-07/RP-08 tracing, then continue academic and staff workflow comparisons.
+
+
+## 66. RP-05 / RP-07 / RP-08 route trace and delegation contract verification
+
+### Files and requirements reviewed
+
+- `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx` — `DelegationsApprovalsPage` (lines 3112–3548; full component review)
+- `app/src/features/institution-admin/pages/InstitutionSetupPages.test.tsx` — delegation creation and bulk approval tests (targeted)
+- `app/src/features/institution-admin/api/approvalDelegationService.ts` (full, 144 lines)
+- `api/src/main/java/com/edu360/api/approval/ApprovalDelegationService.java` (bulk/delegation rules targeted)
+- `app/src/layout/navigationConfig.ts`, `app/src/routes/Routes.tsx`, `app/src/routes/tenantRouteActions.ts` (role/access/audit route trace)
+- `app/src/features/user-management/pages/UserManagementPages.tsx` and `app/src/components/common/PersonRolesCard.tsx` (UserDetailPage and role card targeted)
+- `app/src/features/platform/components/observability/AuditLogView.tsx` (platform audit UI targeted)
+- V4.0 workbook: **Roles & Permissions Screens** RP-05, RP-07, RP-08; **Delegation & SoD Rules** SD-06 to SD-08; **Permission Codes**; **Custom Role Governance**.
+
+### FE-UX-050 — Bulk approval UI offers a rejection mode that the API explicitly prohibits
+
+- **Severity:** Medium (predictable failed action / workflow-contract mismatch)
+- **Status:** Open; confirmed frontend/API contract mismatch
+- **Files:** `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx`, `app/src/features/institution-admin/api/approvalDelegationService.ts`
+- **Requirements and API evidence:**
+  - The backend `ApprovalDelegationService.bulkDecide` documents D5 bulkApprove as approvals only and explicitly rejects any decision other than `APPROVED` with `NOT_BULK_ELIGIBLE`: “Only approvals can be decided in bulk; rejections never are”.
+  - The same backend service pre-rejects a batch containing merit-list or Data Protection Officer items; Rule C12 says these are individual decisions and never bulk-approved.
+  - The frontend `ApprovalInboxItem` includes `processCode`, but the bulk selector maps every inbox item with an ID into a checkbox; it does not filter merit-list or Data Protection Officer items.
+- **Implementation evidence:**
+  - `DelegationsApprovalsPage` exposes a Decision select with both `APPROVED` (“Approve all selected requests”) and `REJECTED` (“Reject all selected requests”).
+  - `handleBulkDecision` forwards the selected decision to `approvalDelegationService.bulkDecide` without a client-side guard for `REJECTED`.
+  - The backend rejects bulk rejection before processing any item. It also pre-validates all IDs and rejects the batch if any selected item is a merit-list or DPO approval.
+  - The UI's bulk list is built from all `inboxItems`; the row label shows approver role and step only, not process category or bulk eligibility.
+  - Existing tests prove a valid approval batch succeeds but do not exercise the exposed rejection option or non-bulk-eligible process categories.
+- **Reproduction:** Open Delegations & approvals, select one or more pending requests, choose “Reject all selected requests”, then Apply bulk decision. The API rejects the request as not bulk eligible. Alternatively, mix a merit-list or DPO request into a batch; backend pre-validation rejects the entire batch.
+- **Impact:** The UI advertises an operation that is guaranteed to fail under the current API contract. The absence of eligibility cues also permits one prohibited item to invalidate an otherwise valid approval batch.
+- **Recommended remediation:** Remove the REJECTED option from the bulk decision selector and keep rejection as an individual inbox action. Exclude merit-list and DPO items from bulk selection using authoritative process metadata, and explain why they require individual review. Retain backend validation as the security boundary.
+- **Verification required:** Component tests assert the bulk selector offers only APPROVED; merit-list and DPO requests are not selectable for bulk; a valid mixed inbox can still bulk-approve eligible items; individual rejection remains available with a required remark.
+
+### FE-UX-051 — RP-07 admin view-only delegation visibility is not implemented in the inspected page/API contract
+
+- **Severity:** Medium (delegation oversight / requirements coverage)
+- **Status:** Open; confirmed RP-07 coverage gap in the inspected frontend and service contract
+- **Files:** `DelegationsApprovalsPage`, `approvalDelegationService.ts`, backend `ApprovalDelegationService.java`
+- **Workbook requirement:** RP-07 says “Every approver (own); Admins (view)” and describes own approvals handed to someone for set dates.
+- **Implementation evidence:**
+  - The page loads delegations using `listDelegations(tenantId)` and renders them under “My active delegations”.
+  - Backend `listDelegations(tenantId, currentUserId)` queries `findByIdTenantIdAndDelegatorUserId(tenantId, currentUserId)`; it returns only delegations created by the current user.
+  - The page has no separate administrator read-only list or filter for delegations created by other approvers.
+  - The page's create/cancel controls are tied to the current user's `APPROVAL_DELEGATE` permission; the route is gated by `APPROVAL_DELEGATE` or `APPROVAL_BULK` (via `TENANT_ROUTE_ACTIONS.delegations`), rather than a distinct admin-view capability.
+- **Impact:** The specified administrator oversight view is not demonstrated. A tenant administrator who is not the delegator cannot use this page/service path to review other approvers' delegations.
+- **Recommended remediation:** Confirm the intended administrator-view permission and scope with governance owners, then add a separate read-only endpoint/query and UI view for in-scope administrators. Keep the personal “My delegations” view separate; do not expose cancellation or creation controls to view-only administrators.
+- **Verification required:** Tests for an approver viewing their own records, an authorized administrator viewing only in-scope delegation records without mutation controls, and an unrelated administrator receiving no records/access.
+
+### RP-05 effective user access — partial implementation, full requirement not met
+
+- `UserDetailPage` renders `PersonRolesCard`, which shows a user's active role assignments and scope/start date. The card does not resolve the effective action set, delegations in force, acting-for/roll-down grants or the source of each effective right.
+- `tenantPermissionsService.reload()` loads `/me/permissions` for the signed-in user, not an arbitrary target user. It cannot by itself satisfy RP-05's user-specific access review.
+- RP-05 requires a read-only explanation of what one user can do now and whether each right comes from a role, delegation or roll-down. This is a requirements coverage gap; no separate finding assigned in this pass pending API contract and route review.
+
+### RP-08 access review and role audit — no tenant RBAC review screen located in the traced route/navigation surface
+
+- RP-08 requires DPO/Audit Officer read-only comparison of live permissions with the matrix and custom roles, plus role, assignment and roll-down history.
+- The traced tenant navigation exposes Roles & permissions, Missing roles and Delegations & approvals, but no dedicated access-review or tenant role-audit route. The only audit-log route found in the traced route/navigation files is `/platform/audit`, gated by platform audit permissions and described as platform actions.
+- The platform audit view is not evidence of the tenant-scoped DPO/Audit Officer RP-08 workflow. No dedicated tenant RBAC comparison/history page was located in this route trace.
+- This is recorded as an **unverified implementation coverage gap**, not a confirmed absence across every possible shared component or API surface. Continue tracing data-protection routes and audit APIs before assigning a separate finding.
+
+### Correction to Section 65
+
+Section 65 described RP-07 as “implementation not located”. That statement was premature: the current branch does contain `DelegationsApprovalsPage` at `/university/setup/delegations`. This section supersedes that specific statement. The page supports date-bounded delegation and personal delegation management; FE-UX-051 concerns the separate RP-07 administrator view-only requirement, not absence of the entire workflow.
+
+### Updated progress
+
+- [x] Located and reviewed the RP-07 delegation page and its route gate.
+- [x] Confirmed date-bounded delegation inputs and eligible-delegate lookup; the existing test covers a successful bounded delegation.
+- [x] Compared bulk approval UI behavior with backend D5 and Rule C12 exclusions; recorded FE-UX-050.
+- [x] Compared personal delegation list/API behavior with RP-07 administrator view-only requirement; recorded FE-UX-051.
+- [x] Traced RP-05 UserDetailPage/PersonRolesCard and the signed-in-user permissions endpoint; documented remaining effective-access gap.
+- [x] Traced tenant navigation/routes against RP-08; no dedicated tenant RBAC review route located in this pass.
+- [ ] Trace tenant Data Protection routes and audit API coverage for RP-08.
+- [ ] Verify server-side role/assignment/delegation audit history and in-scope administrator view contract.
+- [ ] Continue academic/staff workflow requirements traceability.
+- [ ] Reconcile finding IDs and aggregate totals before revising report summary.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. Two additional Medium findings recorded (FE-UX-050 and FE-UX-051). RP-05 and RP-08 remain requirements coverage gaps pending API/route trace. No application code changed. No tests run in this pass.  
+**Next review slice:** Trace tenant Data Protection/audit routes and then continue academic-year, promotion, attendance and staff workflow comparisons.
