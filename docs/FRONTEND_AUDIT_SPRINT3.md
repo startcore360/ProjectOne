@@ -5253,3 +5253,95 @@ Eight files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 420 / 746 files (56.30%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 101 — Staff readiness, staff records, tenant support and year-end operations (INST-STAFF-PAGES-01)
+
+### Files reviewed
+Eight files were fetched and inspected in full on `sprint-3-development`:
+
+- `StaffPeopleReadinessPage.test.tsx`, `StaffPeopleReadinessPage.tsx`
+- `StaffRecordsPage.css`, `StaffRecordsPage.test.tsx`, `StaffRecordsPage.tsx` (809 lines)
+- `TenantSupportPage.test.tsx`, `TenantSupportPage.tsx`
+- `YearEndOperationsPage.tsx`
+
+### New findings
+
+**FE-STAFF-006 — Medium — Staff directory ignores the cursor metadata returned by the API**
+
+- **File:** `StaffRecordsPage.tsx`.
+- **Evidence:** The staff service response includes `page.nextCursor` and `page.hasMore`, but `StaffRecordsPage.loadDirectory` stores only `result.items`. The service call does not pass a cursor, and the page's pagination is performed by the shared DataTable over the returned in-memory array.
+- **Impact:** The directory can display only the first API page (currently requested with a fixed limit of 100). If the institution/tenant has more than 100 staff, remaining records are not reachable through the UI even though the response signals that more pages exist.
+- **Recommendation:** Implement server-side cursor pagination in the service and page, retaining client-side page controls only within the loaded result if desired. Show total/hasMore state and reset the cursor when search/filter scope changes.
+- **Status:** Open; report-only.
+
+**FE-STAFF-007 — Medium — staff directory search requests can complete out of order**
+
+- **File:** `StaffRecordsPage.tsx`.
+- **Evidence:** `loadDirectory(search)` unconditionally writes returned items and state. The user can submit multiple search terms while a prior request is pending; no request ID or AbortController ties the response to the submitted query.
+- **Impact:** A slower earlier search can overwrite results for the latest search term, leaving the displayed directory inconsistent with the search box.
+- **Recommendation:** Use a request ID keyed by tenant and normalized search term, abort earlier requests and only apply the latest result/error/loading state.
+- **Status:** Open; report-only.
+
+**FE-ERROR-008 — Medium — staff actions can be reported as failed after the mutation succeeds if the follow-up list request fails**
+
+- **File:** `StaffRecordsPage.tsx`.
+- **Evidence:** `addAssignment`, `verifyDocument` and `addServiceRecord` perform their POST mutation and then await a GET refresh inside the same `try/catch`. If the mutation succeeds but the list refresh fails, the shared catch displays the operation as failed.
+- **Impact:** Users may retry an assignment, document verification or service-history entry that the server already committed, creating duplicate or confusing records.
+- **Recommendation:** Separate mutation success from refresh success. Confirm the mutation immediately, then report refresh failure separately and provide a refresh-only retry. Do not repeat the POST when the list reload fails.
+- **Status:** Open; report-only.
+
+**FE-SUPPORT-001 — High — support ticket and institution selections are retained when the tenant changes**
+
+- **File:** `TenantSupportPage.tsx`.
+- **Evidence:** `ticketId` and `institutionId` are held in component state and are not reset when `tenantId` changes. The load callback only sets `ticketId` if its current value is empty, so an existing ticket ID is not replaced by the first ticket from the new tenant.
+- **Impact:** The support-grant form can retain a ticket/institution selection from the previous tenant. The user can attempt to grant access for an old ticket or institution under the new tenant context.
+- **Recommendation:** Clear ticket and institution selections and tenant-scoped ticket/grant arrays whenever tenant ID changes. After the new ticket list loads, choose a valid ticket only if the user has not explicitly selected one in that tenant.
+- **Status:** Open; high-priority scope integrity remediation.
+
+**FE-SUPPORT-002 — Medium — support ticket/grant requests can overwrite a newer tenant's support data**
+
+- **File:** `TenantSupportPage.tsx`.
+- **Evidence:** The tenant-scoped `load` callback fetches tickets and grants with Promise.all, then unconditionally writes both arrays and the default ticket ID. It has no active-request guard or request identity. A tenant change starts another request but does not prevent the earlier response from updating the component later.
+- **Impact:** Tickets and support-access grants from a previous tenant can appear in the current tenant's support page. This is a cross-tenant presentation risk; backend isolation was not tested.
+- **Recommendation:** Key the request by tenant ID, clear the old arrays on scope change and apply only the latest matching response. Abort prior requests when possible.
+- **Status:** Open; report-only.
+
+**FE-STATE-024 — Low — year-end rollover completion can refresh academic sessions for an institution that is no longer selected**
+
+- **File:** `YearEndOperationsPage.tsx`.
+- **Evidence:** The `AcademicYearRolloverWizard.onOpened` callback starts `institutionService.listAcademicSessions(tenantId, institutionId)` and calls `setSessions` without a request identity or active-scope check. The institution can be changed while the rollover wizard's open request is pending.
+- **Impact:** A delayed refresh for the previous institution can replace the current institution's academic-session options after a rollover completes.
+- **Recommendation:** Guard the callback by the institution ID captured when the request began and apply the response only if it still matches the current selection. Clear stale session choices on institution change.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `StaffPeopleReadinessPage.tsx` uses an active flag for both institution-type lookup and readiness data. It only renders links to staff, leave policy and leave calendar pages. The test covers a readiness gap route and the no-gaps success state.
+- `StaffRecordsPage.tsx` uses a latest-staff-ID ref to prevent stale profile detail responses when navigating between staff members. This is a good request-scope pattern to reuse for the directory loader and staff subpanels.
+- The staff records page returns a temporary password in a one-time credentials modal and explicitly tells the administrator to share it securely. Verify that the password is never persisted to browser storage, logs or analytics.
+- `StaffRecordsPage.tsx` uses two-step document upload and verification, and hides self-verification by checking `createdBy !== userId`. The backend must independently enforce clean scan state, document ownership, second-person verification and audit immutability.
+- The document upload flow uploads a file before attaching it to the staff record. If attachment fails, the uploaded file can remain unattached. Provide a retry-attach path or server-side cleanup/expiry for unattached uploads; do not re-upload the same file unnecessarily.
+- `StaffRecordsPage.tsx` shows personal email/mobile and the last four national-ID digits to users with staff-record view access. Confirm that this is the intended data classification for that permission; otherwise split sensitive personal-data viewing into a separate permission.
+- `TenantSupportPage.tsx` clearly blocks ticket creation, grant management and withdrawal while in a support session, and says the session is view-only. The test covers this support-session state only; it does not cover tenant-user ticket/grant creation, tenant switching, expiration or withdrawal.
+- The support page enforces 1–24 hour grant duration in the client and explains that grants are ticket-bound and read-only. The backend must enforce expiry, institution scope, ticket ownership, support-role restrictions and immediate withdrawal.
+- `TenantSupportPage.tsx` does not refresh ticket/grant arrays with a per-action request state. A successful ticket/grant mutation followed by a failed refresh can produce a success toast followed by stale data. Keep mutation and refresh outcomes distinct.
+- `YearEndOperationsPage.tsx` uses active flags for its institution, session and promotion-run lookup effects. Its rollover-completion session refresh is the unguarded exception noted in FE-STATE-024.
+- The year-end page separates creating/submitting/approving a promotion run and delegates individual student decisions to `PromotionWorkflowPanel`. Backend tests must verify requester/approver separation, approval quorum, preview immutability, promotion execution idempotency and seven-day undo rules.
+- The `StaffRecordsPage.test.tsx` suite covers directory display, retryable load failure, permission gating, local table pagination, profile validation, employment fields and management-user creation. It does not cover server cursor pagination, out-of-order search responses, post-mutation refresh failures, cross-tenant support selection or staff detail request races.
+- The tenant-support test contains only the support-session read-only case. Add tenant-user workflow tests for ticket creation, grant creation, duration limits, withdrawal, tenant switching and stale responses.
+
+### Progress and verification
+
+- [x] Eight readiness/staff/support/year-end files fully fetched and inspected.
+- [x] Six new findings recorded: FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002 and FE-STATE-024.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for server cursor pagination, directory search races, staff mutation refresh failures and tenant-scoped support state.
+- [ ] Continue institution-admin calendar and remaining page workflows.
+
+**Last file finished:** `app/src/features/institution-admin/pages/YearEndOperationsPage.tsx`  
+**Next file:** `app/src/features/institution-admin/pages/__tests__/AcademicCalendarPage.test.tsx`  
+**Unique inventory progress:** 428 / 746 files (57.37%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
