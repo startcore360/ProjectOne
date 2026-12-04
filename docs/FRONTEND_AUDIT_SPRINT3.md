@@ -2485,3 +2485,57 @@ A second reconciliation pass identified distinct findings that had been assigned
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 67 distinct frontend findings (3 High, 42 Medium, 22 Low), plus 2 cross-layer API/backend observations (one High, one Low). No application code changed.  
 **Next review slice:** Finish institution setup, complete cross-cutting design-system component inspection, keyboard/screen-reader and responsive validation, then perform API-to-permission traceability and final CI/test reconciliation.
+
+
+## 59. Institution setup and active-institution context — fourth pass
+
+### Files retrieved and targeted-reviewed in this pass
+
+- `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx` (3,943 lines; targeted inspection of module structure and selected flows; full line-by-line review remains pending)
+- `app/src/features/institution-admin/pages/InstitutionSetupPages.test.tsx` (1,256 lines; setup action coverage and fixtures)
+- `app/src/features/institution-admin/components/institutions/CreateInstitutionModal.tsx`
+- `app/src/features/institution-admin/components/institutions/CreateInstitutionModal.test.tsx`
+- `app/src/features/institution-admin/components/InstitutionPicker.tsx`
+- `app/src/features/institution-admin/hooks/useActiveInstitutionId.ts`
+- `app/src/features/institution-admin/hooks/useActiveInstitutionId.test.tsx`
+- `app/src/features/institution-admin/api/institutionService.ts`
+
+The institution-admin subtree contains 92 TypeScript/TSX/CSS files. This pass retrieved seven source/test files from that subtree; it does not represent full module coverage.
+
+### FE-UX-041 — Single-institution lookup cache is not invalidated after institution creation
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/hooks/useActiveInstitutionId.ts`
+- **Evidence:**
+  - Lines 5–6 define a module-level `Map<string, string>` keyed only by tenant ID.
+  - Lines 28–35 cache the lookup result for every successful list response, including an empty string when the tenant has zero institutions or more than one.
+  - Lines 24–27 return the cached value on subsequent hook mounts without issuing another list request.
+  - The related `CreateInstitutionModal.tsx` creates a draft institution and calls its `onCreated` callback, but the hook exposes no cache invalidation/update API and does not subscribe to a creation event.
+  - `useActiveInstitutionId.test.tsx` covers role-scoped institution, single-institution fallback, multi-institution empty result and request failure. It does not cover the lifecycle where an initially empty tenant creates its first institution and then remounts the hook.
+- **Impact:** If a tenant's institution list is first loaded while empty, the empty result is cached for the lifetime of the SPA module. After the first institution is created, pages using this hook can continue returning an empty institution ID and show a missing-institution state until a full page reload (which resets the module cache). A similar stale-cache condition can occur when the tenant's institution set changes during the same browser session.
+- **Recommended remediation:** Replace the module-level cache with a tenant-scoped query/cache that has explicit invalidation after create/archive/restore operations, or expose a small invalidation function and invoke it after successful institution mutations. Do not cache empty results indefinitely. Ensure tenant changes cannot temporarily return the previous tenant's cached institution ID; reset the hook's local value when its tenant key changes.
+- **Verification required:** Add a regression test that mounts with an empty institution list, creates the first institution, invalidates/reloads, and confirms the next hook result is the new institution ID without a browser reload. Add a tenant-switch test that asserts the previous tenant's ID is never returned while the new tenant lookup is pending.
+
+### Positive controls and coverage observations
+
+- `InstitutionPicker.tsx` displays institution names rather than requiring users to type internal IDs; it hides the picker for a single available institution and retains a screen-reader-only description of the selected institution.
+- `useActiveInstitutionId.ts` uses an `active` cleanup flag to prevent a completed request from setting component state after unmount. This prevents one class of stale async update, but does not invalidate the module-level cache.
+- Institution setup tests cover tenant-identity denial, automatic school structure loading, HOD assignment selection/submission, and surfacing a server-side 403 for mentor assignment. The full test file contains additional cases that still require systematic review.
+- `CreateInstitutionModal.test.tsx` covers blur-triggered required/email validation and tenant-kind restrictions for standalone school, standalone college and university-group tenants.
+- `institutionService.ts` uses `If-Match` row-version headers for institution updates, supporting optimistic concurrency at this API boundary.
+- `InstitutionSetupPages.tsx` is a very large multi-screen module (3,943 lines) with multiple exported page components, shared request/status plumbing and numerous form states. This is a maintainability and reviewability concern, not sufficient evidence by itself to justify splitting it. Component boundaries and repeated patterns need a full call-site/prop/state analysis before refactoring is recommended.
+
+### Updated progress
+
+- [x] Institution-admin subtree enumerated: 92 relevant source/style/test files.
+- [x] Seven institution setup source/test files retrieved and targeted-reviewed.
+- [x] One additional provisional Medium UI/data-lifecycle finding recorded (FE-UX-041).
+- [ ] Full line-by-line review of the 3,943-line institution setup module and all related modals/pages.
+- [ ] Review institution create/update/activation/blocking workflows against the product requirements and API contracts.
+- [ ] Continue through remaining institution-admin pages, staff/academic submodules, and shared design-system components.
+- [ ] Run focused regression tests after any authorized remediation; no application code has been changed in this pass.
+
+**Last updated:** 2026-12-04  
+**Current audit state:** Ongoing. One additional provisional finding added; aggregate severity totals are intentionally not revised until the existing finding-ID/count inconsistencies are reconciled. No application code changed.  
+**Next review slice:** Complete institution setup workflows and inspect the remaining academic/staff administration modules, then continue the cross-cutting design-system and accessibility review.
