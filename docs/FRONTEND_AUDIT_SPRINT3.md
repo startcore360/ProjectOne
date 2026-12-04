@@ -3067,3 +3067,66 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 15 of 746 files marked Read fully (2.01%).  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 68 — Complete shared component stylesheet review (DS-02)
+
+**File:** app/src/design-system/components.css  
+**Branch snapshot:** sprint-3-development; blob 178705322cc0559d9348f24e7fc38552cf43fb7f  
+**Review scope:** all 4,885 lines fetched in consecutive ranges and inspected. No application code changed; no tests run.
+
+### Stylesheet architecture and consistency observations
+
+- The file is a single large global stylesheet combining foundational EDS styles, auth, application shell/navigation, platform console, tenant-specific overrides, dashboard compositions, staff, profile, approval, timetable, attendance and other feature-specific styles. It is the main shared style source but also acts as a feature stylesheet for many unrelated modules.
+- Foundational controls include .eds-button variants, .eds-badge tones, .eds-field controls, focus-visible treatment, disabled/error states, reduced-motion overrides and coarse-pointer target sizing. These are candidates for baseline shared patterns, subject to consumer comparison.
+- Multiple parallel component families exist: .eds-*, .app-*, .po-*, .app-approval-*, .app-profile-*, .role-preview-*, .kpi*, .hero*, .att-* and .timetable-*. Several implement overlapping concepts such as cards, empty states, badges/status indicators, tabs, search/filter rows, dialogs, forms and tables.
+- Repeated later definitions override or extend earlier definitions. Verified duplicate selector locations: .eds-empty-state at lines 280 and 2173; .eds-error-state at 304 and 2202; .eds-page-header at 321 and 342; .app-nav--more-below at 815 and 4391. Effective styling depends on cascade order.
+- Modal, table and form rules are layered through generic app classes, responsive normalization, tenant-shell scoping and portalled-modal selectors. This is partly intentional for compatibility, but the effective contract must be checked with markup and runtime theme wiring before consolidation.
+- Search/filter patterns are distinct: .app-search, .role-search, .app-topsearch and .app-filter-bar. They have different purposes; do not collapse global navigation search and list-local search into one component.
+- Table patterns include .app-table with horizontal scrolling and a mobile card alternative, plus independent timetable and attendance grid structures. Mobile card mode needs semantic and keyboard parity checks against desktop.
+- Form layout includes two-column .app-form-grid and single-column .app-form-single-column / .app-form-section patterns. Tenant styles apply a separate field normalization layer. Sectioned single-column forms are a promising pattern for complex workflows; individual forms still require review.
+- Responsive rules span 480, 520, 560, 620, 640, 720, 760, 800, 900, 960, 980, 1024 and 1100px, plus pointer, reduced-motion and viewport-height queries. Component-specific thresholds may be justified, but a single documented breakpoint contract has not yet been demonstrated.
+- The stylesheet contains legitimate feature-specific literals and tokenized values. Examples include duplicate 44px declarations in .theme-toggle--fab (lines 433–438), raw geometry in auth/dashboard/KPI/approval styles and fallback colours in approval/status styles. Do not mass-convert literals without classifying local geometry versus shared design tokens.
+- Positive provisions include 320px minimum viewport width, overflow containment, focus-visible rules, reduced-motion overrides, touch sizing, safe-area insets, mobile navigation, stacked form grids and responsive modal layouts. These source-level provisions do not constitute completed device or WCAG validation.
+
+### New issue
+
+**FE-DS-001 — Low — duplicated and cascade-dependent shared component definitions**
+
+- **Evidence:** components.css defines .eds-empty-state at lines 280 and 2173, .eds-error-state at 304 and 2202, .eds-page-header at 321 and 342, and .app-nav--more-below at 815 and 4391.
+- **Impact:** A maintainer reading only the first component definition can misunderstand the effective styling; changes can be overridden later in the same file. This increases regression risk and makes component standards harder to enforce.
+- **Recommendation:** After the full consumer and visual audit, consolidate each shared selector into one canonical base definition with clearly grouped responsive/theme modifiers. Preserve intentional compatibility overrides only where documented and tested.
+- **Status:** Open; report-only. No fix attempted.
+
+### Consistency matrix — stylesheet-level implementations located
+
+| Element | Implementations found | Provisional standard |
+|---|---|---|
+| Buttons | .eds-button; .app-icon-button; .app-approval-refresh; .app-dashboard__refresh; .hero__cta | .eds-button for standard actions; icon-only and domain-specific controls remain specialized but inherit shared target/focus/state rules |
+| Badges/status | .eds-badge; .po-pill; .kpi__trend-badge; feature status classes | .eds-badge semantic tone contract for generic status; data-viz and domain indicators remain distinct |
+| Empty states | .eds-empty-state; .app-empty-inline; .app-admin-empty; .app-approval-empty; .app-empty; .role-preview-empty | .eds-empty-state for reusable page/section states; compact inline placeholders remain distinct |
+| Errors/notices | .eds-error-state; .eds-notice; .app-inline-notice; .app-approval-alert; .auth-message | .eds-notice for inline feedback; .eds-error-state for standalone error panels |
+| Search | .app-search; .role-search; .app-topsearch; .app-search-field | .app-topsearch for global navigation; list search to be unified after consumer review |
+| Filters | .app-filter-bar; .app-filter-tabs/.app-filter-tab; .po-chips | .app-filter-bar for field filters; tabs/chips remain selection controls |
+| Tables | .app-table; .app-table-wrap; .app-table-scroll + mobile cards; .timetable-workspace-grid; attendance roster | .app-table for conventional data tables with tested mobile-card mode; timetable/attendance matrices remain specialized |
+| Forms | .app-form-grid; .app-form-single-column; .app-form-section; .app-form-field; tenant/platform wrappers | Shared field primitives; one-column sectioned pattern for complex forms, two-column grid for short/simple forms |
+| Dialogs/drawers | .app-modal; .app-more-drawer; .notif-bell__panel mobile sheet | .app-modal for dialogs; navigation/notification sheets remain purpose-specific |
+| Tabs | .app-tabs; .app-filter-tabs; .app-modal-nav; .app-profile-tabs | .app-tabs for page navigation; segmented filters and modal navigation require semantic comparison |
+| Cards/panels | .app-panel; .app-card; .app-plan-card; .kpi; .app-dash-card; feature cards | .app-panel for structured sections; specialized KPI/dashboard/plan cards retain distinct hierarchy |
+| Headers/navigation | .eds-page-header; .app-topbar; sidebar/mobile nav groups | .eds-page-header for page title/description/actions; shell navigation remains separate |
+| Loading | .eds-spinner; .eds-app-loader; .po-skeleton; .notice-loading | route loader, inline spinner and content skeletons serve distinct states |
+| Pagination | .app-pagination; list-summary row-size controls | .app-pagination as default pager, with responsive behavior |
+| Theme | token-based light/dark rules; tenant overrides; feature fallback colours | semantic tokens as standard; verify explicit and OS-driven dark themes |
+
+### Progress
+- [x] Complete components.css review (4,885 lines).
+- [x] Recorded FE-DS-001 and stylesheet-level consistency matrix.
+- [ ] Review remaining design-system components and tests, including ActionMenu, DataTable, Modal, Tabs, Toast, fields, skeletons, pagination and notice primitives.
+- [ ] Trace component families to consumers across platform, auth, landing, tenant, staff, student, guardian and profile screens.
+- [ ] Continue full-app inventory after the design-system pass.
+
+**Last file finished:** app/src/design-system/components.css  
+**Next file:** app/src/design-system/components/ActionMenu.test.tsx  
+**Tracker status:** 16 / 746 Read fully (2.14%); remaining 730.  
+**Tests:** None run.  
+**Application code changes:** None.
