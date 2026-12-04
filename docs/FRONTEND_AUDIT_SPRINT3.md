@@ -2319,5 +2319,20 @@ The following issues were discovered while validating frontend action boundaries
 
 
 
+
+
+### FE-UX-022 — Reason dialog promise is not resolved when its owning component unmounts
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/design-system/components/ReasonDialog.tsx`
+- **Evidence:** `useReasonDialog().ask()` creates a Promise and stores its resolver in a ref. The resolver is called only by the dialog's submit or cancel handlers. There is no effect cleanup to resolve the pending request with `null` if the component using the hook unmounts while the dialog is open.
+- **Impact:** If a route/component unmounts while a reason dialog is awaiting input, the async handler awaiting `ask()` can remain pending indefinitely. The dialog disappears with the page, but the caller's async operation does not resume or clean up.
+- **Recommended remediation:** Resolve any pending request with `null` in an unmount cleanup and clear the resolver. Prevent a second `ask()` from silently replacing an unresolved resolver.
+- **Verification required:** Render a component that calls `ask()`, unmount it before submitting, and assert the returned promise resolves to `null`. Add a test for a second concurrent `ask()`.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 36 provisional frontend findings (two High, twenty-one Medium, thirteen Low) plus two cross-layer API observations (one High, one Low). No application code changed.
+**Current audit state:** Ongoing; 37 provisional frontend findings (two High, twenty-one Medium, fourteen Low) plus two cross-layer API observations. No application code changed.  
+**Next review slice:** Complete remaining design-system component tests, then proceed with app-wide accessibility/responsive and visual consistency audit.
