@@ -1,6 +1,7 @@
 ﻿import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { TenantDetailBody } from "../../pages/PlatformDetailPages";
 import {
   Button,
   ConfirmDialog,
@@ -11,6 +12,8 @@ import {
   SearchBox,
   Modal,
   Notice,
+  SkeletonCard,
+  SkeletonText,
 } from "../../../../design-system/components";
 import { ErrorState } from "../../../../components/feedback/ErrorState";
 import { PageHeader } from "../../../../components/layout/PageHeader";
@@ -260,6 +263,7 @@ export function TenantsView() {
   const canEditSettings = can("TENANT_SETTINGS");
   const canCreate = can("TENANT_CREATE");
   const location = useLocation();
+  const { tenantId: detailId } = useParams();
   const navigate = useNavigate();
   // E1-S3: going above the plan's limits is the Product Owner's decision only.
   const [settingsPlan, setSettingsPlan] = useState<TenantPlanLimits | null>(null);
@@ -745,6 +749,8 @@ export function TenantsView() {
           customDomain: res.data.customDomain || "",
           userLimit: res.data.userLimit || 1000,
           storageLimitGb: res.data.storageLimitGb || 50,
+          smsLimit: res.data.smsLimit,
+          apiLimit: res.data.apiLimit,
         });
         setSettingsPlan({
           userLimit: res.data.planUserLimit ?? null,
@@ -775,6 +781,8 @@ export function TenantsView() {
         customDomain: settingsDraft.customDomain.trim() || undefined,
         userLimit: Number(settingsDraft.userLimit),
         storageLimitGb: Number(settingsDraft.storageLimitGb),
+        smsLimit: settingsDraft.smsLimit,
+        apiLimit: settingsDraft.apiLimit,
       });
       setMessage(`Settings updated for tenant "${selectedTenant.name}".`);
       setShowSettings(false);
@@ -810,6 +818,7 @@ export function TenantsView() {
     }
   };
 
+  const detail = detailId ? tenants.find((item) => item.id === detailId) : undefined;
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return tenants.filter(
@@ -820,12 +829,61 @@ export function TenantsView() {
     );
   }, [tenants, status, query]);
 
+  const renderActions = (tenant: Tenant, asButtons = false) => {
+    const Act = asButtons
+      ? ({ onClick, children }: { onClick: () => void; children: React.ReactNode }) => <Button size="sm" variant="secondary" onClick={onClick}>{children}</Button>
+      : MenuAction;
+    const items = (
+      <>
+        {canEditSettings && tenant.status === "Active" && (
+          <Act onClick={() => handleOpenPlanChange(tenant)}>Change plan</Act>
+        )}
+        {canEditSettings && (
+          <Act onClick={() => handleOpenSettings(tenant)}>Settings</Act>
+        )}
+        {canEditSettings && (
+          <Act onClick={() => setBrandingTarget(tenant)}>Branding</Act>
+        )}
+        {can("FEATURE_TOGGLE") && (
+          <Act onClick={() => setFeaturesTarget(tenant)}>Features</Act>
+        )}
+        {canViewUsage && <Act onClick={() => { setSelectedTenant(tenant); setShowUsage(true); }}>Usage</Act>}
+        {canViewCompliance && <Act onClick={() => { setSelectedTenant(tenant); setShowDataProtection(true); }}>Compliance</Act>}
+        {canEditSettings && tenant.status !== "Archived" && (
+          <Act onClick={() => { setPasswordResetTenant(tenant); setResetPasswordError(""); }}>
+            Reset admin password
+          </Act>
+        )}
+        </>
+    );
+    return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)", alignItems: "center", minWidth: 0 }}>
+      {tenant.status === "Setup failed" && (canCreate || canEditSettings) && (
+        <Button size="sm" variant="secondary" onClick={() => setSetupTarget(tenant)}>Setup</Button>
+      )}
+      {canActivate && tenant.status === "Trial" && (
+        <Button size="sm" variant="secondary" onClick={() => handleOpenActivate(tenant)}>Activate</Button>
+      )}
+      {canManageLifecycle && tenant.status === "Active" && (
+        <Button size="sm" variant="secondary" onClick={() => handleOpenSuspend(tenant)}>Suspend</Button>
+      )}
+      {canManageLifecycle && (tenant.status === "Suspended" || tenant.status === "Archived") && (
+        <>
+          <Button size="sm" variant="secondary" onClick={() => setReactivateTarget(tenant)}>Reactivate</Button>
+          {tenant.status === "Suspended" && <Button size="sm" variant="secondary" onClick={() => handleOpenArchive(tenant)}>Archive</Button>}
+        </>
+      )}
+      {!asButtons && <RowMenu tenantName={tenant.name}>{items}</RowMenu>}
+    </div>
+    );
+  };
+
   return (
     <div className="app-page">
       <PageHeader
-        title="Tenants"
-        description="Create and manage the institutions on the platform. Follow each one through the steps needed before it goes live."
-        actions={
+        title={detail ? detail.name : "Tenants"}
+        description={detail ? `${detail.type} · ${detail.subdomain ?? ""}` : "Create and manage the institutions on the platform. Follow each one through the steps needed before it goes live."}
+        actions={detail ? <>{renderActions(detail, true)}<Button variant="secondary" onClick={() => navigate("/platform/tenants")}>Back to institutions</Button></> :
           <Button
             onClick={() => {
               setMessage("");
@@ -857,6 +915,20 @@ export function TenantsView() {
           {message}
         </Notice>
       )}
+      {detail && detailId ? <TenantDetailBody tenantId={detailId} reloadKey={tenants} slots={{
+        overview: <div className="app-inline-actions">
+          {canEditSettings && detail.status === "Active" && <Button variant="secondary" onClick={() => handleOpenPlanChange(detail)}>Change plan</Button>}
+          {canEditSettings && <Button variant="secondary" onClick={() => handleOpenSettings(detail)}>Edit settings</Button>}
+        </div>,
+        address: canEditSettings ? <Button variant="secondary" onClick={() => handleOpenSettings(detail)}>Edit address and region</Button> : undefined,
+        limits: canEditSettings ? <Button variant="secondary" onClick={() => handleOpenSettings(detail)}>Edit limits</Button> : undefined,
+        admin: canEditSettings && detail.status !== "Archived" ? <Button variant="secondary" onClick={() => { setPasswordResetTenant(detail); setResetPasswordError(""); }}>Reset admin password</Button> : undefined,
+        branding: canEditSettings ? <Button variant="secondary" onClick={() => setBrandingTarget(detail)}>Edit branding</Button> : undefined,
+        features: can("FEATURE_TOGGLE") ? <Button variant="secondary" onClick={() => setFeaturesTarget(detail)}>Edit features</Button> : undefined,
+        usage: canViewUsage ? <Button variant="secondary" onClick={() => { setSelectedTenant(detail); setShowUsage(true); }}>Usage history</Button> : undefined,
+        compliance: canViewCompliance ? <Button variant="secondary" onClick={() => { setSelectedTenant(detail); setShowDataProtection(true); }}>Open compliance</Button> : undefined,
+      }} /> : detailId ? <SkeletonCard><SkeletonText lines={4} /></SkeletonCard> : (
+      <>
       <div className="kpi-grid">
         <MetricCard label="All tenants" value={tenants.length} note="Live and trial directory" mark="book" />
         <MetricCard
@@ -921,7 +993,9 @@ export function TenantsView() {
             empty={!loading && !filtered.length}
           >
             {filtered.map((tenant) => (
-              <tr key={tenant.id}>
+              <tr key={tenant.id} tabIndex={0} aria-label={`Open ${tenant.name}`} style={{ cursor: "pointer" }}
+                onClick={(event) => { if (!(event.target as HTMLElement).closest("a,button,summary,input,select,details")) navigate(`/platform/tenants/${tenant.id}`); }}
+                onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) navigate(`/platform/tenants/${tenant.id}`); }}>
                 <td>
                   <strong>{tenant.name}</strong>
                   <small className="app-cell-sub">{tenant.id}</small>
@@ -946,50 +1020,15 @@ export function TenantsView() {
                 <td>{tenant.suspendedAt ? new Date(tenant.suspendedAt).toLocaleString() : "—"}</td>
                 <td>{tenant.archivedAt ? new Date(tenant.archivedAt).toLocaleString() : "—"}</td>
                 <td>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)", alignItems: "center", minWidth: 0 }}>
-                    {tenant.status === "Setup failed" && (canCreate || canEditSettings) && (
-                      <Button size="sm" variant="secondary" onClick={() => setSetupTarget(tenant)}>Setup</Button>
-                    )}
-                    {canActivate && tenant.status === "Trial" && (
-                      <Button size="sm" variant="secondary" onClick={() => handleOpenActivate(tenant)}>Activate</Button>
-                    )}
-                    {canManageLifecycle && tenant.status === "Active" && (
-                      <Button size="sm" variant="secondary" onClick={() => handleOpenSuspend(tenant)}>Suspend</Button>
-                    )}
-                    {canManageLifecycle && (tenant.status === "Suspended" || tenant.status === "Archived") && (
-                      <>
-                        <Button size="sm" variant="secondary" onClick={() => setReactivateTarget(tenant)}>Reactivate</Button>
-                        {tenant.status === "Suspended" && <Button size="sm" variant="secondary" onClick={() => handleOpenArchive(tenant)}>Archive</Button>}
-                      </>
-                    )}
-                    <RowMenu tenantName={tenant.name}>
-                      {canEditSettings && tenant.status === "Active" && (
-                        <MenuAction onClick={() => handleOpenPlanChange(tenant)}>Change plan</MenuAction>
-                      )}
-                      {canEditSettings && (
-                        <MenuAction onClick={() => handleOpenSettings(tenant)}>Settings</MenuAction>
-                      )}
-                      {canEditSettings && (
-                        <MenuAction onClick={() => setBrandingTarget(tenant)}>Branding</MenuAction>
-                      )}
-                      {can("FEATURE_TOGGLE") && (
-                        <MenuAction onClick={() => setFeaturesTarget(tenant)}>Features</MenuAction>
-                      )}
-                      {canViewUsage && <MenuAction onClick={() => { setSelectedTenant(tenant); setShowUsage(true); }}>Usage</MenuAction>}
-                      {canViewCompliance && <MenuAction onClick={() => { setSelectedTenant(tenant); setShowDataProtection(true); }}>Compliance</MenuAction>}
-                      {canEditSettings && tenant.status !== "Archived" && (
-                        <MenuAction onClick={() => { setPasswordResetTenant(tenant); setResetPasswordError(""); }}>
-                          Reset admin password
-                        </MenuAction>
-                      )}
-                    </RowMenu>
-                  </div>
+                  {renderActions(tenant)}
                 </td>
               </tr>
             ))}
           </DataTable>
         )}
       </Panel>
+      </>
+      )}
 
       <CreateTenantModal
         isOpen={showCreate}
@@ -1201,7 +1240,8 @@ export function TenantsView() {
           isOpen
           onClose={() => { setPasswordResetTenant(null); setResetPasswordError(""); }}
           kicker="CREDENTIAL RE-ISSUE"
-          title={`Reset Admin Password — ${passwordResetTenant.name}`}
+          title={`Reset admin password: ${passwordResetTenant.name}`}
+          description="Makes a new temporary password for the school's main admin. The old password stops working straight away."
           size="sm"
           footer={
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", width: "100%" }}>

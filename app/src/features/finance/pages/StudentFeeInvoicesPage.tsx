@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { Button, PageHeader, SelectField, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
+import StaffInvoiceList from "../components/StaffInvoiceList";
 
 type FeeAccountOption = { accountId: string; studentName: string; institutionName: string };
 
@@ -21,6 +22,21 @@ type Invoice = {
 
 export default function StudentFeeInvoicesPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+  const seesLedger = useAppSelector((state) => state.tenantPermissions?.current?.allowedActions?.includes("LEDGER_VIEW") === true);
+
+  if (seesLedger && tenantId) {
+    return (
+      <main className="app-page">
+        <PageHeader title="Fee invoices" description="Student fee invoices and instalments, with what has been paid and what is still due." />
+        <StaffInvoiceList tenantId={tenantId} />
+      </main>
+    );
+  }
+  return <OwnFeeInvoices tenantId={tenantId} />;
+}
+
+/** Students and parents: the invoices of their own linked fee accounts. */
+function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
   const [accountId, setAccountId] = useState("");
   const [accounts, setAccounts] = useState<FeeAccountOption[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -83,7 +99,7 @@ export default function StudentFeeInvoicesPage() {
           ) : (
             <TextField id="fee-account-reference" label="Fee account reference" required value={accountId}
               onChange={(e) => { setAccountId(e.target.value); setInvoices([]); setHasLoadedInvoices(false); setError(""); }}
-              hint="No accounts are linked to you. Staff can paste the reference shown on a receipt or in the student record."
+              hint="No accounts are linked to you. Paste the reference shown on a receipt, or contact the school office."
               placeholder="Fee account reference" />
           )}
           <div className="app-inline-actions" style={{ alignSelf: "end" }}>

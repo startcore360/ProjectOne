@@ -332,7 +332,7 @@ export function AuditLogView() {
       </Panel>
 
       {selectedEvent && (
-        <Modal isOpen onClose={() => setSelectedEvent(null)} title="Audit event details" kicker="Platform audit" size="lg">
+        <Modal isOpen onClose={() => setSelectedEvent(null)} title="Audit event details" description="The full record of one action: who did it, when, and what it changed." kicker="Platform audit" size="lg">
           <dl className="app-detail-list">
             <dt>Action</dt><dd>{describeAudit(selectedEvent.eventType, selectedEvent.operation, selectedEvent.entityType)}</dd>
             <dt>Permission used</dt><dd>{plainPermission(selectedEvent.actionCode)}</dd>

@@ -103,7 +103,7 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
       description="Import student profiles, enrolments and up to two guardians per row. Each row is processed independently; invalid rows do not stop valid rows.">
       <div className="app-stack">
         {institutionsLoading ? <div role="status" aria-busy="true"><SkeletonText lines={2} /></div> : (
-          <SelectField id="student-import-institution" label="School or College *" required value={institutionId}
+          <SelectField autoSingle id="student-import-institution" label="School or College *" required value={institutionId}
             onChange={(event) => { setInstitutionId(event.target.value); setJob(null); setCsvContent(""); setError(""); }}>
             <option value="">Choose institution</option>
             {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName} · {item.institutionType}</option>)}

@@ -115,6 +115,8 @@ export type LocationConfigRequest = {
   retentionDays: number;
   approverForPrincipalRole: string | null;
   expectedRowVersion: number | null;
+  /** Readable place name or address; display only. */
+  addressText?: string | null;
 };
 
 /** LocationConfigResponse */
@@ -131,6 +133,8 @@ export type LocationConfigResponse = {
   rowVersion: number;
   /** Check-ins whose review is BLOCKED because no approver is set for the Principal. */
   blockedReviewCount: number;
+  /** Readable place name or address of the point; display only. */
+  addressText?: string | null;
 };
 
 /** FileUploadResponse (files feature). */

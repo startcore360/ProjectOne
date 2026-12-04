@@ -133,14 +133,14 @@ export default function TenantDataProtectionPage() {
       <section className="tenant-data-protection__request-grid" aria-label="Data protection requests">
         {canRequestExport && (
           <article className="tenant-data-protection__request-card">
-            <h2>Full-tenant data export</h2>
+            <h2>Export all data</h2>
             <p>Request a complete tenant export. The Data Protection Officer must approve it before generation begins. A ready download link is available for 24 hours.</p>
             <Button type="button" onClick={() => void requestExport()} busy={submitting} disabled={submitting || loading}>Request data export</Button>
           </article>
         )}
         {canRequestDeletion && (
           <article className="tenant-data-protection__request-card">
-            <h2>Tenant deletion</h2>
+            <h2>Delete all data</h2>
             <p>Start the tenant deletion workflow. Product Owner confirmation, completion of the required export, the retention period and DPO approval remain mandatory.</p>
             {openDeletionExists && <p className="tenant-data-protection__hint">An open deletion request already exists. A second request cannot be submitted.</p>}
             {tenantDeleted && <p className="tenant-data-protection__hint">This tenant has already been deleted.</p>}

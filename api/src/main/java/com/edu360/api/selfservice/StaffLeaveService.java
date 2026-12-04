@@ -50,11 +50,13 @@ public class StaffLeaveService {
     private final LeaveApproverSettingRepository approverSettings;
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
+    private final com.edu360.api.audit.AuditLogService audit;
 
     public StaffLeaveService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             StaffProfileRepository staffProfiles, StaffAssignmentRepository staffAssignments,
             InstitutionRepository institutions, LeaveApproverSettingRepository approverSettings,
-            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps) {
+            ApprovalRequestRepository approvalRequests, ApprovalStepRepository approvalSteps,
+            com.edu360.api.audit.AuditLogService audit) {
         this.jdbc = jdbc;
         this.permissions = permissions;
         this.staffProfiles = staffProfiles;
@@ -63,6 +65,7 @@ public class StaffLeaveService {
         this.approverSettings = approverSettings;
         this.approvalRequests = approvalRequests;
         this.approvalSteps = approvalSteps;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -239,9 +242,14 @@ public class StaffLeaveService {
     public StaffLeaveBalanceResponse creditBalance(UUID tenantId, UUID actorId, UUID staffProfileId,
             LeaveBalanceCreditRequest request) {
         if (request == null || request.leaveTypeId() == null || request.days() == null
-                || request.days().signum() < 0 || request.days().multiply(BigDecimal.valueOf(2))
+                || request.days().signum() <= 0 || request.days().multiply(BigDecimal.valueOf(2))
                     .stripTrailingZeros().scale() > 0 || request.leaveYear() < 2000 || request.leaveYear() > 2200) {
-            throw new BusinessRuleViolationException("INVALID_LEAVE_CREDIT", "Leave year and non-negative half-day increments are required.");
+            throw new BusinessRuleViolationException("INVALID_LEAVE_CREDIT", "Enter the leave year and a number of days above zero, in whole or half days.");
+        }
+        String reason = request.reason() == null ? "" : request.reason().trim();
+        if (reason.isEmpty() || reason.length() > 500) {
+            throw new BusinessRuleViolationException("LEAVE_CREDIT_REASON_REQUIRED",
+                    "Write a short reason (up to 500 characters) for giving these days, for example \"Worked on Sunday 30 Nov\".");
         }
         StaffProfile staff = staffProfiles.findByIdTenantIdAndIdStaffProfileId(tenantId, staffProfileId)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff profile not found"));
@@ -269,6 +277,9 @@ public class StaffLeaveService {
                               credited_by=EXCLUDED.credited_by,updated_by=EXCLUDED.updated_by
                 """, tenantId, UUID.randomUUID(), institutionId, staffProfileId, request.leaveTypeId(),
                 request.leaveYear(), request.days(), actorId, actorId, actorId);
+        audit.record(com.edu360.api.audit.AuditEventType.LEAVE_BALANCE_CREDITED, null, actorId.toString(), null,
+                "Gave " + request.days().stripTrailingZeros().toPlainString() + " day(s) of " + type.get("leave_name")
+                        + " for leave year " + request.leaveYear() + " to staff profile " + staffProfileId + ". Reason: " + reason);
         return jdbc.queryForObject("""
                 SELECT leave_balance_id,staff_profile_id,leave_type_id,leave_year,credited_days,used_days,
                        credited_days-used_days AS available_days
@@ -663,7 +674,7 @@ public class StaffLeaveService {
     private Map<String, Object> leaveType(UUID tenantId, UUID leaveTypeId) {
         try {
             return jdbc.queryForMap("""
-                    SELECT institution_id,audience,tracks_balance,is_loss_of_pay,status
+                    SELECT institution_id,audience,tracks_balance,is_loss_of_pay,status,leave_name
                       FROM app.leave_type WHERE tenant_id=? AND leave_type_id=?
                     """, tenantId, leaveTypeId);
         } catch (EmptyResultDataAccessException ex) {

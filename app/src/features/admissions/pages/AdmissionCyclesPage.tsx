@@ -19,6 +19,7 @@ import {
   type InstitutionItem,
   type AcademicSessionItem,
   type ProgramItem,
+  type SchoolClassItem,
 } from "../../institution-admin/api/institutionService";
 
 type Cycle = {
@@ -29,6 +30,9 @@ type Cycle = {
   end_date: string;
   total_seats: number;
   application_fee: number;
+  class_id?: string | null;
+  class_name?: string | null;
+  program_name?: string | null;
 };
 
 export default function AdmissionCyclesPage() {
@@ -41,6 +45,10 @@ export default function AdmissionCyclesPage() {
   const [institutionId, setInstitutionId] = useState("");
   const [academicYearId, setAcademicYearId] = useState("");
   const [programId, setProgramId] = useState("");
+  const [classes, setClasses] = useState<SchoolClassItem[]>([]);
+  const [classId, setClassId] = useState("");
+  const [targetsLoading, setTargetsLoading] = useState(false);
+  const [targetsError, setTargetsError] = useState("");
   const [name, setName] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -53,6 +61,15 @@ export default function AdmissionCyclesPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  // A school admits by class, a college by program.
+  const isSchool = institutions.find((i) => i.institutionId === institutionId)?.institutionType === "SCHOOL";
+  const target = isSchool ? "class" : "program";
+  const seatKind = isSchool ? "reserved" : "quota";
+  const targetId = isSchool ? classId : programId;
+  const hasTargets = (isSchool ? classes.length : programs.length) > 0;
+  const classRows = rows.filter((row) => row.class_id).length;
+  const targetHeader = classRows === 0 ? "Program" : classRows === rows.length ? "Class" : "Class / Program";
 
   const load = useCallback(async () => {
     if (!tenantId) return;
@@ -77,22 +94,35 @@ export default function AdmissionCyclesPage() {
   }, [tenantId]);
 
   useEffect(() => {
-    if (!tenantId || !institutionId) {
-      setSessions([]);
-      setPrograms([]);
-      setAcademicYearId("");
-      setProgramId("");
-      return;
-    }
+    setSessions([]);
+    setPrograms([]);
+    setClasses([]);
+    setAcademicYearId("");
+    setProgramId("");
+    setClassId("");
+    setTargetsError("");
+    setTargetsLoading(false);
+    if (!tenantId || !institutionId) return;
+    let active = true;
     institutionService
       .listAcademicSessions(tenantId, institutionId)
-      .then((res) => setSessions(Array.isArray(res) ? res : []))
-      .catch(() => setSessions([]));
-    institutionService
-      .listPrograms(tenantId, institutionId)
-      .then((res) => setPrograms(Array.isArray(res) ? res : []))
-      .catch(() => setPrograms([]));
-  }, [tenantId, institutionId]);
+      .then((res) => active && setSessions(Array.isArray(res) ? res : []))
+      .catch(() => active && setSessions([]));
+    setTargetsLoading(true);
+    const request = isSchool
+      ? institutionService.listSchoolClasses(tenantId, institutionId).then((res) => {
+          if (active) setClasses((Array.isArray(res) ? res : []).filter((c) => c.status === "ACTIVE"));
+        })
+      : institutionService.listPrograms(tenantId, institutionId).then((res) => {
+          if (active) setPrograms(Array.isArray(res) ? res : []);
+        });
+    request
+      .catch((e) => active && setTargetsError(getApiErrorMessage(e)))
+      .finally(() => active && setTargetsLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [tenantId, institutionId, isSchool]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -103,7 +133,7 @@ export default function AdmissionCyclesPage() {
       await api.post(`/tenants/${tenantId}/admissions/cycles`, {
         institutionId,
         academicYearId,
-        programId,
+        ...(isSchool ? { classId } : { programId }),
         cycleName: name,
         startDate: start,
         endDate: end,
@@ -130,7 +160,7 @@ export default function AdmissionCyclesPage() {
     <div className="app-page">
       <PageHeader
         title="Admission cycles"
-        description="Set up an admission cycle for each programme. Decide when applications open and close, the application fee, and the number of seats available."
+        description={`Set up an admission cycle for each ${isSchool ? "class" : "programme"}. Decide when applications open and close, the application fee, and the number of seats available.`}
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {success && <Notice tone="success">{success}</Notice>}
@@ -169,23 +199,35 @@ export default function AdmissionCyclesPage() {
             ]}
           />
           <SelectField
-            id="admission-program"
-            label="Program *"
+            id={`admission-${target}`}
+            label={isSchool ? "Class *" : "Program *"}
             required
-            disabled={!institutionId}
-            value={programId}
-            onChange={(e) => setProgramId(e.target.value)}
+            disabled={!institutionId || targetsLoading}
+            value={targetId}
+            onChange={(e) => (isSchool ? setClassId : setProgramId)(e.target.value)}
             options={[
               {
                 value: "",
-                label: institutionId ? "-- Select program --" : "-- Choose institution first --",
+                label: !institutionId
+                  ? "-- Choose institution first --"
+                  : targetsLoading
+                    ? "Loading..."
+                    : `-- Select ${target} --`,
               },
-              ...programs.map((p) => ({
-                value: p.programId,
-                label: `${p.programName} (${p.programCode})`,
-              })),
+              ...(isSchool
+                ? classes.map((c) => ({ value: c.classId, label: c.className }))
+                : programs.map((p) => ({
+                    value: p.programId,
+                    label: `${p.programName} (${p.programCode})`,
+                  }))),
             ]}
           />
+          {targetsError && <Notice tone="danger">{targetsError}</Notice>}
+          {institutionId && !targetsLoading && !targetsError && !hasTargets && (
+            <Notice tone="warning">
+              No {isSchool ? "classes" : "programs"} yet. Add them in Institution setup, then create the cycle.
+            </Notice>
+          )}
           <TextField
             id="admission-cycle-name"
             label="Cycle name"
@@ -229,40 +271,43 @@ export default function AdmissionCyclesPage() {
           />
           <TextField
             id="admission-quota-general"
-            label="General quota seats"
+            label={`General ${seatKind} seats`}
             type="number"
             value={general}
             onChange={(e) => setGeneral(e.target.value)}
           />
           <TextField
             id="admission-quota-merit"
-            label="Merit quota seats"
+            label={`Merit ${seatKind} seats`}
             type="number"
             value={merit}
             onChange={(e) => setMerit(e.target.value)}
           />
           <TextField
             id="admission-quota-sports"
-            label="Sports quota seats"
+            label={`Sports ${seatKind} seats`}
             type="number"
             value={sports}
             onChange={(e) => setSports(e.target.value)}
           />
           <TextField
             id="admission-quota-management"
-            label="Management quota seats"
+            label={`Management ${seatKind} seats`}
             type="number"
             value={management}
             onChange={(e) => setManagement(e.target.value)}
           />
-          <p>Quota allocations must be non-negative and total no more than the overall seat capacity.</p>
+          <p>
+            {isSchool ? "Reserved seats" : "Quota allocations"} must be non-negative and total no more than the overall
+            seat capacity.
+          </p>
           <Button
             type="submit"
             busy={busy}
             disabled={
               !institutionId ||
               !academicYearId ||
-              !programId ||
+              !targetId ||
               !name ||
               !start ||
               !end ||
@@ -279,10 +324,11 @@ export default function AdmissionCyclesPage() {
         {rows.length === 0 ? (
           <EmptyState title="No admission cycles" description="Create a cycle to begin applicant intake." />
         ) : (
-          <DataTable headers={["Cycle", "Opens", "Closes", "Seats", "Status"]}>
+          <DataTable headers={["Cycle", targetHeader, "Opens", "Closes", "Seats", "Status"]}>
             {rows.map((row) => (
               <tr key={row.id}>
                 <td>{row.cycle_name}</td>
+                <td>{row.class_name ?? row.program_name ?? "-"}</td>
                 <td>{row.start_date}</td>
                 <td>{row.end_date}</td>
                 <td>{row.total_seats}</td>
@@ -292,7 +338,7 @@ export default function AdmissionCyclesPage() {
           </DataTable>
         )}
       </Panel>
-      {institutionId && tenantId && <AdmissionEnquiryPanel tenantId={tenantId} institutionId={institutionId} />}
+      {institutionId && tenantId && <AdmissionEnquiryPanel tenantId={tenantId} institutionId={institutionId} isSchool={isSchool} />}
     </div>
   );
 }

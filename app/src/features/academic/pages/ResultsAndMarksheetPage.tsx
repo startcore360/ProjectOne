@@ -118,7 +118,7 @@ export default function ResultsAndMarksheetPage() {
     {error && <Notice tone="danger">{error}</Notice>}
     {message && <Notice tone="info">{message}</Notice>}
     <Panel title="Institution" description="Choose a school or college to load its exams and result publications.">
-      <SelectField id="results-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setMarksheet(null); setExamId(""); setPublicationId(""); }}>
+      <SelectField autoSingle id="results-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setMarksheet(null); setExamId(""); setPublicationId(""); }}>
         <option value="">Choose an institution</option>
         {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
       </SelectField>

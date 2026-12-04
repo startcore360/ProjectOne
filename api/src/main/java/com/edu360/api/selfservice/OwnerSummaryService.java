@@ -101,7 +101,7 @@ public class OwnerSummaryService {
                 () -> staffAttendanceCounts(tenantId, institutionId));
         add(metrics, "studentAttendanceToday", rbac, "ATTENDANCE_VIEW", institutionId,
                 () -> studentAttendance(p, institutionId));
-        add(metrics, "pendingApprovals", rbac, "APPROVALS_INBOX", institutionId,
+        add(metrics, "pendingApprovals", rbac, "APPROVAL_DELEGATE", institutionId,
                 () -> pendingApprovals(tenantId, caller));
         add(metrics, "resultsAwaitingApproval", rbac, "RESULT_PUBLISH", institutionId,
                 () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId, p), p));
@@ -132,7 +132,7 @@ public class OwnerSummaryService {
             case "documentsPending" -> gated(rbac, "APPLICATION_VERIFY", institutionId, () -> count("SELECT count(*) FROM app.student_document WHERE tenant_id=:tenantId AND status IN ('PENDING','SUBMITTED')" + institutionFilter("institution_id", institutionId, p), p));
             case "staffAttendanceToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAttendanceCounts(tenantId, institutionId));
             case "studentAttendanceToday" -> gated(rbac, "ATTENDANCE_VIEW", institutionId, () -> studentAttendance(p, institutionId));
-            case "pendingApprovals" -> gated(rbac, "APPROVALS_INBOX", institutionId, () -> pendingApprovals(tenantId, caller));
+            case "pendingApprovals" -> gated(rbac, "APPROVAL_DELEGATE", institutionId, () -> pendingApprovals(tenantId, caller));
             case "resultsAwaitingApproval" -> gated(rbac, "RESULT_PUBLISH", institutionId, () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId, p), p));
             case "staffOnLeave" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> staffAway(tenantId, institutionId, "ON_LEAVE"));
             case "substitutesNeededToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAway(tenantId, institutionId, null));
@@ -376,7 +376,7 @@ public class OwnerSummaryService {
         boolean subjects = flag("subjects", "SELECT count(*) FROM app.subject WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p);
         boolean timetable = flag("timetable", "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=:tenantId AND status='PUBLISHED'" + institutionFilter("institution_id", institutionId, p), p);
         boolean fees = flag("fees", "SELECT count(*) FROM app.fee_structure WHERE tenant_id=:tenantId AND status IN ('LIVE','PENDING_APPROVAL')" + institutionFilter("institution_id", institutionId, p), p);
-        boolean notice = flag("notice", "SELECT count(*) FROM app.notice WHERE tenant_id=:tenantId AND status='PUBLISHED' AND (institution_id=:institutionId OR (institution_id IS NULL AND notice_level='UNIVERSITY'))", p);
+        boolean notice = flag("notice", "SELECT count(*) FROM app.notice_bulletin WHERE tenant_id=:tenantId AND status='PUBLISHED'" + institutionFilter("institution_id", institutionId, p), p);
         Long uncategorised = safe("staffCategoryMissing", () -> count(
                 "SELECT count(DISTINCT sp.staff_profile_id) FROM app.staff_profile sp JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id WHERE sp.tenant_id=:tenantId AND sa.institution_id=:institutionId AND sa.status='ACTIVE' AND sp.employment_status='ACTIVE' AND sp.staff_category IS NULL", p));
         boolean category = staff != null && staff > 0 && uncategorised != null && uncategorised == 0;
@@ -389,7 +389,7 @@ public class OwnerSummaryService {
         String institutionList = "/university/institutions";
         String institutionDetail = institutionId == null ? institutionList : institutionList + "/" + institutionId;
         String leavePolicyPath = institutionId == null ? institutionList : institutionDetail + "/leave-policy";
-        steps.add(new SetupStep("year", "Academic year", year, structurePath, "Create the current academic year."));
+        steps.add(new SetupStep("year", "Academic year", year, "/university/setup/calendar-events", "Create the current academic year."));
         if (college) {
             steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the college's programs."));
             steps.add(new SetupStep("semester", "Semester", flag("semester", "SELECT count(*) FROM app.semester WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the semesters used by each program."));
@@ -402,9 +402,9 @@ public class OwnerSummaryService {
         steps.add(new SetupStep("staff_category", "Staff category set", category, "/university/staff", "Classify teaching, non-teaching and contract staff."));
         steps.add(new SetupStep("principal_approver", "Principal's leave approver assigned", approver, institutionList, "Choose who reviews the Principal's own leave: open Institutions and click Approver. If the list is empty, first create a Management or Governing Body Approver user under Users."));
         steps.add(new SetupStep("attendance_location", "Attendance location set", location,
-                institutionId == null ? institutionList : "/university/institutions/" + institutionId + "/staff-attendance/rules",
+                "/university/setup/check-in-location",
                 "Set the institution's GPS attendance area and time zone."));
-        steps.add(new SetupStep("leave_policy", "Leave policy set", leavePolicy, leavePolicyPath, "Configure leave entitlements for each staff category. Contact your Admin if this screen is unavailable."));
+        steps.add(new SetupStep("leave_policy", "Leave policy set", leavePolicy, leavePolicyPath, "Configure leave entitlements for each staff category."));
         steps.add(new SetupStep("fees", "First fee structure", fees, "/finance/structures", "Create the first fee structure."));
         steps.add(new SetupStep("students", "Students added", students != null && students > 0, "/tenants/students", "Add students and their guardians."));
         steps.add(new SetupStep("timetable", "Timetable", timetable, "/academic/timetable", "Plan classes, courses and teaching periods."));

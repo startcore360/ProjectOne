@@ -3,6 +3,8 @@ import { Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, P
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { getApiErrorMessage } from "../../../services/apiHelper";
+import { NoStaffProfileNotice } from "../../../components/feedback/NoStaffProfileNotice";
+import { isNoStaffProfileError, isSchoolRoleCode } from "../../../components/feedback/noStaffProfile";
 import { payrollService, type Payslip } from "../api/payrollService";
 import MyBankAccountSection from "./MyBankAccountSection";
 
@@ -14,12 +16,14 @@ export default function MyPayslipsPage() {
   const [loading,setLoading]=useState(true);
   const [downloading,setDownloading]=useState("");
   const [error,setError]=useState("");
+  const [noProfile,setNoProfile]=useState(false);
+  const roleCode=useAppSelector((state)=>state.auth.user?.roleCode);
 
   const load=useCallback(async()=>{
     if(!tenantId || !allowed){setLoading(false);return;}
-    setLoading(true);setError("");
+    setLoading(true);setError("");setNoProfile(false);
     try{setRows(await payrollService.myPayslips(tenantId));}
-    catch(err){setError(getApiErrorMessage(err));}
+    catch(err){if(isNoStaffProfileError(err))setNoProfile(true);else setError(getApiErrorMessage(err));}
     finally{setLoading(false);}
   },[tenantId,allowed]);
 
@@ -41,6 +45,10 @@ export default function MyPayslipsPage() {
   if(permissionLoading||loading&&!rows.length)return <SkeletonPage title="Loading your payslips" tableRows={4}/>;
   if(!allowed)return <div className="app-page"><PageHeader title="My payslips" description="Your private salary documents."/><PermissionDeniedState details={{reasonCode:null,actionCode:null,actionDescription:null,heldBy:[],message:"Your active staff role does not have self-service access. Contact your institution Admin."}} variant="page"/></div>;
   if(!tenantId)return <div className="app-page"><ErrorState title="Institution session unavailable" message="Sign in with your institution account to view your payslips."/></div>;
+  if(noProfile)return <div className="app-page">
+    <PageHeader title="My payslips" description="Only you can open payslips issued for your staff account."/>
+    <NoStaffProfileNotice school={isSchoolRoleCode(roleCode)} feature="Your payslips"/>
+  </div>;
 
   return <div className="app-page">
     <PageHeader title="My payslips" description="Only you can open payslips issued for your staff account."/>

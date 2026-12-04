@@ -56,7 +56,7 @@ export default function HomeworkCompliancePage() {
     {message && <Notice tone="info">{message}</Notice>}
     <Panel title="Report scope" description="Choose an institution and optional due-date range.">
       <div className="app-form-grid">
-        <SelectField id="homework-compliance-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setRows([]); }}>
+        <SelectField autoSingle id="homework-compliance-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setRows([]); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>

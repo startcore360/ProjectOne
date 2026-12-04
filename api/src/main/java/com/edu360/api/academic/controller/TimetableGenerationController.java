@@ -77,6 +77,13 @@ public class TimetableGenerationController {
         return service.teacherAvailability(tenantId, principal(auth, tenantId), institutionId, academicSessionId);
     }
 
+    /** Every teacher with availability worked out automatically (weekly off, approved leave, periods already taught). */
+    @GetMapping("/teacher-availability/overview")
+    public List<Map<String, Object>> teacherAvailabilityOverview(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, @RequestParam UUID academicSessionId, Authentication auth) {
+        return service.teacherAvailabilityOverview(tenantId, principal(auth, tenantId), institutionId, academicSessionId);
+    }
+
     @PutMapping("/teacher-availability")
     public Map<String, Object> saveTeacherAvailability(@PathVariable UUID tenantId,
             @Valid @RequestBody AvailabilityRequest body, Authentication auth) {

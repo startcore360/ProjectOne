@@ -116,7 +116,7 @@ public class StudentDirectoryService {
                    s.admission_id, s.gender, s.preferred_name, s.email, s.mobile,
                    s.address_line1, s.address_line2, s.city, s.state_region, s.postal_code, s.country_code,
                    s.status, s.status_reason, s.status_changed_at, s.institution_id, s.department_id,
-                   s.program_id, s.batch_id, s.photo_file_id, s.updated_at
+                   s.program_id, s.batch_id, s.photo_file_id, s.updated_at, s.user_account_id
               FROM app.student_profile s WHERE s.tenant_id=:tenantId AND s.student_profile_id=:studentId
             """, Map.of("tenantId",tenantId,"studentId",studentId));
         authorize(tenantId,actor,"STUDENT_SEARCH",(UUID)row.get("institution_id"));
@@ -186,7 +186,8 @@ public class StudentDirectoryService {
             .addValue("institutionId",student.get("institution_id")).addValue("category",category).addValue("body",r.body())
             .addValue("actor",actor.userAccountId()).addValue("activeRole",activeRole(tenantId, actor.userAccountId()))
             .addValue("correctsNoteId",uuid(r.correctsNoteId())).addValue("deleteAfter",date(r.deleteAfter())));
-        audit.record(new AuditEntry(AuditEventType.CREATE, "STUDENT_NOTE_CREATE",
+        // Audit action codes must exist in ref.action_catalog (foreign key on app.audit_outbox).
+        audit.record(new AuditEntry(AuditEventType.CREATE, "NOTE_ADD",
                 "STUDENT_NOTE", noteId, (UUID) student.get("institution_id"), null,
                 Map.of("noteType", category), 1, "H", "SUCCESS"));
         return jdbc.queryForMap("SELECT * FROM app.student_note WHERE tenant_id=:tenantId AND student_note_id=:noteId",
@@ -212,7 +213,7 @@ public class StudentDirectoryService {
                 .addValue("category",category).addValue("body",request.body()).addValue("actor",actor.userAccountId())
                 .addValue("activeRole",activeRole(tenantId,actor.userAccountId())).addValue("oldNoteId",oldNoteId)
                 .addValue("deleteAfter",date(request.deleteAfter())));
-        audit.record(new AuditEntry(AuditEventType.EDIT, "STUDENT_NOTE_CORRECT",
+        audit.record(new AuditEntry(AuditEventType.EDIT, "NOTE_CORRECT",
                 "STUDENT_NOTE", newNoteId, (UUID) old.get("institution_id"),
                 Map.of("correctsNoteId", oldNoteId.toString()),
                 Map.of("noteType", category), 1, "H", "SUCCESS"));
@@ -306,7 +307,8 @@ public class StudentDirectoryService {
         return jdbc.getJdbcTemplate().queryForMap("SELECT certificate_request_id,status,applied_at FROM app.certificate_request WHERE tenant_id=? AND certificate_request_id=?",tenantId,requestId);
     }
 
-    @Transactional(readOnly = true)
+    // Not readOnly: viewing sensitive notes writes a required SENSITIVE_VIEW audit row.
+    @Transactional
     public List<Map<String,Object>> notes(UUID tenantId,TenantPrincipal actor,UUID studentId) {
         Map<String,Object> student;
         try { student=jdbc.getJdbcTemplate().queryForMap("SELECT institution_id FROM app.student_profile WHERE tenant_id=? AND student_profile_id=?",tenantId,studentId); }
@@ -326,13 +328,15 @@ public class StudentDirectoryService {
           boolean ownCorrection=correction && actor.userAccountId().equals(n.get("added_by_user_id"));
           return sensitive ? health || ownCorrection : discipline || ownCorrection;
         }).toList();
-        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_NOTE_VIEW",
+        String viewAction = discipline ? "NOTE_VIEW_DISCIPLINE" : health ? "NOTE_VIEW_HEALTH" : "NOTE_CORRECT";
+        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, viewAction,
                 "STUDENT_NOTE", studentId, (UUID) student.get("institution_id"), null,
                 Map.of("recordCount", visible.size()), visible.size(), "H", "SUCCESS"));
         return visible;
     }
 
-    @Transactional(readOnly = true)
+    // Not readOnly: viewing legal holds writes a required SENSITIVE_VIEW audit row.
+    @Transactional
     public List<Map<String,Object>> legalHolds(UUID tenantId,TenantPrincipal actor,UUID studentId) {
         Map<String,Object> student=get(tenantId,actor,studentId);
         List<Map<String,Object>> holds = jdbc.queryForList("""
@@ -341,7 +345,8 @@ public class StudentDirectoryService {
            WHERE tenant_id=:tenantId AND subject_kind='STUDENT' AND subject_id=:studentId
            ORDER BY placed_at DESC
           """,Map.of("tenantId",tenantId,"studentId",studentId));
-        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_LEGAL_HOLD_VIEW",
+        // STUDENT_SEARCH is the action that allowed this view; entity type says it was the legal holds.
+        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_SEARCH",
                 "STUDENT_LEGAL_HOLD", studentId, (UUID) student.get("institution_id"), null,
                 Map.of("recordCount", holds.size()), holds.size(), "H", "SUCCESS"));
         return holds;

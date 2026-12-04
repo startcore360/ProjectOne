@@ -49,6 +49,9 @@ public class PlatformUserManagementService {
 
     private static final Logger log = LoggerFactory.getLogger(PlatformUserManagementService.class);
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PlatformTemporaryPasswordVault temporaryPasswordVault;
+
     private final PlatformUserRepository platformUserRepository;
     private final KeycloakAdminClient keycloakAdminClient;
     private final KeycloakProperties keycloakProperties;
@@ -92,6 +95,9 @@ public class PlatformUserManagementService {
                 .build();
 
         PlatformUser saved = platformUserRepository.save(user);
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(PlatformTemporaryPasswordVault.PLATFORM_USER, platformUserId, null, principal.platformUserId(), tempPassword);
+        }
         Map<String, Map<String, Object>> changes = new LinkedHashMap<>();
         changes.put("fullName", change(null, saved.getFullName()));
         changes.put("email", change(null, saved.getEmail()));
@@ -228,6 +234,9 @@ public class PlatformUserManagementService {
         // So the new password works straight away, not after a lockout or stuck action expires.
         keycloakAdminClient.restoreSignIn(realm, user.getIdentitySubject());
         keycloakAdminClient.logoutUser(realm, user.getIdentitySubject());
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(PlatformTemporaryPasswordVault.PLATFORM_USER, platformUserId, null, principal.platformUserId(), temporaryPassword);
+        }
 
         auditWriter.record(principal, null, "PLATFORM_USER_PASSWORD_RESET", "UPDATE",
                 "PLATFORM_USER_MANAGE", "PLATFORM_USER", platformUserId, PlatformAuditWriter.SUCCESS);

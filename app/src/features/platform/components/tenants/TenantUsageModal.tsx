@@ -49,7 +49,8 @@ export function TenantUsageModal({ isOpen, onClose, tenant }: TenantUsageModalPr
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Resource Usage: ${tenant.name}`}
+      title={`Resource usage: ${tenant.name}`}
+      description="How much of the plan this school is using."
       titleId="tenant-usage-title"
       kicker="Telemetry & Quotas"
       size="lg"

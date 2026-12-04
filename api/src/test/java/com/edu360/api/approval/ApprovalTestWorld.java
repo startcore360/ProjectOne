@@ -224,7 +224,8 @@ final class ApprovalTestWorld {
         delegation = new ApprovalDelegationService(delegationRepository, batchRepository, w.evaluator,
                 w.auditLogService, w.userAccountRepository, requestRepository, inbox);
         guardian = new GuardianLinkService(linkRepository, profileRepository, w.evaluator, w.auditLogService,
-                requestRepository, stepRepository, studentRepository, institutionRepository, inbox, w.userAccountRepository);
+                requestRepository, stepRepository, studentRepository, institutionRepository, inbox, w.userAccountRepository,
+                mock(com.edu360.api.identity.UserAccountService.class));
         institutionService = new InstitutionService(institutionRepository, leaveRepository,
                 mock(com.edu360.api.tenant.TenantRepository.class), mock(com.edu360.api.platform.PlanRepository.class),
                 w.evaluator, w.auditLogService, requestRepository, stepRepository, inbox);

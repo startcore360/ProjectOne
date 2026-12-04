@@ -71,7 +71,7 @@ class OwnerSummaryServiceTest {
         assertThat(extras.setup()).allMatch(OwnerSummaryService.SetupStep::done);
         assertThat(extras.setup().stream().filter(step -> step.key().equals("staff_category")).findFirst().orElseThrow().done()).isTrue();
         assertThat(extras.setup().stream().filter(step -> step.key().equals("attendance_location")).findFirst().orElseThrow().path())
-                .contains("/staff-attendance/rules");
+                .isEqualTo("/university/setup/check-in-location");
         assertThat(extras.setup().stream().filter(step -> step.key().equals("principal_approver")).findFirst().orElseThrow().path())
                 .isEqualTo("/university/institutions");
         assertThat(extras.setup().stream().filter(step -> step.key().equals("leave_policy")).findFirst().orElseThrow().path())

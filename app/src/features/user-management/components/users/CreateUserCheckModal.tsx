@@ -33,7 +33,6 @@ export function CreateUserCheckModal({ tenantId, isOpen, onClose }: CreateUserCh
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      kicker="USER_CREATE"
       title="Check if I can create a user"
       titleId="create-check-title"
       description="This only checks whether you are authorized to create a user in the chosen scope. It does not create an account - the backend endpoint behind this check is a proof-of-integration authorization check only."

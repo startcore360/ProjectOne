@@ -121,6 +121,10 @@ public class AuthService {
     private final FileObjectRepository fileObjectRepository;
     private final SessionService sessionService;
     private final PasswordPolicyService passwordPolicyService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TemporaryPasswordVault temporaryPasswordVault;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.edu360.api.platformops.PlatformTemporaryPasswordVault platformTemporaryPasswordVault;
     private final MfaRequirementService mfaRequirementService;
     private final KeycloakRealmSecurityService realmSecurityService;
     private final SecurityPolicyService securityPolicyService;
@@ -666,6 +670,12 @@ public class AuthService {
         String identifier = identifierFor(principal.tenantId(), principal.userAccountId(), account);
         verifyCurrentPassword(realm, keycloakSubject, identifier, currentPassword, ipAddress);
         keycloakAdminClient.resetPassword(realm, keycloakSubject, newPassword);
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.clear(principal.tenantId(), principal.userAccountId());
+        }
+        if (platformTemporaryPasswordVault != null) {
+            platformTemporaryPasswordVault.clearForAccount(principal.userAccountId());
+        }
         if (account.getCredentialExpiresAt() != null) {
             // R2-35: the 7-day limit applies to the printed password only, never to the user's own.
             account.setCredentialExpiresAt(null);
@@ -687,6 +697,9 @@ public class AuthService {
         String realm = keycloakProperties.getPlatformRealm();
         verifyCurrentPassword(realm, keycloakSubject, principal.email(), currentPassword, ipAddress);
         keycloakAdminClient.resetPassword(realm, keycloakSubject, newPassword);
+        if (platformTemporaryPasswordVault != null) {
+            platformTemporaryPasswordVault.clear(com.edu360.api.platformops.PlatformTemporaryPasswordVault.PLATFORM_USER, principal.platformUserId());
+        }
 
         auditLogService.record(AuditEventType.PASSWORD_CHANGED, null, principal.email(), ipAddress, null);
         PlatformPrincipal updated = new PlatformPrincipal(

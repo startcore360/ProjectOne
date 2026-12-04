@@ -95,7 +95,7 @@ export default function StudentRecordsCorrectionPage() {
     {message && <Notice tone="success">{message}</Notice>}
     <Panel title="Find a student" description="Search by student name, admission number or student code.">
       <div className="app-form-grid">
-        <SelectField id="records-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setStudents([]); setStudentId(""); setNotes([]); }}>
+        <SelectField autoSingle id="records-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setStudents([]); setStudentId(""); setNotes([]); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>

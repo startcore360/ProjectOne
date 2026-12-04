@@ -39,15 +39,21 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
     public List<Map<String,Object>> cycles(TenantPrincipal actor, UUID institutionId) {
         authorizeAny(actor,institutionId,"ADMISSION_FORM_CREATE","APPLICATION_SUBMIT","APPLICATION_VERIFY","MERIT_LIST_GENERATE","SEAT_ALLOCATE");
         if (institutionId == null) {
-            return jdbc.queryForList("select * from app.admission_cycle where tenant_id=? order by start_date desc", actor.tenantId());
+            return jdbc.queryForList(CYCLE_LIST + " where c.tenant_id=? order by c.start_date desc", actor.tenantId());
         }
-        return jdbc.queryForList("select * from app.admission_cycle where tenant_id=? and institution_id=? order by start_date desc",
+        return jdbc.queryForList(CYCLE_LIST + " where c.tenant_id=? and c.institution_id=? order by c.start_date desc",
                 actor.tenantId(), institutionId);
     }
 
+    /** Cycle rows carry the class (school) or program (college) name, so screens need no structure rights to show it. */
+    private static final String CYCLE_LIST = """
+            select c.*, sc.class_name, p.program_name from app.admission_cycle c
+            left join app.school_class sc on sc.tenant_id=c.tenant_id and sc.class_id=c.class_id
+            left join app.program p on p.tenant_id=c.tenant_id and p.program_id=c.program_id""";
+
     @Transactional
     public Map<String,Object> createCycle(TenantPrincipal actor, Map<String,Object> in) {
-        UUID institution=uuid(in,"institutionId"), session=uuid(in,"academicYearId"), program=uuid(in,"programId");
+        UUID institution=uuid(in,"institutionId"), session=uuid(in,"academicYearId");
         authorize(actor,"ADMISSION_FORM_CREATE",institution);
         String name=required(in,"cycleName");
         LocalDate start=LocalDate.parse(required(in,"startDate")), end=LocalDate.parse(required(in,"endDate"));
@@ -58,10 +64,23 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
         if(fee.signum()<0) throw new BusinessRuleViolationException("VALIDATION_FAILED","Application fee cannot be negative.");
         Integer sessionMatches=jdbc.queryForObject("select count(*) from app.academic_session where tenant_id=? and academic_session_id=? and (institution_id is null or institution_id=?)",
                 Integer.class,actor.tenantId(),session,institution);
-        Integer programMatches=jdbc.queryForObject("select count(*) from app.program where tenant_id=? and program_id=? and institution_id=?",
-                Integer.class,actor.tenantId(),program,institution);
-        if(sessionMatches==null||sessionMatches!=1||programMatches==null||programMatches!=1)
-            throw new BusinessRuleViolationException("ADMISSION_CYCLE_REFERENCE_MISMATCH","Academic session and program must belong to the selected institution.");
+        // A school admits by class, a college by program (also enforced by migration 128).
+        boolean school="SCHOOL".equals(one("select institution_type from app.institution where tenant_id=? and institution_id=?",
+                actor.tenantId(),institution).get("institution_type"));
+        Object unwanted=in.get(school?"programId":"classId");
+        if(unwanted!=null&&!String.valueOf(unwanted).isBlank())
+            throw new BusinessRuleViolationException("VALIDATION_FAILED",school
+                    ?"A school admission cycle is for a class, not a program."
+                    :"A college admission cycle is for a program, not a class.");
+        UUID program=school?null:uuid(in,"programId"), schoolClass=school?uuid(in,"classId"):null;
+        Integer targetMatches=school
+                ?jdbc.queryForObject("select count(*) from app.school_class where tenant_id=? and class_id=? and institution_id=? and status='ACTIVE'",
+                        Integer.class,actor.tenantId(),schoolClass,institution)
+                :jdbc.queryForObject("select count(*) from app.program where tenant_id=? and program_id=? and institution_id=?",
+                        Integer.class,actor.tenantId(),program,institution);
+        if(sessionMatches==null||sessionMatches!=1||targetMatches==null||targetMatches!=1)
+            throw new BusinessRuleViolationException("ADMISSION_CYCLE_REFERENCE_MISMATCH",
+                    "Academic session and "+(school?"class":"program")+" must belong to the selected institution.");
         UUID id=UUID.randomUUID();
         Object quotaValue=in.getOrDefault("quotaCapacity",Map.of("GENERAL",seats,"MERIT",0,"SPORTS",0,"MANAGEMENT",0));
         Map<String,Object> quotaMap=readJsonObject(quotaValue);
@@ -74,10 +93,10 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
         if(quotaSum>seats) throw new BusinessRuleViolationException("VALIDATION_FAILED","Quota capacities cannot exceed total seats.");
         String quota=serialize(quotaValue);
         jdbc.update("""
-          insert into app.admission_cycle(tenant_id,id,institution_id,academic_year_id,program_id,cycle_name,start_date,end_date,
+          insert into app.admission_cycle(tenant_id,id,institution_id,academic_year_id,program_id,class_id,cycle_name,start_date,end_date,
           application_fee,total_seats,quota_capacity,status,created_by,updated_by)
-          values(?,?,?,?,?,?,?,?,?,?,?::jsonb,'DRAFT',?,?)
-          """,actor.tenantId(),id,institution,session,program,name,start,end,fee,seats,quota,actor.userAccountId(),actor.userAccountId());
+          values(?,?,?,?,?,?,?,?,?,?,?,?::jsonb,'DRAFT',?,?)
+          """,actor.tenantId(),id,institution,session,program,schoolClass,name,start,end,fee,seats,quota,actor.userAccountId(),actor.userAccountId());
         for(String type:List.of("PHOTO","IDENTITY","QUALIFICATION")) {
             String label=switch(type){case "PHOTO"->"Applicant photo";case "IDENTITY"->"Identity proof";default->"Previous qualification proof";};
             jdbc.update("insert into app.admission_document_checklist(tenant_id,checklist_item_id,institution_id,cycle_id,document_type,display_name,is_required,is_active,display_order,created_by,updated_by) values(?,?,?,?,?,?,true,true,?,?,?)",
@@ -173,7 +192,7 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> myApplications(TenantPrincipal actor) {
         return jdbc.queryForList("""
-          select a.id,a.application_number,a.applicant_name,a.status,a.verification_status,a.fee_status,
+          select a.id,a.institution_id,a.application_number,a.applicant_name,a.status,a.verification_status,a.fee_status,
                  a.admission_fee_status,a.defect_notes,a.student_profile_id,c.cycle_name,c.status as cycle_status
           from app.admission_application a
           join app.admission_cycle c on c.tenant_id=a.tenant_id and c.id=a.cycle_id
@@ -286,7 +305,11 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
     public Map<String,Object> approveMeritList(TenantPrincipal actor, UUID listId) {
         Map<String,Object> list=one("select ml.*,c.institution_id from app.merit_list ml join app.admission_cycle c on c.tenant_id=ml.tenant_id and c.id=ml.cycle_id where ml.tenant_id=? and ml.id=?",actor.tenantId(),listId);
         String role=TenantContext.currentActiveRoleCode();
-        if(!Set.of("PRINCIPAL_COLLEGE","SCHOOL_PRINCIPAL","VICE_CHANCELLOR","PRODUCT_OWNER").contains(role))
+        // TPA-14: the owner of a standalone school or college (tenant-wide School or College Admin) may also approve.
+        boolean standaloneOwner=("SCHOOL_ADMIN".equals(role)||"COLLEGE_ADMIN".equals(role))
+            && permissions.activeAssignment(new RbacPrincipal(actor.tenantId(),actor.userAccountId()))
+                .map(a->a.getScopeType()==com.edu360.api.rbac.ScopeType.TENANT).orElse(false);
+        if(!standaloneOwner&&!Set.of("PRINCIPAL_COLLEGE","SCHOOL_PRINCIPAL","VICE_CHANCELLOR","PRODUCT_OWNER").contains(role))
             throw new org.springframework.security.access.AccessDeniedException("MERIT_APPROVAL_NON_DELEGABLE");
         Integer delegated=jdbc.queryForObject("select count(*) from app.delegation where tenant_id=? and delegate_user_id=? and status='ACTIVE' and starts_at<=now() and ends_at>now() and (process_code is null or process_code in('ALL','MERIT_LIST_APPROVE'))",
                 Integer.class,actor.tenantId(),actor.userAccountId());

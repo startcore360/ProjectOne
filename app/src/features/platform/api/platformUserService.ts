@@ -48,6 +48,8 @@ export const platformUserService = {
     api.post<PlatformUserItem>("/platform/platform-users", data),
   updatePlatformUser: (id: string, data: PlatformUserUpdateRequest) =>
     api.patch<PlatformUserItem>(`/platform/platform-users/${id}`, data),
+  temporaryPasswordPending: (id: string) => api.get<{ pending: boolean }>(`/platform/platform-users/${id}/temporary-password`),
+  showTemporaryPassword: (id: string) => api.post<{ temporaryPassword: string }>(`/platform/platform-users/${id}/temporary-password`),
   unlockPlatformUser: (id: string) =>
     api.post<void>(`/platform/platform-users/${id}/unlock`),
   resetPassword: (id: string) =>

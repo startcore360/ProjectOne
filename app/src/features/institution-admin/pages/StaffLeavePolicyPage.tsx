@@ -2,21 +2,35 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
 import {
+  Badge,
   Button,
   CheckboxField,
+  DataTable,
   EmptyState,
+  Modal,
   Notice,
   PageHeader,
   Panel,
+  SearchBox,
   SelectField,
+  Tabs,
   SkeletonTable,
   TextField,
 } from "../../../design-system/components";
 import { staffLeavePolicyService, type CarryForwardPreview, type StaffLeavePolicy, type StaffLeavePolicyInput, type StaffLeaveType, type StaffLeaveTypeCreateInput } from "../api/staffLeavePolicyService";
 
-function PolicyEditor({ policy, onSave }: {
+/** The internal code is made from the name: "Special leave" becomes SPECIAL_LEAVE. The admin never types it. */
+const codeFromName = (name: string) => name.trim().toUpperCase().replace(/[^A-Z]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 30);
+
+const CATEGORY_ORDER = ["TEACHING", "NON_TEACHING", "CONTRACT"];
+const entitlementText = (policy: StaffLeavePolicy) => policy.daysPerMonth !== null
+  ? `${policy.daysPerMonth} ${policy.daysPerMonth === 1 ? "day" : "days"} a month`
+  : `${policy.daysPerYear ?? 0} ${policy.daysPerYear === 1 ? "day" : "days"} a year`;
+
+function PolicyEditor({ policy, onSave, onDone }: {
   policy: StaffLeavePolicy;
   onSave: (input: StaffLeavePolicyInput) => Promise<void>;
+  onDone: () => void;
 }) {
   const [draft, setDraft] = useState(policy);
   const [saving, setSaving] = useState(false);
@@ -51,6 +65,7 @@ function PolicyEditor({ policy, onSave }: {
         countHolidays: draft.countHolidays,
       };
       await onSave(input);
+      onDone();
     } catch {
       setError("This policy could not be saved. Check the entitlement and limits, then retry; contact your Admin or EDU 360 support if it continues.");
     } finally {
@@ -69,10 +84,10 @@ function PolicyEditor({ policy, onSave }: {
   };
 
   return (
-    <Panel title={policy.leaveName + " · " + policy.staffCategory.replaceAll("_", " ").toLowerCase()}
-      description={policy.plainLanguagePreview}>
+    <div className="app-policy__body">
       {error && <Notice tone="danger" inline>{error}</Notice>}
-      <div className="app-grid app-grid--2">
+      <h4 className="app-policy__heading">Days allowed</h4>
+      <div className="app-policy__grid">
         <SelectField id={"basis-" + policy.policyId} label="Entitlement basis" value={basis}
           onChange={(event) => setDraft((current) => ({
             ...current,
@@ -97,7 +112,8 @@ function PolicyEditor({ policy, onSave }: {
           min="0" step="0.5" value={draft.documentRequiredAfterDays ?? ""}
           onChange={(event) => setNumber("documentRequiredAfterDays", event.target.value)} />
       </div>
-      <div className="app-grid app-grid--2">
+      <h4 className="app-policy__heading">Rules for using it</h4>
+      <div className="app-policy__checks">
         <CheckboxField id={"half-" + policy.policyId} label="Allow half-day leave"
           checked={draft.halfDayAllowed} onChange={(event) => setDraft((v) => ({ ...v, halfDayAllowed: event.target.checked }))} />
         <CheckboxField id={"weekends-" + policy.policyId} label="Count weekends"
@@ -109,8 +125,11 @@ function PolicyEditor({ policy, onSave }: {
         <CheckboxField id={"negative-" + policy.policyId} label="Allow negative balance"
           checked={draft.canGoNegative} onChange={(event) => setDraft((v) => ({ ...v, canGoNegative: event.target.checked }))} />
       </div>
-      <Button onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save policy"}</Button>
-    </Panel>
+      <footer className="app-modal__footer">
+        <Button variant="secondary" onClick={onDone} disabled={saving}>Cancel</Button>
+        <Button onClick={() => void save()} disabled={saving}>{saving ? "Saving…" : "Save policy"}</Button>
+      </footer>
+    </div>
   );
 }
 
@@ -119,11 +138,14 @@ export default function StaffLeavePolicyPage() {
   const { institutionId = "" } = useParams<{ institutionId: string }>();
   const [policies, setPolicies] = useState<StaffLeavePolicy[]>([]);
   const [leaveTypes, setLeaveTypes] = useState<StaffLeaveType[]>([]);
-  const [typeCode, setTypeCode] = useState("");
   const [typeName, setTypeName] = useState("");
   const [typeTracksBalance, setTypeTracksBalance] = useState(true);
   const [typeIsLossOfPay, setTypeIsLossOfPay] = useState(false);
   const [typeSaving, setTypeSaving] = useState(false);
+  const [editing, setEditing] = useState<StaffLeavePolicy | null>(null);
+  const [tab, setTab] = useState("rules");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [query, setQuery] = useState("");
   const [typeNameDrafts, setTypeNameDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
@@ -164,19 +186,19 @@ export default function StaffLeavePolicyPage() {
 
   async function createLeaveType() {
     const input: StaffLeaveTypeCreateInput = {
-      leaveCode: typeCode.trim().toUpperCase(),
+      leaveCode: codeFromName(typeName),
       leaveName: typeName.trim(),
       tracksBalance: typeIsLossOfPay ? false : typeTracksBalance,
       isLossOfPay: typeIsLossOfPay,
     };
     if (!/^[A-Z_]{2,30}$/.test(input.leaveCode) || !input.leaveName || input.leaveName.length > 60) {
-      setError("Enter a 2–30 character uppercase code using letters and underscores, and a name up to 60 characters. Correct the values or contact your Admin.");
+      setError("Enter a leave name of up to 60 characters, using letters (for example Special leave).");
       return;
     }
     setTypeSaving(true); setError(""); setSuccess("");
     try {
       await staffLeavePolicyService.createLeaveType(tenantId, institutionId, input);
-      setTypeCode(""); setTypeName(""); setTypeTracksBalance(true); setTypeIsLossOfPay(false);
+      setTypeName(""); setTypeTracksBalance(true); setTypeIsLossOfPay(false);
       setSuccess("The leave type was added with zero-entitlement safe policies for teaching, non-teaching and contract staff. Configure each policy before using it; contact your Admin if the defaults are unexpected.");
       await load();
     } catch (cause) {
@@ -184,7 +206,7 @@ export default function StaffLeavePolicyPage() {
       setDenied(status === 403);
       setError(status === 403
         ? "You are not allowed to add leave types. Ask your Admin to review access, or contact EDU 360 support."
-        : "The leave type could not be added. Check that its code is unique and its name is valid, then retry or contact your Admin.");
+        : "The leave type could not be added. A type with a very similar name may already exist. Try a different name, or contact your Admin.");
     } finally { setTypeSaving(false); }
   }
 
@@ -253,96 +275,165 @@ export default function StaffLeavePolicyPage() {
     } finally { setApplyLoading(false); }
   }
 
+  const categories = Array.from(new Set(policies.map((policy) => policy.staffCategory)));
+  const categoryLabel = (value: string) => value === "NON_TEACHING" ? "Non-teaching" : value.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  const needle = query.trim().toLowerCase();
+  const orderedCategories = [...categories].sort((a, b) => (CATEGORY_ORDER.indexOf(a) + 1 || 99) - (CATEGORY_ORDER.indexOf(b) + 1 || 99));
+  const shownCategories = categoryFilter ? [categoryFilter] : orderedCategories;
+  // One row per leave type, one column per staff category.
+  const leaveTypeRows = Array.from(policies.reduce((rows, policy) => {
+    if (needle && !policy.leaveName.toLowerCase().includes(needle)) return rows;
+    const row = rows.get(policy.leaveName) ?? new Map<string, StaffLeavePolicy>();
+    row.set(policy.staffCategory, policy);
+    rows.set(policy.leaveName, row);
+    return rows;
+  }, new Map<string, Map<string, StaffLeavePolicy>>()));
+
   return (
     <div className="app-page">
       <PageHeader title="Staff leave policies"
-        description="Set leave entitlements for teaching, non-teaching and contract staff. School and college teams use the same policy controls." />
+        description="Set how many leave days each kind of staff gets, and the rules for using them." />
       {success && <Notice tone="success" inline>{success}</Notice>}
       {error && <Notice tone="danger" inline>{error}</Notice>}
-      <Notice tone="info" inline>
-        Leave policies use the explicit staff leave category saved on each staff profile. If a request or accrual says “Set the staff category first”, open Staff Records and set Teaching, Non-teaching or Contract for that staff member. Do not infer the category from a designation.
-      </Notice>
-      <Panel title="Manage leave types" description="Add custom staff leave types, rename them or deactivate them. Deactivation stops new requests but never deletes past leave or balances.">
-        <div className="app-grid app-grid--2">
-          <TextField id="new-leave-code" label="New leave code" value={typeCode}
-            onChange={(event) => setTypeCode(event.target.value.toUpperCase())} maxLength={30}
-            placeholder="SPECIAL_LEAVE" />
-          <TextField id="new-leave-name" label="New leave name" value={typeName}
-            onChange={(event) => setTypeName(event.target.value)} maxLength={60}
-            placeholder="Special leave" />
-        </div>
-        <div className="app-grid app-grid--2">
-          <CheckboxField id="new-leave-tracks-balance" label="Tracks a leave balance"
-            checked={typeIsLossOfPay ? false : typeTracksBalance}
-            disabled={typeIsLossOfPay}
-            onChange={(event) => setTypeTracksBalance(event.target.checked)} />
-          <CheckboxField id="new-leave-loss-of-pay" label="Loss-of-pay leave"
-            checked={typeIsLossOfPay}
-            onChange={(event) => { setTypeIsLossOfPay(event.target.checked); if (event.target.checked) setTypeTracksBalance(false); }} />
-        </div>
-        <Button onClick={() => void createLeaveType()} disabled={typeSaving || !tenantId || !institutionId}>
-          {typeSaving ? "Saving…" : "Add leave type"}
-        </Button>
-        {leaveTypes.length === 0 ? (
-          <EmptyState title="No staff leave types found." description="Add a leave type above or contact your Admin if standard types are missing." />
-        ) : (
-          <div className="app-stack">
-            {leaveTypes.map((item) => (
-              <div key={item.leaveTypeId} className="app-card app-stack">
-                <div className="app-inline-form">
-                  <strong>{item.leaveCode}</strong>
-                  <span>{item.status === "ACTIVE" ? "Active" : "Retired"}{item.isDefault ? " · Standard type" : " · Custom type"}</span>
-                </div>
-                <TextField id={"leave-name-" + item.leaveTypeId} label="Leave type name"
-                  value={typeNameDrafts[item.leaveTypeId] ?? item.leaveName}
-                  onChange={(event) => setTypeNameDrafts((current) => ({ ...current, [item.leaveTypeId]: event.target.value }))} />
-                <div className="app-inline-form">
-                  <Button variant="secondary" onClick={() => void renameLeaveType(item)} disabled={typeSaving}>
-                    Save name
-                  </Button>
-                  {item.status === "ACTIVE" ? (
-                    <Button variant="danger" onClick={() => void deactivateLeaveType(item)} disabled={typeSaving}>
-                      Deactivate
-                    </Button>
-                  ) : <Notice tone="info" inline>Retired. Historical leave and balances are retained.</Notice>}
-                </div>
+      <Tabs ariaLabel="Leave policy sections" activeId={tab} onChange={setTab} items={[
+        { id: "rules", label: "Leave rules", count: policies.length },
+        { id: "types", label: "Leave types", count: leaveTypes.length },
+        { id: "yearend", label: "Year-end" },
+      ]} />
+
+      {tab === "rules" && (
+        <>
+          <Notice tone="info" inline>
+            Rules follow each person's staff category (Teaching, Non-teaching or Contract). If a request says &ldquo;Set the staff category first&rdquo;, open that person in Staff and set it.
+          </Notice>
+          {loading ? <SkeletonTable rows={6} columns={4} /> : denied ? null : policies.length === 0 ? (
+            <EmptyState title="No leave policies are configured."
+              description="Create active staff leave types and configure a policy for each staff category. Contact your Admin or EDU 360 support if you need help." />
+          ) : (
+            <Panel title="Leave rules" description="How many days each kind of staff gets for each leave type. Choose Edit to change one.">
+              <div className="app-filter-bar" role="search">
+                <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search leave type" />
+                <SelectField id="policy-category-filter" label="Staff category" value={categoryFilter}
+                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  options={[{ value: "", label: "All categories" }, ...categories.map((value) => ({ value, label: categoryLabel(value) }))]} />
               </div>
-            ))}
-          </div>
-        )}
-      </Panel>
-      {loading ? <SkeletonTable rows={6} columns={4} /> : denied ? null : policies.length === 0 ? (
-        <EmptyState title="No leave policies are configured."
-          description="Create active staff leave types and configure a policy for each staff category. Contact your Admin or EDU 360 support if you need help." />
-      ) : (
-        <div className="app-stack">
-          {policies.map((policy) => (
-            <PolicyEditor key={policy.policyId} policy={policy} onSave={save} />
-          ))}
-        </div>
+              <DataTable pagination={false} ariaLabel="Leave rules by leave type and staff category"
+                headers={["Leave type", ...shownCategories.map(categoryLabel)]}
+                empty={leaveTypeRows.length === 0} emptyMessage="No leave type matches your search.">
+                {leaveTypeRows.map(([leaveName, byCategory]) => (
+                  <tr key={leaveName}>
+                    <td><strong>{leaveName}</strong></td>
+                    {shownCategories.map((category) => {
+                      const policy = byCategory.get(category);
+                      return (
+                        <td key={category}>
+                          {policy ? (
+                            <span className="app-rule-cell">
+                              <span>{entitlementText(policy)}</span>
+                              <Button size="sm" variant="secondary" onClick={() => setEditing(policy)}
+                                aria-label={`Edit ${leaveName} for ${categoryLabel(category)} staff`}>Edit</Button>
+                            </span>
+                          ) : "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </DataTable>
+            </Panel>
+          )}
+        </>
       )}
-      <Panel title="Year-end carry-forward" description="Preview eligible unused days and forfeitures before applying credits to the next leave year.">
-        <div className="app-inline-form">
-          <TextField id="carry-forward-year" label="Source leave year" type="number" min="2000" max="2199"
-            value={leaveYear} onChange={(event) => setLeaveYear(Number(event.target.value))} />
-          <Button variant="secondary" onClick={() => void showPreview()} disabled={previewLoading || !tenantId || !institutionId}>
-            {previewLoading ? "Calculating…" : "Preview carry-forward"}
-          </Button>
-        </div>
-        {preview && (
-          <div className="app-stack">
-            <Notice tone="info" inline>{preview.message}</Notice>
-            <div className="kpi-grid">
-              <div><strong>{preview.staffCount}</strong><div>Staff members</div></div>
-              <div><strong>{preview.carryForwardDays}</strong><div>Days to carry forward</div></div>
-              <div><strong>{preview.daysForfeited}</strong><div>Days above the limit</div></div>
+
+      {tab === "types" && (
+        <>
+          <Panel title="Add a leave type" description="For example Special leave. Stopping a type later never deletes past leave or balances.">
+            <div className="app-policy__row">
+              <TextField id="new-leave-name" label="New leave name" value={typeName}
+                onChange={(event) => setTypeName(event.target.value)}
+                maxLength={60} placeholder="Special leave" />
             </div>
-            <Button onClick={() => void applyPreview()} disabled={applyLoading}>
-              {applyLoading ? "Applying…" : "Apply reviewed carry-forward"}
+            <div className="app-policy__checks">
+              <CheckboxField id="new-leave-tracks-balance" label="Tracks a leave balance"
+                checked={typeIsLossOfPay ? false : typeTracksBalance}
+                disabled={typeIsLossOfPay}
+                onChange={(event) => setTypeTracksBalance(event.target.checked)} />
+              <CheckboxField id="new-leave-loss-of-pay" label="Loss-of-pay leave"
+                checked={typeIsLossOfPay}
+                onChange={(event) => { setTypeIsLossOfPay(event.target.checked); if (event.target.checked) setTypeTracksBalance(false); }} />
+            </div>
+            <div className="app-policy__actions">
+              <Button onClick={() => void createLeaveType()} disabled={typeSaving || !tenantId || !institutionId}>
+                {typeSaving ? "Saving…" : "Add leave type"}
+              </Button>
+            </div>
+          </Panel>
+          <Panel title="Your leave types" description="Rename a type or stop it. Stopped types keep their history.">
+            {leaveTypes.length === 0 ? (
+              <EmptyState title="No staff leave types found." description="Add a leave type above or contact your Admin if standard types are missing." />
+            ) : (
+              <div className="app-leave-types">
+                {leaveTypes.map((item) => (
+                  <div key={item.leaveTypeId} className="app-leave-type">
+                    <div className="app-leave-type__id">
+                      <span className="app-leave-type__badges">
+                        <Badge tone={item.status === "ACTIVE" ? "success" : "neutral"}>{item.status === "ACTIVE" ? "Active" : "Retired"}</Badge>
+                        <Badge tone="neutral">{item.isDefault ? "Standard" : "Custom"}</Badge>
+                      </span>
+                    </div>
+                    <TextField id={"leave-name-" + item.leaveTypeId} label="Leave type name"
+                      value={typeNameDrafts[item.leaveTypeId] ?? item.leaveName}
+                      onChange={(event) => setTypeNameDrafts((current) => ({ ...current, [item.leaveTypeId]: event.target.value }))} />
+                    <div className="app-leave-type__actions">
+                      <Button variant="secondary" onClick={() => void renameLeaveType(item)} disabled={typeSaving}>
+                        Save name
+                      </Button>
+                      {item.status === "ACTIVE" ? (
+                        <Button variant="danger" onClick={() => void deactivateLeaveType(item)} disabled={typeSaving}>
+                          Deactivate
+                        </Button>
+                      ) : <span className="app-policy__note">Retired. History is kept.</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </>
+      )}
+
+      <Modal isOpen={Boolean(editing)} onClose={() => setEditing(null)} size="lg"
+        title={editing ? `${editing.leaveName} · ${categoryLabel(editing.staffCategory)} staff` : "Leave rule"}
+        description={editing?.plainLanguagePreview}>
+        {editing && <PolicyEditor key={editing.policyId} policy={editing} onSave={save} onDone={() => setEditing(null)} />}
+      </Modal>
+
+      {tab === "yearend" && (
+        <Panel title="Year-end carry-forward" description="Preview the unused days that carry into the next leave year, and the days lost above the limit. Nothing changes until you apply.">
+          <div className="app-policy__yearend">
+            <TextField id="carry-forward-year" label="Source leave year" type="number" min="2000" max="2199"
+              value={leaveYear} onChange={(event) => setLeaveYear(Number(event.target.value))} />
+            <Button variant="secondary" onClick={() => void showPreview()} disabled={previewLoading || !tenantId || !institutionId}>
+              {previewLoading ? "Calculating…" : "Preview carry-forward"}
             </Button>
           </div>
-        )}
-      </Panel>
+          {preview && (
+            <div className="app-stack">
+              <Notice tone="info" inline>{preview.message}</Notice>
+              <div className="kpi-grid">
+                <div><strong>{preview.staffCount}</strong><div>Staff members</div></div>
+                <div><strong>{preview.carryForwardDays}</strong><div>Days to carry forward</div></div>
+                <div><strong>{preview.daysForfeited}</strong><div>Days above the limit</div></div>
+              </div>
+              <div className="app-policy__actions">
+                <Button onClick={() => void applyPreview()} disabled={applyLoading}>
+                  {applyLoading ? "Applying…" : "Apply reviewed carry-forward"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Panel>
+      )}
     </div>
   );
 }

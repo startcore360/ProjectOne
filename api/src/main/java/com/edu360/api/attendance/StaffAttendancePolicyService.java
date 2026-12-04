@@ -29,6 +29,16 @@ public class StaffAttendancePolicyService {
         this.jdbc = jdbc; this.bellSchedule = bellSchedule; this.calendar = calendar; this.leave = leave;
     }
 
+    /** Says which day has no work hours and the two places where it can be set up. */
+    private static String missingWorkHoursMessage(LocalDate date) {
+        String day = date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH);
+        String shown = date.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH));
+        return "No work hours are set for " + day + " (" + shown + "). If staff work on " + day
+                + ", add it to the working days of the bell schedule for the current academic year "
+                + "(Academic structure, bell schedule section). If " + day + " is a day off, add it as a weekly off "
+                + "under Staff attendance, Attendance rules.";
+    }
+
     @Transactional(readOnly = true)
     public Policy getCurrent(UUID tenantId, UUID institutionId, UUID staffUserId) {
         String zone = jdbc.query("""
@@ -78,7 +88,7 @@ public class StaffAttendancePolicyService {
                             stored.alternateSaturdayOff(),stored.alternateSaturdayAnchor(),date)
                         || (staffUserId != null && leave.hasApprovedLeave(tenantId,institutionId,staffUserId,date));
                 if (!nonWorkingDay) throw new BusinessRuleViolationException("BELL_SCHEDULE_NOT_CONFIGURED",
-                        "No active C2 bell schedule or institution shift override is configured for this working day.");
+                        missingWorkHoursMessage(date));
                 if (start == null) start = LocalTime.MIDNIGHT;
                 if (end == null) end = LocalTime.of(23,59);
             }

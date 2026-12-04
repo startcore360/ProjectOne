@@ -132,7 +132,7 @@ export default function FeePaymentPortalPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+    <main className="app-page">
       <header>
         <p className="text-sm font-semibold uppercase tracking-wide text-indigo-600">Finance · Online payments</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-900">Fee payment portal</h1>

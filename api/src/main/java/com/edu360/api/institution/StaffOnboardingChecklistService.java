@@ -150,7 +150,7 @@ public class StaffOnboardingChecklistService {
              WHERE tenant_id=? AND institution_id=? AND staff_profile_id=?
                AND staff_onboarding_checklist_id=?
             """, update.status(), reason, "DONE".equals(update.status()) ? actor.userAccountId() : null,
-            "DONE".equals(update.status()) ? java.time.Instant.now() : null, actor.userAccountId(),
+            "DONE".equals(update.status()) ? java.sql.Timestamp.from(java.time.Instant.now()) : null, actor.userAccountId(),
             actor.tenantId(), institutionId, staffProfileId, itemId);
         if (changed != 1) throw new ResourceNotFoundException("The checklist item is no longer available. Reload the staff record and try again.");
         return jdbc.queryForObject("""

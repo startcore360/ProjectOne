@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TENANT_ROUTE_ACTIONS } from "./tenantRouteActions";
 
-// These role/action pairs mirror ref.standard_role_action in sql/05_ref_data.sql.
+// These role/action pairs mirror ref.standard_role_action in the SQL migrations.
 // The assertions guard the route-level "any of" checks; endpoint authorization remains server-side.
 const grants: Record<string, readonly string[]> = {
   UNIVERSITY_ADMIN: ["INSTITUTION_CREATE_DRAFT", "USER_VIEW", "ROLE_ASSIGN", "STRUCTURE_MANAGE", "ROLLDOWN_VIEW", "STAFF_RECORD_VIEW"],
@@ -9,7 +9,10 @@ const grants: Record<string, readonly string[]> = {
   GOVERNING_BODY_APPROVER: ["ROLLDOWN_VIEW"],
   VICE_CHANCELLOR: ["INSTITUTION_ACTIVATE", "USER_VIEW", "STRUCTURE_MANAGE", "ROLLDOWN_VIEW", "STAFF_RECORD_VIEW"],
   COLLEGE_ADMIN: ["USER_VIEW", "ROLE_ASSIGN", "STRUCTURE_MANAGE", "SUBJECT_ALLOCATE", "ROLLDOWN_VIEW", "STAFF_RECORD_VIEW"],
-  SCHOOL_ADMIN: ["USER_VIEW", "ROLE_ASSIGN", "STRUCTURE_MANAGE", "SUBJECT_ALLOCATE", "ROLLDOWN_VIEW", "STAFF_RECORD_VIEW"],
+  SCHOOL_ADMIN: [
+    "USER_VIEW", "ROLE_ASSIGN", "STRUCTURE_MANAGE", "SUBJECT_ALLOCATE", "ROLLDOWN_VIEW", "STAFF_RECORD_VIEW",
+    "STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE", "FEE_STRUCTURE_CREATE",
+  ],
   PRINCIPAL_COLLEGE: ["USER_VIEW", "STRUCTURE_MANAGE", "TERM_LOCK", "ROLLDOWN_VIEW", "STAFF_RECORD_VIEW"],
   SCHOOL_PRINCIPAL: ["USER_VIEW", "STRUCTURE_MANAGE", "TERM_LOCK", "ROLLDOWN_VIEW", "STAFF_RECORD_VIEW"],
   VICE_PRINCIPAL_COLLEGE: ["USER_VIEW", "STRUCTURE_MANAGE"],
@@ -69,6 +72,11 @@ describe("tenant administration route permission contracts", () => {
     "term-lock route is reachable by %s",
     (role) => expect(canOpen(TENANT_ROUTE_ACTIONS.termLock, role)).toBe(true),
   );
+
+  it("allows School Admin to open attendance-location and fee-structure setup", () => {
+    expect(canOpen(TENANT_ROUTE_ACTIONS.staffCheckInLocation, "SCHOOL_ADMIN")).toBe(true);
+    expect(canOpen(TENANT_ROUTE_ACTIONS.financeConfiguration, "SCHOOL_ADMIN")).toBe(true);
+  });
 
   it.each([
     "PRINCIPAL_COLLEGE", "SCHOOL_PRINCIPAL", "COLLEGE_ADMIN", "SCHOOL_ADMIN",

@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { CreatedCredentialsModal, type ProvisionedUserCredentials } from "../../user-management/components/users/CreatedCredentialsModal";
+import { getApiErrorMessage } from "../../../services/apiHelper";
 import { Button, CheckboxField, Modal, Notice, PhoneField, SelectField, TextField } from "../../../design-system/components";
 import { useFormErrors } from "../../../hooks";
 import { studentApi, type GuardianLink } from "../api/studentApi";
@@ -26,6 +28,8 @@ export function GuardianManagerModal({
   const [emergencyContact, setEmergencyContact] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The new main guardian's one-time password, shown before this window closes.
+  const [created, setCreated] = useState<ProvisionedUserCredentials | null>(null);
   const { fieldErrors, handleApiError, setFieldError, clearFieldError, clearAll } = useFormErrors();
 
   const handleSubmit = async (e: FormEvent) => {
@@ -46,26 +50,32 @@ export function GuardianManagerModal({
         emergencyContact,
         primary,
       });
+      if (data.temporaryPassword) {
+        setCreated({ displayName: fullName.trim(), email: email.trim(), temporaryPassword: data.temporaryPassword });
+        return;
+      }
       onSaved();
       onClose();
     } catch (x) {
       handleApiError(x);
-      setError(x instanceof Error ? x.message : "Could not save guardian link");
+      setError(x instanceof Error && !("response" in x) ? x.message : getApiErrorMessage(x));
     } finally {
       setBusy(false);
     }
   };
 
   return (
+    <>
     <Modal
       isOpen={true}
       onClose={onClose}
-      title="Manage student guardian"
-      description="Up to three non-blocked guardians. Exactly one must be primary."
+      title="Add guardian"
+      description="Up to three non-blocked guardians. The primary guardian gets a sign-in to see their child; the others are listed as contacts and do not sign in."
       size="md"
     >
       {error && <Notice tone="danger">{error}</Notice>}
-      <form className="app-form-grid" onSubmit={handleSubmit}>
+      <form className="app-form" onSubmit={handleSubmit}>
+        <div className="app-form-grid">
         <TextField
           id="guardian-name"
           label="Full name"
@@ -91,6 +101,7 @@ export function GuardianManagerModal({
         <TextField
           id="guardian-email"
           label="Email"
+          hint="The primary guardian signs in with this email."
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -107,10 +118,11 @@ export function GuardianManagerModal({
         >
           {["FATHER", "MOTHER", "LEGAL_GUARDIAN", "LOCAL_SPONSOR"].map((x) => (
             <option key={x} value={x}>
-              {x}
+              {x.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase())}
             </option>
           ))}
         </SelectField>
+        </div>
         <CheckboxField
           id="guardian-primary"
           label="Primary guardian"
@@ -129,7 +141,10 @@ export function GuardianManagerModal({
           checked={emergencyContact}
           onChange={(e) => setEmergencyContact(e.target.checked)}
         />
-        <div className="app-toolbar" style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
+        <footer className="app-modal__footer">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
           <Button
             type="submit"
             busy={busy}
@@ -137,11 +152,19 @@ export function GuardianManagerModal({
           >
             Save guardian
           </Button>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-        </div>
+        </footer>
       </form>
     </Modal>
+    {created && (
+      <CreatedCredentialsModal
+        isOpen
+        user={created}
+        kicker="GUARDIAN SIGN-IN CREATED"
+        title="Main guardian can now sign in"
+        description="Give this temporary password to the parent. It is shown once here, and you can see it again on the student's Sign-in & roles tab until they set their own."
+        onClose={() => { setCreated(null); onSaved(); onClose(); }}
+      />
+    )}
+    </>
   );
 }

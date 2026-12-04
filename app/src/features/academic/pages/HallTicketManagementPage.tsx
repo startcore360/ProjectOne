@@ -100,7 +100,7 @@ export default function HallTicketManagementPage() {
     {message && <Notice tone="info">{message}</Notice>}
     <Panel title="Institution and eligibility checks" description="Both checks default to enabled. Missing attendance or fee-balance data fails closed and withholds the ticket.">
       <div className="app-form-grid">
-        <SelectField id="hall-ticket-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setCycleId(""); setTickets([]); }}>
+        <SelectField autoSingle id="hall-ticket-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setCycleId(""); setTickets([]); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>

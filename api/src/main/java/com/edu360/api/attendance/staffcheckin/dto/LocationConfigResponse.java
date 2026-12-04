@@ -18,6 +18,7 @@ public record LocationConfigResponse(
         Integer retentionDays,
         String approverForPrincipalRole,
         Integer rowVersion,
-        int blockedReviewCount
+        int blockedReviewCount,
+        String addressText
 ) {
 }

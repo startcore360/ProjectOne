@@ -1,0 +1,7 @@
+/* All colour, size and spacing come from design tokens, so light and dark theme both work. */
+.app-bars { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; align-content: start; }
+.app-bars__row { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr) 3.5rem; align-items: center; gap: var(--space-3); }
+.app-bars__label { color: var(--color-text-muted); font-size: var(--fs-body-sm); overflow-wrap: anywhere; }
+.app-bars__track { height: 10px; border-radius: 999px; background: var(--color-bg-subtle); overflow: hidden; }
+.app-bars__fill { display: block; height: 100%; border-radius: 999px; background: var(--color-action-primary); }
+.app-bars__value { text-align: right; font-size: var(--fs-body-sm); font-variant-numeric: tabular-nums; }

@@ -45,6 +45,6 @@ describe("AcademicSessionDetailPage", () => {
     );
 
     await waitFor(() => expect(screen.getByText("2026-27")).toBeTruthy());
-    expect(screen.getByText("ACTIVE")).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
   });
 });

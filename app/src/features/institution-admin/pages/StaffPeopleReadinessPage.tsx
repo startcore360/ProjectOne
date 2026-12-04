@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
 import { institutionService } from "../api/institutionService";
 import { Link } from "react-router-dom";
-import { Badge,Notice,Panel,SkeletonTable } from "../../../design-system/components";
+import { Badge,DataTable,Kpi,Notice,PageHeader,Panel,SkeletonTable } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { staffReadinessService,type StaffReadiness } from "../api/staffReadinessService";
 
@@ -13,22 +13,25 @@ export function StaffPeopleReadinessPage({tenantId,institutionId,institutionType
   useEffect(()=>{let live=true;setLoading(true);staffReadinessService.get(tenantId,institutionId).then(r=>{if(live)setData(r.data);})
     .catch(e=>{if(live){setDenied((e as {response?:{status?:number}})?.response?.status===403);setError(getApiErrorMessage(e));}})
     .finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[tenantId,institutionId]);
-  return <Panel title="People readiness" description={institutionType==="COLLEGE"?"Staff, onboarding and department leadership gaps.":"Staff, onboarding and class and subject coverage."}>
-    <div className="app-inline-form"><Link to={`/university/institutions/${institutionId}/leave-policy`}>Manage leave policy</Link><Link to={`/university/institutions/${institutionId}/leave-calendar`}>Staff away calendar</Link></div>
+  const readableCode=(code:string)=>code.replaceAll("_"," ").toLowerCase().replace(/^./,c=>c.toUpperCase());
+  return <div className="app-page">
+    <PageHeader title="People readiness" description={institutionType==="COLLEGE"?"What is still missing for staff, joining tasks and department heads.":"What is still missing for staff, joining tasks and class and subject cover."}
+      actions={<><Link className="eds-button eds-button--secondary" to="/university/staff">Back to staff</Link><Link className="eds-button eds-button--secondary" to={`/university/institutions/${institutionId}/leave-policy`}>Manage leave policy</Link><Link className="eds-button eds-button--secondary" to={`/university/institutions/${institutionId}/leave-calendar`}>Staff away calendar</Link></>}/>
     {loading?<SkeletonTable rows={4}/>:denied?<Notice tone="danger" inline>Access denied. Your role cannot view People readiness. Contact your Admin if you need access.</Notice>:error?<Notice tone="danger" inline>{error}</Notice>:!data?<Notice tone="info" inline>People readiness is not available yet. Refresh this page or contact your Admin.</Notice>:
       <>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:"var(--space-3)",marginBottom:"var(--space-4)"}}>
-          <div><div style={{fontSize:".8rem",color:"var(--color-text-muted)"}}>Staff</div><strong>{data.staffCount}</strong></div>
-          <div><div style={{fontSize:".8rem",color:"var(--color-text-muted)"}}>Onboarding pending</div><strong>{data.onboardingPending}</strong></div>
-          <div><div style={{fontSize:".8rem",color:"var(--color-text-muted)"}}>Gaps to fix</div><strong>{data.gapCount}</strong></div>
+        <div className="kpi-grid">
+          <Kpi label="Staff" value={data.staffCount} icon="users" showSparkline={false} />
+          <Kpi label="Joining tasks pending" value={data.onboardingPending} icon="clock" showSparkline={false} />
+          <Kpi label="Gaps to fix" value={data.gapCount} icon="alert" showSparkline={false} />
         </div>
-        {data.gaps.length===0?<Notice tone="success" inline>No People readiness gaps were found. Keep staff records and academic assignments up to date.</Notice>:
-          <div style={{display:"grid",gap:"var(--space-3)"}}>{data.gaps.map((gap,index)=><div key={gap.code+"-"+index} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:"var(--space-3)",padding:"var(--space-2) 0",borderBottom:"1px solid var(--color-border-divider)"}}>
-            <div><Badge tone="warning">{gap.code.replaceAll("_"," ")}</Badge><p>{gap.message}</p></div>
-            <Link to={gap.route}>Fix this gap</Link>
-          </div>)}</div>}
+        <Panel title="What to fix" description="Fix these one at a time. Each button opens the right screen.">
+          {data.gaps.length===0?<Notice tone="success" inline>No People readiness gaps were found. Keep staff records and academic assignments up to date.</Notice>:
+            <DataTable headers={["Area","What is missing","Action"]} ariaLabel="People readiness gaps">
+              {data.gaps.map((gap,index)=><tr key={gap.code+"-"+index}><td><Badge tone="warning">{readableCode(gap.code)}</Badge></td><td>{gap.message}</td><td><Link className="eds-button eds-button--secondary eds-button--sm" to={gap.route}>Fix this gap</Link></td></tr>)}
+            </DataTable>}
+        </Panel>
       </>}
-  </Panel>;
+  </div>;
 }
 
 export default function StaffPeopleReadinessRoutePage() {

@@ -275,6 +275,13 @@ public class GlobalExceptionHandler {
         if (msg.contains("self_approval")) return buildResponse(HttpStatus.FORBIDDEN,"SELF_APPROVAL","You cannot approve this request.",request);
         if (msg.contains("approval_immutable")) return buildResponse(HttpStatus.CONFLICT,"APPROVAL_IMMUTABLE","A decided approval step cannot be changed.",request);
         if (msg.contains("ex_academic_session_nonoverlap")) return buildResponse(HttpStatus.CONFLICT,"ACADEMIC_SESSION_OVERLAP","These dates overlap another academic session in the same scope. Change the dates or close the other session first.",request);
+        if (msg.contains("attendance_step_in_required")) return buildResponse(HttpStatus.FORBIDDEN,"STEP_IN_REQUIRED","Your step-in has ended. Step in again with a reason to continue.",request);
+        if (msg.contains("attendance_school_half_scope_invalid") || msg.contains("attendance_marker_not_assigned"))
+            return buildResponse(HttpStatus.FORBIDDEN,"ATTENDANCE_MARKER_NOT_ALLOWED","Only this class's teacher can mark this attendance. If you are the School Admin, press Step in and write a reason.",request);
+        if (msg.contains("exam_semester_required")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"EXAM_SEMESTER_REQUIRED","Choose the semester for this college exam.",request);
+        if (msg.contains("exam_semester_not_allowed")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"EXAM_SEMESTER_NOT_ALLOWED","A school has no semesters. Leave the semester empty.",request);
+        if (msg.contains("exam_course_scope_mismatch")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"EXAM_COURSE_SCOPE_MISMATCH","This subject does not belong to this exam cycle's class or semester.",request);
+        if (msg.contains("exam_date_outside_cycle")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"EXAM_DATE_OUTSIDE_CYCLE","The exam date must fall inside the exam cycle dates.",request);
         if (msg.contains("term_locked")) return buildResponse(HttpStatus.CONFLICT,"TERM_LOCKED","The term is locked for this date.",request);
         if (msg.contains("ex_timetable_teacher_no_overlap")) return buildResponse(HttpStatus.CONFLICT,"TEACHER_DOUBLE_BOOKED","The teacher already has a timetable slot during this period.",request);
         if (msg.contains("ex_timetable_room_no_overlap")) return buildResponse(HttpStatus.CONFLICT,"ROOM_OCCUPIED","The room is already booked during this period.",request);

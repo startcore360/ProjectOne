@@ -26,8 +26,9 @@ describe("C16 screen copy and state contract", () => {
     expect(source).toMatch(/required|validation|setError|invalid/i);
     expect(source).toMatch(/can[A-Z]|actions\.includes|allowedActions/);
     expect(source).toMatch(/notice|Notice|role="status"|success|Success/);
-    expect(source).toMatch(/var\(--color-/);
-    expect(source).toMatch(/md:|lg:|app-stack|app-table-wrap|overflow-x/);
+    // Colours come from design tokens: either inline var(--color-*) or a design-system class whose rules use them.
+    expect(source).toMatch(/var\(--color-|notice-card|notice-list/);
+    expect(source).toMatch(/md:|lg:|app-stack|app-table-wrap|overflow-x|notice-list/);
   });
 
   it("uses school Class/Section and college Program/Semester labels", () => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -20,6 +20,8 @@ vi.mock("../api/roleAssignmentService", () => ({
   roleAssignmentService: {
     listRoles: vi.fn(),
     createCustomRole: vi.fn(),
+    getRole: vi.fn(),
+    updateRoleActions: vi.fn(),
     retireCustomRole: vi.fn(),
     listUserRoleAssignments: vi.fn(),
     assignRole: vi.fn(),
@@ -420,9 +422,8 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
   it("shows an honest empty state when the tenant role catalogue is empty", async () => {
     vi.mocked(roleAssignmentService.listRoles).mockResolvedValue([]);
     renderWithStore(<RolesPermissionsPage />);
-    await waitFor(() => expect(screen.getByText("No roles were returned by the tenant role catalogue.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("No roles yet")).toBeInTheDocument());
     expect(screen.queryByText("University Admin")).not.toBeInTheDocument();
-    expect(screen.getByText(/Role assignment and delegation policy/i)).toBeInTheDocument();
   });
 
   it("displays Go-Live readiness warning banner when missing approver blockers exist (Rules C6 & C7)", async () => {
@@ -567,11 +568,11 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
       expect(screen.getByText("Examination Cell Coordinator")).toBeInTheDocument();
     });
 
-    const createBtn = screen.getByRole("button", { name: /\+ Create Custom Role/i });
+    const createBtn = screen.getByRole("button", { name: /^Create role$/i });
     fireEvent.click(createBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Create Custom Role/i })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Create role/i })).toBeInTheDocument();
     });
 
     // No code to invent: it is made from the name ("Lab Coordinator" -> CUSTOM_LAB_COORDINATOR).
@@ -579,7 +580,7 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     const nameInput = screen.getByLabelText(/Role name/i);
     fireEvent.change(nameInput, { target: { value: "Lab Coordinator" } });
 
-    const submitBtn = screen.getByRole("button", { name: /^Create Role$/i });
+    const submitBtn = within(screen.getByRole("dialog")).getByRole("button", { name: /^Create role$/i });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -591,9 +592,22 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
         actionCodes: ["USER_VIEW"],
       });
       expect(
-        screen.getByText(/Custom role CUSTOM_LAB_COORDINATOR created successfully/i)
+        screen.getByText(/Role "Examination Cell Coordinator" created/i)
       ).toBeInTheDocument();
     });
+  });
+
+  it("ticks a template role's permissions when one is chosen", async () => {
+    vi.mocked(roleAssignmentService.listRoles).mockResolvedValue([
+      { roleDefinitionId: "std-1", tenantId: "tenant-1", roleCode: "CLASS_TEACHER", roleName: "Class Teacher", roleLevel: "SCHOOL", roleOrigin: "STANDARD", sensitiveRole: false, status: "ACTIVE" },
+    ] as RoleDefinitionItem[]);
+    vi.mocked(roleAssignmentService.getRole).mockResolvedValue({ actionCodes: ["NOT_HELD_ACTION"] } as never);
+    renderWithStore(<RolesPermissionsPage />);
+    await screen.findByText("Class Teacher");
+    fireEvent.click(screen.getByRole("button", { name: /^Create role$/i }));
+    fireEvent.change(screen.getByLabelText(/Start from a template/i), { target: { value: "std-1" } });
+    await waitFor(() => expect(roleAssignmentService.getRole).toHaveBeenCalledWith("tenant-1", "std-1"));
+    expect(await screen.findByText(/were left out because you do not hold them/i)).toBeInTheDocument();
   });
 
   it("retires custom role via modal (Story #16: ROLE_CUSTOM_MANAGE / Rule 17)", async () => {

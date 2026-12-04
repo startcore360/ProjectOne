@@ -125,8 +125,9 @@ public class TenantDataProtectionService {
     @Transactional(transactionManager = "platformTransactionManager")
     public List<ExportRequestResponse> listExports(UUID tenantId) {
         List<ExportRequest> requests = exportRequestRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
+        // platform.audit_outbox.entity_id is NOT NULL: a history view is audited against the tenant.
         auditWriter.recordSystem(tenantId, "TENANT_EXPORT_HISTORY_VIEWED", "VIEW_SENSITIVE",
-                "TENANT_EXPORT_REQUEST", "EXPORT_REQUEST", null, PlatformAuditWriter.SUCCESS,
+                "TENANT_EXPORT_REQUEST", "TENANT", tenantId, PlatformAuditWriter.SUCCESS,
                 java.util.Map.of());
         return requests.stream().map(this::toExportResponse).toList();
     }
@@ -135,7 +136,7 @@ public class TenantDataProtectionService {
     public List<DeletionRequestResponse> listDeletions(UUID tenantId) {
         List<DeletionRequest> requests = deletionRequestRepository.findByTenantIdOrderByCreatedAtDesc(tenantId);
         auditWriter.recordSystem(tenantId, "TENANT_DELETION_HISTORY_VIEWED", "VIEW_SENSITIVE",
-                "TENANT_DELETION_REQUEST", "DELETION_REQUEST", null, PlatformAuditWriter.SUCCESS,
+                "TENANT_DELETION_REQUEST", "TENANT", tenantId, PlatformAuditWriter.SUCCESS,
                 java.util.Map.of());
         return requests.stream().map(this::toDeletionResponse).toList();
     }

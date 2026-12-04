@@ -84,12 +84,12 @@ export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFields
         value={scope.scopeType}
         onChange={(e) => handleScopeTypeChange(e.target.value as ScopeType)}
       >
-        <option value="TENANT">Tenant (university-wide)</option>
+        <option value="TENANT">Everyone (all institutions)</option>
         <option value="INSTITUTION">Institution</option>
         <option value="DEPARTMENT">Department</option>
       </SelectField>
       {scope.scopeType !== "TENANT" && (
-        <SelectField
+        <SelectField autoSingle
           id={`${idPrefix}-institution-id`}
           label="Institution"
           required

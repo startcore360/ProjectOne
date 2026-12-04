@@ -1,5 +1,5 @@
 ﻿import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DataTable } from "./DataTable";
 
 describe("DataTable", () => {
@@ -150,5 +150,36 @@ describe("DataTable", () => {
 
     expect(container.querySelectorAll(".app-table-cards .app-table-card")).toHaveLength(2);
     expect(container.querySelectorAll(".app-table-wrap .app-table-scroll")).toHaveLength(1);
+  });
+});
+
+describe("DataTable on a phone", () => {
+  it("shows each row as a card that still opens the record", () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    const open = vi.fn();
+    render(<DataTable headers={["Name", "Status"]}><tr aria-label="Open Asha" onClick={open}><td>Asha</td><td>Active</td></tr></DataTable>);
+    fireEvent.click(screen.getByRole("listitem", { name: "Open Asha" }));
+    expect(open).toHaveBeenCalledTimes(1);
+    window.matchMedia = original;
+  });
+});
+
+describe("DataTable row details", () => {
+  it("opens a popup with the row's fields on click, but not when a button inside is clicked", () => {
+    const action = vi.fn();
+    render(
+      <DataTable headers={["Name", "Plan", "Action"]} rowDetails pagination={false} mobileCards={false}>
+        <tr><td>Sunrise School</td><td>Pro</td><td><button type="button" onClick={action}>Manage</button></td></tr>
+      </DataTable>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Manage" }));
+    expect(action).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByText("Sunrise School"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Sunrise School");
+    expect(dialog).toHaveTextContent("Plan");
+    expect(dialog).toHaveTextContent("Pro");
   });
 });

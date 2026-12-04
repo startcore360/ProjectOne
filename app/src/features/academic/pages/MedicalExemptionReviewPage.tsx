@@ -1,5 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useEffect } from "react";
 import api from "../../../services/axios";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { useAppSelector } from "../../../store/hooks";
 
 type Exemption = {
@@ -20,6 +22,14 @@ type Exemption = {
 export default function MedicalExemptionReviewPage() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
   const [institutionId, setInstitutionId] = useState("");
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const schoolTenant = useAppSelector((state) => state.auth.user?.tenantId);
+  useEffect(() => {
+    if (!schoolTenant) return;
+    let active = true;
+    institutionService.listInstitutions(schoolTenant).then((response) => { if (active) setInstitutions(response.items ?? []); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [schoolTenant]);
   const [departmentId, setDepartmentId] = useState("");
   const [rows, setRows] = useState<Exemption[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -87,14 +97,14 @@ export default function MedicalExemptionReviewPage() {
     }
   }
 
-  if (!tenantId) return <main className="page-container"><p>Loading account…</p></main>;
-  return <main className="page-container">
+  if (!tenantId) return <main className="app-page"><p>Loading account…</p></main>;
+  return <main className="app-page">
     <header>
       <h1>Medical exemption review</h1>
       <p>Review doctor’s certificates and approve or reject each request. A decision cannot be made if the academic term is locked.</p>
     </header>
     <div className="form-grid">
-      <label>Institution ID<input value={institutionId} onChange={(event) => setInstitutionId(event.target.value)} /></label>
+      <InstitutionPicker id="academic-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
       <label>Department ID (blank for institution scope)<input value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} /></label>
       <button type="button" disabled={busy || !institutionId} onClick={() => void load()}>Load requests</button>
     </div>

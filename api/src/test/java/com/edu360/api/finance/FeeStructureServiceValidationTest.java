@@ -1,6 +1,7 @@
 package com.edu360.api.finance;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.edu360.api.exception.BusinessRuleViolationException;
@@ -42,6 +43,20 @@ class FeeStructureServiceValidationTest {
     void rejectsInstallmentTotalsThatDifferFromFeeHeads() {
         assertThrows(BusinessRuleViolationException.class, () -> FeeStructureService.validateSchedule(request(
                 null, UUID.randomUUID(), null, new BigDecimal("1200.00"), new BigDecimal("1100.00"))));
+    }
+
+    @Test
+    void rejectsNegativeAmountsWithAClearMessage() {
+        BusinessRuleViolationException error = assertThrows(BusinessRuleViolationException.class,
+                () -> FeeStructureService.validateSchedule(request(
+                        null, UUID.randomUUID(), null, new BigDecimal("-500.00"), new BigDecimal("500.00"))));
+        assertEquals("Amount must be more than zero.", error.getMessage());
+    }
+
+    @Test
+    void tellsTheAdminWhenTheApproverHasNotSignedInYet() {
+        assertEquals("Your Principal has not signed in yet. They must sign in once before they can approve.",
+                FeeStructureService.readinessMessage(new FeeStructureService.Approver("SCHOOL_PRINCIPAL", true)));
     }
 
     @Test

@@ -80,6 +80,16 @@ if (-not $bankKeyMatch) {
 }
 $devBankKey = $bankKeyMatch.Matches[0].Groups[1].Value
 
+# Dev-only key that encrypts temporary passwords kept until first sign-in (TPA-16). Same pattern as above.
+$tempKeyMatch = Get-Content $envFile | Select-String '^DEV_TEMP_PASSWORD_KEY=(.*)$'
+if (-not $tempKeyMatch) {
+    $tempBytes = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($tempBytes)
+    Add-Content -Path $envFile -Value ("`nDEV_TEMP_PASSWORD_KEY=" + [Convert]::ToBase64String($tempBytes))
+    $tempKeyMatch = Get-Content $envFile | Select-String '^DEV_TEMP_PASSWORD_KEY=(.*)$'
+}
+$devTempKey = $tempKeyMatch.Matches[0].Groups[1].Value
+
 $logsDir = Join-Path $root 'logs'
 New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 $backendLog = Join-Path $logsDir 'backend.log'
@@ -94,6 +104,7 @@ $backendCmd = @"
 `$env:SPRING_PROFILES_ACTIVE = 'dev'
 `$env:EDU360_BANK_ACCOUNT_ACTIVE_KEY_ID = 'dev-1'
 `$env:EDU360_BANK_ACCOUNT_KEYS = 'dev-1:$devBankKey'
+`$env:EDU360_TEMP_PASSWORD_KEY = '$devTempKey'
 .\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=dev' 2>&1 | Tee-Object -FilePath '$backendLog'
 "@
 $backendProc = Start-Process powershell -ArgumentList '-NoExit', '-Command', $backendCmd -WorkingDirectory (Join-Path $root 'api') -PassThru

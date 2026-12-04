@@ -93,6 +93,10 @@ public class AttendanceLocationConfigService {
                         "The Principal's check-in approver must be an existing role above the Principal.");
             }
         }
+        String addressText = request.addressText() == null || request.addressText().isBlank() ? null : request.addressText().trim();
+        if (addressText != null && addressText.length() > 500) {
+            throw new BusinessRuleViolationException("INVALID_LOCATION_CONFIG", "The address may be at most 500 characters.");
+        }
         if (institutions.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId).isEmpty()) {
             throw new ResourceNotFoundException("Institution not found");
         }
@@ -114,6 +118,7 @@ public class AttendanceLocationConfigService {
                 .timezone(timezone)
                 .retentionDays(request.retentionDays())
                 .approverForPrincipalRole(approverRole)
+                .addressText(addressText)
                 .updatedBy(actorId)
                 .build());
         audit.record(new AuditEntry(AuditEventType.STAFF_ATTENDANCE_LOCATION_CONFIGURED,
@@ -133,6 +138,6 @@ public class AttendanceLocationConfigService {
         return new LocationConfigResponse(row.getInstitutionAttendanceLocationId(), row.getInstitutionId(),
                 row.getLatitude(), row.getLongitude(), row.getRadiusMeters(), row.getGpsAccuracyThresholdMeters(),
                 row.getTimezone(), row.getRetentionDays(), row.getApproverForPrincipalRole(), row.getRowVersion(),
-                checkIns.countBlockedReviews(row.getTenantId(), row.getInstitutionId()));
+                checkIns.countBlockedReviews(row.getTenantId(), row.getInstitutionId()), row.getAddressText());
     }
 }

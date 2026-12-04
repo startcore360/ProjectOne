@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
 import { getAcademicSessionDetail, setCurrentAcademicSession } from "../api/academicHierarchyApi";
+import { Button, Notice } from "../../../design-system/components";
 import { DetailFrame } from "./DetailPageFrame";
 
 export default function AcademicSessionDetailPage() {
@@ -35,14 +36,10 @@ export default function AcademicSessionDetailPage() {
 
   return (
     <>
-      <div style={{ display: "flex", gap: "var(--space-3)", alignItems: "center", marginBottom: "var(--space-3)" }}>
-        <button type="button" onClick={makeCurrent} disabled={saving || !tenantId || !institutionId || !academicSessionId}>
-          {saving ? "Saving…" : "Make current academic session"}
-        </button>
-        {feedback && <span role="status">{feedback}</span>}
-      </div>
+      {feedback && <Notice tone="info">{feedback}</Notice>}
       <DetailFrame
         key={revision}
+        actions={<Button onClick={() => void makeCurrent()} busy={saving} disabled={!tenantId || !institutionId || !academicSessionId}>Make current academic session</Button>}
         title="Academic session details" description="See the name, dates and status of this academic session."
         backTo="/university/setup/calendar-events"
         backLabel="Academic calendar"

@@ -54,7 +54,6 @@ export function CreateTopUserModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      kicker="GOVERNANCE ACCOUNT SETUP"
       title="Create governance / top user"
       titleId="governance-user-title"
       description="Create executive leadership and governance accounts for this tenant."

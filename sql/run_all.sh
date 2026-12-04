@@ -127,6 +127,8 @@ $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/85t_tests_staff_leave_polic
 run edu360_v4_test 86_v41_leave_accrual.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/86t_tests_staff_leave_accrual.sql" > /dev/null
 # C6 salary structure, monthly payroll, independent approval, lock/unlock and payslip audit.
+run edu360_v4_test 124_v41_payroll_approval_processes.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/124t_tests_payroll_approval_processes.sql" > /dev/null
 run edu360_v4_test 87_v41_salary_structure.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/87t_tests_salary_structure.sql" > /dev/null
 run edu360_v4_test 88_v41_payroll_run.sql > /dev/null
@@ -208,12 +210,44 @@ run edu360_v4_test 115_v41_platform_invoice_cancel_and_ticket_comments.sql > /de
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/115t_v41_platform_invoice_cancel_and_ticket_comments.sql" > /dev/null
 run edu360_v4_test 116_v41_owner_post_grants.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/116t_v41_owner_post_grants.sql" > /dev/null
+run edu360_v4_test 117_v41_school_admin_setup_permissions.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/117t_tests_school_admin_setup_permissions.sql" > /dev/null
+run edu360_v4_test 118_v41_room_legacy_columns_optional.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/118t_tests_room_legacy_columns_optional.sql" > /dev/null
+run edu360_v4_test 119_v41_school_exam_cycles.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/119t_tests_school_exam_cycles.sql" > /dev/null
+run edu360_v4_test 120_v41_attendance_step_in_marker.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/120t_tests_attendance_step_in_marker.sql" > /dev/null
+run edu360_v4_test 121_v41_term_open_until_locked.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/121t_tests_term_open_until_locked.sql" > /dev/null
+run edu360_v4_test 122_v41_school_admin_term_lock.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/122t_tests_school_admin_term_lock.sql" > /dev/null
+run edu360_v4_test 123_v41_attendance_session_draft.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/123t_tests_attendance_session_draft.sql" > /dev/null
+run edu360_v4_test 126_v41_school_admin_library_certificate_permissions.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/126t_tests_school_admin_library_certificate_permissions.sql" > /dev/null
 run edu360_v4_test 103_v41_promotion_execution_and_undo.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
 run edu360_v4_test 104_v41_academic_year_rollover.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/104t_tests_academic_year_rollover.sql" > /dev/null
 run edu360_v4_test 105_v41_admission_enquiries_and_checklist.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/105t_tests_admission_enquiries_and_checklist.sql" > /dev/null
+run edu360_v4_test 128_v41_admission_cycle_class.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/128t_tests_admission_cycle_class.sql" > /dev/null
+run edu360_v4_test 130_v41_owner_staff_checkin_review.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/130t_tests_owner_staff_checkin_review.sql" > /dev/null
+run edu360_v4_test 131_v41_staff_emergency_contact.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/131t_tests_staff_emergency_contact.sql" > /dev/null
+run edu360_v4_test 132_v41_standalone_owner_actions.sql > /dev/null
+run edu360_v4_test 133_v41_temporary_password_vault.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/133t_tests_temporary_password_vault.sql" > /dev/null
+run edu360_v4_test 134_v41_platform_temporary_password_vault.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/134t_tests_platform_temporary_password_vault.sql" > /dev/null
+run edu360_v4_test 135_v41_checkin_location_address.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/135t_tests_checkin_location_address.sql" > /dev/null
+run edu360_v4_test 136_v41_guardian_contact_without_login.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/136t_tests_guardian_contact_without_login.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_test 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
@@ -297,12 +331,46 @@ run edu360_v4_ref 115_v41_platform_invoice_cancel_and_ticket_comments.sql > /dev
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/115t_v41_platform_invoice_cancel_and_ticket_comments.sql" > /dev/null
 run edu360_v4_ref 116_v41_owner_post_grants.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/116t_v41_owner_post_grants.sql" > /dev/null
+run edu360_v4_ref 117_v41_school_admin_setup_permissions.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/117t_tests_school_admin_setup_permissions.sql" > /dev/null
+run edu360_v4_ref 118_v41_room_legacy_columns_optional.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/118t_tests_room_legacy_columns_optional.sql" > /dev/null
+run edu360_v4_ref 119_v41_school_exam_cycles.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/119t_tests_school_exam_cycles.sql" > /dev/null
+run edu360_v4_ref 120_v41_attendance_step_in_marker.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/120t_tests_attendance_step_in_marker.sql" > /dev/null
+run edu360_v4_ref 121_v41_term_open_until_locked.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/121t_tests_term_open_until_locked.sql" > /dev/null
+run edu360_v4_ref 122_v41_school_admin_term_lock.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/122t_tests_school_admin_term_lock.sql" > /dev/null
+run edu360_v4_ref 123_v41_attendance_session_draft.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/123t_tests_attendance_session_draft.sql" > /dev/null
+run edu360_v4_ref 124_v41_payroll_approval_processes.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/124t_tests_payroll_approval_processes.sql" > /dev/null
+run edu360_v4_ref 126_v41_school_admin_library_certificate_permissions.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/126t_tests_school_admin_library_certificate_permissions.sql" > /dev/null
 run edu360_v4_ref 103_v41_promotion_execution_and_undo.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/103t_tests_promotion_execution_and_undo.sql" > /dev/null
 run edu360_v4_ref 104_v41_academic_year_rollover.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/104t_tests_academic_year_rollover.sql" > /dev/null
 run edu360_v4_ref 105_v41_admission_enquiries_and_checklist.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/105t_tests_admission_enquiries_and_checklist.sql" > /dev/null
+run edu360_v4_ref 128_v41_admission_cycle_class.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/128t_tests_admission_cycle_class.sql" > /dev/null
+run edu360_v4_ref 130_v41_owner_staff_checkin_review.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/130t_tests_owner_staff_checkin_review.sql" > /dev/null
+run edu360_v4_ref 131_v41_staff_emergency_contact.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/131t_tests_staff_emergency_contact.sql" > /dev/null
+run edu360_v4_ref 132_v41_standalone_owner_actions.sql > /dev/null
+run edu360_v4_ref 133_v41_temporary_password_vault.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/133t_tests_temporary_password_vault.sql" > /dev/null
+run edu360_v4_ref 134_v41_platform_temporary_password_vault.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/134t_tests_platform_temporary_password_vault.sql" > /dev/null
+run edu360_v4_ref 135_v41_checkin_location_address.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/135t_tests_checkin_location_address.sql" > /dev/null
+run edu360_v4_ref 136_v41_guardian_contact_without_login.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/136t_tests_guardian_contact_without_login.sql" > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_ref 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
 run edu360_v4_ref 59_v41_staff_qualification_and_leave_indexes.sql > /dev/null
@@ -323,7 +391,7 @@ $PSQL -At -d edu360_v4_ref >> "$OUT" <<'SQL'
 -- grant-adding migration applied above inserts. A new migration that adds actions or grants and is
 -- applied above this point must add its share here (counts measured per file on a real build).
 SELECT 'REFCHECK | V4.0 actions (280 + 2 roll-down 10d + 1 add-on 54 + 1 landing CMS 75 + 3 check-in 76 + 6 appraisal 59 + 1 check-in retention purge 78)|'||count(*)||'|294' FROM ref.action_catalog;
-SELECT 'REFCHECK | role-action pairs (1851 + 12 roll-down 10d + 3 HR 31 + 4 leadership 33 + 3 add-on 54 + 6 fee 70 + 2 landing CMS 75 + 65 check-in 76 + 24 appraisal 59 + 6 owner-post grants 116)|'||count(*)||'|1976' FROM ref.standard_role_action;
+SELECT 'REFCHECK | role-action pairs (1851 + 12 roll-down 10d + 3 HR 31 + 4 leadership 33 + 3 add-on 54 + 6 fee 70 + 2 landing CMS 75 + 65 check-in 76 + 24 appraisal 59 + 6 owner-post grants 116 + 2 School Admin setup 117 + 1 School Admin term lock 122)|'||count(*)||'|1991' FROM ref.standard_role_action;
 SELECT 'REFCHECK | roll-down default rows|'||count(*)||'|182' FROM ref.role_rolldown_default;
 SELECT 'REFCHECK | roles with a roll-down|'||count(DISTINCT missing_role_code)||'|52' FROM ref.role_rolldown_default;
 SELECT 'REFCHECK | roll-down stand-ins that are personal / platform / GBA roles|'||count(*)||'|0' FROM ref.role_rolldown_default d JOIN ref.standard_role r ON r.role_code = d.stand_in_role_code WHERE r.role_level IN ('PLATFORM','EXTERNAL') OR d.stand_in_role_code IN ('GOVERNING_BODY_APPROVER','STUDENT_COLLEGE','PARENT_COLLEGE','STUDENT_SCHOOL','PARENT_SCHOOL');

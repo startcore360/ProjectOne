@@ -6,11 +6,11 @@ import { Panel } from "../../../design-system/components/Panel";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import PrintableCertificate from "../components/PrintableCertificate";
-import { SelectField } from "../../../design-system/components";
+import { SelectField, useReasonDialog } from "../../../design-system/components";
 import { institutionService, type DepartmentItem, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { StudentPicker } from "../../students/components/StudentPicker";
-import { documentsApi, type CertificateIssuance, type CertificatePrepared, type CertificateRequest, type CertificateTemplate, type CertificateVerification } from "../api/documentsApi";
+import { documentsApi, type CertificateIssuance, type CertificatePrepared, type CertificateRequest, type CertificateTemplate, type CertificateVerification, type RequestableStudent } from "../api/documentsApi";
 
 const inputClass = "w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)]";
 const labelClass = "mb-1 block text-sm font-medium text-[var(--color-text)]";
@@ -19,10 +19,14 @@ const defaultTemplate = `<main style="font-family:Georgia,serif;max-width:760px;
 export default function CertificateRequestPage() {
   const tenantId = useAppSelector(s => s.auth.user?.tenantId);
   const { can } = useTenantAccess();
+  const { ask, dialog } = useReasonDialog();
   const canRequest = can("CERTIFICATE_REQUEST"), canApprove = can("CERTIFICATE_APPROVE");
   const canPrepare = can("CERTIFICATE_PREPARE"), canTemplate = can("CERTIFICATE_TEMPLATE_MANAGE");
   const canOverride = can("NO_DUES_OVERRIDE"), canRevoke = can("CERTIFICATE_REVOKE");
   const canDepartmentClearance = can("DEPARTMENT_EQUIPMENT_CLEARANCE_MANAGE");
+  // Staff search for any student; a student or parent picks from their own linked records.
+  const canSearchStudents = can("STUDENT_SEARCH");
+  const [myStudents,setMyStudents]=useState<RequestableStudent[]>([]);
   const canViewInternal = canRequest || canApprove || canPrepare || canTemplate || canOverride || canRevoke || canDepartmentClearance;
   const [institutionId,setInstitutionId]=useState(""),[studentId,setStudentId]=useState("");
   const [yearEndStudentId,setYearEndStudentId]=useState("");
@@ -40,6 +44,15 @@ export default function CertificateRequestPage() {
     institutionService.listInstitutions(tenantId).then(res=>{if(active)setInstitutions(res?.items??[]);}).catch(()=>undefined);
     return ()=>{active=false;};
   },[tenantId]);
+  useEffect(()=>{
+    if(!tenantId||!canRequest||canSearchStudents)return;
+    let active=true;
+    documentsApi.requestableStudents(tenantId).then(rows=>{
+      if(!active)return;setMyStudents(rows);
+      if(rows.length===1){setStudentId(rows[0].studentId);setInstitutionId(rows[0].institutionId);}
+    }).catch(()=>{if(active)setError("Your student records could not be loaded. Try again, or contact your Admin.");});
+    return ()=>{active=false;};
+  },[tenantId,canRequest,canSearchStudents]);
   useEffect(()=>{
     if(!tenantId||!institutionId){setDepartments([]);return;}
     let active=true;
@@ -71,8 +84,10 @@ export default function CertificateRequestPage() {
       await Promise.all(tasks);
     } catch(e){setError(messageOf(e,"Certificate records could not be loaded. Check institution access or connection, then contact your Admin if the problem continues."));}
     finally{setBusy(false);}
-  },[tenantId,institutionId,canRequest,canApprove,canPrepare,canTemplate]);
+  },[tenantId,institutionId,canRequest,canApprove,canPrepare,canTemplate,canOverride,canRevoke]);
   useEffect(()=>{setTemplates([]);setRequests([]);setIssuances([]);},[institutionId]);
+  // Records appear as soon as an institution is known; the button only refreshes them.
+  useEffect(()=>{if(canViewInternal)void load();},[load,canViewInternal]);
 
   async function createTemplate(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();if(!tenantId)return;setBusy(true);setError("");setNotice("");
@@ -113,7 +128,7 @@ export default function CertificateRequestPage() {
     catch(e){setError(messageOf(e,"The certificate request could not be approved. Check the approval rule and outstanding No-Dues items, then contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function reject(r:CertificateRequest){
-    if(!tenantId)return;const why=window.prompt("Reason for rejecting this certificate request:");if(!why?.trim())return;
+    if(!tenantId)return;const why=await ask({title:"Reject this certificate request",description:"The reason is recorded and the requester can read it.",label:"Reason for rejecting",confirmLabel:"Reject request",confirmTone:"danger"});if(!why)return;
     setBusy(true);setError("");setNotice("");
     try{await documentsApi.rejectCertificate(tenantId,r.certificateRequestId,why.trim());setNotice("Certificate request rejected and the reason was recorded. The requester can review the decision in the request list; contact your Admin if clarification is needed.");await load();}
     catch(e){setError(messageOf(e,"The certificate request was not rejected. Check that it is still pending and provide a decision reason, then contact your Admin if it continues."));}finally{setBusy(false);}
@@ -124,13 +139,13 @@ export default function CertificateRequestPage() {
     catch(e){setError(messageOf(e,"The certificate was not issued. Verify that the request is approved, No-Dues is clear or has an audited override, and the signing key is configured; contact your Admin if it continues."));}finally{setBusy(false);}
   }
   async function override(r:CertificateRequest){
-    if(!tenantId)return;const why=window.prompt("Reason for overriding the No-Dues blocker:");if(!why?.trim())return;
+    if(!tenantId)return;const why=await ask({title:"Override the No-Dues check",description:"Use this only when the outstanding items are cleared another way. Your reason goes into the audit trail.",label:"Reason for the override",confirmLabel:"Record override"});if(!why)return;
     setBusy(true);setError("");setNotice("");
     try{await documentsApi.overrideNoDues(tenantId,r.certificateRequestId,why.trim());setNotice("The reasoned No-Dues override was recorded in the audit trail. Recheck clearance and prepare the certificate; contact the authorised " + clearanceAuthority + " or EDU 360 support from the Support page if the request remains blocked.");await load();}
     catch(e){setError(messageOf(e,"The No-Dues override could not be recorded. Check your authority and provide a reason; contact your Admin or EDU 360 support from the Support page if it continues."));}finally{setBusy(false);}
   }
   async function revoke(i:CertificateIssuance){
-    if(!tenantId)return;const why=window.prompt("Reason for revocation:");if(!why?.trim())return;
+    if(!tenantId)return;const why=await ask({title:"Revoke this certificate",description:"Its public verification will show as no longer valid. The reason is recorded.",label:"Reason for revoking",confirmLabel:"Revoke certificate",confirmTone:"danger"});if(!why)return;
     setBusy(true);setError("");setNotice("");
     try{await documentsApi.revokeCertificate(tenantId,i.issuanceId,why.trim());setNotice("The certificate was revoked and its public verification status is no longer valid. Contact your Admin if a replacement is required.");await load();}
     catch(e){setError(messageOf(e,"The certificate could not be revoked. Check your permission and provide a reason, then contact your Admin if it continues."));}finally{setBusy(false);}
@@ -158,14 +173,15 @@ export default function CertificateRequestPage() {
     catch(e){setError(messageOf(e,"The certificate could not be verified. Check the verification code and certificate status, then contact your Admin or EDU 360 support from the Support page if it continues."));}finally{setBusy(false);}
   }
 
-  if(!tenantId)return <main className="page-container"><p>Loading account…</p></main>;
-  return <main className="mx-auto max-w-6xl space-y-6 p-4 md:p-6">
-    <PageHeader title="Official certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its code."/>
+  if(!tenantId)return <main className="app-page"><p role="status">Loading account…</p></main>;
+  return <main className="app-page">
+    {dialog}
+    <PageHeader title="Certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its code."/>
     {!canViewInternal&&<p role="status" className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have internal certificate-management permission. Public verification remains available below; ask your Admin to grant certificate access if you need to request or issue a certificate.</p>}
     {busy&&<p role="status" className="text-sm text-[var(--color-text-muted)]">Certificate records are loading or an operation is being saved…</p>}
     {error&&<p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}
     {notice&&<p role="status" className="rounded-lg border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
-    <Panel title="Institution"><div className="app-form-grid"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId}/><div className="app-inline-actions" style={{alignSelf:"end"}}><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Show certificates</Button></div></div></Panel>
+    <Panel title="Institution"><div className="app-form-grid"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId}/><div className="app-inline-actions" style={{alignSelf:"end"}}><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Refresh certificates</Button></div></div></Panel>
     {canTemplate&&<Panel title="Certificate template management"><form className="app-form" onSubmit={createTemplate}>
       <div className="grid gap-3 md:grid-cols-2"><label><span className={labelClass}>Template name</span><input className={inputClass} required value={templateName} onChange={e=>setTemplateName(e.target.value)}/></label>
       <label><span className={labelClass}>Type</span><select className={inputClass} value={templateType} onChange={e=>setTemplateType(e.target.value)}><option value="BONAFIDE">Bonafide</option><option value="TRANSFER_CERTIFICATE">Transfer certificate</option><option value="CONDUCT">Conduct</option><option value="DEGREE">Degree</option></select></label></div>
@@ -181,7 +197,7 @@ export default function CertificateRequestPage() {
         <div><Button type="submit" busy={busy} disabled={!institutionId||!departmentId||!clearanceStudentId}>Save departmental clearance</Button></div>
       </form>
     </Panel>}
-    {canRequest&&<Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the existing approval and issuance workflow. Outstanding fees, library fines or transport charges block issue unless the existing No-Dues override is recorded with a reason.">
+    {canRequest&&canSearchStudents&&<Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the existing approval and issuance workflow. Outstanding fees, library fines or transport charges block issue unless the existing No-Dues override is recorded with a reason.">
       <form className="app-form-grid" onSubmit={requestYearEndTransfer}>
         <StudentPicker id="year-end-transfer-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={yearEndStudentId} onChange={setYearEndStudentId}/>
         <label className="md:col-span-2"><span className={labelClass}>Transfer or withdrawal details</span><textarea className={inputClass} required maxLength={1000} value={yearEndDetails} onChange={e=>setYearEndDetails(e.target.value)}/></label>
@@ -191,12 +207,14 @@ export default function CertificateRequestPage() {
     </Panel>}
     {canRequest&&<Panel title="Request a certificate" description={"Every certificate request is blocked until Fees, Library and Transport confirm No-Dues; active Department equipment clearance is also checked where applicable. Clearance is rechecked at approval and issue. The authorised " + clearanceAuthority + " can apply the documented override with a reason."}>
       <form className="app-form-grid" onSubmit={submit}>
-        <StudentPicker id="request-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={studentId} onChange={(id)=>setStudentId(id)}/>
+        {canSearchStudents
+          ?<StudentPicker id="request-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={studentId} onChange={(id)=>setStudentId(id)}/>
+          :<SelectField id="request-student" label="Student" required value={studentId} onChange={e=>{setStudentId(e.target.value);const chosen=myStudents.find(item=>item.studentId===e.target.value);if(chosen)setInstitutionId(chosen.institutionId);}}><option value="">Choose a student</option>{myStudents.map(item=><option key={item.studentId} value={item.studentId}>{item.studentName} · {item.institutionName}</option>)}</SelectField>}
         <label><span className={labelClass}>Template</span><select className={inputClass} required value={templateId} onChange={e=>setTemplateId(e.target.value)}><option value="">Select template</option>{templates.map(t=><option key={t.certificateTemplateId} value={t.certificateTemplateId}>{t.name} · {t.type}</option>)}</select></label>
         <label className="md:col-span-2"><span className={labelClass}>Reason</span><textarea className={inputClass} required maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-        <div><Button type="submit" busy={busy} disabled={!institutionId||!templateId}>Submit request</Button></div>
+        <div><Button type="submit" busy={busy} disabled={!institutionId||!studentId||!templateId}>Submit request</Button></div>
       </form></Panel>}
-    {(canRequest||canApprove||canPrepare||canOverride)&&<Panel title="Certificate requests" description="Requesters see only their own requests; preparation roles see the institution queue.">
+    {(canRequest||canApprove||canPrepare||canOverride)&&<Panel title="Certificate requests" description="Students and parents raise requests. An approver approves a request here, then Prepare / issue creates the certificate. Nobody can approve their own request.">
       <div className="space-y-3">{requests.map(r=>{
         let blockers:Array<{source?:string;code?:string;description?:string}>=[];
         try{blockers=JSON.parse(r.duesJson) as typeof blockers;}catch{/* show request status only */}
@@ -209,7 +227,7 @@ export default function CertificateRequestPage() {
             {canPrepare&&r.status==="ISSUED"&&templates.find(t=>t.certificateTemplateId===r.templateId)?.type==="TRANSFER_CERTIFICATE"&&<div className="flex flex-wrap items-end gap-2"><label className="min-w-[220px]"><span className={labelClass}>Year-end withdrawal reason</span><input className={inputClass} value={withdrawalReasons[r.certificateRequestId]??""} onChange={e=>setWithdrawalReasons(v=>({...v,[r.certificateRequestId]:e.target.value}))}/></label><Button size="sm" variant="danger" onClick={()=>void applyYearEndWithdrawal(r)} busy={busy}>Apply year-end withdrawal</Button></div>}</div></div>
           {blockers.length>0&&<ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-[var(--color-status-warning-fg)]">{blockers.map((x,i)=><li key={i}>{x.source}: {x.description}</li>)}</ul>}
         </article>;
-      })}{requests.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No certificate requests are currently available for this institution. Submit a request if you have access, or contact your Admin to check certificate permissions and setup.</p>}</div>
+      })}{requests.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No certificate requests are waiting for this institution. A request appears here after a student or parent submits it.</p>}</div>
     </Panel>}
     {(canPrepare||canRevoke)&&<Panel title="Issued certificates"><div className="space-y-2">{issuances.map(i=><div key={i.issuanceId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] p-3">
       <div><p className="font-medium">{i.certificateNumber}</p><p className="text-sm text-[var(--color-text-muted)]">Issued {i.issuedAt} · {i.revokedAt?"REVOKED":"VALID"}</p></div>

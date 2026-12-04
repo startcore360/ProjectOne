@@ -117,4 +117,23 @@ describe("GuardianManagerModal", () => {
       expect(document.getElementById("guardian-email-error")).toHaveTextContent("Enter a valid email address.");
     });
   });
+
+  it("shows the new main guardian's one-time password before closing, then refreshes the list", async () => {
+    const user = userEvent.setup();
+    vi.mocked(studentApi.linkGuardian).mockResolvedValueOnce({ data: { studentGuardianLinkId: "link-2", hasLogin: true, temporaryPassword: "Temp-Pass-123" } } as never);
+    render(<GuardianManagerModal {...props} />);
+
+    await user.type(screen.getByLabelText("Full name (Required)"), "Meera Rao");
+    await user.type(screen.getByLabelText("Mobile number (Required)"), "+919876543210");
+    await user.type(screen.getByLabelText("Email"), "meera@example.com");
+    await user.click(screen.getByRole("button", { name: "Save guardian" }));
+
+    expect(await screen.findByText("Main guardian can now sign in")).toBeTruthy();
+    expect(screen.getByDisplayValue("Temp-Pass-123")).toBeTruthy();
+    // Nothing is closed or refreshed until the admin has seen the password.
+    expect(props.onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /copied it, close/i }));
+    expect(props.onSaved).toHaveBeenCalledOnce();
+    expect(props.onClose).toHaveBeenCalledOnce();
+  });
 });

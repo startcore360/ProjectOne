@@ -28,6 +28,7 @@ import {
   Tabs,
   Toast,
   toast,
+  DataTable,
 } from "../../../design-system/components";
 import { JsonDocumentBuilder, type DocumentValue } from "../../../design-system/components/JsonDocumentBuilder";
 import { ErrorState } from "../../../components/feedback/ErrorState";
@@ -51,12 +52,14 @@ import {
   type InstitutionItem,
   type SchoolClassItem,
   type SubjectItem,
+  type CourseOfferingItem,
   type SectionItem,
   type InstitutionHierarchyResponse,
   type ProgramYearItem,
   type SemesterItem,
   type CurriculumVersionItem,
 } from "../api/institutionService";
+import { sectionDisplayLabel } from "../lib/sectionLabel";
 import { termLockService, type TermLockItem } from "../api/termLockService";
 import { useActiveInstitutionId } from "../hooks/useActiveInstitutionId";
 import { AcademicSchedulePanel } from "../components/academic/AcademicSchedulePanel";
@@ -89,6 +92,17 @@ import {
 type Status = "idle" | "busy" | "success" | "error" | "denied";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A short code from a subject name: "Mathematics" gives MATH, "Social Science" gives SS; a clash adds a number. */
+function suggestSubjectCode(name: string, taken: string[]): string {
+  const words = name.toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const base = (words.length === 1 ? words[0].slice(0, 4) : words.map((word) => word[0]).join("").slice(0, 6)).padEnd(2, "X");
+  const used = new Set(taken.map((code) => code.toUpperCase()));
+  if (!used.has(base)) return base;
+  for (let n = 2; n < 100; n++) if (!used.has(base + n)) return base + n;
+  return base;
+}
 
 function isValidUuid(value: string): boolean {
   return UUID_PATTERN.test(value.trim());
@@ -155,6 +169,16 @@ function useAction<TResponse>() {
 }
 
 // --- Institution hierarchy (T2-S1) ------------------------------------------------------------
+/** 2 Dec 2026, the one date style used on these pages. */
+const formatDay = (value: string) => value ? new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+
+const TENANT_TYPE_LABEL: Record<string, string> = {
+  STANDALONE_SCHOOL: "Standalone school",
+  STANDALONE_COLLEGE: "Standalone college",
+  UNIVERSITY_GROUP: "University group",
+};
+const sentence = (value: string) => value ? value.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()) : "";
+
 export function InstitutionHierarchyPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [hierarchy, setHierarchy] = useState<InstitutionHierarchyResponse | null>(null);
@@ -279,24 +303,29 @@ export function InstitutionHierarchyPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  const standalone = hierarchy?.tenantType?.startsWith("STANDALONE") ?? false;
   return (
     <div className="app-page">
       <PageHeader
-        title="Institution hierarchy"
-        description="See how your organisation is arranged: the main university group, its colleges and schools, and the academic departments inside each college."
-        actions={<Link className="app-link" to="/university/institutions">Institution register</Link>}
+        title={standalone ? "Your institution" : "Institution hierarchy"}
+        description={standalone
+          ? "Your institution's details. Open it to set the Principal's leave approver and other settings."
+          : "See how your organisation is arranged: the main university group, its colleges and schools, and the academic departments inside each college."}
+        actions={standalone ? undefined : <Link className="app-link" to="/university/institutions">Institution register</Link>}
       />
       {!tenantId ? <NoTenantNotice /> : (
         <>
           {error && <ErrorState title="Unable to load institution hierarchy" message={error} action={<Button variant="secondary" onClick={() => void load()}>Retry</Button>} />}
           {loading && !hierarchy && <SkeletonPage />}
           {hierarchy && (
-            <Panel title={hierarchy.tenantName} description={`University-group / tenant root · ${hierarchy.tenantType}`}>
+            <Panel title={hierarchy.tenantName} description={TENANT_TYPE_LABEL[hierarchy.tenantType] ?? sentence(hierarchy.tenantType)}>
               <div className="app-hierarchy-tree" role="tree" aria-label="Institution hierarchy">
-                <div className="app-hierarchy-root" role="treeitem" aria-level={1}>
-                  <strong>{hierarchy.tenantName}</strong>
-                  <span>University group / tenant root</span>
-                </div>
+                {!standalone && (
+                  <div className="app-hierarchy-root" role="treeitem" aria-level={1}>
+                    <strong>{hierarchy.tenantName}</strong>
+                    <span>University group</span>
+                  </div>
+                )}
                 {hierarchy.institutions.length === 0 ? (
                   <EmptyState title="No colleges or schools registered" description="Register a college or school to build the institutional hierarchy." />
                 ) : (
@@ -306,9 +335,9 @@ export function InstitutionHierarchyPage() {
                         <div className="app-hierarchy-institution">
                           <div>
                             <strong>{institution.institutionName}</strong>
-                            <span>{institution.institutionType} · {institution.institutionCode} · {institution.status}</span>
+                            <span>{sentence(institution.institutionType)} · {institution.institutionCode} · {sentence(institution.status)}</span>
                           </div>
-                          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
+                          <div className="app-hierarchy-actions">
                             <Link to={`/university/institutions/${institution.institutionId}`}>View details</Link>
                             <Button size="sm" variant="secondary" onClick={() => beginEdit({ institution, departments })}>Edit profile</Button>
                           </div>
@@ -537,6 +566,7 @@ export function ClassTeacherAssignmentPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const institutionId = useActiveInstitutionId();
   const [sections, setSections] = useState<SectionItem[]>([]);
+  const [schoolClasses, setSchoolClasses] = useState<SchoolClassItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
   const [sectionId, setSectionId] = useState("");
   const [staffAssignmentId, setStaffAssignmentId] = useState("");
@@ -549,6 +579,9 @@ export function ClassTeacherAssignmentPage() {
     void institutionService.listSections(tenantId, institutionId)
       .then((rows) => { if (active) setSections(rows.filter((row) => row.status === "ACTIVE" && row.classId !== null)); })
       .catch(() => { if (active) setPickerError("Could not load school sections for the active institution."); });
+    void institutionService.listSchoolClasses(tenantId, institutionId)
+      .then((rows) => { if (active) setSchoolClasses(rows); })
+      .catch(() => { if (active) setSchoolClasses([]); });
     return () => { active = false; };
   }, [tenantId, institutionId]);
 
@@ -576,15 +609,11 @@ export function ClassTeacherAssignmentPage() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Assign Class Teacher" description="Choose a school section and assign a teacher as its class teacher." />
-      <div className="app-callout">
-        <span aria-hidden="true">ⓘ</span>
-        <div><strong>This assigns a section, not a class</strong><p>The backend currently builds CLASS_TEACHER_ASSIGN against sections, not classes — an open product decision (OD-24). This screen matches the stored unit.</p></div>
-      </div>
+      <PageHeader title="Class teachers" description="Each class section has one class teacher. Choose the section, then the teacher." />
       {!tenantId || !institutionId ? <NoTenantNotice /> : (
         <Panel title="Section Class Teacher" description="Sections and staff are limited to the active school.">
           <form onSubmit={submit} noValidate>
-            <SectionPicker value={sectionId} options={sections.map((s) => ({ id: s.sectionId, label: s.sectionName }))}
+            <SectionPicker value={sectionId} options={sections.map((s) => ({ id: s.sectionId, label: sectionDisplayLabel(s, schoolClasses) }))}
               onChange={setSectionId} />
             <PersonPicker label="New Class Teacher" value={staffAssignmentId}
               options={teachers.map((t) => ({ id: t.staffAssignmentId, name: t.fullName, designation: t.designation, department: t.departmentName ?? undefined }))}
@@ -667,7 +696,7 @@ export function StudentLoginSwitchPage() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Student login switch" description="Turn student sign-in on or off for a school class. Students who can sign in may only view their information. They cannot change it." />
+      <PageHeader title="Student login" description="Turn student sign-in on or off for a school class. Students who can sign in may only view their information. They cannot change it." />
       {!tenantId ? <NoTenantNotice /> : (
         <Panel title="Class student-login" description="Choose the school and class. EDU 360 loads the current setting automatically.">
           <form onSubmit={submit} noValidate>
@@ -688,7 +717,7 @@ export function StudentLoginSwitchPage() {
               Enable view-only student login for this class
             </label>
             <ResultBanner status={status} message={message} />
-            <Button type="submit" busy={status === "busy"} disabled={loading || rowVersion === null}>
+            <Button type="submit" busy={status === "busy"} disabled={loading || !classId || rowVersion === null}>
               {status === "busy" ? "Saving…" : "Save"}
             </Button>
           </form>
@@ -855,18 +884,30 @@ export function CalendarEventsPage() {
     );
   };
 
+  useEffect(() => {
+    if (!tenantId) return;
+    void loadSessions();
+    void loadMasterEvents();
+    // Run once per tenant; the Refresh buttons reload on demand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId]);
+  useEffect(() => {
+    if (tenantId && institutionId) void loadEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId, institutionId]);
+
   return (
     <div className="app-page">
       <PageHeader
-        title="Local calendar events"
-        description="Add and manage the academic sessions, university holidays and events that apply to your institution."
+        title="Calendar & events"
+        description="Add and manage the academic sessions, holidays and events that apply to your institution."
       />
       {!tenantId ? (
         <NoTenantNotice />
       ) : (
         <>
           {isSupportSession && (
-            <div style={{ marginBottom: "var(--space-4)" }}>
+            <div>
               <Notice tone="info" inline>
                 <strong>Support Inspection Mode:</strong> Viewing read-only academic calendar and sessions under ticket {session?.ticketNumber || ""}. Creating or editing sessions and events is disabled.
               </Notice>
@@ -874,16 +915,16 @@ export function CalendarEventsPage() {
           )}
           {/* Master Academic Sessions */}
           <Panel
-            title="Master Academic Sessions"
-            description="Academic sessions shared across the tenant."
+            title="Academic years"
+            description="Each school year, with its start and end dates."
           >
-            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
+            <div className="app-inline-actions app-form">
               <Button type="button" variant="secondary" onClick={() => void loadSessions()} busy={sessionsLoading}>
-                {sessionsLoading ? "Loading…" : "Load Sessions"}
+                Refresh years
               </Button>
               {!isSupportSession && (
                 <Button type="button" variant="primary" onClick={() => setShowAddSessionModal(true)}>
-                  + New Academic Session
+                  New academic year
                 </Button>
               )}
             </div>
@@ -892,51 +933,38 @@ export function CalendarEventsPage() {
               <EmptyState title="No academic sessions yet" description="Create the current academic year so classes and sections have a place." action={!isSupportSession ? <Button type="button" onClick={() => setShowAddSessionModal(true)}>Create academic session</Button> : undefined} />
             )}
             {sessions !== null && sessions.length > 0 && !isSupportSession && (
-              <div className="app-inline-actions" style={{ margin: "0 var(--space-5) var(--space-4)" }}>
+              <div className="app-inline-actions app-form">
                 <span>Academic year is ready.</span>
                 <Link to="/university/setup/structure?tab=classes"><Button type="button">Next: add classes and sections</Button></Link>
               </div>
             )}
             {sessions !== null && sessions.length > 0 && (
-              <div className="app-table-wrap">
-                <table className="app-table">
-                  <thead>
-                    <tr>
-                      <th>Session Label</th>
-                      <th>Academic Year</th>
-                      <th>Start Date</th>
-                      <th>End Date</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sessions.map((s) => (
-                      <tr key={s.academicSessionId}>
-                        <td><strong>{s.institutionId ? <Link to={`/university/setup/structure/${s.institutionId}/academic-sessions/${s.academicSessionId}`}><code>{s.sessionLabel}</code></Link> : <code>{s.sessionLabel}</code>}</strong></td>
-                        <td>{s.academicYear}</td>
-                        <td>{s.startDate}</td>
-                        <td>{s.endDate}</td>
-                        <td><Badge tone="success">{formatStatusLabel(s.status)}</Badge></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable headers={["Academic year", "Year", "Starts", "Ends", "Status"]}>
+                {sessions.map((s) => (
+                  <tr key={s.academicSessionId}>
+                    <td><strong>{s.institutionId ? <Link to={`/university/setup/structure/${s.institutionId}/academic-sessions/${s.academicSessionId}`}>{s.sessionLabel}</Link> : s.sessionLabel}</strong></td>
+                    <td>{s.academicYear}</td>
+                    <td>{formatDay(s.startDate)}</td>
+                    <td>{formatDay(s.endDate)}</td>
+                    <td><Badge tone="success">{formatStatusLabel(s.status)}</Badge></td>
+                  </tr>
+                ))}
+              </DataTable>
             )}
           </Panel>
 
           {/* Master Calendar Events */}
           <Panel
-            title="University Master Calendar Events"
-            description="Manage semester dates, university holidays and typed exam-day events. Changes to university events are communicated to affected institutions."
+            title="Calendar events"
+            description="Holidays, exam days and other dates that apply to everyone."
           >
-            <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1rem" }}>
+            <div className="app-inline-actions app-form">
               <Button type="button" variant="secondary" onClick={() => void loadMasterEvents()} busy={masterEventsLoading}>
-                {masterEventsLoading ? "Loading…" : "Load Master Calendar"}
+                Refresh events
               </Button>
               {!isSupportSession && (
                 <Button type="button" variant="primary" onClick={() => setShowAddMasterEventModal(true)}>
-                  + Add Master Event
+                  Add event for everyone
                 </Button>
               )}
             </div>
@@ -945,30 +973,17 @@ export function CalendarEventsPage() {
               <EmptyState title="No calendar events yet" description="Add holidays, exam days and other dates for the year." action={!isSupportSession ? <Button type="button" onClick={() => setShowAddMasterEventModal(true)}>Add master event</Button> : undefined} />
             )}
             {masterEvents !== null && masterEvents.length > 0 && (
-              <div className="app-table-wrap">
-                <table className="app-table">
-                  <thead>
-                    <tr>
-                      <th>Title</th>
-                      <th>Event Type</th>
-                      <th>Start Date</th>
-                      <th>End Date</th>
-                      <th>Source Level</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {masterEvents.map((e) => (
-                      <tr key={e.academicCalendarEventId}>
-                        <td><strong>{e.title}</strong></td>
-                        <td><Badge tone={e.eventType === "EXAM_DAY" ? "warning" : e.eventType === "SEMESTER_DATES" ? "info" : "neutral"}>{formatStatusLabel(e.eventType)}</Badge></td>
-                        <td>{e.startDate}</td>
-                        <td>{e.endDate}</td>
-                        <td>{formatStatusLabel(e.sourceLevel)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable headers={["Title", "Type", "Starts", "Ends", "Set by"]}>
+                {masterEvents.map((e) => (
+                  <tr key={e.academicCalendarEventId}>
+                    <td><strong>{e.title}</strong></td>
+                    <td><Badge tone={e.eventType === "EXAM_DAY" ? "warning" : e.eventType === "SEMESTER_DATES" ? "info" : "neutral"}>{formatStatusLabel(e.eventType)}</Badge></td>
+                    <td>{formatDay(e.startDate)}</td>
+                    <td>{formatDay(e.endDate)}</td>
+                    <td>{formatStatusLabel(e.sourceLevel)}</td>
+                  </tr>
+                ))}
+              </DataTable>
             )}
           </Panel>
 
@@ -998,34 +1013,17 @@ export function CalendarEventsPage() {
                 icon="calendar"
               />
             ) : (
-              <div className="app-table-wrap">
-                <table className="app-table">
-                  <thead>
-                    <tr>
-                      <th>Title</th>
-                      <th>Type</th>
-                      <th>Start</th>
-                      <th>End</th>
-                      <th>Source</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {events.map((event) => (
-                      <tr key={event.academicCalendarEventId}>
-                        <td>
-                          <strong>{event.title}</strong>
-                        </td>
-                        <td>
-                          <Badge tone={event.eventType === "EXAM_DAY" ? "warning" : event.eventType === "LOCAL_HOLIDAY" ? "info" : "neutral"}>{event.eventType}</Badge>
-                        </td>
-                        <td>{event.startDate}</td>
-                        <td>{event.endDate}</td>
-                        <td>{event.sourceLevel}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable headers={["Title", "Type", "Starts", "Ends", "Set by"]}>
+                {events.map((event) => (
+                  <tr key={event.academicCalendarEventId}>
+                    <td><strong>{event.title}</strong></td>
+                    <td><Badge tone={event.eventType === "EXAM_DAY" ? "warning" : event.eventType === "LOCAL_HOLIDAY" ? "info" : "neutral"}>{formatStatusLabel(event.eventType)}</Badge></td>
+                    <td>{formatDay(event.startDate)}</td>
+                    <td>{formatDay(event.endDate)}</td>
+                    <td>{formatStatusLabel(event.sourceLevel)}</td>
+                  </tr>
+                ))}
+              </DataTable>
             )}
           </Panel>
 
@@ -1209,7 +1207,12 @@ export function WeeklyOffRulesPage() {
   useEffect(() => {
     if (!tenantId) return;
     institutionService.listInstitutions(tenantId)
-      .then((res) => setInstitutions(res.items ?? []))
+      .then((res) => {
+        const items = res.items ?? [];
+        setInstitutions(items);
+        // Only one institution: pick it so the user does not have to.
+        if (items.length === 1) setInstitutionId((current) => current || items[0].institutionId);
+      })
       .catch((err) => setInstitutionOptionsError(getApiErrorMessage(err)));
   }, [tenantId]);
 
@@ -1274,10 +1277,15 @@ export function WeeklyOffRulesPage() {
     );
   };
 
+  useEffect(() => {
+    if (tenantId && institutionId) void loadRules();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId, institutionId]);
+
   return (
     <div className="app-page">
       <PageHeader
-        title="Weekly-off rules"
+        title="Weekly off"
         description="Set the weekly day off for your institution. You can also set a day off that applies only in alternate weeks."
       />
       {!tenantId ? (
@@ -1335,55 +1343,27 @@ export function WeeklyOffRulesPage() {
                 icon="clock"
               />
             ) : (
-              <div className="app-table-wrap">
-                <table className="app-table">
-                  <thead>
-                    <tr>
-                      <th>Day</th>
-                      <th>Occurrence</th>
-                      <th>Effective from</th>
-                      <th>Effective to</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rules.map((rule) => (
-                      <tr key={rule.weeklyOffRuleId}>
-                        <td>
-                          <strong>{dayLabel(rule.dayOfWeek)}</strong>
-                        </td>
-                        <td>
-                          <Badge tone="neutral">{formatStatusLabel(rule.occurrence)}</Badge>
-                        </td>
-                        <td>{rule.effectiveFrom}</td>
-                        <td>{rule.effectiveTo ?? "Open-ended"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable headers={["Day", "How often", "From", "Until"]}>
+                {rules.map((rule) => (
+                  <tr key={rule.weeklyOffRuleId}>
+                    <td><strong>{dayLabel(rule.dayOfWeek)}</strong></td>
+                    <td><Badge tone="neutral">{formatStatusLabel(rule.occurrence)}</Badge></td>
+                    <td>{formatDay(rule.effectiveFrom)}</td>
+                    <td>{rule.effectiveTo ? formatDay(rule.effectiveTo) : "Open-ended"}</td>
+                  </tr>
+                ))}
+              </DataTable>
             )}
           </Panel>
 
           <Panel title="Add a weekly-off rule">
             <form onSubmit={submit} noValidate>
-              <label className="app-form-field">
-                Day of week
-                <select value={dayOfWeek} onChange={(e) => setDayOfWeek(Number(e.target.value))}>
-                  {DAY_OPTIONS.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="app-form-field">
-                Occurrence
-                <select value={occurrence} onChange={(e) => setOccurrence(e.target.value)}>
-                  <option value="ALL">Every week</option>
-                  <option value="ODD">Odd weeks only</option>
-                  <option value="EVEN">Even weeks only</option>
-                </select>
-              </label>
+              <div className="app-form-grid">
+                <SelectField id="weekly-off-day" label="Day of week" value={String(dayOfWeek)} onChange={(e) => setDayOfWeek(Number(e.target.value))}
+                  options={DAY_OPTIONS.map((d) => ({ value: String(d.value), label: d.label }))} />
+                <SelectField id="weekly-off-occurrence" label="How often" value={occurrence} onChange={(e) => setOccurrence(e.target.value)}
+                  options={[{ value: "ALL", label: "Every week" }, { value: "ODD", label: "Odd weeks only" }, { value: "EVEN", label: "Even weeks only" }]} />
+              </div>
               <div className="app-form-grid">
                 <DateField
                   id="weekly-off-effective-from"
@@ -1605,8 +1585,15 @@ export function AcademicStructurePage() {
   const [structureTabChoice, setStructureTab] = useState(searchParams.get("tab") ?? "");
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [subjectCodeDraft, setSubjectCodeDraft] = useState("");
+  const [subjectCodeTouched, setSubjectCodeTouched] = useState(false);
   const [subjectNameDraft, setSubjectNameDraft] = useState("");
   const [subjectSaving, setSubjectSaving] = useState(false);
+  const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
+  const [offerSubjectId, setOfferSubjectId] = useState("");
+  const [offerClassId, setOfferClassId] = useState("");
+  const [offerSessionId, setOfferSessionId] = useState("");
+  const [offerSaving, setOfferSaving] = useState(false);
+  const [offerNotice, setOfferNotice] = useState("");
 
   useEffect(() => {
     if (!tenantId) return;
@@ -1639,13 +1626,18 @@ export function AcademicStructurePage() {
     setError(null);
     try {
       if (schoolContext) {
-        const [classes, sections, sessions, subjectList] = await Promise.all([
+        const [classes, sections, sessions, subjectList, offeringList] = await Promise.all([
           institutionService.listSchoolClasses(tenantId, id),
           institutionService.listSections(tenantId, id),
           institutionService.listAcademicSessions(tenantId, id),
           institutionService.listSubjects(tenantId, id).catch(() => [] as SubjectItem[]),
+          institutionService.listCourseOfferings(tenantId, id).catch(() => [] as CourseOfferingItem[]),
         ]);
         setSubjects(subjectList);
+        setOfferings(offeringList);
+        setOfferSessionId((current) => sessions.some((item) => item.academicSessionId === current)
+          ? current
+          : (sessions.find((item) => item.status === "ACTIVE")?.academicSessionId ?? sessions[0]?.academicSessionId ?? ""));
         setSchoolClasses(classes);
         setSchoolSections(sections);
         setSchoolSessions(sessions);
@@ -1730,12 +1722,36 @@ export function AcademicStructurePage() {
     try {
       await institutionService.createSubject(tenantId, institutionId, { subjectCode: code, subjectName: name, credits: 0, isElective: false });
       setSubjectCodeDraft("");
+      setSubjectCodeTouched(false);
       setSubjectNameDraft("");
       await loadStructureFor(institutionId);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setSubjectSaving(false);
+    }
+  };
+
+  const createOffering = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!isValidUuid(institutionId) || !offerSubjectId || !offerClassId || !offerSessionId) {
+      setError("Choose a subject, a class and an academic session.");
+      return;
+    }
+    setOfferSaving(true);
+    setError(null);
+    setOfferNotice("");
+    try {
+      await institutionService.createCourseOffering(tenantId, institutionId, {
+        subjectId: offerSubjectId, classId: offerClassId, academicSessionId: offerSessionId,
+      });
+      setOfferSubjectId("");
+      setOfferNotice("The subject is now taught in that class. You can use it for exams and the timetable.");
+      await loadStructureFor(institutionId);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setOfferSaving(false);
     }
   };
 
@@ -2023,21 +2039,11 @@ export function AcademicStructurePage() {
   return (
     <div className="app-page">
       <PageHeader
-        title="Academic structure"
+        title={isSchool ? "Classes & structure" : "Academic structure"}
         description={isSchool ? "Set up your school’s classes, sections and academic sessions." : "Set up your college’s academic departments and degree programmes."}
       />
-      {selectedInst && institutionId && (
-        <AcademicSchedulePanel
-          tenantId={tenantId}
-          institution={selectedInst}
-          schoolClasses={schoolClasses}
-          programs={programs}
-          readOnly={isSupportSession}
-        />
-      )}
-
       {isSupportSession && (
-        <div style={{ marginBottom: "var(--space-4)" }}>
+        <div className="app-structure-support-note">
           <Notice tone="info" inline>
             <strong>Support Inspection Mode:</strong> Viewing read-only academic structure under ticket {session?.ticketNumber || ""}. Form creation and edits are disabled.
           </Notice>
@@ -2092,7 +2098,7 @@ export function AcademicStructurePage() {
               )}
             </div>
             {error && (
-              <div style={{ marginTop: "var(--space-4)" }}>
+              <div className="app-structure-context__error">
                 <Toast variant="error" description={error} />
               </div>
             )}
@@ -2104,8 +2110,8 @@ export function AcademicStructurePage() {
         <Tabs
           ariaLabel="Academic structure sections"
           items={isSchool
-            ? [{ id: "classes", label: "Classes" }, { id: "sections", label: "Sections" }, { id: "subjects", label: "Subjects" }]
-            : [{ id: "departments", label: "Departments" }, { id: "programmes", label: "Programmes" }, { id: "curriculum", label: "Curriculum" }, { id: "semesters", label: "Years & semesters" }]}
+            ? [{ id: "classes", label: "Classes", count: schoolClasses.length }, { id: "sections", label: "Sections", count: schoolSections.length }, { id: "subjects", label: "Subjects", count: subjects.length }]
+            : [{ id: "departments", label: "Departments", count: departments.length }, { id: "programmes", label: "Programmes", count: programs.length }, { id: "curriculum", label: "Curriculum" }, { id: "semesters", label: "Years & semesters" }]}
           activeId={structureTab}
           onChange={setStructureTab}
         />
@@ -2299,10 +2305,13 @@ export function AcademicStructurePage() {
               <form onSubmit={createSubject} className="app-form">
                 <div className="app-form-grid">
                   <TextField id="school-subject-name" label="Subject name" required maxLength={200} value={subjectNameDraft}
-                    onChange={(event) => setSubjectNameDraft(event.target.value)} placeholder="For example, Mathematics" />
+                    onChange={(event) => {
+                      setSubjectNameDraft(event.target.value);
+                      if (!subjectCodeTouched) setSubjectCodeDraft(suggestSubjectCode(event.target.value, subjects.map((item) => item.subjectCode)));
+                    }} placeholder="For example, Mathematics" />
                   <TextField id="school-subject-code" label="Short code" required maxLength={20} value={subjectCodeDraft}
-                    onChange={(event) => setSubjectCodeDraft(event.target.value.toUpperCase())} placeholder="For example, MATH"
-                    hint="Letters and numbers only. Used on timetables and reports." />
+                    onChange={(event) => { setSubjectCodeTouched(true); setSubjectCodeDraft(event.target.value.toUpperCase()); }} placeholder="For example, MATH"
+                    hint="Filled in from the name. Change it only if you want a different one." />
                 </div>
                 <div className="app-inline-actions">
                   <Button type="submit" busy={subjectSaving}>Create subject</Button>
@@ -2328,11 +2337,70 @@ export function AcademicStructurePage() {
               </div>
             ) : null}
           </Panel>
+          {structureTab === "subjects" && (
+          <Panel
+            title="Teach a subject in a class"
+            description="Choose which classes learn each subject. Exams, the timetable and teacher allocation use this list."
+            className="app-structure-data-panel"
+          >
+            {offerNotice && <Notice tone="success">{offerNotice}</Notice>}
+            {!isSupportSession && (
+              <form onSubmit={createOffering} className="app-form">
+                <div className="app-form-grid">
+                  <SelectField id="offer-subject" label="Subject" required value={offerSubjectId} onChange={(event) => setOfferSubjectId(event.target.value)}
+                    hint={subjects.length === 0 ? "Create a subject first." : undefined}>
+                    <option value="">Choose a subject</option>
+                    {subjects.map((subject) => <option key={subject.subjectId} value={subject.subjectId}>{subject.subjectName}</option>)}
+                  </SelectField>
+                  <SelectField id="offer-class" label="Class" required value={offerClassId} onChange={(event) => setOfferClassId(event.target.value)}
+                    hint={schoolClasses.length === 0 ? "Create a class first." : undefined}>
+                    <option value="">Choose a class</option>
+                    {schoolClasses.map((item) => <option key={item.classId} value={item.classId}>{item.className}</option>)}
+                  </SelectField>
+                  <SelectField id="offer-session" label="Academic session" required value={offerSessionId} onChange={(event) => setOfferSessionId(event.target.value)}>
+                    <option value="">Choose a session</option>
+                    {schoolSessions.map((item) => <option key={item.academicSessionId} value={item.academicSessionId}>{item.sessionLabel}</option>)}
+                  </SelectField>
+                </div>
+                <div className="app-inline-actions">
+                  <Button type="submit" busy={offerSaving} disabled={!offerSubjectId || !offerClassId || !offerSessionId}>Add to class</Button>
+                </div>
+              </form>
+            )}
+            {offerings.length === 0 ? (
+              <EmptyState title="No subject is taught in a class yet" description="Add one above, for example Mathematics in Class 1." />
+            ) : (
+              <div className="app-table-wrap">
+                <table className="app-table">
+                  <thead><tr><th>Subject</th><th>Class</th><th>Session</th></tr></thead>
+                  <tbody>
+                    {offerings.map((offering) => (
+                      <tr key={offering.courseOfferingId}>
+                        <td><strong>{subjects.find((item) => item.subjectId === offering.subjectId)?.subjectName ?? "Subject"}</strong></td>
+                        <td>{schoolClasses.find((item) => item.classId === offering.classId)?.className ?? "Class"}</td>
+                        <td>{schoolSessions.find((item) => item.academicSessionId === offering.academicSessionId)?.sessionLabel ?? "Session"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Panel>
+          )}
           <div className="app-inline-actions">
             <Button type="button" variant="secondary" onClick={() => setStructureTab("sections")}>Back: sections</Button>
             <Link to="/dashboard"><Button type="button">Done: back to the setup guide</Button></Link>
           </div>
           </div>
+      {selectedInst && institutionId && (
+        <AcademicSchedulePanel
+          tenantId={tenantId}
+          institution={selectedInst}
+          schoolClasses={schoolClasses}
+          programs={programs}
+          readOnly={isSupportSession}
+        />
+      )}
 
           <Panel title="Related school setup" description="Continue with teacher assignments and academic calendar configuration." className="app-structure-shortcuts">
             <div className="app-structure-shortcuts__links">
@@ -2397,30 +2465,27 @@ export function AcademicStructurePage() {
           </Panel>
 
           {hodDepartment && (
-            <div role="presentation" style={{ position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center", padding: "1rem", background: "rgba(15, 23, 42, 0.55)" }}>
-              <div role="dialog" aria-modal="true" aria-label={`Assign HOD to ${hodDepartment.departmentName}`} style={{ width: "min(36rem, 100%)", maxHeight: "90vh", overflow: "auto" }}>
-                <Panel title={`Assign HOD — ${hodDepartment.departmentName}`} description="Choose an active faculty assignment in this department. The server validates institution and department scope.">
-                  <form onSubmit={submitHodAssignment}>
-                    <PersonPicker
-                      label="Faculty member"
-                      value={hodStaffAssignmentId}
-                      options={hodTeachers.map((teacher) => ({
-                        id: teacher.staffAssignmentId,
-                        name: teacher.fullName,
-                        designation: teacher.designation,
-                        department: teacher.departmentName ?? undefined,
-                      }))}
-                      onChange={setHodStaffAssignmentId}
-                    />
-                    {hodError && <Notice tone="danger">{hodError}</Notice>}
-                    <div className="app-inline-actions">
-                      <Button type="button" variant="secondary" disabled={hodBusy} onClick={() => setHodDepartment(null)}>Cancel</Button>
-                      <Button type="submit" busy={hodBusy} disabled={!hodStaffAssignmentId}>Save HOD assignment</Button>
-                    </div>
-                  </form>
-                </Panel>
-              </div>
-            </div>
+            <Modal isOpen onClose={() => setHodDepartment(null)} size="md" title={`Assign HOD — ${hodDepartment.departmentName}`}
+              description="Choose an active faculty assignment in this department. The server validates institution and department scope.">
+              <form onSubmit={submitHodAssignment} className="app-form">
+                <PersonPicker
+                  label="Faculty member"
+                  value={hodStaffAssignmentId}
+                  options={hodTeachers.map((teacher) => ({
+                    id: teacher.staffAssignmentId,
+                    name: teacher.fullName,
+                    designation: teacher.designation,
+                    department: teacher.departmentName ?? undefined,
+                  }))}
+                  onChange={setHodStaffAssignmentId}
+                />
+                {hodError && <Notice tone="danger">{hodError}</Notice>}
+                <footer className="app-modal__footer">
+                  <Button type="button" variant="secondary" disabled={hodBusy} onClick={() => setHodDepartment(null)}>Cancel</Button>
+                  <Button type="submit" busy={hodBusy} disabled={!hodStaffAssignmentId}>Save HOD assignment</Button>
+                </footer>
+              </form>
+            </Modal>
           )}
 
           </div>
@@ -2523,7 +2588,7 @@ export function AcademicStructurePage() {
                       </div>
                       <details>
                         <summary>View snapshot</summary>
-                        <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(version.curriculumJson, null, 2)}</pre>
+                        <pre className="app-structure-json">{JSON.stringify(version.curriculumJson, null, 2)}</pre>
                       </details>
                     </div>
                   ))}
@@ -2875,7 +2940,7 @@ export function TermLockPage() {
   return (
     <div className="app-page">
       <PageHeader
-        title="Term lock management"
+        title="Term lock"
         description="Lock an academic term to protect its marks and attendance records from changes. To unlock a term for a short time, you must give a reason. It locks again automatically."
       />
 

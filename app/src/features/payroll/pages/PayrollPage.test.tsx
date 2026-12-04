@@ -144,4 +144,19 @@ describe("PayrollPage",()=>{
     expect(await screen.findByRole("button",{name:"Submit for approval"})).toBeInTheDocument();
     expect(payrollService.createDraft).toHaveBeenCalledWith("tenant-1","inst-1",expect.any(String));
   });
+
+  it("adds a salary component from its name alone: no code is asked for, and one is made from the name",async()=>{
+    vi.mocked(payrollService.saveSalaryComponent).mockResolvedValue({} as never);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("button",{name:"Add component"}));
+    expect(screen.queryByLabelText(/Component code/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Component name/i),{target:{value:"House rent allowance"}});
+    fireEvent.change(screen.getByLabelText(/Amount/i),{target:{value:"5000"}});
+    fireEvent.click(screen.getByRole("button",{name:"Save component"}));
+    await vi.waitFor(()=>expect(payrollService.saveSalaryComponent).toHaveBeenCalled());
+    const sent=vi.mocked(payrollService.saveSalaryComponent).mock.calls[0][2] as {componentCode:string;componentName?:string;amount:number|null};
+    expect(sent.componentCode).toBe("HOUSE_RENT_ALLOWANCE");
+    expect(sent.componentName).toBe("House rent allowance");
+    expect(sent.amount).toBe(5000);
+  });
 });

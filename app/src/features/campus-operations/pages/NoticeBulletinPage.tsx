@@ -9,8 +9,10 @@ import {
   CheckboxField,
   Notice,
   Spinner,
-  Panel,
   Badge,
+  Modal,
+  SearchBox,
+  Tabs,
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { campusOperationsApi, type Notice as NoticeType } from "../api/campusOperationsApi";
@@ -54,6 +56,12 @@ export default function NoticeBulletinPage() {
   const [requiresAcknowledgment, setRequiresAcknowledgment] = useState(false);
   const [busy, setBusy] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [approving, setApproving] = useState<NoticeType | null>(null);
+  const [approveReason, setApproveReason] = useState("");
 
   useEffect(() => {
     if (!tenant) return;
@@ -117,7 +125,7 @@ export default function NoticeBulletinPage() {
     audienceKind, audienceId: ["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) ? audienceId : null,
     expiresAt: expiresAt || null, approvalRequired, urgent, requiresAcknowledgment,
   });
-  const resetForm = () => { setTitle(""); setBody(""); setTargetRoleCodes([]); setAudienceKind("INSTITUTION"); setAudienceId(""); setExpiresAt(""); setApprovalRequired(false); setUrgent(false); setRequiresAcknowledgment(false); };
+  const resetForm = () => { setComposeOpen(false); setTitle(""); setBody(""); setTargetRoleCodes([]); setAudienceKind("INSTITUTION"); setAudienceId(""); setExpiresAt(""); setApprovalRequired(false); setUrgent(false); setRequiresAcknowledgment(false); };
   const saveDraft = async () => {
     if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) { setError("Add a title and message before saving the draft."); return; }
     if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before saving."); return; }
@@ -134,9 +142,9 @@ export default function NoticeBulletinPage() {
     catch { setError("The notice could not be published. It may remain a draft; check its audience and permissions, then contact your Admin."); await load(); }
     finally { setBusy(false); }
   };
-  const approve = async (notice: NoticeType) => {
+  const approve = async (notice: NoticeType, reasonText: string) => {
     if (!tenant || !effectiveInstitution) return;
-    const reason = window.prompt("Reason for approving this notice"); if (!reason?.trim()) return;
+    const reason = reasonText; if (!reason?.trim()) return;
     setBusy(true); setError(""); setSuccessMsg("");
     try { await campusOperationsApi.approveNotice(tenant, effectiveInstitution, notice.notice_id, reason.trim()); setSuccessMsg("The notice was approved and published to its selected audience. Review the read-receipt count as recipients acknowledge it; contact your Admin if it is not visible."); await load(); }
     catch { setError("The notice could not be approved. Its preparer cannot approve it; ask another authorised approver or contact your Admin."); }
@@ -150,223 +158,142 @@ export default function NoticeBulletinPage() {
     finally { setBusy(false); }
   };
 
+  const count = (status: string) => items.filter((notice) => notice.status === status).length;
+  const visible = items
+    .filter((notice) => filter === "all" || notice.status === ({ published: "PUBLISHED", draft: "DRAFT", pending: "PENDING_APPROVAL" } as Record<string, string>)[filter])
+    .filter((notice) => !query.trim() || `${notice.title} ${notice.body}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const waitingForMe = canPublish ? items.filter((notice) => notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId) : [];
+  const statusTone = (status: string) => status === "PUBLISHED" ? "success" : status === "PENDING_APPROVAL" ? "warning" : "neutral";
+  const statusText = (status: string) => status === "PENDING_APPROVAL" ? "Waiting for approval" : status === "DRAFT" ? "Draft" : status === "PUBLISHED" ? "Published" : status.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  const toggle = (id: string) => setExpanded((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+
   return (
     <main className="app-page">
       <PageHeader
-        title="Notice Board & Circulars"
-        description={isCollege ? "Publish notices for the whole institution, a Program or Semester, a Department, staff only or parents only. Some notices require independent approval or read acknowledgment." : "Publish notices for the whole institution, a Class or Section, a Department, staff only or parents only. Some notices require independent approval or read acknowledgment."}
+        title="Notices"
+        description={isCollege ? "Notices and circulars for the whole institution, a Program or Semester, a Department, staff or parents. Some need a second person's approval or a read acknowledgment." : "Notices and circulars for the whole school, a Class or Section, a department, staff or parents. Some need a second person's approval or a read acknowledgment."}
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void load()}
-            disabled={loading || !effectiveInstitution}
-          >
-            Refresh notices
-          </Button>
+          <>
+            {institutions.length > 1 && (
+              <SelectField id="notice-inst-select" label="Institution" value={effectiveInstitution}
+                onChange={(e) => setSelectedInstitution(e.target.value)}
+                options={institutions.map((i) => ({ value: i.institutionId, label: i.institutionName }))} />
+            )}
+            <Button variant="tertiary" size="sm" onClick={() => void load()} disabled={loading || !effectiveInstitution}>Refresh notices</Button>
+            {canPublish && <Button onClick={() => setComposeOpen(true)} disabled={!effectiveInstitution}>New notice</Button>}
+          </>
         }
       />
-
-      {institutions.length > 1 && (
-        <Panel
-          title="Institution Context"
-          description="Select an institution to filter circulars and notices."
-        >
-          <div style={{ maxWidth: "420px" }}>
-            <SelectField
-              id="notice-inst-select"
-              label="Selected Institution"
-              value={effectiveInstitution}
-              onChange={(e) => setSelectedInstitution(e.target.value)}
-              options={institutions.map((i) => ({
-                value: i.institutionId,
-                label: i.institutionName,
-              }))}
-            />
-          </div>
-        </Panel>
-      )}
 
       {!canView && <Notice tone="warning">You do not have permission to view notices for this institution. Ask your Admin to grant notice or self-service access.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {successMsg && <Notice tone="success">{successMsg}</Notice>}
-
-      {canPublish && (
-        <Panel
-          title="Create a notice or circular"
-          description="Save a draft, publish it, or submit it for independent approval."
-        >
-          <form
-            className="app-form"
-            style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              void publish();
-            }}
-          >
-            <TextField
-              id="notice-title"
-              label="Title *"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={160}
-              required
-              placeholder="e.g. End-of-term examinations schedule announcement"
-            />
-            <TextAreaField
-              id="notice-body"
-              label="Message *"
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              maxLength={4000}
-              rows={4}
-              required
-              placeholder="Enter full notice text..."
-            />
-            <div className="app-form-grid">
-              <SelectField id="notice-audience-kind" label="Audience" value={audienceKind}
-                onChange={(event) => setAudienceKind(event.target.value)}
-                options={noticeAudienceOptions} />
-              {["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) &&
-                <SelectField id="notice-audience-record" label="Choose audience" value={audienceId}
-                  onChange={(event) => setAudienceId(event.target.value)}
-                  options={audienceOptions.map((option) => ({ value: option.value, label: option.label }))} />}
-              {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter"
-                tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}
-            </div>
-            <div className="app-form-grid">
-              <TextField id="notice-expires-at" label="Expiry (optional)" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
-              <CheckboxField id="notice-approval-required" label="Require independent approval before publication" checked={approvalRequired} onChange={(event) => setApprovalRequired(event.target.checked)} />
-            </div>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "var(--space-4)",
-                margin: "var(--space-2) 0",
-              }}
-            >
-              {canPublishUrgent && (
-                <CheckboxField
-                  id="notice-urgent"
-                  label="Urgent alert"
-                  checked={urgent}
-                  onChange={(event) => setUrgent(event.target.checked)}
-                />
-              )}
-              <CheckboxField
-                id="notice-ack"
-                label="Require read acknowledgment"
-                checked={requiresAcknowledgment}
-                onChange={(event) => setRequiresAcknowledgment(event.target.checked)}
-              />
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button type="button" variant="secondary" disabled={busy || !title.trim() || !body.trim()} busy={busy} onClick={() => void saveDraft()}>Save draft</Button>
-                <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{approvalRequired ? "Submit for approval" : "Publish notice"}</Button>
-              </div>
-            </div>
-          </form>
-        </Panel>
+      {waitingForMe.length > 0 && (
+        <Notice tone="warning">
+          {waitingForMe.length === 1 ? "1 notice is" : `${waitingForMe.length} notices are`} waiting for your approval.
+          {" "}<Button size="sm" variant="secondary" onClick={() => setFilter("pending")}>Show them</Button>
+        </Notice>
       )}
 
-      {canView && <Panel
-        title="Notices and circulars"
-        description="Published notices, saved drafts and pending approvals for this institution."
-      >
-        {loading ? (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              padding: "var(--space-6)",
-            }}
-          >
-            <Spinner />
+      {canView && (
+        <>
+          <Tabs ariaLabel="Filter notices" activeId={filter} onChange={setFilter} items={[
+            { id: "all", label: "All", count: items.length },
+            { id: "published", label: "Published", count: count("PUBLISHED") },
+            ...(canPublish ? [{ id: "draft", label: "Drafts", count: count("DRAFT") }, { id: "pending", label: "Waiting for approval", count: count("PENDING_APPROVAL") }] : []),
+          ]} />
+          <div className="notice-toolbar">
+            <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search by title or message" />
           </div>
-        ) : items.length === 0 ? (
-          <EmptyState
-            title="No notices for this audience"
-            description="Published notices, saved drafts and pending approvals will appear here when available."
-            icon="file-text"
-          />
-        ) : (
-          <div className="app-stack">
-            {items.map((notice) => (
-              <article
-                className="app-card app-card--notice"
-                key={notice.notice_id}
-                style={{ padding: "var(--space-4)", marginBottom: "var(--space-3)" }}
-              >
-                <div
-                  className="app-card__header"
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "var(--space-2)",
-                  }}
-                >
-                  <h3 className="app-card__title" style={{ margin: 0 }}>
-                    {notice.title}
-                  </h3>
-                  <div
-                    className="app-card__badges"
-                    style={{ display: "flex", gap: "var(--space-2)" }}
-                  >
-                    {notice.is_urgent && <Badge tone="danger">Urgent</Badge>}
-                    <Badge tone="neutral">{notice.status.replaceAll("_", " ")}</Badge>
-                    {notice.published_at && <Badge tone="neutral">{new Date(notice.published_at).toLocaleDateString()}</Badge>}
-                  </div>
-                </div>
-                <p
-                  className="app-card__body"
-                  style={{
-                    margin: "0 0 var(--space-3) 0",
-                    color: "var(--color-text)",
-                    whiteSpace: "pre-wrap",
-                  }}
-                >
-                  {notice.body}
-                </p>
-                <p className="text-xs text-[var(--color-text-muted)]">Read receipts: {notice.read_receipt_count}</p>
-                {notice.status === "DRAFT" && notice.created_by === currentUserId && canPublish && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>Publish draft</Button>}
-                {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && <Button size="sm" onClick={() => void approve(notice)} busy={busy}>Approve and publish</Button>}
-                {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
-                  <div style={{ marginTop: "var(--space-2)" }}>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={async () => {
-                        try {
-                          await campusOperationsApi.acknowledge(
-                            tenant,
-                            effectiveInstitution,
-                            notice.notice_id
-                          );
-                          await load();
-                        } catch {
-                          setError(
-                            "The read acknowledgment could not be saved. Check your connection and notice access, then contact your Admin if it continues."
-                          );
-                        }
-                      }}
-                    >
-                      Acknowledge notice
-                    </Button>
-                  </div>
-                )}
-                {notice.requires_acknowledgment && notice.status === "PUBLISHED" && notice.acknowledged && (
-                  <Notice tone="success" style={{ marginTop: "var(--space-2)" }}>
-                    Read acknowledgment recorded.
-                  </Notice>
-                )}
-              </article>
-            ))}
+
+          {loading ? (
+            <div className="notice-loading"><Spinner label="Loading notices" /></div>
+          ) : visible.length === 0 ? (
+            <EmptyState
+              title={items.length === 0 ? "No notices yet" : "No notices match"}
+              description={items.length === 0 ? (canPublish ? "Create the first notice with New notice." : "Published notices will appear here.") : "Clear the search or choose another tab."}
+              icon="file-text"
+              action={items.length === 0 && canPublish ? <Button onClick={() => setComposeOpen(true)}>New notice</Button> : undefined}
+            />
+          ) : (
+            <ul className="notice-list" aria-label="Notices and circulars">
+              {visible.map((notice) => {
+                const long = notice.body.length > 280 || notice.body.split("\n").length > 4;
+                const open = expanded.has(notice.notice_id);
+                return (
+                  <li key={notice.notice_id} className={"notice-card" + (notice.is_urgent ? " notice-card--urgent" : "")}>
+                    <header className="notice-card__header">
+                      <h3 className="notice-card__title">{notice.title}</h3>
+                      <span className="notice-card__badges">
+                        {notice.is_urgent && <Badge tone="danger">Urgent</Badge>}
+                        <Badge tone={statusTone(notice.status)}>{statusText(notice.status)}</Badge>
+                      </span>
+                    </header>
+                    {notice.published_at && <p className="notice-card__meta">Published {new Date(notice.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>}
+                    <p className={"notice-card__body" + (long && !open ? " notice-card__body--clamped" : "")}>{notice.body}</p>
+                    {long && <Button size="sm" variant="tertiary" onClick={() => toggle(notice.notice_id)} aria-expanded={open}>{open ? "Show less" : "Show more"}</Button>}
+                    <footer className="notice-card__footer">
+                      {notice.status === "PUBLISHED" && <span className="notice-card__meta">Read by {notice.read_receipt_count}</span>}
+                      <span className="notice-card__actions">
+                        {notice.status === "DRAFT" && notice.created_by === currentUserId && canPublish && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>Publish draft</Button>}
+                        {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && <Button size="sm" onClick={() => { setApproveReason(""); setApproving(notice); }} busy={busy}>Approve and publish</Button>}
+                        {notice.status === "PENDING_APPROVAL" && notice.created_by === currentUserId && <span className="notice-card__meta">A different person must approve it.</span>}
+                        {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
+                          <Button size="sm" variant="secondary" onClick={async () => {
+                            try { await campusOperationsApi.acknowledge(tenant, effectiveInstitution, notice.notice_id); await load(); }
+                            catch { setError("The read acknowledgment could not be saved. Check your connection and notice access, then contact your Admin if it continues."); }
+                          }}>Acknowledge notice</Button>
+                        )}
+                        {notice.requires_acknowledgment && notice.status === "PUBLISHED" && notice.acknowledged && <Badge tone="success">Read acknowledgment recorded</Badge>}
+                      </span>
+                    </footer>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+
+      <Modal isOpen={composeOpen} onClose={() => setComposeOpen(false)} size="lg" title="New notice or circular"
+        description="Save a draft, publish it, or send it for a second person's approval.">
+        <form className="app-form" onSubmit={(e) => { e.preventDefault(); void publish(); }}>
+          <TextField id="notice-title" label="Title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required
+            placeholder="e.g. End-of-term examinations schedule announcement" />
+          <TextAreaField id="notice-body" label="Message" value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} rows={5} required
+            placeholder="Write the full notice here" />
+          <div className="app-form-grid">
+            <SelectField id="notice-audience-kind" label="Audience" value={audienceKind} onChange={(event) => setAudienceKind(event.target.value)} options={noticeAudienceOptions} />
+            {["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) &&
+              <SelectField id="notice-audience-record" label="Choose audience" value={audienceId}
+                onChange={(event) => setAudienceId(event.target.value)}
+                options={audienceOptions.map((option) => ({ value: option.value, label: option.label }))} />}
+            <TextField id="notice-expires-at" label="Expiry (optional)" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
           </div>
-        )}
-      </Panel>}
+          {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter" tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}
+          <div className="notice-options">
+            <CheckboxField id="notice-approval-required" label="Needs a second person's approval before it is published" checked={approvalRequired} onChange={(event) => setApprovalRequired(event.target.checked)} />
+            <CheckboxField id="notice-ack" label="Ask readers to confirm they have read it" checked={requiresAcknowledgment} onChange={(event) => setRequiresAcknowledgment(event.target.checked)} />
+            {canPublishUrgent && <CheckboxField id="notice-urgent" label="Urgent alert" checked={urgent} onChange={(event) => setUrgent(event.target.checked)} />}
+          </div>
+          <footer className="app-modal__footer">
+            <Button type="button" variant="tertiary" onClick={() => setComposeOpen(false)} disabled={busy}>Cancel</Button>
+            <Button type="button" variant="secondary" disabled={busy || !title.trim() || !body.trim()} busy={busy} onClick={() => void saveDraft()}>Save draft</Button>
+            <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{approvalRequired ? "Submit for approval" : "Publish notice"}</Button>
+          </footer>
+        </form>
+      </Modal>
+
+      <Modal isOpen={Boolean(approving)} onClose={() => setApproving(null)} size="md" title="Approve this notice"
+        description={approving ? `"${approving.title}" will be published to its audience straight away.` : undefined}>
+        <form className="app-form" onSubmit={(e) => { e.preventDefault(); if (approving && approveReason.trim()) { const target = approving; setApproving(null); void approve(target, approveReason); } }}>
+          <TextAreaField id="notice-approve-reason" label="Reason for approving" rows={3} required value={approveReason} onChange={(event) => setApproveReason(event.target.value)} />
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setApproving(null)}>Cancel</Button>
+            <Button type="submit" disabled={!approveReason.trim()}>Approve and publish</Button>
+          </footer>
+        </form>
+      </Modal>
     </main>
   );
 }

@@ -17,6 +17,7 @@ export type CertificateTemplate = {
   certificateTemplateId: string; institutionId: string; type: string;
   name: string; templateHtml: string; status: string; rowVersion: number;
 };
+export type RequestableStudent = { studentId: string; studentName: string; institutionId: string; institutionName: string };
 export type CertificateRequest = {
   certificateRequestId: string; institutionId: string; studentId: string;
   templateId: string; reason: string; status: string; duesJson: string; createdAt: string | null; rejectionReason: string | null;
@@ -67,6 +68,8 @@ export const documentsApi = {
     api.get<{ valid: boolean; verificationStatus: string; cardholderName: string; institutionName: string; cardNumber: string; issueDate: string; expiryDate: string | null }>(`/public/id-cards/verify/${encodeURIComponent(token)}`).then(r => r.data),
   idCardsPdf: (tenantId: string, institutionId: string, issuanceIds: string[]) =>
     api.post<Blob>(`${root(tenantId)}/id-cards/print/pdf`, { institutionId, issuanceIds }, { responseType: "blob" }).then(r => r.data),
+  requestableStudents: (tenantId: string) =>
+    api.get<RequestableStudent[]>(`${root(tenantId)}/certificates/my-students`).then(r => r.data),
   certificateTemplates: (tenantId: string, institutionId: string) =>
     api.get<CertificateTemplate[]>(`${root(tenantId)}/certificates/templates`, { params: { institutionId } }).then(r => r.data),
   createCertificateTemplate: (tenantId: string, institutionId: string, body: object) =>

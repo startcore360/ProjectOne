@@ -265,7 +265,8 @@ export function GuardianManagementPanel({
         isOpen={showLinkModal}
         onClose={() => setShowLinkModal(false)}
         kicker="GUARDIAN LINK"
-        title="Link Parent or Guardian"
+        title="Link a parent or guardian"
+        description="Connect a parent or guardian to this student. One guardian must be the main guardian."
         size="md"
       >
         <form onSubmit={handleLinkSubmit}>
@@ -348,7 +349,8 @@ export function GuardianManagementPanel({
         isOpen={!!changeModalItem}
         onClose={() => setChangeModalItem(null)}
         kicker="GUARDIAN CHANGE REQUEST"
-        title="Request Change or Block"
+        title="Request a change or block"
+        description="Ask for this guardian link to be changed or blocked. A second person reviews the request."
         size="md"
       >
         <form onSubmit={handleRequestChangeSubmit}>
@@ -384,7 +386,8 @@ export function GuardianManagementPanel({
         isOpen={!!decideModalItem}
         onClose={() => setDecideModalItem(null)}
         kicker="GUARDIAN CHANGE REVIEW"
-        title="Review Guardian Change"
+        title="Review a guardian change"
+        description="Approve or reject the requested change to this guardian link."
         size="md"
       >
         <form onSubmit={handleDecideSubmit}>

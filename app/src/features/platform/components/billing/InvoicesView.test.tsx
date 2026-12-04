@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -56,7 +57,7 @@ describe("InvoicesView", () => {
       new Error("Overlapping billing cycle for tenant")
     );
 
-    render(<InvoicesView />);
+    render(<MemoryRouter><InvoicesView /></MemoryRouter>);
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Create Invoice" })).toBeInTheDocument();

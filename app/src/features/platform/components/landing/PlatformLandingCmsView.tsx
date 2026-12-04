@@ -1518,6 +1518,7 @@ export function PlatformLandingCmsPage() {
         onClose={() => setSelectedEnquiry(null)}
         kicker="ENQUIRY DETAILS"
         title={selectedEnquiry ? selectedEnquiry.institutionName : "Enquiry"}
+        description="A request from the landing page. Read the details, then update its status."
         size="xl"
         footer={
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", flexWrap: "wrap", gap: "var(--space-2)" }}>

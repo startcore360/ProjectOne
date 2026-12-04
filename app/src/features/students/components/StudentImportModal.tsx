@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, DataTable, Modal, Notice, SelectField, TextAreaField } from "../../../design-system/components";
+import { Badge, Button, DataTable, Modal, Notice, SelectField, TextAreaField } from "../../../design-system/components";
+import { FileDrop } from "../../../components/common/FileDrop";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import {
@@ -27,7 +28,6 @@ function friendlyFailure(action: "check" | "import", cause: unknown): string {
 
 export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete }: StudentImportModalProps) {
   const [csvContent, setCsvContent] = useState("");
-  const [fileName, setFileName] = useState("");
   const [institutionId, setInstitutionId] = useState("");
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [institutionsError, setInstitutionsError] = useState("");
@@ -87,11 +87,9 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
     }
   };
 
-  const onFile = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const onFile = (file: File | null) => {
     if (!file) return;
     reset();
-    setFileName(file.name);
     const reader = new FileReader();
     reader.onload = (e) => setCsvContent((e.target?.result as string) || "");
     reader.onerror = () => setError("We could not read this file. Save it again as CSV from Excel (File > Save As > CSV) and choose it again.");
@@ -147,27 +145,23 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
       isOpen={isOpen}
       onClose={onClose}
       kicker="ADD MANY STUDENTS"
-      title="Add students and their guardians from a file"
+      title="Add many students"
       titleId="student-import-title"
-      description="Fill one row per student in Excel, save as CSV and upload it. Guardians are added and linked automatically. We check everything first, and nothing is saved until you press Add."
+      description="Three steps. Nothing is saved until you press Add."
       size="lg"
     >
-      <div className="app-form-grid">
-        <section aria-labelledby="si-step-1">
-          <h3 id="si-step-1" style={{ fontSize: "0.9375rem", margin: 0 }}>1. Get the file</h3>
-          <p style={{ color: "var(--color-text-muted)", fontSize: "0.8125rem", margin: "var(--space-1) 0 var(--space-2)" }}>
-            Download the template, open it in Excel and replace the sample rows. Write the class and section exactly as in
-            Setup &gt; Academic structure. Leave <strong>admissionNumber</strong> empty to have it created for you.
-            Brothers and sisters can share the same guardian mobile number.
-          </p>
+      <div className="app-steps">
+        <section className="app-step" aria-labelledby="si-step-1">
+          <h3 id="si-step-1"><Badge tone="info">Step 1</Badge> Get the template</h3>
+          <p>Open it in Excel. Put one student on each row, with the guardian's details on the same row. Write class and section exactly as in Classes &amp; structure. Save as CSV.</p>
           <Button type="button" variant="secondary" onClick={downloadTemplate} busy={busy === "template"}>
             Download template
           </Button>
         </section>
 
-        <section aria-labelledby="si-step-2">
-          <h3 id="si-step-2" style={{ fontSize: "0.9375rem", margin: "var(--space-3) 0 var(--space-1)" }}>2. Choose where they join</h3>
-          <SelectField
+        <section className="app-step" aria-labelledby="si-step-2" hidden={institutions.length === 1}>
+          <h3 id="si-step-2">Choose where they join</h3>
+          <SelectField autoSingle
             id="student-import-institution"
             label="School or college"
             value={institutionId}
@@ -182,27 +176,11 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
           {institutionsError && <Notice tone="danger">{institutionsError}</Notice>}
         </section>
 
-        <section aria-labelledby="si-step-3">
-          <h3 id="si-step-3" style={{ fontSize: "0.9375rem", margin: "var(--space-3) 0 var(--space-1)" }}>3. Upload your file</h3>
-          <label htmlFor="student-import-file" style={{ display: "block", fontSize: "0.8125rem", color: "var(--color-text-muted)", marginBottom: "var(--space-1)" }}>
-            CSV file {fileName && <strong style={{ color: "var(--color-text)" }}>· {fileName}</strong>}
-          </label>
-          <input
-            id="student-import-file"
-            type="file"
-            accept=".csv,text/csv"
-            onChange={onFile}
-            style={{
-              width: "100%",
-              padding: "var(--space-2)",
-              borderRadius: "var(--radius-sm)",
-              border: "1px solid var(--color-border-divider)",
-              backgroundColor: "var(--color-bg-surface)",
-              color: "var(--color-text)",
-            }}
-          />
-          <details style={{ marginTop: "var(--space-2)" }}>
-            <summary style={{ cursor: "pointer", fontSize: "0.8125rem" }}>No file? Paste the rows instead</summary>
+        <section className="app-step" aria-labelledby="si-step-3">
+          <h3 id="si-step-3"><Badge tone="info">Step 2</Badge> Upload the filled file</h3>
+          <FileDrop label="CSV file" accept=".csv,text/csv" onFile={onFile} />
+          <details className="app-more-fields">
+            <summary>No file? Paste the rows instead</summary>
             <TextAreaField
               id="student-import-text"
               label="CSV text"
@@ -217,17 +195,24 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
         {error && <Notice tone="danger">{error}</Notice>}
 
         {!job && !finished && (
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
+          <section className="app-step" aria-labelledby="si-step-check">
+            <h3 id="si-step-check"><Badge tone="info">Step 3</Badge> Check and add</h3>
+            <p>We check every row and show what to fix before anything is added.</p>
+          </section>
+        )}
+
+        {!job && !finished && (
+          <footer className="app-modal__footer">
             <Button type="button" variant="secondary" onClick={onClose} disabled={busy !== ""}>Cancel</Button>
             <Button type="button" onClick={check} busy={busy === "check"} disabled={!csvContent.trim() || !institutionId}>
               Check my file
             </Button>
-          </div>
+          </footer>
         )}
 
         {job && !finished && (
           <section aria-live="polite" style={{ borderTop: "1px solid var(--color-border-divider)", paddingTop: "var(--space-3)" }}>
-            <h3 style={{ fontSize: "0.9375rem", margin: "0 0 var(--space-2)" }}>4. Check result</h3>
+            <h3 style={{ fontSize: "0.9375rem", margin: "0 0 var(--space-2)" }}>Check result</h3>
             {clean ? (
               <Notice tone="success" inline>
                 All {job.totalRows} rows look good. Press Add to create {job.totalRows === 1 ? "the student" : "these students"} and link their guardians.
@@ -256,7 +241,7 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
             )}
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", flexWrap: "wrap" }}>
-              <Button type="button" variant="secondary" onClick={() => { reset(); setCsvContent(""); setFileName(""); }} disabled={busy === "import"}>
+              <Button type="button" variant="secondary" onClick={() => { reset(); setCsvContent(""); }} disabled={busy === "import"}>
                 {clean ? "Choose another file" : "Fix my file first"}
               </Button>
               <Button

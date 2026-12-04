@@ -52,7 +52,7 @@ describe("ScopeFields", () => {
       expect(institutionService.listInstitutions).toHaveBeenCalledWith(tenantId);
       expect(institutionService.listDepartments).toHaveBeenCalledWith(tenantId, "inst-1");
     });
-    expect(screen.getByRole("option", { name: "Northbridge College · NBC" })).toHaveValue("inst-1");
+    expect(screen.getByRole("option", { name: "Northbridge College · NBC", hidden: true })).toHaveValue("inst-1");
     expect(screen.getByRole("option", { name: "Physics · PHY" })).toHaveValue("dept-1");
     expect(screen.queryByText(/UUID|Institution ID|Department ID/i)).not.toBeInTheDocument();
   });

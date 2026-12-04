@@ -84,7 +84,7 @@ export default function AttendanceShortagePage() {
     {message && <Notice tone="info">{message}</Notice>}
     <Panel title="Shortage scope" description="Choose a school class or a college program. Leave both filters empty to view the full institution.">
       <div className="app-form-grid">
-        <SelectField id="shortage-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setClassId(""); setProgramId(""); setRows([]); }}>
+        <SelectField autoSingle id="shortage-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setClassId(""); setProgramId(""); setRows([]); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>

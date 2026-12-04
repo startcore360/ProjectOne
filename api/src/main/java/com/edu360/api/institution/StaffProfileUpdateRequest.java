@@ -18,5 +18,18 @@ public record StaffProfileUpdateRequest(
         String employmentStatus,
         String staffCategory,
         LocalDate joinedOn,
-        LocalDate leftOn
-) {}
+        LocalDate leftOn,
+        /** PERMANENT, CONTRACT, PART_TIME or VISITING. */
+        String employmentType,
+        @Size(max = 200) String qualification,
+        /** Years of experience, 0 to 60. */
+        java.math.BigDecimal experienceYears
+) {
+    /** The form without employment details, kept for existing callers. */
+    public StaffProfileUpdateRequest(String staffCode, String fullName, LocalDate dateOfBirth, String personalEmail,
+            String personalMobile, String nationalIdLast4, UUID photoFileId, String employmentStatus,
+            String staffCategory, LocalDate joinedOn, LocalDate leftOn) {
+        this(staffCode, fullName, dateOfBirth, personalEmail, personalMobile, nationalIdLast4, photoFileId,
+                employmentStatus, staffCategory, joinedOn, leftOn, null, null, null);
+    }
+}

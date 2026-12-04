@@ -111,7 +111,7 @@ export default function AssignmentSubmissionReviewPage() {
     {message && <Notice tone="success">{message}</Notice>}
     <Panel title="Choose assignment" description="Select the institution and assignment title.">
       <div className="app-form-grid">
-        <SelectField id="submission-review-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setAssignmentId(""); }}>
+        <SelectField autoSingle id="submission-review-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setAssignmentId(""); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>

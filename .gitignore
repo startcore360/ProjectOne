@@ -3,7 +3,7 @@
 .idea/
 *.iml
 # *.md   (temporarily un-ignored so agents on sprint-2-development get CLAUDE.md and the docs)
-
+*.png
 
 # Operating system files
 .DS_Store

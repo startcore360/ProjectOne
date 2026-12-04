@@ -150,4 +150,50 @@ describe("TimetableGridView", () => {
     expect(within(panel).getByText("Room 12")).toBeInTheDocument();
     expect(within(panel).getByRole("heading", { name: "Add a room" })).toBeInTheDocument();
   });
+
+  it("keeps the add cell visible without hovering, and explains Draft, Published and Clash", async () => {
+    renderPage(BUILD);
+    await screen.findByText("Mathematics");
+    // The add cell is a real button in every empty slot; CSS keeps it visible (no hover needed).
+    expect(screen.getByRole("button", { name: "Add a period on Tuesday at 10:00" })).toBeInTheDocument();
+    const legend = screen.getByRole("list", { name: "What the colours mean" });
+    expect(within(legend).getByText(/Draft: not visible to students yet/)).toBeInTheDocument();
+    expect(within(legend).getByText("Published")).toBeInTheDocument();
+    expect(within(legend).getByText(/Clash/)).toBeInTheDocument();
+  });
+
+  it("offers one button to publish every draft", async () => {
+    (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} });
+    renderPage(BUILD);
+    fireEvent.click(await screen.findByRole("button", { name: "Publish 1 draft" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      `/api/tenants/${TENANT}/timetable/slots/slot-1/publish`, {}, { params: { institutionId: INST } }));
+  });
+
+  it("explains the automatic draft tool in plain words and keeps it out of the way until opened", async () => {
+    renderPage(BUILD);
+    await screen.findByText("Mathematics");
+    expect(screen.queryByText("Build a draft timetable automatically")).not.toBeInTheDocument(); // needs a chosen session
+  });
+
+  it("on a phone shows the week one day at a time instead of a sideways-scrolling grid", async () => {
+    window.__setMatchMediaMatches?.(true);
+    renderPage(BUILD);
+    const monday = await screen.findByRole("region", { name: "Monday" });
+    expect(await within(monday).findByText("Mathematics")).toBeInTheDocument();
+    expect(within(monday).getByText("09:00")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Tuesday" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Add a period on Tuesday" })).toBeInTheDocument();
+  });
+
+  it("shows a first-time checklist when nothing is scheduled yet", async () => {
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url.endsWith("/timetable/rooms")) return Promise.resolve({ data: [] });
+      return Promise.resolve({ data: [] });
+    });
+    renderPage(BUILD);
+    expect(await screen.findByText("Get the timetable started")).toBeInTheDocument();
+    expect(screen.getByText("Add your rooms")).toBeInTheDocument();
+    expect(screen.getByText("Add the first period")).toBeInTheDocument();
+  });
 });

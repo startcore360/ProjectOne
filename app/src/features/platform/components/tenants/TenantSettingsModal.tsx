@@ -17,6 +17,8 @@ export interface TenantSettingsDraft {
   customDomain: string;
   userLimit: number;
   storageLimitGb: number;
+  smsLimit?: number;
+  apiLimit?: number;
 }
 
 // E1-S3: the plan's limits and what is already saved, so the window can explain the plan rule.
@@ -128,6 +130,12 @@ export function TenantSettingsModal({
               error={domainBlocked ? "Change the plan first: a custom domain is not part of it." : undefined}
             />
           </div>
+          <div className="app-form-grid" style={{ marginBottom: "var(--space-3)" }}>
+            <TextField id="settings-time-zone" label="Time zone" value={settingsDraft.timeZone}
+              onChange={(e) => setSettingsDraft({ ...settingsDraft, timeZone: e.target.value })} placeholder="e.g. Asia/Kolkata" />
+            <TextField id="settings-data-region" label="Data region" value={settingsDraft.dataRegion}
+              onChange={(e) => setSettingsDraft({ ...settingsDraft, dataRegion: e.target.value })} placeholder="e.g. IN" />
+          </div>
           <div className="app-form-grid">
             <TextField
               id="settings-user-limit"
@@ -147,6 +155,12 @@ export function TenantSettingsModal({
               hint={storageBeyond && isProductOwner ? `${limitHint(plan?.storageLimitGb)} - you are going beyond the plan.` : limitHint(plan?.storageLimitGb)}
               error={storageBeyond && !isProductOwner ? BEYOND_PLAN : undefined}
             />
+          </div>
+          <div className="app-form-grid" style={{ marginTop: "var(--space-3)" }}>
+            <TextField id="settings-sms-limit" label="SMS limit" type="number" value={String(settingsDraft.smsLimit ?? "")}
+              onChange={(e) => setSettingsDraft({ ...settingsDraft, smsLimit: e.target.value === "" ? undefined : Number(e.target.value) })} />
+            <TextField id="settings-api-limit" label="API call limit" type="number" value={String(settingsDraft.apiLimit ?? "")}
+              onChange={(e) => setSettingsDraft({ ...settingsDraft, apiLimit: e.target.value === "" ? undefined : Number(e.target.value) })} />
           </div>
           <div style={{ margin: "var(--space-3) 0" }}>
             <CheckboxField

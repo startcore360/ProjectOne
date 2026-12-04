@@ -31,7 +31,7 @@ describe("TransportRoutePage", () => {
 
   it("loads institution routes and shows the empty state", async () => {
     render(<TransportRoutePage />);
-    expect(screen.getByText("Transport Tracking")).toBeInTheDocument();
+    expect(screen.getByText("Transport")).toBeInTheDocument();
     expect(await screen.findByText("No transport routes are configured for this institution. Add a route and its stops if you manage transport, or contact your Admin to confirm the transport setup.")).toBeInTheDocument();
   });
 

@@ -38,4 +38,17 @@ describe("AttendanceRegisterPage",()=>{
   expect(api.post).toHaveBeenNthCalledWith(3,"/api/tenants/tenant-1/academic/attendance/sessions/session-1/submit",null,{params:{institutionId:"institution-1"}});
   expect(await screen.findByText("Attendance session and entries saved.")).toBeInTheDocument();
  });
+
+ it("shows a live summary and says how many students are not marked yet",async()=>{
+  vi.mocked(api.get).mockResolvedValue({data:[{enrollment_id:"enrol-1",student_profile_id:"student-1",student_code:"S001",full_name:"A Student"}]} as never);
+  render(<AttendanceRegisterPage/>);
+  fireEvent.change(screen.getByLabelText("Institution"),{target:{value:"institution-1"}});
+  fireEvent.change(screen.getByLabelText("Class / section"),{target:{value:"section-1"}});
+  await waitFor(()=>expect(screen.getByText("A Student")).toBeInTheDocument());
+  expect(screen.getByText("1 not marked")).toBeInTheDocument();
+  expect(screen.getByRole("button",{name:"Save attendance"})).toBeDisabled();
+  fireEvent.click(screen.getByLabelText("A Student PRESENT"));
+  expect(screen.getByText("1 present")).toBeInTheDocument();
+  expect(screen.getByText("0 not marked")).toBeInTheDocument();
+ });
 });

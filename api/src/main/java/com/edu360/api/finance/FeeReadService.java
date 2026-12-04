@@ -204,6 +204,30 @@ public class FeeReadService {
             """, Map.of("tenantId", tenantId, "accountId", accountId));
     }
 
+    /** Staff list of installment invoices for one institution (LEDGER_VIEW). At most 500 rows, oldest due date first. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> listInstitutionInvoices(UUID tenantId, TenantPrincipal actor,
+            UUID institutionId, String q) {
+        authorize(actor, tenantId, institutionId);
+        String term = q == null ? "" : q.trim();
+        return jdbc.queryForList("""
+            SELECT v.invoice_id AS "invoiceId", sp.full_name AS "studentName", sp.student_code AS "studentCode",
+                   v.installment_no AS "installmentNumber", v.due_date AS "dueDate",
+                   v.base_amount AS "baseAmount", v.concession_amount AS "concessionAmount",
+                   v.scholarship_amount AS "scholarshipAmount", v.late_fee_amount AS "lateFeeAmount",
+                   v.paid_amount AS "paidAmount", v.net_due AS "netDue",
+                   v.outstanding_amount AS "outstandingAmount", v.status
+              FROM app.v_fee_invoice v
+              JOIN app.student_profile sp
+                ON sp.tenant_id=v.tenant_id AND sp.student_profile_id=v.student_profile_id
+             WHERE v.tenant_id=:tenantId AND v.institution_id=:institutionId
+               AND (:term='' OR sp.full_name ILIKE '%' || :term || '%' OR sp.student_code ILIKE '%' || :term || '%')
+             ORDER BY v.due_date, sp.full_name, v.installment_no
+             LIMIT 500
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("institutionId", institutionId).addValue("term", term));
+    }
+
     private void authorizeFeeAccount(TenantPrincipal actor, UUID tenantId,
             UUID institutionId, UUID studentProfileId) {
         Boolean owner = jdbc.queryForObject("""

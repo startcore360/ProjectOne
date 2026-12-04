@@ -42,6 +42,8 @@ vi.mock("../api/userManagementService", () => ({
     deactivateUser: vi.fn(),
     resetPassword: vi.fn(),
     unlockUser: vi.fn(),
+    // The temporary-password card asks the server; here nobody is waiting.
+    showTemporaryPassword: vi.fn(() => Promise.reject(new Error("none"))),
     // E1-S5: the Users page reads the user limit for its banner; no limit means no banner.
     getUserLimit: vi.fn(() => Promise.resolve({ data: { limit: null, active: 0, percent: 0 } })),
     requestUpgrade: vi.fn(),
@@ -261,7 +263,7 @@ describe("UserListPage", () => {
 
     // Click Bulk import users
     openMoreAction(/Bulk import user accounts/i);
-    expect(screen.getByRole("heading", { name: "Bulk upload user accounts" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add many user accounts" })).toBeInTheDocument();
     expect(screen.getByText(/This workflow does not create student profiles or enrolments/i)).toBeInTheDocument();
 
     // Download template
@@ -305,57 +307,10 @@ describe("UserListPage", () => {
     });
   });
 
-  it("opens governance user dialog, selects role, creates top user and displays temporary password with MFA notice (Story #23: TENANT_TOP_USERS_CREATE)", async () => {
-    vi.mocked(userManagementService.createTopUser).mockResolvedValueOnce({
-      data: {
-        userAccountId: "top-user-1",
-        displayName: "Prof. Suresh Chandra",
-        email: "vc@northbridge.edu.in",
-        mobile: "+919876543210",
-        roleCode: "VICE_CHANCELLOR",
-        userType: "STAFF",
-        status: "PENDING_ACTIVATION",
-        temporaryPassword: "test-only-password",
-        twoStepLoginRequired: true,
-        message: "Executive account created successfully.",
-      },
-    } as never);
-    vi.mocked(userManagementService.listUsers).mockResolvedValueOnce({
-      data: { users: [] },
-    } as never);
-
+  it("no longer offers governance users here: they are added from the Staff page", async () => {
     renderList();
-
-    // Click "Create governance user"
-    openMoreAction(/Create governance user/i);
-
-    const dialog = screen.getByRole("dialog", { name: /Create governance \/ top user/i });
-    expect(dialog).toBeInTheDocument();
-    expect(screen.getByText(/Two-step login \(MFA\) is required at first sign-in/i)).toBeInTheDocument();
-
-    // Fill in fields
-    fireEvent.change(screen.getByLabelText(/Governance Role/i), { target: { value: "VICE_CHANCELLOR" } });
-    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: "Prof. Suresh Chandra" } });
-    fireEvent.change(screen.getByLabelText(/Email Address/i), { target: { value: "vc@northbridge.edu.in" } });
-    fireEvent.change(screen.getByLabelText(/Mobile Number/i), { target: { value: "+919876543210" } });
-
-    // Submit
-    fireEvent.click(screen.getByRole("button", { name: /Create governance account/i }));
-
-    await waitFor(() => {
-      expect(userManagementService.createTopUser).toHaveBeenCalledWith("tenant-1", {
-        roleCode: "VICE_CHANCELLOR",
-        displayName: "Prof. Suresh Chandra",
-        email: "vc@northbridge.edu.in",
-        mobile: "+919876543210",
-      });
-      expect(screen.getByDisplayValue("test-only-password")).toBeInTheDocument();
-      expect(screen.getByText(/Two-step login \(MFA\) will be required at the user/i)).toBeInTheDocument();
-    });
-
-    // Close modal
-    fireEvent.click(screen.getByRole("button", { name: /I've copied it, close/i }));
-    expect(screen.queryByDisplayValue("test-only-password")).not.toBeInTheDocument();
+    openMoreAction(/Bulk import user accounts/i);
+    expect(screen.queryByText(/Create governance user/i)).not.toBeInTheDocument();
   });
 });
 
@@ -419,7 +374,7 @@ describe("UserDetailPage", () => {
     } as never);
     renderDetail("/tenants/users/ua-1?scopeType=TENANT");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC", hidden: true })).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText(/Institution/i), { target: { value: "inst-1" } });
     fireEvent.click(screen.getByRole("button", { name: /^Reset password$/i }));
@@ -441,7 +396,7 @@ describe("UserDetailPage", () => {
     } as never);
     renderDetail("/tenants/users/ua-1?scopeType=TENANT");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC", hidden: true })).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText(/Institution/i), { target: { value: "inst-1" } });
     fireEvent.click(screen.getByRole("button", { name: /^Deactivate user$/i }));
@@ -453,8 +408,8 @@ describe("UserDetailPage", () => {
     await waitFor(() => {
       expect(userManagementService.deactivateUser).toHaveBeenCalledWith("tenant-1", "ua-1", "inst-1");
       expect(screen.getByText(/User deactivated \(soft delete; the row was never removed\)\./i)).toBeInTheDocument();
-      expect(screen.getByText(/^Deactivated$/)).toBeInTheDocument();
     });
+    expect(screen.getByText(/^Deactivated$/)).toBeInTheDocument();
   });
 
   it("confirms and unlocks a locked account (Story #13: USER_PASSWORD_RESET_UNLOCK)", async () => {
@@ -464,7 +419,7 @@ describe("UserDetailPage", () => {
     } as never);
     renderDetail("/tenants/users/ua-1?scopeType=TENANT");
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("option", { name: "Northbridge College · NBC", hidden: true })).toBeInTheDocument());
 
     fireEvent.change(screen.getByLabelText(/Institution/i), { target: { value: "inst-1" } });
     fireEvent.click(screen.getByRole("button", { name: /^Unlock account$/i }));

@@ -58,6 +58,13 @@ public class TenantHandoverController {
         return ResponseEntity.ok(handovers.setMode(caller(tenantId, authentication), group, roleId, request.mode()));
     }
 
+    @GetMapping("/step-ins")
+    @Operation(summary = "The latest 50 step-ins of this institution (owner only)")
+    public ResponseEntity<List<TenantHandoverService.StepInEntry>> stepInHistory(
+            @PathVariable UUID tenantId, Authentication authentication) {
+        return ResponseEntity.ok(handovers.history(caller(tenantId, authentication)));
+    }
+
     @PostMapping("/step-ins")
     @Operation(summary = "Step in on handed-over work with a recorded reason (under 30 minutes)")
     public ResponseEntity<StepInResponse> stepIn(

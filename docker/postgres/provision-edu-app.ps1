@@ -191,7 +191,7 @@ foreach ($f in @("12d_v41_platform_role_templates.sql", "14_v41_audit_foundation
                  "109_v41_c18_community_posts.sql", "110_v41_c18_community_events.sql", "111_v41_c19_engagement.sql",
                  "112_v41_file_purpose_reconcile.sql", "113_v41_staff_checkin_consent_and_retention.sql",
                  "114_v41_daily_modules_gaps_2.sql", "115_v41_platform_invoice_cancel_and_ticket_comments.sql",
-                 "116_v41_owner_post_grants.sql")) {
+                 "116_v41_owner_post_grants.sql", "117_v41_school_admin_setup_permissions.sql", "118_v41_room_legacy_columns_optional.sql", "119_v41_school_exam_cycles.sql", "120_v41_attendance_step_in_marker.sql", "121_v41_term_open_until_locked.sql", "122_v41_school_admin_term_lock.sql", "123_v41_attendance_session_draft.sql", "124_v41_payroll_approval_processes.sql", "126_v41_school_admin_library_certificate_permissions.sql", "128_v41_admission_cycle_class.sql", "130_v41_owner_staff_checkin_review.sql", "131_v41_staff_emergency_contact.sql", "132_v41_standalone_owner_actions.sql", "133_v41_temporary_password_vault.sql", "134_v41_platform_temporary_password_vault.sql", "135_v41_checkin_location_address.sql", "136_v41_guardian_contact_without_login.sql")) {
     Run-Sql $f
 }
 Write-Host "V4.1 migrations applied (including the term lock and permanent roll-down revocation engines)."

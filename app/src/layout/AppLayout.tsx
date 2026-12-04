@@ -10,6 +10,9 @@ import { Button, Notice } from "../design-system/components";
 import { idleLogout, logout } from "../services/authManager";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { Icon } from "../components/ui/Icon";
+import { NavSearch } from "./NavSearch";
+import { TENANT_FEATURES } from "./navFeatures";
+import { usePinnedNav } from "./usePinnedNav";
 import Edu360Logo from "../assets/Edu360Logo";
 import { ThemeToggle } from "../components/ui";
 import { RoleSwitcher } from "../components/layout/RoleSwitcher";
@@ -110,7 +113,7 @@ export default function AppLayout() {
   // Only the tenant's rarely used groups start folded. The platform console menu is short, so none of it is hidden (the
   // Security policy item used to sit inside a folded group and looked missing). The key is versioned so a saved choice
   // made under the old defaults does not keep hiding items.
-  const DEFAULT_CLOSED_GROUPS = ["Setup", "Governance", "Help & compliance"];
+  const DEFAULT_CLOSED_GROUPS = ["Setup", "Governance", "Campus", "Reports & help"];
   const [closedGroups, setClosedGroups] = useState<Set<string>>(() => {
     try {
       const stored = localStorage.getItem("edu360-nav-closed-groups-v2");
@@ -350,6 +353,16 @@ export default function AppLayout() {
   const baseFeatureNavigation = baseNavigation;
   const hasPersonalNav = !isPlatformConsole && !isSupportSession;
   const navigation: NavItem[] = hasPersonalNav ? [...baseFeatureNavigation, ...personalNavigation] : baseFeatureNavigation;
+  // Name of the current page for the top breadcrumb: the most specific visible menu item for this path.
+  let currentPageLabel: string | undefined;
+  let currentPageRoute = "";
+  for (const item of navigation) {
+    const matches = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+    if (matches && item.to.length > currentPageRoute.length) {
+      currentPageLabel = item.label;
+      currentPageRoute = item.to;
+    }
+  }
 
   // Sidebar overflow hint: overlay scrollbars (macOS, touch laptops) hide until hovered, so a
   // long menu gives no sign that more items sit below. Track whether the list can scroll
@@ -423,6 +436,40 @@ export default function AppLayout() {
   }, [moreOpen, DRAWER_FOCUSABLE, closeMoreDrawer]);
 
 
+  const { toggle: togglePin, isPinned, pinned } = usePinnedNav(user?.id);
+  // Wherever you arrive from (search, a link, the back button), keep the most specific
+  // active destination visible inside the sidebar's own scroll area.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const nav = navRef.current;
+      if (!nav) return;
+      const activeLinks = Array.from(nav.querySelectorAll<HTMLAnchorElement>(".app-nav__link.is-active[href]"));
+      const link = activeLinks.reduce<HTMLAnchorElement | undefined>(
+        (mostSpecific, candidate) => !mostSpecific || candidate.pathname.length > mostSpecific.pathname.length ? candidate : mostSpecific,
+        undefined,
+      );
+      if (!link) return;
+
+      const navBounds = nav.getBoundingClientRect();
+      const linkBounds = link.getBoundingClientRect();
+      const topInset = nav.classList.contains("app-nav--more-above") ? 30 : 3;
+      const bottomInset = nav.classList.contains("app-nav--more-below") ? 30 : 3;
+      const visibleTop = navBounds.top + nav.clientTop + topInset;
+      const visibleBottom = navBounds.top + nav.clientTop + nav.clientHeight - bottomInset;
+      const adjustment = linkBounds.top < visibleTop
+        ? linkBounds.top - visibleTop
+        : linkBounds.bottom > visibleBottom
+          ? linkBounds.bottom - visibleBottom
+          : 0;
+
+      if (adjustment !== 0) {
+        nav.scrollTo({ top: nav.scrollTop + adjustment, behavior: "instant" });
+        updateNavOverflow();
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [location.key, navigation.length, updateNavOverflow]);
+  const pinnedItems = pinned.map((to) => navigation.find((item) => item.to === to)).filter((item): item is NavItem => Boolean(item));
   const importantNav = navigation.filter((item) => item.important).slice(0, 4);
   const moreNav = navigation.filter((item) => !importantNav.includes(item));
 
@@ -436,8 +483,10 @@ export default function AppLayout() {
     (item) => item.to === location.pathname || (item.to !== "/" && item.to !== "/dashboard" && item.to !== "/platform" && location.pathname.startsWith(item.to + "/"))
   );
 
-  const navLink = (item: (typeof navigation)[number], size = 20) =>
-    "disabled" in item && item.disabled
+  const navLink = (item: (typeof navigation)[number], size = 20, pinnable = false) =>
+    pinnable && !("disabled" in item && item.disabled) && item.to !== "/dashboard" && item.to !== "/platform"
+      ? <div className="app-nav__row" key={item.to}>{navLink(item, size)}<button type="button" className={"app-nav__pin" + (isPinned(item.to) ? " is-pinned" : "")} aria-pressed={isPinned(item.to)} aria-label={isPinned(item.to) ? `Unpin ${item.label}` : `Pin ${item.label} to the top`} title={isPinned(item.to) ? "Unpin" : "Pin to the top"} onClick={() => togglePin(item.to)}><Icon name="star" size={14}/></button></div>
+    : "disabled" in item && item.disabled
       ? <button key={item.label} type="button" disabled className="app-nav__link is-disabled" aria-label={`${item.label} — coming soon`}><Icon name={item.icon} size={size}/><span>{item.label} <small>Coming soon</small></span></button>
       : <NavLink key={item.to} to={item.to} end={item.to === "/" || item.to === "/dashboard" || item.to === "/platform"} title={item.label} onClick={() => setMoreOpen(false)} className={({ isActive }) => "app-nav__link" + (isActive ? " is-active" : "")}><Icon name={item.icon} size={size}/><span>{item.label}</span></NavLink>;
 
@@ -477,8 +526,14 @@ export default function AppLayout() {
           className={"app-nav" + (navOverflow.above ? " app-nav--more-above" : "") + (navOverflow.below ? " app-nav--more-below" : "")}
           aria-label="Main navigation"
         >
+          {pinnedItems.length > 0 && (
+            <div className="app-nav__group app-nav__group--pinned">
+              <p className="app-nav__group-label">Pinned</p>
+              <div className="app-nav__group-items">{pinnedItems.map((item) => navLink(item, 20, true))}</div>
+            </div>
+          )}
           {groupNavigation(navigation).map((run, runIndex) => {
-            if (!run.group) return run.items.map((item) => navLink(item));
+            if (!run.group) return run.items.map((item) => navLink(item, 20, true));
             const holdsCurrentPage = run.items.some((item) => isPathActive(item.to));
             const open = sidebarCollapsed || holdsCurrentPage || !closedGroups.has(run.group);
             const panelId = `nav-group-${runIndex}`;
@@ -489,7 +544,7 @@ export default function AppLayout() {
                 ) : (
                   <button
                     type="button"
-                    className="app-nav__group-toggle"
+                    className={"app-nav__group-toggle" + (holdsCurrentPage ? " has-current" : "")}
                     aria-expanded={open}
                     aria-controls={panelId}
                     onClick={() => toggleGroup(run.group)}
@@ -498,7 +553,7 @@ export default function AppLayout() {
                     <Icon name="chevron-down" size={14} />
                   </button>
                 )}
-                {open && <div className="app-nav__group-items" id={panelId}>{run.items.map((item) => navLink(item))}</div>}
+                {open && <div className="app-nav__group-items" id={panelId}>{run.items.map((item) => navLink(item, 20, true))}</div>}
               </div>
             );
           })}
@@ -593,7 +648,8 @@ export default function AppLayout() {
     <div className={`app-main${sidebarCollapsed ? " app-main--collapsed" : ""}`}>
       {/* Breadcrumb context only - pages must not also render their own breadcrumb here. */}
       <div className="app-topbar">
-        <div className="app-topbar__context"><span>EDU 360</span><span aria-hidden="true">/</span><strong>{contextLabel}</strong></div>
+        <div className="app-topbar__context"><span>EDU 360</span><span aria-hidden="true">/</span><strong>{contextLabel}</strong>{currentPageLabel && <><span aria-hidden="true">/</span><strong>{currentPageLabel}</strong></>}</div>
+        <NavSearch pages={navigation} features={isPlatformConsole || isSupportSession ? [] : TENANT_FEATURES} />
         <div className="app-topbar__tools">
           {isPlatformConsole ? <PlatformNotificationBell /> : <NotificationBell />}
           <div className="app-topbar__role"><RoleSwitcher /></div>

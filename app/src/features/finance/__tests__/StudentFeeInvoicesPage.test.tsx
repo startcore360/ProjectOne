@@ -11,10 +11,15 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../services/axios", () => ({ default: { get: mocks.get } }));
 vi.mock("../../../store/hooks", () => ({ useAppSelector: mocks.useAppSelector }));
 
+function mockActions(allowedActions: string[]) {
+  const state = { auth: { user: { tenantId: "tenant-123" } }, tenantPermissions: { current: { institutionId: "inst-1", allowedActions } } };
+  mocks.useAppSelector.mockImplementation((selector: (s: typeof state) => unknown) => selector(state));
+}
+
 describe("StudentFeeInvoicesPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.useAppSelector.mockReturnValue("tenant-123");
+    mockActions([]);
     mocks.get.mockImplementation((url: string) => {
       if (url.includes("/me/student-fee-accounts")) {
         return Promise.resolve({ data: [{ accountId: "account-123", studentName: "Test Student", institutionName: "Test College" }] });
@@ -38,6 +43,18 @@ describe("StudentFeeInvoicesPage", () => {
     expect(await screen.findByText("#1")).toBeInTheDocument();
     expect(screen.getByText(/₹1,100/)).toBeInTheDocument();
     expect(mocks.get).toHaveBeenCalledWith("/tenants/tenant-123/student-fee-accounts/account-123/invoices");
+  });
+
+  it("lists the institution's invoices for staff with ledger access", async () => {
+    mockActions(["LEDGER_VIEW"]);
+    mocks.get.mockResolvedValue({ data: [{
+      invoiceId: "invoice-9", studentName: "Asha Rao", studentCode: "S-9", installmentNumber: 2, dueDate: "2026-12-10",
+      netDue: 900, paidAmount: 0, outstandingAmount: 900, status: "UNPAID",
+    }] });
+    render(<StudentFeeInvoicesPage />);
+
+    expect(await screen.findByText(/Asha Rao/)).toBeInTheDocument();
+    expect(mocks.get).toHaveBeenCalledWith("/tenants/tenant-123/fee-invoices", { params: { institutionId: "inst-1", q: undefined } });
   });
 
   it("shows a recoverable error without presenting a false empty state", async () => {

@@ -140,7 +140,7 @@ export default function AttendanceOversightPage() {
       <Panel title="Review scope" description="Choose an institution, section and date. You will see only the departments you have access to.">
         <div className="app-panel__body">
           <div className="app-form-grid">
-            <SelectField id="hod-att-institution" label="Institution" value={institutionId}
+            <SelectField autoSingle id="hod-att-institution" label="Institution" value={institutionId}
               onChange={(event) => { setInstitutionId(event.target.value); setSectionId(""); setRows([]); }}
               options={[{ value: "", label: "Choose institution" }, ...institutions.map((item) => ({ value: item.institutionId, label: item.institutionName }))]} />
             <SelectField id="hod-att-section" label="Class / section" value={sectionId}

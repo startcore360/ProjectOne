@@ -83,7 +83,7 @@ export default function AttendanceBulkUploadPage() {
     {message && <Notice tone="success">{message}</Notice>}
     <Panel title="Choose an institution and template" description="Use the names shown in the downloaded template, not internal record IDs.">
       <div className="app-form-grid">
-        <SelectField id="attendance-upload-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setResult(null); }}>
+        <SelectField autoSingle id="attendance-upload-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setResult(null); }}>
           <option value="">Choose an institution</option>
           {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
         </SelectField>

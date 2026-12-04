@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
-  Badge, Button, DateField, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel,
-  PermissionDeniedState, SelectField, SkeletonPage, StatusBadge, Tabs, TextAreaField, TextField,
+  Badge, Button, DateField, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, PermissionDeniedState, SelectField, SkeletonPage, StatusBadge, Tabs, TextAreaField, TextField, CheckboxField, Kpi, Modal,
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
@@ -23,6 +22,9 @@ const currentMonth = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 };
+
+/** The internal code is made from the name ("House rent" becomes HOUSE_RENT); nobody types it. */
+const codeFromName = (name: string) => name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
 const humanize = (value: string) => value.replaceAll("_", " ").toLowerCase()
   .replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -48,6 +50,7 @@ export default function PayrollPage() {
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const [dialog, setDialog] = useState<"" | "component" | "template" | "assignment">("");
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [components, setComponents] = useState<SalaryComponent[]>([]);
   const [templates, setTemplates] = useState<SalaryTemplate[]>([]);
@@ -168,23 +171,27 @@ export default function PayrollPage() {
     if (!tenantId || !institutionId) return;
     const amount = componentDraft.amount.trim() ? Number(componentDraft.amount) : null;
     const percentage = componentDraft.percentage.trim() ? Number(componentDraft.percentage) : null;
-    if (!componentDraft.componentCode.trim() || (amount === null) === (percentage === null)
+    const componentCode = componentDraft.statutory ? componentDraft.componentCode.trim() : codeFromName(componentDraft.componentName);
+    if (!componentCode || (amount === null) === (percentage === null)
         || (amount !== null && (!Number.isFinite(amount) || amount < 0))
         || (percentage !== null && (!Number.isFinite(percentage) || percentage < 0))) {
-      setFeedback({ tone: "danger", message: "Enter a component code and exactly one non-negative amount or percentage." });
+      setFeedback({ tone: "danger", message: componentDraft.statutory
+        ? "Choose the statutory item and enter exactly one non-negative amount or percentage."
+        : "Enter a name for the component and exactly one non-negative amount or percentage." });
       return;
     }
     setWorking(true);
     setFeedback(null);
     try {
       await payrollService.saveSalaryComponent(tenantId, institutionId, {
-        ...componentDraft, componentCode: componentDraft.componentCode.trim(),
+        ...componentDraft, componentCode,
         componentName: componentDraft.componentName.trim() || undefined,
         amount, percentage,
       });
       await loadInstitutionData(institutionId);
       setComponentDraft({ componentCode: "", componentName: "", componentKind: "EARNING",
         calculationBasis: "FIXED", amount: "", percentage: "", statutory: false });
+      setDialog("");
       setFeedback({ tone: "success", message: "Salary component saved. Add it to a template or staff assignment to use it in payroll." });
     } catch (err) {
       setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
@@ -214,6 +221,7 @@ export default function PayrollPage() {
       });
       await loadInstitutionData(institutionId);
       setTemplateDraft({ staffCategory: "TEACHING", templateName: "", basicAmount: "", componentIds: [] });
+      setDialog("");
       setFeedback({ tone: "success", message: "Salary template saved for this staff category." });
     } catch (err) {
       setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
@@ -240,6 +248,7 @@ export default function PayrollPage() {
       });
       await loadSalaryHistory(selectedStaffId);
       setAssignmentDraft({ templateId: "", effectiveFrom: new Date().toISOString().slice(0, 10), reason: "" });
+      setDialog("");
       setFeedback({ tone: "success", message: "Salary change submitted. It remains pending and will take effect only after an independent approval." });
     } catch (err) {
       setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
@@ -369,31 +378,77 @@ export default function PayrollPage() {
   };
 
   if (permissionsLoading || loading && institutions.length === 0) return <SkeletonPage title="Loading salary and payroll" showKpis tableRows={4} />;
-  if (!allowed) return <div className="app-page"><PageHeader title="Salary and payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ reasonCode: null, actionCode: null, actionDescription: null, heldBy: [], message: "Your active role does not have salary or payroll access. Ask your institution Admin to review your role." }} variant="page" /></div>;
+  if (!allowed) return <div className="app-page"><PageHeader title="Salary & payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ reasonCode: null, actionCode: null, actionDescription: null, heldBy: [], message: "Your active role does not have salary or payroll access. Ask your institution Admin to review your role." }} variant="page" /></div>;
   if (!tenantId) return <div className="app-page"><ErrorState title="Institution session unavailable" message="Sign in with an institution account to access salary and payroll. Contact your institution Admin if the problem continues." /></div>;
 
   return (
     <div className="app-page payroll-page">
-      <PageHeader title="Salary and payroll"
+      <PageHeader title="Salary & payroll"
         description={`Set up staff salary rules, prepare a monthly payroll preview and securely share payslips for this ${orgLabel}.`}
-        actions={<SelectField id="payroll-institution" label="Institution" value={institutionId}
+        actions={<SelectField autoSingle id="payroll-institution" label="Institution" value={institutionId}
           onChange={(event) => { setInstitutionId(event.target.value); setPreview(null); setPayslips([]); setSelectedStaffId(""); setSalaryHistory([]); }}
           options={institutions.map((item) => ({ value: item.institutionId, label: item.institutionName }))} />} />
       {error && <ErrorState title="Payroll could not be loaded" message={error} action={<Button variant="secondary" onClick={() => institutionId ? void loadInstitutionData(institutionId) : undefined}>Try again</Button>} />}
       {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
       {!institutionId ? <EmptyState title="No institution available" description="Ask your tenant Admin to assign you to an institution before setting up payroll." /> : (
         <>
-          <Notice tone="info" inline>
-            All salary access is audited. Staff can open only their own payslip. Platform support roles cannot view tenant salary data.
-          </Notice>
+          <p className="app-note">Every salary view is recorded. Staff can open only their own payslip.</p>
           <Tabs ariaLabel="Salary and payroll sections" activeId={activeTab} onChange={(id) => setTab(id as TabId)}
             items={tabItems} />
 
           {activeTab === "salary" && (
-            <div className="payroll-stack">
-              <div className="payroll-two-column">
-                <Panel title="Salary components" description="Create earnings and deductions as fixed amounts or percentages of basic salary.">
-                  <form className="payroll-form-grid" onSubmit={saveComponent}>
+            <>
+              <Panel title="Salary components" description="Earnings and deductions, as a fixed amount or a share of basic pay."
+                action={<Button onClick={() => setDialog("component")}>Add component</Button>}>
+                {components.length === 0 ? <EmptyState title="No salary components yet" description="Add an earning or deduction to start building a salary template." /> : (
+                  <DataTable headers={["Name", "Type", "Amount", "Statutory"]}>
+                    {components.map((item) => <tr key={item.componentId}>
+                      <td><strong>{item.componentName}</strong></td>
+                      <td>{humanize(item.componentKind)}</td>
+                      <td>{item.calculationBasis === "FIXED" ? money(item.amount) : `${item.percentage ?? 0}% of basic`}</td>
+                      <td>{item.statutory ? <Badge tone="warning">Statutory</Badge> : "No"}</td>
+                    </tr>)}
+                  </DataTable>
+                )}
+              </Panel>
+
+              <Panel title="Salary templates" description="A ready-made salary for a staff category. Use it when you give someone their pay."
+                action={<Button onClick={() => setDialog("template")}>New template</Button>}>
+                {templates.length === 0 ? <EmptyState title="No salary templates yet" description="Create a template for teaching, non-teaching or contract staff." /> : (
+                  <DataTable headers={["Name", "Staff category", "Basic per month", "Components"]}>
+                    {templates.map((item) => <tr key={item.templateId}>
+                      <td><strong>{item.templateName}</strong></td>
+                      <td>{humanize(item.staffCategory)}</td>
+                      <td>{money(item.basicAmount)}</td>
+                      <td>{item.components.length}</td>
+                    </tr>)}
+                  </DataTable>
+                )}
+              </Panel>
+
+              {canManageStructure && canViewIndividualSalary && (
+                <Panel title="Staff salary" description="A new salary waits until a different person approves it."
+                  action={<Button onClick={() => setDialog("assignment")}>Set salary</Button>}>
+                  <div className="app-form">
+                    <SelectField id="salary-history-staff" label="Show salary history for" value={selectedStaffId}
+                      onChange={(e) => setSelectedStaffId(e.target.value)}
+                      options={[{ value: "", label: "Choose staff member" }, ...staff.map((person) => ({ value: person.id, label: person.fullName }))]} />
+                  </div>
+                  {selectedStaffId && (salaryHistory.length === 0
+                    ? <EmptyState title="No salary revisions" description="Approved revisions will appear here after an independent decision." />
+                    : <DataTable headers={["Effective from", "Basic salary", "Approval", "Reason"]} pagination={false}>
+                        {salaryHistory.map((row) => <tr key={row.revisionId}>
+                          <td>{row.effectiveFrom}</td><td>{money(row.basicAmount)}</td>
+                          <td><StatusBadge value={row.approvalStatus}>{humanize(row.approvalStatus)}</StatusBadge></td>
+                          <td>{row.changeReason}</td>
+                        </tr>)}
+                      </DataTable>)}
+                </Panel>
+              )}
+
+              <Modal isOpen={dialog === "component"} onClose={() => setDialog("")} title="Add salary component" description="An earning (such as house rent) or a deduction (such as provident fund) that salary templates can use." size="lg">
+                {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
+                <form className="app-form" onSubmit={saveComponent}>
                     {componentDraft.statutory
                       ? <SelectField id="salary-component-code" label="Statutory deduction" value={componentDraft.componentCode}
                           onChange={(e) => setComponentDraft((current) => ({ ...current, componentCode: e.target.value, componentKind: "DEDUCTION" }))}
@@ -401,40 +456,33 @@ export default function PayrollPage() {
                             { value: "PROVIDENT_FUND", label: "Provident fund" },
                             { value: "PROFESSIONAL_TAX", label: "Professional tax" },
                             { value: "TAX_DEDUCTED_AT_SOURCE", label: "Tax deducted at source" }]} />
-                      : <TextField id="salary-component-code" label="Component code" value={componentDraft.componentCode}
-                          onChange={(e) => setComponentDraft((current) => ({ ...current, componentCode: e.target.value }))} required />}
-                    {!componentDraft.statutory && <TextField id="salary-component-name" label="Component name" value={componentDraft.componentName}
-                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentName: e.target.value }))} />}
-                    <SelectField id="salary-component-kind" label="Type" value={componentDraft.componentKind}
-                      onChange={(e) => setComponentDraft((current) => ({ ...current, componentKind: e.target.value as "EARNING" | "DEDUCTION" }))}
-                      options={[{ value: "EARNING", label: "Earning" }, { value: "DEDUCTION", label: "Deduction" }]} />
-                    <SelectField id="salary-component-basis" label="Calculation" value={componentDraft.calculationBasis}
-                      onChange={(e) => setComponentDraft((current) => ({ ...current, calculationBasis: e.target.value as "FIXED" | "PERCENTAGE_OF_BASIC" }))}
-                      options={[{ value: "FIXED", label: "Fixed amount" }, { value: "PERCENTAGE_OF_BASIC", label: "% of basic" }]} />
-                    {componentDraft.calculationBasis === "FIXED"
-                      ? <TextField id="salary-component-amount" label="Amount (₹)" type="number" min="0" step="1" value={componentDraft.amount}
-                          onChange={(e) => setComponentDraft((current) => ({ ...current, amount: e.target.value, percentage: "" }))} required />
-                      : <TextField id="salary-component-percentage" label="Percentage of basic" type="number" min="0" step="0.01" value={componentDraft.percentage}
-                          onChange={(e) => setComponentDraft((current) => ({ ...current, percentage: e.target.value, amount: "" }))} required />}
-                    <SelectField id="salary-component-statutory" label="Statutory rule" value={componentDraft.statutory ? "YES" : "NO"}
-                      onChange={(e) => setComponentDraft((current) => ({ ...current, statutory: e.target.value === "YES" }))}
-                      options={[{ value: "NO", label: "No" }, { value: "YES", label: "Yes — statutory deduction" }]} />
+                      : <TextField id="salary-component-name" label="Component name" value={componentDraft.componentName} placeholder="For example House rent allowance"
+                          onChange={(e) => setComponentDraft((current) => ({ ...current, componentName: e.target.value }))} required />}
+                    <div className="app-form-grid">
+                      <SelectField id="salary-component-kind" label="Type" value={componentDraft.componentKind}
+                        onChange={(e) => setComponentDraft((current) => ({ ...current, componentKind: e.target.value as "EARNING" | "DEDUCTION" }))}
+                        options={[{ value: "EARNING", label: "Earning" }, { value: "DEDUCTION", label: "Deduction" }]} />
+                      <SelectField id="salary-component-basis" label="Calculation" value={componentDraft.calculationBasis}
+                        onChange={(e) => setComponentDraft((current) => ({ ...current, calculationBasis: e.target.value as "FIXED" | "PERCENTAGE_OF_BASIC" }))}
+                        options={[{ value: "FIXED", label: "Fixed amount" }, { value: "PERCENTAGE_OF_BASIC", label: "% of basic" }]} />
+                      {componentDraft.calculationBasis === "FIXED"
+                        ? <TextField id="salary-component-amount" label="Amount (₹)" type="number" min="0" step="1" value={componentDraft.amount}
+                            onChange={(e) => setComponentDraft((current) => ({ ...current, amount: e.target.value, percentage: "" }))} required />
+                        : <TextField id="salary-component-percentage" label="Percentage of basic" type="number" min="0" step="0.01" value={componentDraft.percentage}
+                            onChange={(e) => setComponentDraft((current) => ({ ...current, percentage: e.target.value, amount: "" }))} required />}
+                      <SelectField id="salary-component-statutory" label="Statutory rule" value={componentDraft.statutory ? "YES" : "NO"}
+                        onChange={(e) => setComponentDraft((current) => ({ ...current, statutory: e.target.value === "YES", componentCode: "" }))}
+                        options={[{ value: "NO", label: "No" }, { value: "YES", label: "Yes — statutory deduction" }]} />
+                    </div>
                     {componentDraft.statutory && <Notice tone="warning" inline>
                       The institution must confirm provident fund, professional tax and tax deducted at source rates with its accountant before payroll is finalised.
                     </Notice>}
-                    <Button type="submit" busy={working}>Save component</Button>
+                    <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working}>Save component</Button></footer>
                   </form>
-                  <div className="payroll-component-list">
-                    {components.length === 0 ? <EmptyState title="No salary components yet" description="Add an earning or deduction to start building a salary template." /> :
-                      components.map((item) => <div className="payroll-component-row" key={item.componentId}>
-                        <div><strong>{item.componentName}</strong><small>{humanize(item.componentKind)} · {item.calculationBasis === "FIXED" ? money(item.amount) : `${item.percentage ?? 0}% of basic`}</small></div>
-                        {item.statutory && <Badge tone="warning">Statutory</Badge>}
-                      </div>)}
-                  </div>
-                </Panel>
-
-                <Panel title="Salary templates" description="A template can be reused for a staff category; each assignment stores its own immutable revision.">
-                  <form className="payroll-form-grid" onSubmit={saveTemplate}>
+              </Modal>
+              <Modal isOpen={dialog === "template"} onClose={() => setDialog("")} title="New salary template" description="A ready-made salary for one staff category: a basic amount plus the components it includes." size="lg">
+                {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
+                <form className="app-form" onSubmit={saveTemplate}>
                     <SelectField id="salary-template-category" label={staffCategoryLabel} value={templateDraft.staffCategory}
                       onChange={(e) => setTemplateDraft((current) => ({ ...current, staffCategory: e.target.value }))}
                       options={[{ value: "TEACHING", label: "Teaching" }, { value: "NON_TEACHING", label: "Non-teaching" }, { value: "CONTRACT", label: "Contract" }]} />
@@ -442,32 +490,20 @@ export default function PayrollPage() {
                       onChange={(e) => setTemplateDraft((current) => ({ ...current, templateName: e.target.value }))} required />
                     <TextField id="salary-template-basic" label="Monthly basic salary (₹)" type="number" min="0" step="1" value={templateDraft.basicAmount}
                       onChange={(e) => setTemplateDraft((current) => ({ ...current, basicAmount: e.target.value }))} required />
-                    <fieldset className="payroll-component-picker">
+                    <fieldset className="app-check-row">
                       <legend>Include components</legend>
-                      {components.map((item) => <label key={item.componentId}>
-                        <input type="checkbox" checked={templateDraft.componentIds.includes(item.componentId)}
-                          onChange={(e) => setTemplateDraft((current) => ({ ...current,
+                      {components.map((item) => <CheckboxField key={item.componentId} id={`salary-template-component-${item.componentId}`} label={item.componentName}
+                        checked={templateDraft.componentIds.includes(item.componentId)}
+                        onChange={(e) => setTemplateDraft((current) => ({ ...current,
                             componentIds: e.target.checked ? [...current.componentIds, item.componentId]
-                              : current.componentIds.filter((id) => id !== item.componentId) }))} />
-                        <span>{item.componentName}</span>
-                      </label>)}
+                              : current.componentIds.filter((id) => id !== item.componentId) }))} />)}
                     </fieldset>
-                    <Button type="submit" busy={working}>Save template</Button>
+                    <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working}>Save template</Button></footer>
                   </form>
-                  {templates.length === 0 ? <EmptyState title="No salary templates yet" description="Create a template for teaching, non-teaching or contract staff." /> :
-                    <div className="payroll-component-list">{templates.map((item) => <div className="payroll-component-row" key={item.templateId}>
-                      <div><strong>{item.templateName}</strong><small>{humanize(item.staffCategory)} · Basic {money(item.basicAmount)}</small></div>
-                      <Badge>{item.components.length} components</Badge>
-                    </div>)}</div>}
-                </Panel>
-              </div>
-
-              {canManageStructure && canViewIndividualSalary && (
-              <Panel title="Assign salary to a staff member" description="A submitted salary change remains pending until a different authorised person approves it in the Approvals inbox.">
-                <Notice tone="info" inline>
-                  Salary changes are requests, not immediate edits. The requester cannot approve their own change. Review decisions in the <Link to="/approvals">Approvals inbox</Link>.
-                </Notice>
-                <form className="payroll-form-grid payroll-form-grid--wide" onSubmit={submitSalaryAssignment}>
+              </Modal>
+              <Modal isOpen={dialog === "assignment"} onClose={() => setDialog("")} title="Set salary" description="The change is sent for approval. You cannot approve your own request." size="lg">
+                {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
+                <form className="app-form" onSubmit={submitSalaryAssignment}>
                   <SelectField id="salary-staff" label="Staff member" value={selectedStaffId}
                     onChange={(e) => setSelectedStaffId(e.target.value)}
                     options={[{ value: "", label: "Choose staff member" }, ...staff.map((person) => ({ value: person.id, label: person.fullName }))]} />
@@ -478,38 +514,26 @@ export default function PayrollPage() {
                     onChange={(e) => setAssignmentDraft((current) => ({ ...current, effectiveFrom: e.target.value }))} required />
                   <TextAreaField id="salary-change-reason" label="Reason for salary change" value={assignmentDraft.reason}
                     onChange={(e) => setAssignmentDraft((current) => ({ ...current, reason: e.target.value }))} required rows={2} />
-                  <Button type="submit" busy={working} disabled={!selectedStaffId || !selectedTemplate}>Submit for approval</Button>
+                  <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working} disabled={!selectedStaffId || !selectedTemplate}>Submit for approval</Button></footer>
                 </form>
-                {selectedStaffId && <div className="payroll-history">
-                  <h3>Salary revision history</h3>
-                  {salaryHistory.length === 0 ? <EmptyState title="No salary revisions" description="Approved revisions will appear here after an independent decision." /> :
-                    <DataTable headers={["Effective from", "Basic salary", "Approval", "Reason"]} pagination={false}>
-                      {salaryHistory.map((row) => <tr key={row.revisionId}>
-                        <td>{row.effectiveFrom}</td><td>{money(row.basicAmount)}</td>
-                        <td><StatusBadge value={row.approvalStatus}>{humanize(row.approvalStatus)}</StatusBadge></td>
-                        <td>{row.changeReason}</td>
-                      </tr>)}
-                    </DataTable>}
-                </div>}
-              </Panel>
-              )}
-            </div>
+              </Modal>
+            </>
           )}
 
           {activeTab === "run" && (
             <div className="payroll-stack">
-              <Panel title="Monthly payroll preview" description="Create one draft per institution and month. Repeating this action returns the same draft instead of creating another run.">
-                <div className="payroll-run-controls">
+              <Panel title="Monthly payroll preview" description="Choose the month, create a draft, check it, then send it for approval.">
+                <div className="app-filter-bar">
                   <TextField id="payroll-month" label="Payroll month" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setPreview(null); }} />
                   <Button onClick={createDraft} busy={working}>Create draft preview</Button>
                   <Button variant="secondary" onClick={() => void loadPreview()} busy={working} disabled={!preview}>Refresh preview</Button>
                 </div>
                 {!preview ? <EmptyState title="No payroll preview loaded" description="Choose a month and create a draft to calculate staff pay from approved salary revisions, attendance and leave." /> : <>
-                  <div className="payroll-run-summary">
-                    <div><small>Run status</small><StatusBadge value={preview.status}>{humanize(preview.status)}</StatusBadge></div>
-                    <div><small>Gross total</small><strong>{money(preview.grossTotal)}</strong></div>
-                    <div><small>Net payable</small><strong>{money(preview.netTotal)}</strong></div>
-                    <div><small>Staff lines</small><strong>{preview.lines.length}</strong></div>
+                  <div className="kpi-grid app-form">
+                    <Kpi label="Run status" value={humanize(preview.status)} icon="clock" showSparkline={false} />
+                    <Kpi label="Gross total" value={money(preview.grossTotal)} icon="chart" showSparkline={false} />
+                    <Kpi label="Net payable" value={money(preview.netTotal)} icon="check-circle" showSparkline={false} />
+                    <Kpi label="Staff lines" value={String(preview.lines.length)} icon="users" showSparkline={false} />
                   </div>
                   <Notice tone="info" inline>{preview.message} Amounts are rounded to whole rupees. Loss of pay uses monthly recurring gross divided by institution working days, rounded to the nearest rupee.</Notice>
                   <DataTable headers={["Staff member", "Attendance", "Basic", "Earnings", "Deductions", "Loss of pay", "Gross", "Net"]} loading={working} empty={preview.lines.length === 0}
@@ -523,7 +547,7 @@ export default function PayrollPage() {
                     </tr>)}
                   </DataTable>
                   {preview.status === "DRAFT" && <>
-                    <form className="payroll-adjustment-form" onSubmit={addAdjustment}>
+                    <form className="app-form app-form-divider" onSubmit={addAdjustment}>
                       <h3>Add a reasoned adjustment</h3>
                       <SelectField id="adjustment-staff" label="Staff member" value={adjustmentDraft.lineId}
                         onChange={(e) => setAdjustmentDraft((current) => ({ ...current, lineId: e.target.value }))}
@@ -586,7 +610,7 @@ export default function PayrollPage() {
                   <Button onClick={exportBank} busy={working}>Download bank CSV</Button>
                 </div>}
             </Panel>
-            <Panel title="Bank details" description="Institution Admins can see account numbers only in masked form. Full account numbers are disclosed only to the staff member or to the bank export process, and those disclosures are audited.">
+            <Panel title="Bank details" description="Only the last four digits are shown here.">
               {bankAccounts.length===0?<EmptyState title="No staff payout accounts to show" description="Choose an institution with active staff assignments to review bank details."/>:
                 <DataTable headers={["Staff member","Account holder","Bank","Account number","IFSC","Status"]} pagination={false}>
                   {bankAccounts.map((row)=><tr key={row.staffProfileId}>

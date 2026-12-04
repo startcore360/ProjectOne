@@ -122,6 +122,8 @@ public class TenantManagementService {
             "platform", "www", "api", "admin", "auth", "keycloak", "mail", "static", "status"
     );
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private PlatformTemporaryPasswordVault temporaryPasswordVault;
     private final TenantRepository tenantRepository;
     private final PlanRepository planRepository;
     private final KeycloakAdminClient keycloakAdminClient;
@@ -499,6 +501,11 @@ public class TenantManagementService {
         // required action) so the new temporary password works straight away.
         keycloakAdminClient.restoreSignIn(tenant.getKeycloakRealm(), keycloakUserId);
 
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(PlatformTemporaryPasswordVault.TENANT_ADMIN, tenantId,
+                    adminAccount.getId().getUserAccountId(), principal.platformUserId(), temporaryPassword);
+        }
+
         platformAuditWriter.record(principal, tenantId, "FIRST_ADMIN_PASSWORD_RESET", "TENANT_SETTINGS", "TENANT", tenantId);
 
         return new com.edu360.api.platformops.dto.TenantFirstAdminPasswordResetResponse(
@@ -682,6 +689,10 @@ public class TenantManagementService {
                             .createdBy(principal.platformUserId())
                             .updatedBy(principal.platformUserId())
                             .build());
+                    if (temporaryPasswordVault != null) {
+                        temporaryPasswordVault.store(PlatformTemporaryPasswordVault.TENANT_ADMIN, tenantId, adminUserAccountId,
+                                principal.platformUserId(), in.temporaryPassword());
+                    }
                 } catch (RuntimeException ex) {
                     if (keycloakAdminUserId[0] != null && !keycloakAdminUserId[0].isBlank()) {
                         try {
