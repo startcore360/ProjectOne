@@ -3329,3 +3329,78 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 35 / 746 Read fully (4.69%); 711 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 73 — SearchBox, SelectField, ShareMenu, Skeleton, Spinner and StatusBadge review (DS-07)
+
+### Files read fully
+- app/src/design-system/components/SearchBox.tsx — 45 lines
+- app/src/design-system/components/SelectField.tsx — 88 lines
+- app/src/design-system/components/ShareMenu.test.tsx — 67 lines
+- app/src/design-system/components/ShareMenu.tsx — 336 lines
+- app/src/design-system/components/Skeleton.css — 89 lines
+- app/src/design-system/components/Skeleton.test.tsx — 46 lines
+- app/src/design-system/components/Skeleton.tsx — 181 lines
+- app/src/design-system/components/Spinner.tsx — 18 lines
+- app/src/design-system/components/StatusBadge.test.tsx — 45 lines
+- app/src/design-system/components/StatusBadge.tsx — 93 lines
+
+### Component observations
+
+**SearchBox**
+- Controlled value/onChange API, generated ID when an explicit visible label is supplied, and visually hidden "Search" label when used without one.
+- Uses a wrapping label for the unlabeled-prop mode and a separate label linked by htmlFor when label is supplied.
+- No type=search or explicit autocomplete semantics; assess consumer conventions and intended search behavior.
+
+**SelectField**
+- Associates visible label, optional hint and error; merges caller aria-describedby and aria-invalid; errors use role=alert.
+- autoSingle filters disabled/empty options and calls the supplied onChange from an effect when exactly one eligible choice remains, while hiding the field.
+- The effect synthesizes a ChangeEvent-shaped object rather than dispatching a native event. This is an API compatibility risk for consumers that expect native event properties; consumer tracing required.
+- autoSingle with children derives choices from valid React elements only; fragments or custom option wrappers may not be interpreted as intended. Verify actual call patterns before classifying.
+
+**ShareMenu**
+- Portals the destination menu to document.body; trigger exposes aria-haspopup/expanded; menu items are native buttons with role=menuitem.
+- On open, focus moves to the first menu item. ArrowUp/ArrowDown wrap, Home/End jump, Escape closes and restores trigger focus, outside mousedown closes, and scroll/resize repositioning listeners are cleaned up.
+- On menu-item activation, actions close the menu but do not explicitly restore focus to the trigger. After the portal is removed, focus may fall back to the document body. This is a keyboard continuity concern; validate browser behavior and caller expectations before assigning severity.
+- Copy action reports success/failure in the item label and schedules menu closure/reset after 1.2 seconds; timer is cleared on unmount.
+- Uses numerous inline style objects and direct hover style mutation; style-system consistency candidates.
+- Tests cover open/menu contents, focus movement, Escape, and outside click, but do not assert focus restoration after action selection or clipboard/share failures.
+
+**Skeleton**
+- SkeletonText, SkeletonAvatar and SkeletonCard are hidden from assistive technology as decorative placeholders; SkeletonTable and SkeletonPage expose labelled busy status.
+- Reduced-motion CSS only animates when prefers-reduced-motion is no-preference; base fade-in animation on SkeletonPage is not in that media query, so reduced-motion behavior needs visual/accessibility validation.
+- SkeletonPage wraps a table skeleton in an aria-hidden panel; nested status semantics are therefore hidden from the accessibility tree in that composition.
+- Components use array index keys for fixed-count decorative rows/cells; no data identity concern for static placeholders.
+- Tests cover aria-hidden text, avatar dimensions, table row count and page busy label.
+
+**Spinner**
+- Exposes role=status with a visible label; spinner glyph itself is aria-hidden.
+
+**StatusBadge**
+- Normalizes enum-like uppercase underscore statuses into title case and maps known lifecycle/billing/operation values to semantic Badge tones; unknown values fall back to neutral.
+- Tests cover humanization, case-insensitive mappings and representative tone rendering.
+- Mapping is a finite allowlist; new backend status values will render neutral until explicitly mapped.
+
+### Findings
+- No new issue ID assigned in DS-07.
+- Keyboard focus after ShareMenu action selection retained as a validation candidate, not a confirmed defect.
+- Reduced-motion behavior and SelectField autoSingle event compatibility require consumer/browser validation.
+
+### Progress
+- [x] SearchBox.tsx read fully.
+- [x] SelectField.tsx read fully.
+- [x] ShareMenu.test.tsx read fully.
+- [x] ShareMenu.tsx read fully.
+- [x] Skeleton.css read fully.
+- [x] Skeleton.test.tsx read fully.
+- [x] Skeleton.tsx read fully.
+- [x] Spinner.tsx read fully.
+- [x] StatusBadge.test.tsx read fully.
+- [x] StatusBadge.tsx read fully.
+- [ ] Continue remaining design-system components and tests.
+
+**Last file finished:** app/src/design-system/components/StatusBadge.tsx  
+**Next file:** app/src/design-system/components/Tabs.test.tsx  
+**Tracker:** 45 / 746 Read fully (6.03%); 701 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
