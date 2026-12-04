@@ -3466,3 +3466,59 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 53 / 746 Read fully (7.10%); 693 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 75 — Form fields, validation utilities and toast registry review (DS-09)
+
+### Files read fully
+- app/src/design-system/components/__tests__/FormFields.test.tsx
+- app/src/design-system/components/formValidation.ts
+- app/src/design-system/components/index.ts
+- app/src/design-system/components/phoneUtils.ts
+- app/src/design-system/components/toastRegistry.ts
+
+### Component observations
+
+**FormFields tests**
+- Exercises TextField label/required/hint/error semantics, suppression of duplicate required marker, and merging caller aria-describedby with generated hint/error IDs.
+- Exercises SelectField option-array rendering and change callback, child-option rendering, TextAreaField hint/error semantics, date and datetime-local input types, and checkbox labeling/click callback.
+- The suite does not directly test the exported validation helpers in formValidation.ts or phoneUtils.ts; behavior and edge cases remain unverified by this test file.
+
+**formValidation**
+- validateRequired trims input and removes a trailing asterisk suffix or "(Required)" suffix from the field label before constructing the required message.
+- validateEmail trims input and applies a simple non-whitespace local@domain.tld pattern; it does not implement full email-address syntax validation.
+- validateNationalIdLast4 accepts exactly four ASCII numeric digits after trimming. Confirm whether localized digit input is intentionally excluded and whether this format matches all supported national-ID contexts.
+
+**Component barrel exports**
+- index.ts re-exports the shared field controls, validation helpers, phone validation, toast registry, and the broader design-system components.
+- No implementation behavior is present in this barrel; verify exported surface against actual consumer imports when doing integration tracing.
+
+**phoneUtils**
+- validatePhoneNumber trims input, permits empty values unless required, and otherwise requires a plus-prefixed E.164-shaped string with 8–15 total digits and a nonzero first digit after the plus.
+- The error example is fixed to an Indian-style +91 number. The validator checks syntax/length only; it does not validate numbering-plan allocation or whether the number is reachable. Confirm whether the fixed example is suitable for all locales.
+
+**toastRegistry**
+- Registry subscriptions synchronously receive a snapshot and return an unsubscribe callback; get() returns a shallow array copy.
+- show() assigns an ID when absent, defaults error duration to 6 seconds and other variants to 4 seconds, replaces an existing item with the same ID, and caps the active list at three by retaining the newest three.
+- hide() removes a specified toast or the latest toast; clear() removes all. These removal paths do not invoke the removed item's onDismiss callback themselves; callback ownership appears delegated to Toast/ToastHost.
+- When show() exceeds the three-toast cap, older items are silently evicted without an onDismiss callback. Confirm whether this is intentional and whether callers rely on onDismiss for cleanup or completion.
+- Toast helper methods set popup=true by default, while later options spread can override it. The generic show helper similarly permits options to override its popup default.
+- Generated IDs combine Date.now() and an incrementing counter; explicit duplicate IDs intentionally replace the previous entry.
+
+### Findings
+- No new issue ID assigned in DS-09. Validation helper coverage, locale-specific phone error copy, and toast eviction/removal callback semantics are validation candidates pending consumer tracing.
+- No application code changed and no tests run.
+
+### Progress
+- [x] components/__tests__/FormFields.test.tsx read fully.
+- [x] components/formValidation.ts read fully.
+- [x] components/index.ts read fully.
+- [x] components/phoneUtils.ts read fully.
+- [x] components/toastRegistry.ts read fully.
+- [ ] Continue remaining design-system files.
+
+**Last file finished:** app/src/design-system/components/toastRegistry.ts  
+**Next file:** app/src/design-system/index.ts  
+**Tracker:** 58 / 746 Read fully (7.77%); 688 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
