@@ -404,6 +404,69 @@ No additional confirmed severity-ranked defect is assigned from this service inv
 - [ ] Inspect printable certificate/ID-card components for HTML/SVG injection and sanitization.
 - [ ] Continue feature-by-feature component, hook, CSS, form, responsive and accessibility review.
 
+
+
+## 15. Printable document, public verification, and student-file workflow review — fifth pass
+
+### Files retrieved and reviewed
+
+- `app/src/features/documents/components/PrintableCertificate.tsx`
+- `app/src/features/documents/components/PrintableIdCard.tsx`
+- `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx`
+- `app/src/features/documents/pages/IdCardManagementPage.tsx` (targeted flow review)
+- `app/src/features/documents/pages/CertificateRequestPage.tsx` (targeted flow review)
+- `app/src/features/documents/api/documentsApi.ts`
+- `app/src/features/user-management/components/users/BulkUploadModal.tsx`
+- `app/src/features/students/components/StudentImportModal.tsx`
+- `app/src/features/students/components/StudentImportModal.test.tsx`
+- `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx`
+- `app/src/features/user-management/components/users/StudentFamilyImportModal.test.tsx`
+- `app/src/features/user-management/components/details/StudentDocumentsPanel.tsx`
+
+### FE-SEC-004 — Public certificate verification code is interpolated into a URL path without encoding
+
+- **Severity:** Medium (potential path-confusion; exploitability not demonstrated)
+- **Status:** Open; no remediation applied
+- **Files:** `app/src/features/documents/api/documentsApi.ts`, `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx`
+- **Evidence:** `documentsApi.ts` defines `verifyCertificate(code)` as a template-string path ending in `/public/certificates/verify/\u0024{code}` without `encodeURIComponent`. The value comes from a user-editable input and also from the `code` query parameter in `PublicCertificateVerificationPage.tsx`. In the same API object, `verifyIdCard(token)` explicitly uses `encodeURIComponent(token)`.
+- **Impact:** Reserved path characters or dot-segments in the user-supplied code can alter URL path interpretation before the request reaches the server. Because the shared Axios client attaches the normal bearer token to non-auth requests, malformed path handling should not be allowed to route a public verification input to another same-origin API endpoint. No successful route-confusion or data disclosure has been demonstrated.
+- **Recommended remediation:** Encode the verification code as a single path segment (or send it as a query parameter), impose a documented length/character allowlist matching the server-issued verification-code format, and keep the public endpoint response minimal.
+- **Verification required:** Unit tests with slash, percent-encoding, dot-segment, query and fragment characters; assert the final request remains on the exact public verification route and does not target another API path.
+
+### FE-UX-003 — Student-family import polling can overlap and is not tied to component lifecycle
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/user-management/components/users/StudentFamilyImportModal.tsx`
+- **Evidence:** The `startImport` handler creates a 1,200 ms `setInterval` that issues `getImportJob` requests, then clears the interval only in the awaited import request's `finally` block. The interval callback does not guard against an earlier poll still being in flight. There is no effect-level cleanup for this poller if the modal/component unmounts while the start request remains pending.
+- **Impact:** Slow polling responses can overlap, producing redundant network traffic and out-of-order job-state updates. If the component unmounts while the start call is unresolved, polling can continue until that promise settles.
+- **Recommended remediation:** Prefer a recursive timeout scheduled only after the prior poll completes, or use a single poll controller/ref with an in-flight guard. Stop polling on terminal job states and on component unmount/close; consider AbortController if the API client and backend support cancellation.
+- **Verification required:** Fake-timer tests proving no concurrent polls, terminal-state stop, close/unmount cleanup, and no state update after unmount.
+
+### Additional document and import observations
+
+- `PrintableIdCard.tsx` uses an iframe with an empty sandbox attribute for SVG preview. `PrintableCertificate.tsx` uses `sandbox="allow-same-origin"` but does not allow scripts. The latter is less restrictive than the ID-card preview; confirm whether same-origin access is required for printing and remove it if not. This is a hardening recommendation, not a demonstrated script execution vulnerability.
+- The certificate template workflow accepts `templateHtml` and renders server-returned print HTML in a sandboxed iframe. The template authoring UI, server-side sanitization policy, and content security policy need deeper review before assigning a confirmed XSS finding.
+- `PublicCertificateVerificationPage.tsx` renders returned certificate fields as React text nodes, not raw HTML. This is a positive XSS control in the reviewed view.
+- `documentsApi.verifyIdCard` encodes its token path segment; the certificate verifier does not, as recorded in FE-SEC-004.
+- Student and staff import flows prevalidate CSV server-side before allowing import. The StudentImportModal tests cover single-institution selection, template retrieval, successful import, row errors, and failed pre-validation.
+- `StudentFamilyImportModal` also prevalidates and supports row-level errors. It uses a raw file input with an accept hint and a FileReader; the shared FileDrop control is not used in this modal, so its extension/size behavior differs from the other import workflows.
+- `StudentDocumentsPanel` gates actions based on read-only state after a 403 and requires a CLEAN scan before verification. The file input's `accept` attribute is only a picker hint; explicit client-side file-size/type validation is not present in this component. Server-side scanning and validation must remain authoritative.
+- The student document panel displays rejection reasons, scan status and seen-in-person metadata. This is useful workflow context, but contrast, long-text wrapping, and narrow-screen layout remain to be tested.
+- The certificate and ID-card pages contain long multi-stage workflows (template creation, requests, approvals, No-Dues overrides, issuance, revocation, batch issuance and public verification). The page-level review has not yet validated the complete visual hierarchy, field-level validation, focus handling, or responsive behavior.
+
+## 16. Updated coverage status
+
+- [x] Reviewed certificate and ID-card print iframe sandbox attributes.
+- [x] Reviewed public certificate verification input-to-request path.
+- [x] Reviewed student CSV import and student-family import workflows and tests.
+- [x] Reviewed student document upload/verification component.
+- [x] Added FE-SEC-004 (Medium, potential path-confusion) and FE-UX-003 (Low).
+- [ ] Inspect complete bulk-user import modal and all file-upload callers.
+- [ ] Trace certificate template HTML from authoring through server storage and print rendering.
+- [ ] Verify server-side upload validation/scanning and tenant authorization against the API contract.
+- [ ] Continue screen-by-screen UI/UX and accessibility checks, then reconcile every remaining frontend file.
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; four findings recorded (two High, one Medium, one Low). No application code changed.  
-**Next review slice:** Printable document rendering, bulk student/user imports, student document uploads, then continue the remaining page/component inventory.
+**Current audit state:** Ongoing; six findings recorded (three High/Medium/Low? Severity totals are to be reconciled before final report). No application code changed.  
+**Next review slice:** Review bulk-user import and staff/student document handling in full, then proceed through remaining frontend page modules.
