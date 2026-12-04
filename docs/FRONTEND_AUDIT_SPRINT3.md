@@ -571,6 +571,93 @@ There are now **10 provisional findings**:
 These remain provisional pending full application and backend-contract review.
 
 
+
+
+## 19. Finance, community, and profile page async-flow review — seventh pass
+
+### Pages reviewed
+
+- `app/src/features/finance/pages/FeePaymentPortalPage.tsx` (200 lines; async account/invoice/checkout/receipt flow)
+- `app/src/features/finance/pages/FeeStructureManagementPage.tsx` (555 lines; initial effect and option-loading flow sampled; remainder pending)
+- `app/src/features/community/pages/CommunityPage.tsx` (535 lines; load, audience-dependent fetch, file upload/download and post flow sampled)
+- `app/src/features/payroll/pages/PayrollPage.tsx` (640 lines; institution loading, institution-scoped data, preview and salary-history flows sampled)
+- `app/src/features/profile/pages/ProfilePage.tsx` (316 lines; profile/photo loading and upload lifecycle sampled)
+- `app/src/features/sessions/pages/SessionsPage.tsx` (326 lines; session listing and revoke workflows sampled)
+- `app/src/features/dashboard/pages/DashboardPage.tsx` (49 lines; composition-only page)
+- `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx` (94 lines; route shell and API flow sampled)
+
+This pass is focused on async state transitions and API effects. It does not represent complete visual, form, or line-by-line review of these pages.
+
+### FE-UX-006 — Payroll institution changes can commit stale institution-scoped data
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/payroll/pages/PayrollPage.tsx`
+- **Evidence:** Lines 87–109 define `loadInstitutionData(id)`, fetch institution-specific salary components/templates/bank accounts, and write results into shared page state. Lines 124–126 invoke it when `institutionId` changes but do not cancel the previous request or check that the returned data still belongs to the currently selected institution. The same page's preview and salary-history callbacks also lack a request-generation guard (lines 128–155).
+- **Impact:** When a user changes institution before the earlier request completes, the earlier institution's salary templates/components/bank accounts can overwrite the newer institution's data. This can display mismatched financial configuration and can lead to failed or misdirected follow-up operations. Server-side scope checks remain authoritative; no backend authorization bypass is demonstrated.
+- **Recommended remediation:** Use an effect cleanup generation/active flag or request cancellation keyed by tenant, institution, role and selected staff. Clear institution-scoped state immediately when the selected institution changes. Apply the same stale-response guard to preview and salary-history requests.
+- **Verification required:** Deferred-response tests that switch A→B and resolve A after B; assert only B data is rendered and that late A results cannot overwrite preview, payslip, bank-account or salary-history state.
+
+### FE-UX-007 — Fee invoice fetch can render the previous account's invoices under the newly selected account
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/finance/pages/FeePaymentPortalPage.tsx`
+- **Evidence:** Lines 54–71 define `loadInvoices`, which captures the current `accountId` but commits its response without checking whether the account selection is still the same. The account selector at lines 118 onward allows the account to change while an invoice request is in progress; it clears the current invoice state but does not invalidate the pending request.
+- **Impact:** A slow response for account A can arrive after the user selects account B and repopulate the table with A's invoices while B is selected. Checkout then uses the current `accountId` together with the current `payable` invoice rows. The backend should reject mismatched account/installment pairs, but the UI state is inconsistent and can confuse payment selection.
+- **Recommended remediation:** Capture the requested account ID and only commit results if it still equals the selected account; cancel obsolete requests where supported. Clear stale selection and receipt/checkout state on account change.
+- **Verification required:** A deferred API test that starts A's invoice load, switches to B, resolves A late, and verifies that A's rows are not rendered or submitted for B.
+
+### FE-PERF-001 — Community initial load can issue the same data requests twice
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/community/pages/CommunityPage.tsx`
+- **Evidence:** Lines 97–108 define `load`, which fetches audiences/feed/events/consents and then initializes `audienceChoice` and `eventAudience` when empty. Those two state values are also dependencies of the `load` callback at line 116. The mount effect at line 118 depends on `load`. When the initial response sets either default, the callback identity changes and the effect invokes the complete load again.
+- **Impact:** On first load with at least one audience, the page can repeat the audience, feed, events and parent-consent calls, plus moderation/hidden-comment calls for moderators. This adds avoidable latency and server load.
+- **Recommended remediation:** Keep default-selection initialization out of the load callback dependency cycle (for example, derive defaults from the response or use functional state initialization guarded by current selection) while preserving user changes.
+- **Verification required:** Component test asserting one initial call per endpoint when default audience values are populated, and no second full fetch after those defaults are set.
+
+### FE-UX-008 — Profile photo response can create an unreleased object URL after page unmount
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/profile/pages/ProfilePage.tsx`
+- **Evidence:** Lines 82–86 revoke the current `objectUrlRef` only during unmount. Lines 88–101 perform an asynchronous photo request and create/set a new object URL when it resolves, without checking whether the component is still mounted or whether the request has become stale. If the request resolves after the cleanup has already run, the newly created URL is not revoked by that cleanup.
+- **Impact:** Navigating away while a photo request is pending can leave an object URL alive for the remainder of the page session and attempt a state update after unmount. Repeated retries/photo updates can compound the leak.
+- **Recommended remediation:** Add an active/request-version guard and revoke any newly created URL when the result is stale or the component has unmounted. Ensure replacement and unmount cleanup share one lifecycle.
+- **Verification required:** Deferred photo-response test that unmounts before resolution and asserts the late object URL is revoked and no state update is attempted.
+
+### Additional observations
+
+- The fee payment portal uses a request-key fingerprint and an in-flight ref to prevent duplicate checkout creation for the same selected installments. It also communicates that payment status is pending until a signed provider webhook is reconciled. This is a positive idempotency/UX pattern.
+- The account-list effect in the fee portal uses an `active` flag on cleanup; the invoice-list callback does not use the same stale-response protection.
+- The Community page protects the audience-dependent student-tag fetch and institution-type lookup with active flags, but the main `load` callback has no stale tenant/institution guard. Its attachment download helper revokes the Blob URL immediately after click; browser download lifecycle should be standardized with the delayed cleanup pattern used elsewhere.
+- The Profile page validates photo MIME type and a 2 MiB size limit before upload, resets the input value to permit re-selection, and revokes the currently tracked photo URL on replacement/unmount. The late-response case remains FE-UX-008.
+- The Sessions page has a single mount fetch and explicit user-triggered refresh, with no background polling by design. Its fetch callback has no unmount guard; further review is needed for navigation during a pending fetch.
+- The Dashboard page is a composition layer; its data fetching is delegated to role-specific child components and those remain to be audited individually.
+- The Payroll page contains sensitive salary, bank-account, payslip and payroll-run data. Its institution scoping and stale-response behavior are priority review areas.
+- The Fee Structure Management page is 555 lines and has multiple institution, policy, fee-head, structure and installment state groups. Full form validation, state reset and responsive review remains pending.
+
+## 20. Updated coverage status
+
+- [x] Sampled the major async data flows in fee payments, payroll, community and profile pages.
+- [x] Reviewed the session-management page's initial load and device-revocation pattern.
+- [x] Added FE-UX-006, FE-UX-007, FE-PERF-001 and FE-UX-008.
+- [ ] Complete the full 555-line fee-structure form and 640-line payroll workflow review.
+- [ ] Review every page-level fetch effect for request cancellation, tenant/institution scoping and stale-response protection.
+- [ ] Review all other modules' forms, tables, responsive behavior and keyboard/focus flows.
+
+### Updated provisional finding count
+
+There are now **14 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007 (6)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008 (6)
+
+The risk count remains provisional and may change after remaining module and API-contract review.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; ten provisional findings (two High, four Medium, four Low). No application code changed.  
-**Next review slice:** Remaining hooks/live socket lifecycle, followed by page-level data-fetch effects and feature UI review.
+**Current audit state:** Ongoing; 14 provisional findings (two High, six Medium, six Low). No application code changed.  
+**Next review slice:** Complete the finance/payroll forms and continue systematic page-by-page review across all feature modules.
