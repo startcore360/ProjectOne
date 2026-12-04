@@ -6586,3 +6586,104 @@ Four files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 513 / 746 files (68.77%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 119 — Student management (STUDENT-01)
+
+### Files reviewed
+
+Twelve files were fetched and inspected line by line on `sprint-3-development`:
+
+- `app/src/features/students/api/studentApi.ts`
+- `app/src/features/students/components/AddStudentModal.tsx`
+- `app/src/features/students/components/GuardianManagerModal.tsx`
+- `app/src/features/students/components/GuardianManagerModal.test.tsx`
+- `app/src/features/students/components/StudentAcademicTabs.tsx`
+- `app/src/features/students/components/StudentFeesTab.tsx`
+- `app/src/features/students/components/StudentImportModal.tsx`
+- `app/src/features/students/components/StudentImportModal.test.tsx`
+- `app/src/features/students/components/StudentOverviewTab.tsx`
+- `app/src/features/students/components/StudentPicker.tsx`
+- `app/src/features/students/pages/StudentDirectoryPage.tsx`
+- `app/src/features/students/pages/StudentDirectoryPage.test.tsx`
+
+### New findings
+
+**FE-STUDENT-001 — High — student detail data is not invalidated when the route student or tenant changes**
+
+- **File:** `students/pages/StudentDirectoryPage.tsx` (detail-page profile, guardian, legal-hold and notes effects).
+- **Evidence:** The detail page starts profile, guardian/preferences, legal-hold and note requests when `tenantId` or `studentId` changes. These requests have no abort controller, active flag or request-version check. Existing `profile`, `guardians`, `holds`, `notes`, selected guardian/note IDs and edit draft are not cleared at the start of a new record load. Completion handlers unconditionally write their responses into shared state.
+- **Impact:** A mounted detail page navigating from one student to another (or across tenant context) can temporarily or permanently display the previous student's personal/contact/guardian/note data under the new route. An old response can overwrite the newer record. This is a frontend context-isolation defect; backend tenant/student authorization remains essential.
+- **Recommendation:** Clear all student-specific state immediately on identity change; key every request to tenant and student IDs and ignore stale completions. Reset open dialogs, selections and drafts. Add deferred-promise route-switch tests for each data group and assert that old student data never renders under the new route.
+- **Status:** Open; high-priority student PII/context isolation issue.
+
+**FE-STUDENT-002 — Medium–High — directory and student picker can retain stale query/filter results**
+
+- **Files:** `students/pages/StudentDirectoryPage.tsx`; `students/components/StudentPicker.tsx`.
+- **Evidence:** Directory `load` has no request identity guard. Applying filters, loading another cursor page, or switching tenant can leave overlapping requests whose responses unconditionally update `rows`, `next`, `cursor`, `busy` and `error`. The directory's institution metadata lookups are guarded, but its student-list requests are not. StudentPicker correctly cancels its debounce timer and ignores responses after effect cleanup, but it does not clear old `rows` when query/institution context changes; old options remain selectable while the new request is pending.
+- **Impact:** The directory can display a result set or pagination cursor from an earlier filter/tenant request. A picker can offer a student matching the previous query or institution while showing the new search text.
+- **Recommendation:** Add request-version/cancellation guards to directory list and pagination loads; reset rows/cursors when tenant/filter identity changes. Clear picker options immediately when query, institution or tenant changes and disable selection while loading. Add out-of-order response and stale-option tests.
+- **Status:** Open; data correctness and context integrity.
+
+**FE-STUDENT-003 — Medium–High — academic and overview tabs can render stale student data after student changes**
+
+- **Files:** `students/components/StudentAcademicTabs.tsx`; `students/components/StudentOverviewTab.tsx`.
+- **Evidence:** The shared `useLoad` hook in StudentAcademicTabs has no request cancellation/identity check and does not clear prior `data` when its task changes. A prior attendance/results response can therefore update the component after `tenantId` or `studentId` changes. StudentOverviewTab does guard completion with an `active` flag, but it leaves the prior attendance/results objects in state while the new student is loading; its render path shows a skeleton while loading, then replaces data after completion.
+- **Impact:** Academic tabs can show a prior student's attendance/results after route changes if an older request completes late. Overview reduces visible exposure during loading but does not clear the prior state itself; its active guard prevents stale completion from committing after cleanup.
+- **Recommendation:** Make the shared loader identity-aware, clear data on key changes, and ignore stale success and error completions. Keep the overview active guard and also clear its student-scoped data when identity changes. Add route-switch tests with deferred requests.
+- **Status:** Open; medium–high student data-context issue.
+
+**FE-STUDENT-004 — Medium–High — fee tab can display invoices from a previous student or institution**
+
+- **File:** `students/components/StudentFeesTab.tsx`.
+- **Evidence:** The fee loader depends on tenant, institution and student code, but every completion unconditionally updates `rows` or `error`. It does not clear old rows when the key changes and has no stale-response guard. The client filters the returned invoice list by exact `studentCode`, which is a useful narrowing step but does not prevent an earlier student's response from replacing the current state.
+- **Impact:** When the component remains mounted while the student or institution changes, the fee panel may show old invoice amounts/status under the new student context.
+- **Recommendation:** Clear rows on key changes and guard load/error completion by tenant, institution and student code. Prefer a student-specific server endpoint or enforce exact student ownership server-side; retain the client-side exact-code filter as defence in depth. Add deferred-response tests.
+- **Status:** Open; financial data-context issue.
+
+**FE-STUDENT-005 — Medium–High — guardian creation and preference update are separate, non-atomic requests**
+
+- **File:** `students/components/GuardianManagerModal.tsx` (submit sequence); `GuardianManagerModal.test.tsx`.
+- **Evidence:** Submit first calls `linkGuardian`, then calls `guardianPreferences` using the returned link ID. If the second request fails, the catch path leaves the modal open and re-enables Save. The existing test explicitly verifies this failure path and retry affordance, but does not assert or prevent duplicate guardian creation on retry.
+- **Impact:** The guardian link may already have been created when preferences fail. Retrying repeats `linkGuardian`, potentially creating a duplicate guardian/link or another account-provisioning attempt. The UI reports failure despite a committed first step.
+- **Recommendation:** Make guardian creation and preferences one server-side transaction/command, or retain the returned link ID and retry only the preference update. After partial success, surface the created guardian and a recoverable “finish preferences” state rather than repeating creation. Add a test proving retry does not call `linkGuardian` twice.
+- **Status:** Open; workflow integrity / duplicate-record risk.
+
+**FE-STUDENT-006 — Medium — student import state can survive tenant changes and late validation responses**
+
+- **File:** `students/components/StudentImportModal.tsx`.
+- **Evidence:** The institutions fetch uses a cancellation flag, but the effect does not reset `institutionId`, `job`, `rowErrors`, `finished`, CSV content or other import state when `tenantId` changes or the modal is reopened. A single-institution response sets the institution ID, but a multi-institution response does not clear a previously selected ID. The validation and row-error requests do not capture/check a tenant/institution request key before committing `job` or `rowErrors`; import completion similarly writes `finished` unconditionally.
+- **Impact:** A modal reused across tenant changes can retain an institution selection or validated job from the prior context. A late validation/import response can populate the UI after the user has changed tenant/institution or closed/reopened the modal. Server-side tenant/job ownership must reject invalid operations, but the UI can present a misleading context and offer an action against a stale job.
+- **Recommendation:** Reset institution and all job/file/result state on tenant change and modal close/reopen; clear institution selection before loading the new tenant's list. Key validation, row-error and import completion handlers to tenant, institution and job identity; ignore stale responses and disable context changes while an import is executing. Add tenant-switch, modal-reopen and deferred-response tests.
+- **Status:** Open; import context-integrity issue.
+
+### Positive patterns and observations
+
+- `studentApi.ts` centralises tenant-scoped routes and provides explicit request/response types for attendance, results, report cards, guardian links, notes and legal holds. The type definitions are frontend contracts, not a substitute for backend ownership checks.
+- AddStudentModal guards its institution list and class/section/session setup responses with effect-local active flags. It validates that the student name, institution and an active section are selected, and requires guardian name/mobile together when guardian details are started.
+- The add-student workflow derives the academic session from the selected section rather than asking users to choose a potentially inconsistent year independently.
+- GuardianManagerModal caps additions using the non-blocked guardian count, validates required name/mobile and email/mobile formats through shared form validation, and displays a newly provisioned temporary password before closing. Tests cover successful linking/preferences, API errors, validation, the three-guardian limit and one-time credential display.
+- The student import flow distinguishes validation from execution, offers clean-only and good-rows-only modes, retrieves row-level errors and clearly communicates that import execution may partially succeed. Tests cover clean import, invalid-row guidance and validation failure.
+- StudentAcademicTabs and StudentOverviewTab call student-scoped attendance/results APIs; overview suppresses data display while loading and ignores requests after effect cleanup.
+- StudentFeesTab narrows the institution invoice search response to exact student code before rendering; it does not display all institution invoices returned by the search.
+- Directory export limits columns to student-facing fields and escapes CSV quotes and printable HTML cell content. PDF export uses a separate window and reports when pop-ups are blocked.
+- The directory/detail tests cover navigation, status filter query construction, profile edit, guardian creation/preferences, note-tab visibility and attendance/results permissions/data. They do not cover out-of-order requests, route/tenant changes, import context changes, or partial guardian retry duplication.
+- StudentPicker correctly clears its debounce timer and ignores responses after cleanup; this is a positive stale-response control, but old options remain visible until the replacement request completes.
+- AddStudentModal's setup-list requests are guarded against unmount/context cleanup; the component has no dedicated test file in this reviewed directory. Its institution selection/state reset on tenant change remains a candidate for targeted follow-up, not a separate finding in this batch.
+
+### Progress and verification
+
+- [x] Twelve student-management files fully fetched and inspected line by line.
+- [x] Six new findings recorded: FE-STUDENT-001 through FE-STUDENT-006.
+- [x] Tracker inventory statuses, finding IDs and batch log updated.
+- [ ] Add deferred-response tests for student route, directory, academic, fee and import context changes.
+- [ ] Add guardian partial-success retry test proving a guardian is not created twice.
+- [ ] Verify server-side guardian-link creation idempotency/transaction behavior and tenant/job ownership checks in backend audit.
+- [ ] Continue with the next prioritized frontend workflow.
+
+**Last file finished:** `app/src/features/students/pages/StudentDirectoryPage.test.tsx`  
+**Next file:** `app/src/features/students/pages/StudentDirectoryPage.tsx`  
+**Unique inventory progress:** 525 / 746 files (70.38%).  
+**Findings logged:** 145.  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
