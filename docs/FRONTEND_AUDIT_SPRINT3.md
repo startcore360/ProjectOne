@@ -5451,7 +5451,7 @@ Five files were fetched and inspected in full on `sprint-3-development`:
 - [ ] Consolidate landing CSS in a dedicated remediation pass after design approval.
 
 **Last file finished:** `app/src/features/landing/components/InstitutionSelectorModal.tsx`  
-**Next file:** `app/src/features/library/api/libraryApi.ts`  
+**Next file:** `app/src/features/live/liveSocket.test.tsx`  
 **Unique inventory progress:** 434 / 746 files (58.18%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
