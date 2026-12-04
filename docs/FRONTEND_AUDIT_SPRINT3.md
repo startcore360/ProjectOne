@@ -5345,3 +5345,31 @@ Eight files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 428 / 746 files (57.37%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 102 — Final institution-admin test inventory (INST-TEST-01)
+
+### File reviewed
+- `institution-admin/pages/__tests__/AcademicCalendarPage.test.tsx`
+
+### Review outcome
+
+No new defect was assigned.
+
+- The file is named `AcademicCalendarPage.test.tsx`, but imports and renders `AcademicSessionDetailPage`.
+- Its test verifies that the selected academic-session route loads the session label and status.
+- This overlaps the purpose of `AcademicSessionDetailPage.tsx` and should be renamed to reflect the actual component under test, or rewritten to test the intended calendar page if one exists.
+- The test provides route-context coverage but does not test the academic calendar management workflow itself.
+
+### Progress and verification
+
+- [x] Final institution-admin test file fetched and inspected.
+- [x] Institution-admin inventory section is now fully reviewed.
+- [ ] Rename or correct the mismatched test file during a dedicated remediation pass.
+
+**Last file finished:** `app/src/features/institution-admin/pages/__tests__/AcademicCalendarPage.test.tsx`  
+**Next file:** `app/src/features/landing/LandingPage.css`  
+**Unique inventory progress:** 429 / 746 files (57.51%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
