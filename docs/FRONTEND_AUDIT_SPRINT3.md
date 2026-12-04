@@ -5009,3 +5009,78 @@ Fifteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 395 / 746 files (52.95%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 98 — Staff profile, import, payroll and leave components (INST-STAFF-01)
+
+### Files reviewed
+Nine files were fetched and inspected in full on `sprint-3-development`:
+
+- `staff/StaffEmploymentDetails.test.tsx`, `StaffEmploymentDetails.tsx`
+- `staff/StaffImportModal.test.tsx`, `StaffImportModal.tsx`
+- `staff/StaffLeaveTab.test.tsx`, `StaffMoneyTabs.tsx`
+- `staff/StaffOnboardingChecklistPanel.test.tsx`, `StaffOnboardingChecklistPanel.tsx`
+- `staff/StaffOverviewTab.tsx`
+
+### New findings
+
+**FE-STAFF-002 — Medium — staff import job and completed state can persist across modal close/reopen or institution changes**
+
+- **File:** `StaffImportModal.tsx`.
+- **Evidence:** The modal retains CSV text, import job, row errors and completion state in local component state. It has no reset effect for `isOpen`, `tenantId` or `institutionId`. A job validated for institution A can remain in state after the parent switches to institution B, and the Add action calls `staffImportService.start(tenantId, job.importJobId, mode)` without rechecking that the job belongs to the current institution. After a completed import, reopening the same mounted modal also leaves `finished=true`, so the user cannot start a new import without remounting/resetting it.
+- **Impact:** The UI can present a previously checked import job under a different institution context, and the import dialog can remain stuck in its completed state after being reopened.
+- **Recommendation:** Reset CSV/job/errors/status when the modal closes or its tenant/institution scope changes. Store the institution ID associated with the checked job and verify it matches before allowing Add. Provide a deliberate “Start another import” reset after completion.
+- **Status:** Open; report-only.
+
+**FE-STAFF-003 — High — staff salary and leave hooks can continue showing the previous staff member's records after selection changes**
+
+- **File:** `StaffMoneyTabs.tsx`.
+- **Evidence:** The shared `useRows(url)` hook loads rows in a promise chain but does not set rows to null when the URL changes, expose a loading state, cancel the previous request or guard the response by URL. It is used by salary, bank-account and leave-balance panels. When `staffId` changes, the hook can continue rendering the previous staff member's data while the new request is pending; a slower earlier response can also overwrite the newer state.
+- **Impact:** Salary history, leave balances or bank details for a previously selected staff member can be displayed under the current staff member's profile. This is a sensitive cross-person data presentation risk.
+- **Recommendation:** Key the hook state by URL, clear old rows immediately when URL changes, and apply responses only if their request key is still current. Add an explicit loading state and cancellation/request-version guard.
+- **Status:** Open; high-priority privacy remediation.
+
+**FE-SECURITY-003 — High — staff bank-account endpoint retrieves institution-wide bank details and filters by staff ID only in the browser**
+
+- **File:** `StaffMoneyTabs.tsx`.
+- **Evidence:** `StaffBankPanel` requests `/payroll/bank-accounts` using only tenant and institution IDs. It then filters the returned array in the browser using `row.staffProfileId === staffId`. The response type contains account-holder name, bank name, masked account number and IFSC code for each row.
+- **Impact:** A user opening one staff member's salary tab can receive bank details for every staff member returned by the institution-wide endpoint, even though the UI renders only one account. This violates data minimization and exposes other employees' financial metadata in the browser/network payload.
+- **Recommendation:** Prefer a server endpoint scoped to the selected `staffId`, or pass the staff ID as a server-side filter and have the backend authorize that exact record. Do not rely on client-side filtering for sensitive bank data. Verify the endpoint's permission and audit rules.
+- **Status:** Open; high-priority security/privacy remediation.
+
+**FE-STAFF-004 — Medium — onboarding checklist responses can overwrite the currently selected staff member's checklist**
+
+- **File:** `StaffOnboardingChecklistPanel.tsx`.
+- **Evidence:** The component calls `load()` when tenant, institution or staff ID changes. The loader has no active flag, AbortController or request identity and unconditionally writes `items`, `error` and `denied` after the request completes.
+- **Impact:** If a user switches staff while a checklist request is pending, an earlier response can overwrite the checklist for the currently selected staff member.
+- **Recommendation:** Add an effect-scoped active flag or request ID keyed by tenant/institution/staff. Clear old checklist state on scope change and only apply the latest response.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `StaffImportModal.tsx` uses a CSV check endpoint before starting an import and supports CLEAN_ONLY/GOOD_ROWS_ONLY modes. Backend import-job ownership, idempotency, row-level validation, duplicate detection, partial success and audit history must be verified. The import job must be bound to the institution that was checked.
+- The staff import modal downloads a CSV template and sign-in sheet by creating object URLs and revoking them immediately after click. Validate cross-browser download behaviour and use delayed cleanup if needed.
+- `StaffImportModal.tsx` reads the uploaded file with FileReader and does not show a maximum file size or progress indicator. Server-side size, encoding, column and content validation remain mandatory.
+- `StaffEmploymentDetails.tsx` deliberately shows a prompt to set the staff leave category when missing. The tests cover missing category, explicit non-teaching category and persisted employment details.
+- `StaffMoneyTabs.tsx` displays only masked account numbers in the rendered bank panel, and salary is shown only to roles with the salary permission. The bank endpoint's institution-wide response scope is the primary issue; also verify that sensitive response fields are minimized at the API boundary.
+- `StaffLeaveTab` filters creditable leave types to active balance-tracking types that are not loss-of-pay. It validates whole/half-day increments, four-digit leave year and a reason before posting a credit. The test covers permission hiding, validation and server refusal.
+- The leave-type lookup in `StaffLeaveTab` does not use an active-request guard. If institution changes while it is loading, a previous institution's leave types can replace the current options. Validate the parent staff-selection lifecycle and add a request-scope guard.
+- `StaffOnboardingChecklistPanel.tsx` uses `window.prompt` for waiver reason capture. Consider a design-system modal so the reason is accessible, validated and consistent with other governance/HR actions.
+- The onboarding checklist test covers empty configuration and successful item update. It does not cover staff switching during a pending load, reason validation for waiver, repeated updates or denied state.
+- `StaffOverviewTab.tsx` uses an active flag for the attendance/leave parallel load and presents partial failures without discarding the successful dataset. This is a good pattern to reuse in other staff panels.
+- `StaffOverviewTab.tsx` shows monthly attendance, late/absent counts and leave balances for the latest year returned. Confirm the server returns a complete 12-month window and that leave-year boundaries follow the institution's timezone and academic calendar.
+
+### Progress and verification
+
+- [x] Nine staff component/test files fully fetched and inspected.
+- [x] Four new findings recorded: FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003 and FE-STAFF-004.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for import modal scope reset, staff switch races, bank endpoint response scope and onboarding checklist request identity.
+- [ ] Continue institution-admin academic structure and staff pages.
+
+**Last file finished:** `app/src/features/institution-admin/components/staff/StaffOverviewTab.tsx`  
+**Next file:** `app/src/features/institution-admin/pages/AcademicStructurePage.tsx`  
+**Unique inventory progress:** 404 / 746 files (54.16%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
