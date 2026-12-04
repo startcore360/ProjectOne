@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **554 / 746** (74.26%), reconciled from unique file-inventory statuses; includes self-profile APIs, role permissions, profile editing, photo upload/cache, device summary, security/backup codes and profile routing.
-- Findings logged: **131** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001, FE-STATE-023, FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002, FE-STATE-024, FE-CSS-001, FE-UX-006, FE-LANDING-001, FE-SECURITY-004, FE-PERF-009, FE-LIVE-001, FE-PERF-010, FE-SECURITY-005, FE-PAYROLL-001, FE-PAYROLL-002, FE-PAYROLL-003, FE-PAYROLL-004, FE-PAYROLL-005, FE-PAYROLL-006, FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003, FE-BILLING-004, FE-PLATFORM-006, FE-PLATFORM-007, FE-PLATFORM-008, FE-PLATFORM-009, FE-PLATFORM-011, FE-PLATFORM-013, FE-PLATFORM-014, FE-PLATFORM-015, FE-PLATFORM-016, FE-PLATFORM-017, FE-BILLING-005, FE-BILLING-006, FE-BILLING-007, FE-PLATFORM-018, FE-PLATFORM-019, FE-SECURITY-006, FE-PLATFORM-020, FE-SECURITY-007, FE-SECURITY-008, FE-SECURITY-009 and FE-SECURITY-010, FE-PLATFORM-021, FE-PLATFORM-022, FE-PLATFORM-023, FE-PLATFORM-024, FE-PLATFORM-025, FE-PLATFORM-026, FE-PLATFORM-027, FE-PLATFORM-028, FE-PLATFORM-030 and FE-PLATFORM-031 and FE-SECURITY-011, FE-SECURITY-012, FE-SECURITY-013 and FE-PROFILE-001); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/profile/pages/ProfilePage.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/platform/components/plans/CommercialCatalogModal.tsx`.
+- Fully read: **579 / 746** (77.61%), reconciled from unique file-inventory statuses; includes self-profile APIs, role permissions, profile editing, photo upload/cache, device summary, security/backup codes and profile routing.
+- Findings logged: **134** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001, FE-STATE-023, FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002, FE-STATE-024, FE-CSS-001, FE-UX-006, FE-LANDING-001, FE-SECURITY-004, FE-PERF-009, FE-LIVE-001, FE-PERF-010, FE-SECURITY-005, FE-PAYROLL-001, FE-PAYROLL-002, FE-PAYROLL-003, FE-PAYROLL-004, FE-PAYROLL-005, FE-PAYROLL-006, FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003, FE-BILLING-004, FE-PLATFORM-006, FE-PLATFORM-007, FE-PLATFORM-008, FE-PLATFORM-009, FE-PLATFORM-011, FE-PLATFORM-013, FE-PLATFORM-014, FE-PLATFORM-015, FE-PLATFORM-016, FE-PLATFORM-017, FE-BILLING-005, FE-BILLING-006, FE-BILLING-007, FE-PLATFORM-018, FE-PLATFORM-019, FE-SECURITY-006, FE-PLATFORM-020, FE-SECURITY-007, FE-SECURITY-008, FE-SECURITY-009 and FE-SECURITY-010, FE-PLATFORM-021, FE-PLATFORM-022, FE-PLATFORM-023, FE-PLATFORM-024, FE-PLATFORM-025, FE-PLATFORM-026, FE-PLATFORM-027, FE-PLATFORM-028, FE-PLATFORM-030 and FE-PLATFORM-031 and FE-SECURITY-011, FE-SECURITY-012, FE-SECURITY-013 and FE-PROFILE-001); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/self-service/pages/SelfServicePage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/sessions/api/sessionsService.ts`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -40,6 +40,7 @@
 | ACAD-01 | 25 | Academic tests, shared dialogs, timetable generation, attendance workflows, assignment grading, exam scheduling, hall tickets, homework compliance and report-card viewing reviewed; six new findings recorded; report-only, no code changes. |
 | ACAD-02 | 6 | Results/marksheet publication, student medical exemption, append-only record correction and timetable grid workflows plus timetable tests reviewed; four new findings recorded; no application code changed. |
 | ADM-01 | 9 | Admission-cycle setup, enquiry/checklist management, applicant portal, scrutiny, merit ranking and approval controls reviewed with their tests; four new findings recorded; report-only. |
+| ROLE-SELF-01 | 25 | Institution identity helpers, platform releases/reports, role-preview catalogue and self-service leave/notice workflows reviewed with tests; three new findings recorded for report request races and tenant-context state isolation; report-only. |
 
 ## File inventory
 
@@ -458,14 +459,14 @@
 | `app/src/features/institution-admin/components/staff/StaffOnboardingChecklistPanel.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
 | `app/src/features/institution-admin/components/staff/StaffOnboardingChecklistPanel.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Findings logged | FE-STAFF-004 |
 | `app/src/features/institution-admin/components/staff/StaffOverviewTab.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
-| `app/src/features/institution-admin/hooks/useActiveInstitutionId.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/hooks/useActiveInstitutionId.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
-| `app/src/features/institution-admin/lib/idFormat.test.ts` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/lib/idFormat.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
-| `app/src/features/institution-admin/lib/permissionLabels.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
-| `app/src/features/institution-admin/lib/roleOptions.test.ts` | Automated tests for adjacent feature/component | features/institution-admin | util | Not started | — |
-| `app/src/features/institution-admin/lib/roleOptions.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
-| `app/src/features/institution-admin/lib/sectionLabel.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Not started | — |
+| `app/src/features/institution-admin/hooks/useActiveInstitutionId.test.tsx` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/hooks/useActiveInstitutionId.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Read fully | — |
+| `app/src/features/institution-admin/lib/idFormat.test.ts` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/lib/idFormat.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Read fully | — |
+| `app/src/features/institution-admin/lib/permissionLabels.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Read fully | — |
+| `app/src/features/institution-admin/lib/roleOptions.test.ts` | Automated tests for adjacent feature/component | features/institution-admin | util | Read fully | — |
+| `app/src/features/institution-admin/lib/roleOptions.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Read fully | — |
+| `app/src/features/institution-admin/lib/sectionLabel.ts` | Feature implementation: institution-admin | features/institution-admin | logic | Read fully | — |
 | `app/src/features/institution-admin/pages/AcademicSessionDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
 | `app/src/features/institution-admin/pages/DepartmentDetailPage.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
 | `app/src/features/institution-admin/pages/DetailPageFrame.tsx` | Feature implementation: institution-admin | features/institution-admin | UI | Read fully | — |
@@ -556,11 +557,11 @@
 | `app/src/features/platform/components/plans/CreatePlanModal.tsx` | Feature implementation: platform | features/platform | UI | Findings logged | FE-BILLING-007 |
 | `app/src/features/platform/components/plans/PlansView.tsx` | Feature implementation: platform | features/platform | UI | Findings logged | FE-PLATFORM-014 / FE-PLATFORM-015 / FE-PLATFORM-016 / FE-PLATFORM-017 / FE-BILLING-005 / FE-BILLING-006 |
 | `app/src/features/platform/components/plans/plainError.ts` | Feature implementation: platform | features/platform | UI | Read fully | — |
-| `app/src/features/platform/components/release/ReleasesView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
-| `app/src/features/platform/components/release/ReleasesView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
-| `app/src/features/platform/components/reports/ReportsView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Not started | — |
-| `app/src/features/platform/components/reports/ReportsView.tsx` | Feature implementation: platform | features/platform | UI | Not started | — |
-| `app/src/features/platform/components/reports/reportExportUtils.ts` | Feature implementation: platform | features/platform | UI | Not started | — |
+| `app/src/features/platform/components/release/ReleasesView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Read fully | — |
+| `app/src/features/platform/components/release/ReleasesView.tsx` | Feature implementation: platform | features/platform | UI | Read fully | — |
+| `app/src/features/platform/components/reports/ReportsView.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Read fully | — |
+| `app/src/features/platform/components/reports/ReportsView.tsx` | Feature implementation: platform | features/platform | UI | Findings logged | FE-REPORT-001 |
+| `app/src/features/platform/components/reports/reportExportUtils.ts` | Feature implementation: platform | features/platform | UI | Read fully | — |
 | `app/src/features/platform/components/roles/PermissionPicker.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Read fully | — |
 | `app/src/features/platform/components/roles/PermissionPicker.tsx` | Feature implementation: platform | features/platform | UI | Read fully | — |
 | `app/src/features/platform/components/roles/RoleEditorModal.test.tsx` | Automated tests for adjacent feature/component | features/platform | util | Read fully | — |
@@ -621,18 +622,18 @@
 | `app/src/features/profile/hooks/useTenantAccess.ts` | Feature implementation: profile | features/profile | logic | Read fully | — |
 | `app/src/features/profile/pages/ProfilePage.test.tsx` | Automated tests for adjacent feature/component | features/profile | util | Read fully | — |
 | `app/src/features/profile/pages/ProfilePage.tsx` | Feature implementation: profile | features/profile | UI | Findings logged | FE-PROFILE-001 |
-| `app/src/features/role-previews/RoleDashboardPage.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
-| `app/src/features/role-previews/components/RoleCard.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
-| `app/src/features/role-previews/components/RoleDirectoryTools.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
-| `app/src/features/role-previews/components/RoleHero.tsx` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
-| `app/src/features/role-previews/components/index.ts` | Feature implementation: role-previews | features/role-previews | UI | Not started | — |
-| `app/src/features/role-previews/roleDashboardCatalog.test.ts` | Automated tests for adjacent feature/component | features/role-previews | util | Not started | — |
-| `app/src/features/role-previews/roleDashboardCatalog.ts` | Feature implementation: role-previews | features/role-previews | logic | Not started | — |
-| `app/src/features/self-service/api/selfServiceApi.ts` | Feature implementation: self-service | features/self-service | logic | Not started | — |
-| `app/src/features/self-service/components/StaffLeaveApplicationPanel.test.tsx` | Automated tests for adjacent feature/component | features/self-service | util | Not started | — |
-| `app/src/features/self-service/components/StaffLeaveApplicationPanel.tsx` | Feature implementation: self-service | features/self-service | UI | Not started | — |
-| `app/src/features/self-service/pages/SelfServicePage.test.tsx` | Automated tests for adjacent feature/component | features/self-service | util | Not started | — |
-| `app/src/features/self-service/pages/SelfServicePage.tsx` | Feature implementation: self-service | features/self-service | UI | Not started | — |
+| `app/src/features/role-previews/RoleDashboardPage.tsx` | Feature implementation: role-previews | features/role-previews | UI | Read fully | — |
+| `app/src/features/role-previews/components/RoleCard.tsx` | Feature implementation: role-previews | features/role-previews | UI | Read fully | — |
+| `app/src/features/role-previews/components/RoleDirectoryTools.tsx` | Feature implementation: role-previews | features/role-previews | UI | Read fully | — |
+| `app/src/features/role-previews/components/RoleHero.tsx` | Feature implementation: role-previews | features/role-previews | UI | Read fully | — |
+| `app/src/features/role-previews/components/index.ts` | Feature implementation: role-previews | features/role-previews | UI | Read fully | — |
+| `app/src/features/role-previews/roleDashboardCatalog.test.ts` | Automated tests for adjacent feature/component | features/role-previews | util | Read fully | — |
+| `app/src/features/role-previews/roleDashboardCatalog.ts` | Feature implementation: role-previews | features/role-previews | logic | Read fully | — |
+| `app/src/features/self-service/api/selfServiceApi.ts` | Feature implementation: self-service | features/self-service | logic | Read fully | — |
+| `app/src/features/self-service/components/StaffLeaveApplicationPanel.test.tsx` | Automated tests for adjacent feature/component | features/self-service | util | Read fully | — |
+| `app/src/features/self-service/components/StaffLeaveApplicationPanel.tsx` | Feature implementation: self-service | features/self-service | UI | Findings logged | FE-SELF-002 |
+| `app/src/features/self-service/pages/SelfServicePage.test.tsx` | Automated tests for adjacent feature/component | features/self-service | util | Read fully | — |
+| `app/src/features/self-service/pages/SelfServicePage.tsx` | Feature implementation: self-service | features/self-service | UI | Findings logged | FE-SELF-001 |
 | `app/src/features/sessions/api/sessionsService.ts` | Feature implementation: sessions | features/sessions | logic | Not started | — |
 | `app/src/features/sessions/components/SessionDeviceCard.tsx` | Feature implementation: sessions | features/sessions | UI | Not started | — |
 | `app/src/features/sessions/components/deviceLabels.test.ts` | Automated tests for adjacent feature/component | features/sessions | util | Not started | — |
