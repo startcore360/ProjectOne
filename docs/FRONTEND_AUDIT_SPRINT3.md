@@ -4044,3 +4044,79 @@ Reviewed the next 25 unreviewed tracker entries after the 133-file checkpoint. A
 **Unique inventory progress:** 261 / 746 files (35.00%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 85 — Results, student records and timetable grid review (ACAD-02)
+
+### Files reviewed
+Six files were fetched and inspected in full on `sprint-3-development`:
+
+- `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx`
+- `app/src/features/academic/pages/StudentMedicalExemptionPage.tsx`
+- `app/src/features/academic/pages/StudentRecordsCorrectionPage.tsx`
+- `app/src/features/academic/pages/TimetableGridPage.tsx`
+- `app/src/features/academic/pages/TimetableGridView.test.tsx`
+- `app/src/features/academic/pages/TimetableGridView.tsx` (572 lines)
+
+### New findings
+
+**FE-DATA-003 — Medium — marksheet remains visible for an outdated search selection**
+
+- **File:** `ResultsAndMarksheetPage.tsx`.
+- **Evidence:** The marksheet is cleared when the institution changes and when a new search starts, but changing the exam selection or editing the admission-number field does not clear the existing `marksheet` state.
+- **Impact:** After changing the exam or admission number, the page can continue displaying a marksheet returned for the previous search. A user may mistake that result for the currently selected student/exam.
+- **Recommendation:** Clear the displayed marksheet whenever either search criterion changes. Prefer storing the query identity alongside the response and render the marksheet only when its institution, exam and admission number still match the current form state.
+- **Status:** Open; report-only.
+
+**FE-STATE-002 — Medium — institution lookup responses can overwrite a newer institution selection**
+
+- **File:** `ResultsAndMarksheetPage.tsx`.
+- **Evidence:** The institution-dependent effect calls `loadInstitutionData()`, which captures the current institution ID and issues exam/publication requests. There is no active-request guard or cancellation. If the user changes institutions before the earlier request completes, the earlier response can resolve later and overwrite the exam/publication lists for the newly selected institution.
+- **Impact:** The dropdowns can show exams or publications from the wrong institution, creating misleading context and potentially causing failed or incorrectly targeted follow-up actions.
+- **Recommendation:** Add an AbortController or effect-scoped active flag and ignore stale responses. Keep loading state owned by the latest request.
+- **Status:** Open; report-only.
+
+**FE-STATE-003 — Medium — timetable requests can complete out of order when filters change**
+
+- **File:** `TimetableGridView.tsx`.
+- **Evidence:** The `load` callback fetches timetable slots for the current institution, session, view mode and filters, then unconditionally calls `setSlots(res.data)`. The effect invokes it whenever those dependencies change, but there is no request identity, cancellation or stale-response guard. Its `finally` also unconditionally clears `slotsLoading`.
+- **Impact:** A slower response for an earlier filter selection can replace the results for a newer selection. An earlier request can also clear the loading indicator while a later request remains pending.
+- **Recommendation:** Use AbortController or a monotonically increasing request ID; only the latest request should update slots, errors and loading state.
+- **Status:** Open; report-only.
+
+**FE-ERROR-004 — Medium — timetable slot creation can succeed while the UI reports the overall action as failed**
+
+- **File:** `TimetableGridView.tsx`.
+- **Evidence:** `createSlot` first POSTs the timetable slot. If the period is online, it then makes a separate POST to create the meeting link. Both calls share one `try/catch`. If the second request fails, the catch displays a timetable-slot creation error even though the first POST has already created the draft slot.
+- **Impact:** The user can believe no period was created and retry, potentially creating duplicate draft periods. The current message does not distinguish the persisted slot from the failed meeting-link setup.
+- **Recommendation:** Treat slot creation and meeting-link provisioning as separate outcomes. Once the slot POST succeeds, retain its ID and report that the draft exists; show a specific meeting-link setup failure and offer a retry for that step without recreating the slot.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `ResultsAndMarksheetPage.tsx` uses one `loading` state for both institution data and marksheet search. Concurrent operations can therefore make the loading indicator inaccurate; consider independent loading states for each workflow.
+- The marksheet PDF download immediately revokes its object URL after `link.click()` and has no dedicated busy state. Validate download behaviour across supported browsers and use delayed cleanup if required.
+- Result withdrawal and republication call `loadInstitutionData()` after the mutation. That loader catches its own refresh error and sets an error message; the mutation success message can remain visible at the same time. Separate mutation confirmation from refresh status so users understand both outcomes.
+- `StudentRecordsCorrectionPage.tsx` shares a single loading flag across student search, note loading and approved-correction loading. These actions should be checked for overlapping requests and independent loading feedback.
+- `StudentRecordsCorrectionPage.tsx` correctly describes append-only note correction in the UI; source inspection alone does not establish that the backend enforces immutability, author-only correction or approval requirements.
+- `StudentMedicalExemptionPage.tsx` and the student-facing modal were reviewed as a workflow entry point. End-to-end submission, attachment validation, date-range validation and server-side enrollment checks still need integration coverage.
+- `TimetableGridView.tsx` loads timetable setup, conflict slots, display labels and the active grid through separate effects. The display-label effect uses `Promise.allSettled`, which permits partial lookup failure; users may see fallback labels such as “Subject”, “Class” or “Teacher” without an explicit lookup warning.
+- `TimetableGridView.tsx` creates a slot and then optionally provisions an online meeting link as a second mutation. This is the basis of FE-ERROR-004; no backend transaction or compensating action is visible in this frontend file.
+- Drag-and-drop slot movement calls the update endpoint without setting the shared `busy` state or disabling subsequent moves. Validate concurrent drag operations and stale slot updates.
+- Date defaults for timetable validity and online occurrence use `new Date().toISOString().slice(0,10)`, which derives a UTC calendar date rather than a local calendar date. Validate around local midnight for users outside UTC.
+- The 200-line timetable test file covers name-based display, single-institution behaviour, slot creation, role-based view-only controls, room management, publishing, mobile day-by-day rendering and the empty-state checklist. These are useful component tests, but they do not cover out-of-order filter responses, partial online-meeting provisioning failure, drag race conditions or backend conflict enforcement.
+
+### Progress and verification
+
+- [x] Six files fully fetched and inspected.
+- [x] Four new findings recorded: FE-DATA-003, FE-STATE-002, FE-STATE-003 and FE-ERROR-004.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Execute the timetable component tests and add regression tests for stale requests and partial meeting-link provisioning.
+- [ ] Continue the admissions feature and then remaining application inventory.
+ 
+**Last file finished:** `app/src/features/academic/pages/TimetableGridView.tsx`  
+**Next file:** `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx`  
+**Unique inventory progress:** 267 / 746 files (35.79%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
