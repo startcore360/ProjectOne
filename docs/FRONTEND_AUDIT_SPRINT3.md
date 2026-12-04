@@ -1899,6 +1899,24 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-SEC-011 — Platform tenant detail data is not isolated by route-parameter request generation
+
+- **Severity:** Medium (cross-tenant administrative data display risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/platform/pages/PlatformDetailPages.tsx` (`TenantDetailBody`)
+- **Evidence:**
+  - The `load` callback at approximately lines 90–103 clears only the main tenant state, then launches first-admin, tenant-list, provisioning and usage requests for the captured `tenantId`.
+  - The callback has no active flag, AbortController or generation check before committing `admin`, `tenant`, `setup` or `usage`.
+  - The effect reruns when `tenantId` or `reloadKey` changes, but does not invalidate the earlier request.
+  - On a tenant route change, the component may continue to hold the previous `admin`, `setup` and `usage` while the new tenant loads; late responses can overwrite the current tenant's detail state.
+- **Impact:** Navigating directly from tenant A to tenant B while requests are pending can temporarily or finally display A's first-admin contact details, setup status or usage figures in B's detail view. This is a platform-operator context-isolation issue; the user already has platform-level access, but the incorrect tenant attribution can lead to operational mistakes and expose one tenant's contact details in another tenant's context.
+- **Recommended remediation:** Capture a tenant-scoped request generation for all four request groups, clear all tenant-dependent state at the start of each load, and commit results only when the generation and tenant ID still match. Abort obsolete requests where supported.
+- **Verification required:** Deferred-promise tests for tenant A→B navigation, resolving B then A; assert the rendered tenant, first admin, provisioning steps and usage all remain B-scoped.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 20 provisional findings (two High, eleven Medium, seven Low). No application code changed.  
-**Next review slice:** Continue platform detail/actions, grievance/disciplinary, self-service, messaging and campus-operations data flows.
+**Current audit state:** Ongoing; 21 provisional findings (two High, twelve Medium, seven Low). No application code changed.  
+**Next review slice:** Continue platform actions, grievance/self-service workflows and campus-operations pages.
