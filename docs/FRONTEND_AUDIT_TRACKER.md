@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **19 / 746** (2.55%); includes three additional design-system files in batch DS-03.
-- Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); no application code changed.
-- Last file finished: `app/src/design-system/components/AppLoader.tsx`.
-- Next file in the prioritized design-system sequence: `app/src/design-system/components/ConfirmDialog.test.tsx`.
+- Fully read: **23 / 746** (3.08%); includes four additional design-system files in batch DS-04.
+- Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
+- Last file finished: `app/src/design-system/components/DataTable.tsx`.
+- Next file in the prioritized design-system sequence: `app/src/design-system/components/DateField.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -23,6 +23,7 @@
 | DS-01 | 15 | Token foundation and 14 shared components inspected; no application code changed. |
 | DS-02 | 1 | Complete 4,885-line component stylesheet reviewed; FE-DS-001 recorded. |
 | DS-03 | 3 | ActionMenu test/component and AppLoader reviewed; FE-A11Y-004 recorded. |
+| DS-04 | 4 | ConfirmDialog and DataTable tests/components reviewed; existing FE-A11Y-003 cross-referenced. |
 
 ## File inventory
 
@@ -213,10 +214,10 @@
 | `app/src/design-system/components/Badge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Button.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/CheckboxField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
-| `app/src/design-system/components/ConfirmDialog.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/ConfirmDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/DataTable.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/DataTable.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/ConfirmDialog.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/ConfirmDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/DataTable.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Read fully | — |
+| `app/src/design-system/components/DataTable.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Findings logged | FE-A11Y-003 |
 | `app/src/design-system/components/DateField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/DateField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/DateTimeField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
