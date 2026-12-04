@@ -658,6 +658,96 @@ There are now **14 provisional findings**:
 The risk count remains provisional and may change after remaining module and API-contract review.
 
 
+
+
+## 21. Design-system and global styling review — eighth pass
+
+### Design-system inventory
+
+Recursive tree inventory for `app/src/design-system/`:
+
+- **58 files** total.
+- **423 lines / 15,448 bytes** in `tokens.css`.
+- **4,885 lines / 229,376 bytes** in `components.css`.
+- Core components present include Button, Modal, DataTable, TextField, SelectField, Tabs, Pagination, ConfirmDialog, Toast, ActionMenu, StatusBadge, DateField, PhoneField, Skeleton and shared form validation.
+- The `main.css` entry imports the design-system stylesheet into the components layer and retains Tailwind base/components/utilities.
+- The repository has **18 CSS/SCSS files** under `app/src/`.
+
+### Source specification used for comparison
+
+The uploaded `EDU360_V4.0_09_Master_Design_System.html` identifies itself as Stillwater v2.1, updated 29 Oct 2026, with product baseline V3.3. It specifies:
+- A single primitive → semantic → component token system.
+- One spacing, radius, control-height and breakpoint scale.
+- Breakpoints: sm ≤640 px; md 641–1024 px; lg 1025–1279 px; xl ≥1280 px.
+- 44 px minimum touch target and 40 px compact desktop control target.
+- WCAG 2.2 AA target, including 4.5:1 normal text contrast and 3:1 control/focus boundaries.
+- The design system itself explicitly says it does not certify accessibility of the rendered product or prove production readiness.
+- It records that Google Fonts are used in the reference document only and that the product must self-host fonts for privacy/CSP reasons (V4-F-16).
+- Its changelog says the dark theme remains proposed / decision required.
+
+### FE-SEC-007 — Production frontend loads fonts from Google Fonts rather than self-hosting
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/index.html`
+- **Evidence:** Lines 13–24 preconnect to `fonts.googleapis.com` and `fonts.gstatic.com`, preload a Google Fonts stylesheet and load the stylesheet asynchronously. Lines 26–30 repeat the external stylesheet for no-JavaScript clients. The design-system source at its changelog line 1035 explicitly says the product must self-host fonts for privacy and Content-Security-Policy reasons (finding V4-F-16).
+- **Impact:** Every client that needs the specified fonts makes third-party requests, disclosing client network metadata to Google and creating an external availability/CSP dependency in the critical rendering path. This conflicts with the supplied design-system production requirement.
+- **Recommended remediation:** Self-host the required WOFF2 font subsets/weights under the application origin, define `@font-face` with `font-display: swap`, preload only the critical Latin subset/weights, and remove external preconnect/preload/stylesheet links. Ensure Indic subsets load only when required.
+- **Verification required:** Production network trace shows no Google Fonts requests; CSP does not need `fonts.googleapis.com` or `fonts.gstatic.com`; verify fallback/Indic glyph coverage and compare LCP/font swap behavior.
+
+### FE-UX-009 — Token aliases are duplicated and the content width diverges from the supplied design-system specification
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/design-system/tokens.css`
+- **Evidence:**
+  - In the base `:root` block, `--color-border` is declared at lines 74 and 147 with different expressions, so the latter overrides the former.
+  - `--color-text-secondary` is declared twice in the same base block at lines 76 and 149 with the same value.
+  - `--content-max` is 1440 px at line 225, while the supplied Master Design System defines 1280 px at its token block line 113.
+- **Impact:** Duplicate aliases obscure the canonical token source and make later edits harder to reason about. The content-width divergence can cause wider desktop layouts than the product design reference intends. No runtime defect has been demonstrated solely from these declarations.
+- **Recommended remediation:** Remove duplicate base declarations, retain a single canonical alias per semantic token, and reconcile the 1280/1440 content-width difference with an explicit product decision before changing the value.
+- **Verification required:** CSS custom-property audit confirms one base declaration per token; screenshot/layout comparison at 1280, 1440 and 1920 px confirms the approved maximum content width.
+
+### Component quality observations
+
+- `Button.tsx` centralizes variants/sizes and explicitly maps literal class names, avoiding Tailwind class purging of dynamic variants.
+- `Modal.tsx` implements dialog semantics, an Escape handler, a Tab focus loop, initial focus and focus restoration. Automated tests exist; nested-modal, hidden/disabled focusable controls, screen-reader announcements and browser-level focus behavior still need manual validation.
+- `TextField.tsx` associates labels, hint/error descriptions and `aria-invalid`; it provides a consistent validation hook.
+- `SelectField.tsx` provides the same label/hint/error pattern and supports single-option auto-selection. Its synthetic change event behavior needs a targeted compatibility test with controlled and uncontrolled callers.
+- `Tabs.tsx` supports tablist semantics and arrow/Home/End keyboard movement, and uses ResizeObserver to manage horizontal overflow. It needs tests for disabled tabs, zero tabs, tab panels and focus visibility.
+- `DataTable.tsx` supports loading skeletons, pagination, mobile card presentation, and a scrollable table region. The CSS hides the table at ≤640 px when mobile cards are active, so its `aria-hidden` does not leave the hidden table's controls in the tab order at that breakpoint. Row-details mode is Enter-key-only and should be reviewed for Space activation/semantics.
+- `Pagination.tsx` exposes a labelled navigation landmark, rows-per-page control and disabled navigation state.
+- `Toast.tsx` owns timers and cleanup; its full announcement and pause/resume behavior still requires screen-reader testing.
+- `ConfirmDialog.tsx` composes the shared Modal and disables confirmation/cancel actions while busy.
+- `ActionMenu.tsx` closes on outside click/Escape and supports arrow-key movement. Full Home/End and focus-after-selection behavior still need verification.
+- Several application pages combine design-system components with raw Tailwind color utilities (for example, indigo/slate classes in Community and FeePaymentPortal pages) and local inline styles. This is a visible design-system adoption gap; the number of affected screens and contrast consequences remain to be quantified.
+
+### Product decision mismatch to resolve
+
+The supplied design-system changelog describes dark theme as proposed / decision required, while `app/index.html` lines 33–43 and `app/src/lib/theme.ts` automatically select dark mode for users whose OS preference is dark and expose a user toggle. This is recorded as a governance mismatch, not a confirmed defect: the product owner decision and any later approval record must be checked before recommending removal or retention.
+
+## 22. Updated coverage status
+
+- [x] Enumerated all 58 design-system files and 18 application stylesheet files.
+- [x] Compared token foundations and breakpoints against the supplied Master Design System.
+- [x] Reviewed core Button, Modal, DataTable, TextField, SelectField, Tabs, Pagination, ConfirmDialog, Toast and ActionMenu implementations.
+- [x] Added FE-SEC-007 (Medium) and FE-UX-009 (Low).
+- [ ] Review all 58 design-system files, including every component/test and the full 4,885-line stylesheet.
+- [ ] Quantify Tailwind/raw-color/inline-style usage across all pages and reconcile against Stillwater tokens.
+- [ ] Run contrast calculations on actual application CSS combinations and inspect representative rendered states.
+- [ ] Complete keyboard, screen-reader, zoom/reflow and responsive testing across all routes.
+- [ ] Resolve the product decision for dark theme and 1280/1440 content width.
+
+### Updated provisional finding count
+
+There are now **16 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007 (7)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009 (7)
+
+These are provisional and do not represent a final risk register.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 14 provisional findings (two High, six Medium, six Low). No application code changed.  
-**Next review slice:** Complete the finance/payroll forms and continue systematic page-by-page review across all feature modules.
+**Current audit state:** Ongoing; 16 provisional findings (two High, seven Medium, seven Low). No application code changed.  
+**Next review slice:** Complete remaining design-system components/tests and stylesheet review, then continue route-by-route page and form audit.
