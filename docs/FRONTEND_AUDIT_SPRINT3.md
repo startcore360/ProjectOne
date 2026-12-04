@@ -5985,3 +5985,87 @@ Four files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 498 / 746 files (66.76%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 110 — Platform roles, security policy and support access (PLATFORM-ROLE-SECURITY-01)
+
+### Files reviewed
+Fourteen files were fetched and inspected in full on `sprint-3-development`:
+
+- Roles: `PermissionPicker.test.tsx`, `PermissionPicker.tsx`, `RoleEditorModal.test.tsx`, `RoleEditorModal.tsx`, `RolesView.tsx`, `StepInModal.test.tsx`, `StepInModal.tsx`, `TemplatesView.tsx`.
+- Security: `SecurityPolicyView.test.tsx`, `SecurityPolicyView.tsx`.
+- Support: `SupportAccessView.tsx`, `TicketsView.test.tsx`, `TicketsView.tsx`, `supportSessionAddress.ts`.
+
+### New findings
+
+**FE-PLATFORM-020 — Medium — role/template editors can retain permissions that are locked for the selected base role**
+
+- **Files:** `RoleEditorModal.tsx`, `TemplatesView.tsx`, `PermissionPicker.tsx`.
+- **Evidence:** Selecting a role template copies every `template.actionCodes` entry into `selected` without filtering through `baseLimitReason`. The PermissionPicker disables a locked action but does not remove it from the selected map. Saving serializes `Object.entries(selected)` / `Object.keys(selected)`, so locked action codes remain in the payload. Editing an existing template also initializes selected from all stored action codes and saves all of them.
+- **Impact:** A legacy/inconsistent template can carry a permission that the selected base role cannot grant. The UI shows it as locked but still submits it, relying on backend rejection/normalization and making the visible selection differ from the effective payload.
+- **Recommendation:** Normalize selected permissions against the selected base and current action catalog on load, template selection and save. Remove or explicitly surface invalid legacy codes before allowing persistence. Keep server-side base-role restrictions authoritative.
+- **Status:** Open; report-only.
+
+**FE-SECURITY-007 — High — security policy form displays special-character/digit requirements as enabled regardless of the stored values**
+
+- **File:** `SecurityPolicyView.tsx`.
+- **Evidence:** `loadPolicy` stores `pol.requireSpecialChar` and `pol.requireDigit` in state. The corresponding checkboxes render `checked={true}` unconditionally and are disabled, while `handleSavePolicy` submits the stored state values.
+- **Impact:** If the server returns either requirement as false, the UI displays it as true but submits false on the next policy save. An operator can therefore unknowingly preserve or reapply a weaker password baseline while the screen claims the requirement is always on.
+- **Recommendation:** If these controls are mandatory, force the loaded/submitted state to true and validate the server response against that invariant. Otherwise render the actual stored values and provide an explicit, permission-gated control. Never display a hard-coded checked state while submitting a different state value.
+- **Status:** Open; high-priority security policy correctness.
+
+**FE-SECURITY-008 — High — support-session handoff opens a tenant tab without severing window.opener**
+
+- **Files:** `TicketsView.tsx`, `SupportAccessView.tsx`.
+- **Evidence:** Both handlers call `window.open("about:blank", "_blank")` and later navigate the returned window to the tenant support-session URL. Neither sets `opened.opener = null` before navigation nor uses an equivalent safe handoff.
+- **Impact:** The tenant page is opened with an opener relationship to the platform console. A compromised or malicious tenant-origin page can potentially navigate the opener window (reverse-tabnabbing), putting the privileged platform console at risk.
+- **Recommendation:** Open the blank tab with a safe noopener strategy supported by the browser flow, or set `opened.opener = null` immediately before navigation and verify the new tab can still receive the URL. Add a test that the opener relationship is severed before the tenant page loads.
+- **Status:** Open; high-priority security remediation.
+
+**FE-SECURITY-009 — Medium — security policy realm preview remains usable after the policy values change**
+
+- **File:** `SecurityPolicyView.tsx`.
+- **Evidence:** `handlePreviewRealmSync` stores a preview snapshot. Editing password/session/backup policy fields or saving a new policy does not clear `realmPreview`. The “Apply to Previewed Realms” button remains available and sends the old preview ID.
+- **Impact:** An operator can change the visible policy form after previewing and then apply the previous snapshot while believing the currently displayed values are being synchronized.
+- **Recommendation:** Bind the preview to a hash/version of the policy settings and clear it whenever any policy field changes or a new policy is saved. Require a fresh preview matching the current policy before enabling Apply.
+- **Status:** Open; report-only.
+
+**FE-SECURITY-010 — Medium — realm sync is reported as successful even when some realms failed**
+
+- **File:** `SecurityPolicyView.tsx`.
+- **Evidence:** `handleApplyRealmSync` always sets the success message “Security rules applied. See the results below.” after the run resolves. It does not inspect `run.results` for failed realms before setting the success notice. The UI later displays a failed count and warning, but the global success notice remains.
+- **Impact:** The page simultaneously tells the operator the policy was applied and that some realms failed, creating an ambiguous operational status for a security baseline rollout.
+- **Recommendation:** Derive the message from the returned run. Use full success only when all targeted realms applied; otherwise show a partial-failure warning with applied/failed counts and the failed realm names.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- `PermissionPicker` correctly locks action codes with a server-provided `lockedReason` or `baseLimitReason` and shows a sensitive badge. It only renders actions present in the catalog; selected deprecated/unknown action codes are not visible in the picker but may remain in the selected map and be resubmitted. Add an explicit invalid-permission list or remove unknown codes before save.
+- `RoleEditorModal` supports draft creation followed by activation. If activation fails after creation, it retains the created role ID and offers a retry activation action, which avoids creating another role. Preserve this two-step recovery flow.
+- `RoleEditorModal` changes take effect immediately for all role holders. Consider an explicit confirmation when the permission diff includes sensitive actions or removes a critical action from an active role.
+- `RolesView` confirms destructive archive/take-back actions and refreshes platform permissions after role changes. Its main loader uses Promise.all for roles/templates/catalog/step-ins, so one endpoint failure hides all four panels; partial source states could improve availability.
+- `TemplatesView` clearly states that template edits affect future roles only. Locked templates are read-only and standard templates can be reset; backend must enforce locked-template immutability and role-template versioning.
+- `StepInModal` requires a reason of at least five characters and tells the operator that the 30-minute step-in is recorded and immutable. Backend must enforce expiry, allowed action scope and append-only audit history.
+- `SecurityPolicyView` separates policy, incident and realm-sync errors, and its tests cover policy-load failure, successful form rendering, failed realm results returned from policy save, and incident submission failure. It does not cover false/true stored special-character/digit flags, preview invalidation or partial failure from the apply endpoint.
+- `SecurityPolicyView` policy inputs have client minimums for password length, failed login count, lockout, idle timeout and backup retention. Confirm matching server validation and reject invalid values independently of the browser.
+- `TicketsView` uses a detail-ticket cancellation flag for comment history and requires non-empty replies, resolution/closing notes and escalation notes. The ticket list and active-grant loader itself has no request identity; overlapping refreshes can overwrite each other.
+- `TicketsView` only shows “Assume Session” and “End access” when an active grant exists and the operator has SUPPORT_ACCESS_USE. The backend must still verify ticket/tenant binding, grant expiry, read-only scope, user identity and withdrawal.
+- `supportSessionAddress.ts` keeps the support token in the URL fragment rather than the query string, so the fragment is not sent as part of the HTTP request. The tenant support page must still validate token expiry, ticket number, platform origin and one-time use before exchanging it.
+- `TicketsView` and `SupportAccessView` store the expected tenant origin in sessionStorage and validate the origin/type of the postMessage before ending a support session. Keep the origin comparison exact; do not replace it with substring matching.
+- `SupportAccessView` loads grants and ticket details with Promise.all and has no request cancellation. If the view unmounts while loading, it may update state after unmount; add an active flag or AbortController.
+- The support ticket workflow should be tested end-to-end for request → tenant grant → assume → read-only session → expiry/withdrawal → session end message, including a malicious/invalid origin and popup-blocked browser.
+
+### Progress and verification
+
+- [x] Fourteen platform role/security/support files fully fetched and inspected.
+- [x] Five new findings recorded: FE-PLATFORM-020, FE-SECURITY-007, FE-SECURITY-008, FE-SECURITY-009 and FE-SECURITY-010.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for invalid template action codes, stored security boolean mismatch, preview invalidation, partial realm-sync outcomes and opener isolation.
+- [ ] Continue platform tenant lifecycle, branding, credentials and settings components.
+
+**Last file finished:** `app/src/features/platform/components/support/supportSessionAddress.ts`  
+**Next file:** `app/src/features/platform/components/tenants/ActivateTenantModal.test.tsx`  
+**Unique inventory progress:** 512 / 746 files (68.63%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
