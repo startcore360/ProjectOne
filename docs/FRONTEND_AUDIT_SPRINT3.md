@@ -4120,3 +4120,74 @@ Six files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 267 / 746 files (35.79%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 86 — Admissions module first-pass review (ADM-01)
+
+### Files reviewed
+Nine files were fetched and inspected in full on `sprint-3-development`:
+
+- Tests: `admissions/__tests__/AdmissionCyclesPage.test.tsx`, `ApplicantPortalPage.test.tsx`, `MeritListGenerationPage.test.tsx`.
+- Components: `admissions/components/AdmissionEnquiryPanel.tsx`, `MeritApprovalModal.tsx`.
+- Pages: `admissions/pages/AdmissionCyclesPage.tsx`, `ApplicantPortalPage.tsx`, `ApplicationScrutinyPage.tsx`, `MeritListGenerationPage.tsx`.
+
+### New findings
+
+**FE-PERF-003 — Medium — admission enquiry list reloads when the selected cycle changes**
+
+- **File:** `AdmissionEnquiryPanel.tsx`.
+- **Evidence:** The `load` callback fetches admission cycles and enquiries, and its dependency list includes `cycleId). An effect invokes `load` whenever that callback changes. On initial load, the first returned cycle is assigned to `cycleId`; that state update recreates `load` and causes the effect to fetch the same cycles and enquiries again. Subsequent cycle changes repeat both list requests even though those two list endpoints are scoped by institution, not the selected cycle.
+- **Impact:** Unnecessary duplicate API traffic and avoidable loading flicker whenever the user selects another admission cycle.
+- **Recommendation:** Separate institution-scoped cycle/enquiry loading from cycle-scoped document-checklist loading. The list loader should depend on tenant and institution only; keep the checklist request dependent on cycle ID.
+- **Status:** Open; report-only.
+
+**FE-VALIDATION-001 — Low — admission-cycle form does not enforce date order or non-negative application fee**
+
+- **File:** `AdmissionCyclesPage.tsx`.
+- **Evidence:** The application-open and application-close date fields are required, but the close date has no `min={start}` constraint and there is no explicit start-before-or-equal-to-end validation. The application fee input is numeric but has no minimum, and the submit-disabled condition does not reject a negative fee.
+- **Impact:** The client can submit an inverted application window or a negative application fee to the API. Backend validation may reject these values, but the form does not prevent the invalid input or explain it before submission.
+- **Recommendation:** Set the close date minimum to the opening date; add explicit date-order validation; set application fee minimum to zero and validate finite numeric values. Confirm equivalent server-side validation remains authoritative.
+- **Status:** Open; report-only.
+
+**FE-DATA-004 — Medium — failed merit-list item loading can leave a previous ranking visible under a new selection**
+
+- **File:** `MeritListGenerationPage.tsx`.
+- **Evidence:** `loadItems(id)` updates `selectedList` before fetching the new list's items. If the GET fails, it sets an error but does not clear `items`. The ranked-applicants panel continues rendering the previous `items` collection while the selected list ID points to the newly requested list.
+- **Impact:** Reviewers can mistake the previous merit ranking for the ranking they just selected.
+- **Recommendation:** Clear `items` before loading a different list, track loading/error state for the ranking panel, and associate returned items with the requested list ID before rendering.
+- **Status:** Open; report-only.
+
+**FE-DATA-005 — Medium — application scrutiny queue remains visible after institution scope changes**
+
+- **File:** `ApplicationScrutinyPage.tsx`.
+- **Evidence:** Changing the institution updates `institutionId), but the change handler does not clear `rows). The previous institution's scrutiny queue therefore remains rendered until the reviewer explicitly loads the new institution's applications.
+- **Impact:** The page can display applicant records from the previous institution beneath the newly selected institution filter. This is a confusing and potentially sensitive cross-scope presentation issue; backend tenant/institution authorization was not tested here.
+- **Recommendation:** Clear the queue and any institution-scoped notes/fee-reference state immediately when institution changes. Display an explicit unloaded state until the new institution's queue is fetched, and guard against stale responses.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The admission-cycle page's tests cover school-versus-college target selection, class/program lookup choice, reserved-seat versus quota wording and cycle submission. They do not cover invalid date ordering, negative fees, capacity edge cases or institution-switch request races.
+- The applicant portal tests cover restoring the latest application, fee/verification status presentation, and blur-triggered name, email and phone validation. They do not cover multi-file partial upload failures, upload progress, MIME/content validation, seat-decision races or applicant switching.
+- `ApplicantPortalPage.tsx` uploads the selected files sequentially. If a later upload fails, earlier uploads may already have succeeded, but the UI presents one aggregate error and does not identify which files completed. Consider per-file progress and retry state; server-side scanning and validation must remain authoritative.
+- `ApplicationScrutinyPage.tsx` uses one `busy` string for document downloads, fee confirmation and scrutiny decisions. Concurrent actions on different rows can overwrite that state and make per-row busy indicators unreliable.
+- `ApplicationScrutinyPage.tsx` immediately revokes its download object URL after triggering the anchor click. Validate download behaviour in supported browsers and delay cleanup if necessary.
+- `MeritListGenerationPage.tsx` exposes generation and list/seat loading without dedicated loading state for each data region. Verify duplicate-click protection and partial refresh behaviour for generation, approval, seat allocation, fee confirmation and conversion.
+- `MeritApprovalModal.tsx` communicates that master merit-list approval is a controlled, individual action and names the authorized approver categories. Frontend presentation does not prove the backend enforces non-delegability or blocks bulk approval.
+- `AdmissionEnquiryPanel.tsx` correctly makes document checklist selection cycle-specific, but the list-fetch effect currently combines institution-level and cycle-level concerns. Refactor only after confirming the expected request contract and tests.
+- The current component tests do not prove server-side quota capacity integrity, admission fee confirmation integrity, duplicate application prevention, merit rank correctness, seat-allocation fairness or conversion transactionality. These require backend/integration tests.
+
+### Progress and verification
+
+- [x] Nine admissions files fully fetched and inspected.
+- [x] Four new findings recorded: FE-PERF-003, FE-VALIDATION-001, FE-DATA-004 and FE-DATA-005.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for institution-scope clearing, merit-list fetch failures and enquiry request counts.
+- [ ] Continue the approvals module and remaining application inventory.
+
+**Last file finished:** `app/src/features/admissions/pages/MeritListGenerationPage.tsx`  
+**Next file:** `app/src/features/approvals/pages/ApprovalInboxPage.tsx`  
+**Unique inventory progress:** 276 / 746 files (37.00%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
