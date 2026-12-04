@@ -2353,6 +2353,69 @@ The following issues were discovered while validating frontend action boundaries
 
 
 
+
+
+## 31. Governance, payroll, finance and campus-operations review — thirteenth pass
+
+### FE-SEC-010 — Confidential grievance detail requests can commit after institution scope changes
+
+- **Severity:** Medium (confidential-record display/isolation risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx`
+- **Evidence:**
+  - The institution-change effect clears `cases`, `selected` and `evidence` at line 36.
+  - `openCase` at line 39 launches four asynchronous requests for the selected grievance and writes the returned case, action history, hearings and evidence directly to state without checking that the institution or selected case is still current.
+  - The queue `load` callback at line 35 also commits results without an active/generation check; a slower response for the previous institution can replace the newer queue after a scope change.
+- **Impact:** If a committee reviewer opens a confidential case and changes institution while the detail calls are in flight, the previous institution's grievance details can repopulate the screen after the clearing effect. The backend may still have authorized the original request, but the UI fails to keep the displayed confidential record bound to the current institution selection.
+- **Recommended remediation:** Key queue and detail data to a tenant/institution/case identity; clear selected detail, actions, hearings, evidence and pending file state on institution change. Use AbortController where supported or request-generation guards for queue/detail requests and verify the captured key before every state update.
+- **Verification required:** Deferred-response tests for institution A→B while queue and detail calls are pending; resolve B first then A and assert only B's queue/detail remains. Confirm that file downloads are authorized against the exact case and current session.
+
+### FE-UX-012 — Grievance evidence download revokes its object URL immediately
+
+- **Severity:** Low (download reliability)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx`
+- **Evidence:** The `download` handler creates an object URL, clicks a temporary anchor and calls `URL.revokeObjectURL` immediately in the same synchronous turn.
+- **Impact:** Some browsers may revoke the Blob URL before the download subsystem has consumed it, resulting in intermittent failed or zero-byte downloads. The same immediate-revocation pattern was observed in several other file-download pages and is tracked as a shared lifecycle concern.
+- **Recommended remediation:** Use a shared, tested download utility that appends/removes the anchor and revokes the URL after a safe completion delay, or uses a supported download abstraction with explicit lifecycle management.
+- **Verification required:** Browser-level tests for PDF/image downloads in supported browsers, including repeated downloads and large evidence files.
+
+### Additional feature observations
+
+- `GrievanceCaseManagementPage.tsx` separates submit and review modes, uses permission-derived controls for case assignment/hearing/evidence/resolution, requires reason text for resolution/dismissal and penalty, and describes confidential committee access. The frontend uses the tenant's action list but API authorization, evidence scan/retention and audit immutability remain server-side requirements. The anonymous option must be verified not to leak submitter identity through receipts, logs or case list DTOs.
+- `SessionsPage.tsx` makes the current-device versus other-device distinction explicit, confirms revocation, and clears local tokens/session state after successful current-device revocation. "Sign out all other devices" processes revocations sequentially and reports partial failures rather than implying total success. The page intentionally does not background-poll. Its list request is not abortable on unmount, but it is scoped to the authenticated user's own sessions.
+- `StaffCheckInReviewPage.tsx` fetches selfie blobs through a dedicated API, guards the asynchronous response with an active flag and revokes each object URL on unmount/file change. This is a positive privacy lifecycle pattern. The review list's load functions still lack request-generation guards; pagination and refresh should be tested for duplicate/overlapping pages and stale append.
+- `CheckInLocationSettingsPage.tsx` validates coordinate syntax/range and uses AbortController for reverse geocoding. However, configuration loads and place search are not generation-scoped; switching institution or starting a second place search while the first is pending can allow the earlier result to populate the current form. Review the effect's load and search paths before assigning a separate finding.
+- `StaffCheckInPage.tsx` explicitly collects consent, camera/liveness frames and location evidence, and releases camera tracks on unmount. The pending getUserMedia resolution race remains FE-SEC-008. Consent versioning, evidence retention and location accuracy decisions must be verified against the API and security spec.
+- `StaffAppraisalPage.tsx` uses provisional KPI labels/weights and explicitly disclaims that they are institution-approved. Self/HOD/principal scores are submitted separately and peer feedback is qualitative. However, cycle/submission loaders lack stale-response guards when the institution or cycle changes; the UI must not display one institution's submissions under another institution's route.
+- `MessageComposerPage.tsx` gates sending on MESSAGE_SEND, uses a user list scoped to the active institution and has active-flag cleanup for institution/user requests. Template, audience and history fetches are not consistently guarded; rapid institution/audience changes can leave old recipient/template/audience options visible. Bulk/group recipient authorization and channel consent/opt-out must be enforced server-side.
+- `TransportRoutePage.tsx` gates operational controls on transport actions and separates route, stop, manifest and allocation operations. Main route, stop, manifest and passenger loads do not consistently guard against stale institution/route requests. The printable driver manifest conditionally includes guardian phone numbers only for transport managers; verify print CSS, access logging and driver-specific least-privilege policy.
+- `LibraryCatalogPage.tsx` resets much of its data before reload and conditionally loads collections based on library action permissions. Its sequential multi-resource load can leave partial data when one request fails, and copy/managed-copy loaders lack stale-request guards when book selection changes. Fine policy JSON parsing should be defensive against malformed server values.
+- `ExecutiveDashboardPage.tsx` uses a keyed result/failure shape to associate metrics with an institution selection; verify the render guard actually compares that key before presenting data. Its dashboard payload includes aggregate tenant/institution operational metrics and needs backend scope checks.
+- `MyBankAccountSection.tsx` communicates approval separation and effective-date behavior, and displays an audit notice for account-number viewing. The full account number is rendered in plain text after the API returns it; verify server-side reveal authorization, audit event creation, cache controls and masking policy. Its load is not guarded against tenant changes/unmount.
+- `MyPayslipsPage.tsx` gates self-service data and delegates own payslip access to the payroll service; download authorization, PDF cache headers and ownership must be verified at the API.
+- `StudentFeeInvoicesPage.tsx` loads own fee accounts from a /me endpoint, auto-selects a sole account, and clears displayed invoices when the account selection changes. The invoice fetch is protected against duplicate concurrent submits with a ref; backend must still enforce ownership of the account ID supplied by the browser.
+
+## 32. Updated coverage status
+
+- [x] Targeted review of governance grievance submission/review, session management and staff check-in review/settings.
+- [x] Targeted review of finance invoice, payroll bank account/payslip, staff appraisal, messaging, transport and library workflows.
+- [x] Added FE-SEC-010 (Medium) and FE-UX-012 (Low).
+- [ ] Finish detailed staff-check-in capture/review/settings review and tests.
+- [ ] Finish institution/admin setup and campus-operations page review; inspect notice and messaging APIs.
+- [ ] Verify grievance, payroll, fee, library and transport authorization/retention contracts on backend.
+- [ ] Continue remaining feature pages, design-system component coverage, accessibility and responsive verification.
+
+### Updated provisional finding count
+
+There are now **22 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-SEC-007, FE-UX-006, FE-UX-007, FE-UX-010, FE-SEC-008, FE-SEC-009, FE-UX-011, FE-SEC-010 (12)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-UX-012 (8)
+
+All findings remain provisional until relevant tests, backend contracts and role/permission policy are validated.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 38 provisional frontend findings (two High, twenty-one Medium, fifteen Low) plus two cross-layer API observations. No application code changed.  
-**Next review slice:** Complete app-wide responsive/accessibility checks and reconcile remaining component/test inventory.
+**Current audit state:** Ongoing; 22 provisional findings (two High, twelve Medium, eight Low). No application code changed.  
+**Next review slice:** Complete staff check-in, notice/messaging and institution-admin workflows; then continue remaining features and cross-cutting accessibility/responsive/design-system review.
