@@ -748,6 +748,51 @@ There are now **16 provisional findings**:
 These are provisional and do not represent a final risk register.
 
 
+
+
+## 23. Route tree and application-shell review — ninth pass
+
+### Route inventory
+
+- `app/src/routes/Routes.tsx`: 400 lines.
+- **127 route declarations** (including root, wildcard and public verification routes); no duplicate path strings found in the route declaration scan.
+- **107 lazy-loaded page/component imports**.
+- **90 tenant `ActionGate` occurrences** and **15 platform page-gate occurrences** in the route tree.
+- Route wrappers reviewed: `PrivateRoute`, `PublicRoute`, `TenantUserRoute`, `PlatformConsoleRoute`, `PlatformOwnerRoute`, `ActionGate`, `UniversityAdminRoute`, and `LazyRouteView`.
+- `tenantRouteActions.ts` centralizes route-to-action mappings. Sensitive support-session exclusions are explicit for staff check-in/selfie, ID cards, certificates, grievances and disciplinary routes.
+- `RouteErrorBoundary` is mounted around lazy route views, and page chunks use an `AppLoader` Suspense fallback.
+- The root route sends platform identities to a role-specific platform landing path and tenant identities to the dashboard. The route comments document that tenant-side university-admin identity is not yet represented in the auth response.
+
+### Authorization observations
+
+- Client route gates are correctly documented as presentation controls; API endpoint authorization must remain authoritative.
+- The public certificate verification route is intentionally outside the authenticated route wrappers.
+- The platform console entry gate checks the platform role; individual pages additionally use platform action gates.
+- Student/guardian route restrictions are applied through `UniversityAdminRoute`, with explicit portal/payment paths. Other tenant routes rely on action gates and tenant-specific service authorization.
+- The route tree contains a small number of personal routes (profile, sessions, dashboard, password change) that do not use feature action gates; this is expected for self-service, but their APIs must enforce ownership.
+- A route declaration scan is not a complete permission proof. Each route's allowed-action set still needs to be compared with the authoritative V4.0 role/action workbook and backend permission evaluator.
+
+### App shell review
+
+- `app/src/layout/AppLayout.tsx`: 687 lines, 14 `useEffect` calls, 2 `useCallback` calls, 3 window listeners, 2 document listeners, 2 observer usages and 1 timeout occurrence in the source scan.
+- The shell has cleanup for resize/scroll listeners, ResizeObserver, the mobile drawer key handler, user-menu outside-click listener and logo animation timeout.
+- It stores sidebar state and pinned navigation in browser storage, and applies navigation filtering from permission state.
+- Mobile navigation auto-hides/reveals based on scroll direction; the implementation uses requestAnimationFrame and resets its scroll state on path change.
+- The navigation observer and scroll restoration logic are non-trivial and require browser-level tests at 320/360/640/768/1024/1280 px and keyboard focus checks.
+- Some effects intentionally update state in response to route changes or viewport changes; the CI lint warning inventory must distinguish safe derived-state patterns from avoidable render/effect cycles.
+- No additional confirmed finding is assigned from the route/shell inventory alone.
+
+## 24. Updated coverage status
+
+- [x] Counted route declarations, lazy imports, tenant action gates and platform page gates.
+- [x] Checked route path strings for duplicates.
+- [x] Reviewed all route guard implementations and central tenant route-action map.
+- [x] Counted and sampled AppLayout effects/listeners/observers and cleanup paths.
+- [ ] Compare all route action sets against the authoritative role/action workbook and backend authorization.
+- [ ] Test route behavior for all user types, platform roles, custom roles, step-in and support sessions.
+- [ ] Browser-test shell behavior and responsive navigation at every design-system breakpoint.
+- [ ] Continue page-level review for all remaining route targets.
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 16 provisional findings (two High, seven Medium, seven Low). No application code changed.  
-**Next review slice:** Complete remaining design-system components/tests and stylesheet review, then continue route-by-route page and form audit.
+**Current audit state:** Ongoing; 16 provisional findings. Route inventory and shell review are partial; no application code changed.  
+**Next review slice:** Continue through route targets by feature area, beginning with academic attendance/marks, admissions, institution setup, and student/guardian workflows.
