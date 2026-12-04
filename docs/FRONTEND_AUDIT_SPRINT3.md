@@ -2333,6 +2333,26 @@ The following issues were discovered while validating frontend action boundaries
 
 
 
+
+
+### FE-UX-023 — Component stylesheet uses many undocumented responsive breakpoints outside the canonical token scale
+
+- **Severity:** Low (responsive consistency and maintenance)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/design-system/components.css`
+- **Evidence:** The 4,885-line stylesheet contains 72 media-query blocks. In addition to the canonical 640 px and 641–1024 px breakpoints, it uses independent cutoffs at 480, 520, 560, 620, 720, 760, 800, 900, 960, 980 and 1100 px, with mixed formatting/spacing. The supplied Master Design System defines a single breakpoint scale of sm ≤640, md 641–1024, lg 1025–1279 and xl ≥1280.
+- **Impact:** Component behavior changes at many undocumented widths, increasing the chance of inconsistent wrapping, navigation/table transitions and breakpoint regressions. The source does not prove that each custom cutoff is incorrect; the issue is the lack of a governed scale and documented component exceptions.
+- **Recommended remediation:** Consolidate common breakpoints into named CSS custom properties or documented media-query mixins, and record justified component-specific exceptions. Validate the shared shell and complex tables at 320, 360, 640, 768, 1024, 1280 and 1440 px.
+- **Verification required:** Responsive screenshot/E2E matrix at the canonical widths plus intermediate 480/560/720/900 px cases where the current stylesheet has custom cutoffs. Confirm no horizontal overflow or inaccessible hidden controls.
+
+### Token-level accessibility check
+
+- Calculated contrast ratios for representative Stillwater semantic token pairs in the light and dark palettes: primary text/canvas 12.77:1, muted text/canvas 5.20:1, brand text/soft brand surface 5.78:1, white/primary green 7.12:1, warning 7.05:1, danger 5.46:1, info 7.56:1, focus/surface 5.38:1, dark primary text/canvas 15.38:1, dark muted text/surface 8.41:1 and dark brand text/surface 8.98:1. These sampled pairs exceed WCAG AA text contrast.
+- `components.css` includes `prefers-reduced-motion` handling and print styles. No `forced-colors` or `prefers-contrast` rules were found in the shared component stylesheet.
+- These are token/source-level checks only. They do not establish actual contrast for arbitrary raw Tailwind colors, inline styles, overlays, disabled states, hover/focus combinations, screenshots or user-generated content. Full rendered contrast and keyboard/screen-reader testing remains outstanding.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 37 provisional frontend findings (two High, twenty-one Medium, fourteen Low) plus two cross-layer API observations. No application code changed.  
-**Next review slice:** Complete remaining design-system component tests, then proceed with app-wide accessibility/responsive and visual consistency audit.
+**Current audit state:** Ongoing; 38 provisional frontend findings (two High, twenty-one Medium, fifteen Low) plus two cross-layer API observations. No application code changed.  
+**Next review slice:** Complete app-wide responsive/accessibility checks and reconcile remaining component/test inventory.
