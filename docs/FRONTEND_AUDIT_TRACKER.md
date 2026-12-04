@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **16 / 746** (2.14%); design-system tokens, shared components and the complete component stylesheet inspected in full.
-- Findings logged: **1** new Low finding in this stylesheet batch (FE-DS-001); earlier token alias candidates remain pending cross-file usage review.
-- Last file finished: `app/src/design-system/components.css`.
-- Next file in the prioritized design-system sequence: `app/src/design-system/components/ActionMenu.test.tsx` (then remaining components and tests in tracker order).
+- Fully read: **19 / 746** (2.55%); includes three additional design-system files in batch DS-03.
+- Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); no application code changed.
+- Last file finished: `app/src/design-system/components/AppLoader.tsx`.
+- Next file in the prioritized design-system sequence: `app/src/design-system/components/ConfirmDialog.test.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -22,6 +22,7 @@
 |---|---:|---|
 | DS-01 | 15 | Token foundation and 14 shared components inspected; no application code changed. |
 | DS-02 | 1 | Complete 4,885-line component stylesheet reviewed; FE-DS-001 recorded. |
+| DS-03 | 3 | ActionMenu test/component and AppLoader reviewed; FE-A11Y-004 recorded. |
 
 ## File inventory
 
@@ -206,9 +207,9 @@
 | `app/src/components/ui/ThemeToggle.tsx` | Shared application component | components/ui | UI | Not started | — |
 | `app/src/components/ui/index.ts` | Shared application component | components/ui | UI | Not started | — |
 | `app/src/design-system/components.css` | Shared design-system tokens, components or utilities | design-system/components.css | style | Findings logged | FE-DS-001 |
-| `app/src/design-system/components/ActionMenu.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/ActionMenu.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/AppLoader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/ActionMenu.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Findings logged | FE-A11Y-004 |
+| `app/src/design-system/components/ActionMenu.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Findings logged | FE-A11Y-004 |
+| `app/src/design-system/components/AppLoader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Badge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Button.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/CheckboxField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
