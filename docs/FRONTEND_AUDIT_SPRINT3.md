@@ -2076,6 +2076,24 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-UX-015 — Academic Structure retains program/curriculum selections across institution changes
+
+- **Severity:** Medium (institution-scoped academic configuration integrity)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx` (`AcademicStructurePage`)
+- **Evidence:**
+  - `loadStructureFor(id)` fetches institution-specific departments/programs or school classes/sections/sessions and writes the results into shared state without a request-generation guard.
+  - The institution selector around lines 2067–2080 clears departments, programs, school classes, sections and sessions, then loads the new institution. It does not clear `selectedProgramId`, `programYears`, `selectedProgramYearId`, `semesters` or `curriculumVersions`.
+  - Curriculum and program-year actions use the current `institutionId` together with the retained `selectedProgramId`; semester actions use the current institution and retained program-year ID.
+  - A late response from the previous institution can also repopulate the shared department/program/class state after the new institution has been selected.
+- **Impact:** Switching from institution A to B can leave A's selected program/year and curriculum history in state while the page context says B. The user may attempt to create or view curriculum/semester data for an A-owned program under B's context, or see stale structure rows. Backend ownership checks should reject mismatched IDs, but the frontend does not maintain a consistent institution-scoped selection model.
+- **Recommended remediation:** Treat institution change as a full context reset: clear selected program/year, semesters, curriculum versions, drafts dependent on the old context and all child lists. Add a request generation keyed by tenant/institution and guard every structure lookup before committing.
+- **Verification required:** Component tests switching A→B after selecting a program/year; assert all A-derived dependent state is cleared, no action can submit an A ID under B, and delayed A responses cannot overwrite B's data.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 26 provisional findings (two High, fifteen Medium, nine Low). No application code changed.  
-**Next review slice:** Continue detailed academic structure/term-lock/delegation tests and review all remaining feature components.
+**Current audit state:** Ongoing; 27 provisional findings (two High, sixteen Medium, nine Low). No application code changed.  
+**Next review slice:** Continue academic structure and term-lock state tests, then finish remaining platform and campus-operation components.
