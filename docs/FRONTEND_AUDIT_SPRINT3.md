@@ -5455,3 +5455,69 @@ Five files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 434 / 746 files (58.18%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 104 — Live WebSocket and notifications review (LIVE-NOTIF-01)
+
+### Files reviewed
+Eight files were fetched and inspected in full on `sprint-3-development`:
+
+- `live/liveSocket.test.tsx`, `live/liveSocket.ts`
+- `notifications/api/notificationsApi.ts`
+- `notifications/components/NotificationBell.test.tsx`, `NotificationBell.tsx`
+- `notifications/hooks/useNotifications.test.tsx`, `useNotifications.ts`
+- `notifications/utils/timeAgo.ts`
+
+### New findings
+
+**FE-LIVE-001 — Medium — WebSocket does not initiate token refresh/reconnect when the connection closes with an expired-token code and no access token**
+
+- **File:** `liveSocket.ts`.
+- **Evidence:** The close handler reconnects for code 4401 only when `getAccessToken()` is truthy. If the access token has been cleared but a refresh token remains, it does not reconnect or attempt refresh. The `edu360:token-refreshed` listener only calls `authenticate()`; when the socket is already closed, there is no open socket to authenticate and it does not call `connect()`.
+- **Impact:** After an authentication close in this state, live notifications/updates can remain disconnected until the component remounts, even if the session is successfully refreshed elsewhere.
+- **Recommendation:** On an authentication close, attempt the shared refresh-token flow (with single-flight protection) and reconnect after successful refresh. Make the token-refreshed listener reconnect when the socket is closed, not only send auth when it is open.
+- **Status:** Open; report-only.
+
+**FE-PERF-010 — Medium — notification polling downloads the full approval inbox just to calculate a count**
+
+- **File:** `notificationsApi.ts`.
+- **Evidence:** `pendingApprovalCount` calls the approvals inbox endpoint and returns `items.length`. `refreshNotifications` invokes this endpoint after the notification list and summary, and the shared controller repeats the refresh every 60 seconds, on focus and on new-notification events.
+- **Impact:** The notification bell retrieves approval inbox records that it does not render, only to count them. This adds avoidable response payload, parsing and server work on a recurring poll.
+- **Recommendation:** Use a lightweight server-side pending-approval count/summary endpoint or include the count in the notification summary response. Keep the full approval inbox fetch for the actual approvals screen.
+- **Status:** Open; report-only.
+
+**FE-SECURITY-005 — High — notification refresh deduplication is global and can dispatch one tenant's notifications into another tenant's store**
+
+- **File:** `useNotifications.ts`.
+- **Evidence:** `refreshInFlight` is a single global promise with no tenant ID attached. If a refresh for tenant A is pending and the shared controller switches to tenant B while another subscriber remains mounted, `refreshNotifications(B)` returns the tenant A promise. When A's request resolves, its list and summary are dispatched into the global Redux notifications slice without checking that `activeTenantId` still matches the request tenant. The same unguarded dispatch can occur after `cleanupSharedController` clears the store if a request is still pending.
+- **Impact:** Notifications and unread counts from a previous tenant can be rendered for the currently selected tenant or repopulate the store after logout/unmount. This is a cross-tenant privacy issue.
+- **Recommendation:** Store the tenant ID alongside the in-flight promise and deduplicate only requests for the same tenant. Before every dispatch, verify the request tenant is still active and the controller has not been disposed. Abort pending requests on final cleanup and clear tenant-scoped state on tenant change.
+- **Status:** Open; high-priority privacy remediation.
+
+### Additional observations and validation candidates
+
+- `useNotifications` centralizes a single timer, focus listener and live-event listener, which avoids one polling loop per bell consumer. Its global subscriber count/controller should be tested with two consumers and a tenant switch while a request is pending.
+- The notification list and summary use Promise.allSettled, so one endpoint failure does not suppress the other. The pending approval count is also isolated from notification failures; preserve this partial availability while moving to a lightweight count endpoint.
+- `markRead` and `markAllRead` optimistically update local state, then refresh on failure. The reducer/API behaviour should be tested for tenant changes while those mutations are pending so an old failure cannot refresh or modify the new tenant's state.
+- `NotificationBell.tsx` uses a portal, focus return, Escape handling and a focus trap. It displays at most 10 notifications and links to Self-service for the full list. The test suite covers unread counts, pending approvals, mark-one/all-read, no-read-state, empty/error states, focus return, backdrop/Escape and invalid timestamps.
+- The notification tests do not cover multiple subscribers, tenant switch while refresh is pending, logout during refresh, refresh failure after optimistic read, or approval-count endpoint response volume.
+- `liveSocket.ts` authenticates on open, responds to ping with pong, refreshes credentials on `reauth_required`, reloads tenant permissions on permission changes and logs out on session revocation. The current tests cover initial authentication, exponential reconnect after unexpected close and platform/no-tenant suppression, but not token refresh, code 4401 handling, permission events or stale tenant switch.
+- The WebSocket URL derives protocol/host from the current page and uses the local API port only for the configured development case. Confirm reverse proxy and tenant hostname behaviour in deployed environments.
+- The live socket effect is scoped by tenant ID and platform-user status and closes the socket on cleanup. The backend must still authorize the token and tenant on every connection/message; client-side scoping is not a security boundary.
+- `timeAgo` safely returns an empty string for invalid timestamps and uses local date formatting for older notifications. It clamps future timestamps to “now”, which is appropriate for minor server/client clock skew.
+
+### Progress and verification
+
+- [x] Eight live/notification files fully fetched and inspected.
+- [x] Three new findings recorded: FE-LIVE-001, FE-PERF-010 and FE-SECURITY-005.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add tenant-switch/cleanup regression tests for shared notification refresh.
+- [ ] Add WebSocket expired-token refresh/reconnect tests.
+- [ ] Replace the approval inbox count fetch with a lightweight count contract.
+
+**Last file finished:** `app/src/features/notifications/utils/timeAgo.ts`  
+**Next file:** `app/src/features/payroll/api/payrollService.ts`  
+**Unique inventory progress:** 442 / 746 files (59.25%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
