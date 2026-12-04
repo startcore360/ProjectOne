@@ -4191,3 +4191,69 @@ Nine files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 276 / 746 files (37.00%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 87 — Approvals and authentication review (AUTH-01)
+
+### Files reviewed
+15 files were fetched and inspected in full on `sprint-3-development`:
+
+- Approval workflow: `approvals/pages/ApprovalInboxPage.tsx`.
+- MFA enrolment: `auth/components/AuthenticatorSetup.css`, `AuthenticatorSetup.test.tsx`, `AuthenticatorSetup.tsx`, `authenticatorLink.ts`.
+- Recovery codes and MFA reset: `BackupCodes.css`, `BackupCodes.tsx`, `BackupCodesSection.tsx`, `MfaRecovery.test.tsx`, `MfaResetDialog.tsx`.
+- Password and login: `ChangePasswordPage.test.tsx`, `ChangePasswordPage.tsx`, `LoginPage.test.tsx`, `LoginPage.tsx`, `serverMessage.ts).
+
+### New findings
+
+**FE-SECURITY-001 — High — login draft persists the user's password and MFA enrolment secret in sessionStorage**
+
+- **File:** `LoginPage.tsx`.
+- **Evidence:** `saveLoginDraft` serializes a `LoginDraft` object into `sessionStorage`. It is called after `MFA_REQUIRED` with `{ email, password, step: "code" }`, and after `MFA_ENROLMENT_REQUIRED` with the password plus the pending enrolment object, which contains the authenticator secret and QR payload. The component also restores the password and enrolment from that stored object on mount.
+- **Impact:** The user's plaintext password and TOTP enrolment secret are available to JavaScript running on the same origin for the lifetime of the session-storage entry. Any successful same-origin script injection or compromised dependency can read these values. A 15-minute expiry does not make browser storage an appropriate location for reusable credentials or MFA seeds.
+- **Recommendation:** Do not persist passwords or TOTP secrets in localStorage/sessionStorage. Keep the password in component memory for the active challenge only, or redesign the continuation around a short-lived, opaque server-issued challenge token that is not equivalent to the password or MFA seed. Clear any legacy draft key during migration and on cancellation, expiry, lockout and success. Add a regression test asserting that no credential or enrolment secret is written to web storage.
+- **Status:** Open; high-priority security remediation. Report-only; no code changed.
+
+**FE-APPROVAL-001 — Medium — decision remark is retained when the approver switches to another request**
+
+- **File:** `ApprovalInboxPage.tsx`.
+- **Evidence:** The selected approval request changes through `setSelectedId`, and the detail-loading effect refreshes the request and clears feedback, but the `remark` state is not reset when `selectedId` changes.
+- **Impact:** Text written as context for one approval can remain in the decision field for a different request. If the approver rejects the second request without noticing, the first request's remark can be recorded against the wrong approval.
+- **Recommendation:** Clear the remark whenever the selected request changes. Consider a request-specific draft keyed by approval request ID only if preserving unsent remarks is an intentional requirement. Add a test that enters a remark, switches requests and confirms the new request starts with an empty field.
+- **Status:** Open; report-only.
+
+**FE-UX-001 — Low — closing the backup-code dialog can discard the only displayed copy without confirmation**
+
+- **File:** `BackupCodesSection.tsx`.
+- **Evidence:** Once new recovery codes have been issued, `close()` clears the `codes` state and password. It sets `done=true` whenever codes existed, regardless of whether the user checked the “I have saved these codes” confirmation inside `BackupCodes`. The completion message then says the new codes are active and old codes no longer work.
+- **Impact:** A user can close the one-time display without confirming they saved the codes. The newly issued codes are then no longer available to copy or download, while the previous set has already been replaced.
+- **Recommendation:** Require an explicit saved confirmation before treating the one-time display as complete. If dismissal is allowed, explain that the current codes will be lost and provide a safe regenerate path; do not report “saved” or “done” when the confirmation was not given.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The login page intentionally stores an email and challenge step to resume MFA after reload. That continuation goal should be retained without persisting the password, TOTP seed or QR secret in browser storage.
+- `cancelEnrolment()` changes the in-memory step back to password but does not clear the previously saved enrolment draft. This leaves the stored password and enrolment secret available for restoration until expiry or another path clears the draft; it is included in FE-SECURITY-001.
+- `AuthenticatorSetup.tsx` clears the six-digit code immediately after calling `onConfirm`. If enrolment fails, the user must re-enter the code. This is acceptable from a security perspective, but confirm the intended retry UX.
+- `BackupCodes.tsx` creates a text-file object URL and revokes it immediately after clicking the download anchor. Validate whether the file reliably downloads in all supported browsers; delay URL revocation if required.
+- `BackupCodesSection.tsx` requires the current password before generating a new set and warns that the old codes are replaced. Its tests cover the password gate, one-time display, replacement notice and friendly handling of unavailable recovery endpoints.
+- `MfaResetDialog.tsx` requires a trimmed reason of at least five characters and explains the effects of reset. The component test covers reason validation and server error display; backend authorization, self-reset prevention, audit persistence and sign-out invalidation still require integration verification.
+- `ChangePasswordPage.tsx` enforces a minimum of eight characters and matching confirmation in the client. The source does not establish that this matches the configured Keycloak password policy; the server must remain authoritative. The page starts the inactivity tracker and its test covers idle sign-out.
+- `LoginPage.tsx` prefetches the dashboard chunk for every validly submitted login attempt before authentication outcome is known. This is an intentional latency optimization but may download a protected destination chunk for failed attempts; measure its impact before changing it.
+- The login tests cover suspended tenant messaging, lockout, password expiry, MFA-required flow, in-app enrolment, invalid/expired setup codes, recovery-code switching and backup-code display. They do not assert that secrets are absent from sessionStorage or test cancellation/reload of an enrolment challenge.
+- The approval inbox guards stale detail responses with an effect-scoped active flag and requires a remark for rejection. It rechecks role, approval sequence and scope on the server according to the UI text; only backend tests can prove those controls.
+
+### Progress and verification
+
+- [x] 15 approval/authentication files fully fetched and inspected.
+- [x] Three new findings recorded: FE-SECURITY-001, FE-APPROVAL-001 and FE-UX-001.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add security regression tests for credential-free challenge persistence and cancellation cleanup.
+- [ ] Add approval-request remark-reset test and backup-code dismissal test.
+- [ ] Continue the branding and campus-operations modules.
+
+**Last file finished:** `app/src/features/auth/serverMessage.ts`  
+**Next file:** `app/src/features/branding/TrialExpiredBanner.test.tsx`  
+**Unique inventory progress:** 282 / 746 files (37.80%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
