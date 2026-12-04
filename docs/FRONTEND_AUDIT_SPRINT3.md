@@ -497,6 +497,80 @@ As of this update, the report contains **8 provisional findings**:
 This is a working count, not a final risk rating. Severity may change as more context and backend/API contracts are reviewed.
 
 
+
+
+## 17. Shared hooks, polling, and tenant-context review — sixth pass
+
+### Files reviewed
+
+- `app/src/features/notifications/hooks/useNotifications.ts`
+- `app/src/features/notifications/hooks/useNotifications.test.tsx`
+- `app/src/features/notifications/api/notificationsApi.ts`
+- `app/src/store/slices/notificationsSlice.ts`
+- `app/src/features/branding/useTenantBranding.ts`
+- `app/src/features/branding/useTenantBranding.test.ts`
+- `app/src/features/institution-admin/hooks/useActiveInstitutionId.ts`
+- `app/src/features/institution-admin/hooks/useActiveInstitutionId.test.tsx`
+- `app/src/hooks/useClickOutside.ts`
+- `app/src/hooks/useDebounce.ts`
+- `app/src/features/profile/hooks/useTenantAccess.ts`
+- Previously reviewed support-session and profile-photo hooks were cross-referenced.
+
+### FE-SEC-005 — Notification refresh deduplication is global rather than tenant-scoped; stale responses can repopulate shared state
+
+- **Severity:** Medium (potential cross-tenant/user notification disclosure; requires an in-flight context switch)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/notifications/hooks/useNotifications.ts`
+- **Evidence:**
+  - Lines 43–49 define one global `activeTenantId`, `subscriberCount`, and `refreshInFlight` for all hook consumers.
+  - Lines 51–54 return the existing `refreshInFlight` promise without checking whether it belongs to the requested tenant.
+  - Lines 58–75 dispatch notification items, unread count, and approval count after the requests complete, without checking that the original tenant/user context is still active.
+  - Lines 136–152 clear listeners and set `refreshInFlight = null`, but do not cancel or invalidate the underlying HTTP requests. A previous request can therefore still dispatch after cleanup; its `finally` also sets the shared in-flight reference to null.
+  - Existing `useNotifications.test.tsx` covers polling, focus refresh, live events and null tenant. It does not cover tenant changes while requests are unresolved, stale responses after unmount/cleanup, or two different tenant IDs sharing the global promise.
+- **Impact:** If the active tenant/account context changes while an earlier notification request is in flight, a later consumer can reuse the wrong tenant's promise, or the old response can dispatch its notifications/counts into the shared Redux slice after cleanup. This can display stale notification content or approval counts from the previous context. The backend still authorizes the API request; the defect is stale client-side state isolation.
+- **Recommended remediation:** Associate every refresh promise with its tenant and authenticated principal, and invalidate a generation/request token whenever the active identity changes or the last subscriber leaves. Before every Redux dispatch, verify that the captured generation and principal are still current. Prefer aborting obsolete requests where supported.
+- **Verification required:** Deferred-promise tests that switch tenant and user while list/summary/approval requests are unresolved; assert that old responses never dispatch after cleanup or identity change, and that requests for tenant B never await tenant A's promise.
+
+### FE-UX-005 — Active institution hook can retain a previous tenant's fallback ID during a tenant-context change
+
+- **Severity:** Low (conditional stale-context issue; dynamic in-app tenant switching path not yet confirmed)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/hooks/useActiveInstitutionId.ts`
+- **Evidence:** Lines 19–21 derive the current tenant ID but initialize `onlyInstitutionId` only once from module cache. When `tenantId` changes on an already-mounted hook, the state is not synchronously keyed/reset to the new tenant. Lines 23–42 update it only after the effect runs and the new tenant's institution request resolves. The return at line 44 can therefore temporarily combine the new tenant ID with the old tenant's institution fallback.
+- **Impact:** A page reacting to an in-app auth/tenant change could briefly issue requests with a new tenant ID and a stale institution ID. Server-side tenant and institution authorization must reject mismatches; no data exposure is demonstrated. If tenant changes always force a full page reload, practical reachability is reduced.
+- **Recommended remediation:** Store the fallback as a tenant-keyed pair and return it only when its tenant key matches the current tenant; otherwise return empty/loading until the current tenant lookup resolves.
+- **Verification required:** Add a renderHook test that changes tenantId on the same mounted hook from a one-institution tenant to a different tenant and asserts the prior institution ID is never returned for the new tenant.
+
+### Positive hook patterns observed
+
+- `useTenantBranding.ts` caches branding per tenant, validates custom colors against a six-digit hex pattern before applying CSS variables, removes applied CSS variables on effect cleanup, and revokes replaced logo object URLs. Tests cover cache reuse and tenant switching.
+- `useClickOutside.ts` registers a pointer listener and removes it during cleanup.
+- `useDebounce.ts` clears its timeout during dependency changes/unmount.
+- `useSupportSession.ts` cleans up the expiry timeout and end-session listener, although its invalid-expiry edge case remains FE-UX-001.
+- `useProfilePhoto.ts` uses request versioning to avoid committing a late response after explicit cache invalidation; the identity key/invalidation gap remains FE-SEC-003.
+- The notification controller correctly removes its interval, focus listener and live listener on last-subscriber cleanup, but does not cancel/invalidate the in-flight data request. This distinction is the basis of FE-SEC-005.
+
+## 18. Updated coverage status
+
+- [x] Reviewed the shared notifications controller and its tests.
+- [x] Reviewed tenant branding and active-institution hooks with their tests.
+- [x] Reviewed generic click-outside and debounce hooks.
+- [x] Added FE-SEC-005 (Medium) and FE-UX-005 (Low).
+- [ ] Review remaining hooks and live socket lifecycle in full.
+- [ ] Trace notification hook consumers and confirm actual account/tenant-switch paths.
+- [ ] Review every page-level data-loading effect for stale response protection and duplicate requests.
+- [ ] Continue module-by-module UI, form, design-system, accessibility and responsive review.
+
+### Updated provisional finding count
+
+There are now **10 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002 (2)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005 (4)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005 (4)
+
+These remain provisional pending full application and backend-contract review.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; eight provisional findings (two High, three Medium, three Low). No application code changed.  
-**Next review slice:** Continue upload/download edge cases, inspect full modal lifecycle and print rendering, then proceed through page and hook inventories.
+**Current audit state:** Ongoing; ten provisional findings (two High, four Medium, four Low). No application code changed.  
+**Next review slice:** Remaining hooks/live socket lifecycle, followed by page-level data-fetch effects and feature UI review.
