@@ -1103,6 +1103,91 @@ There are now **26 provisional findings**:
 This is a rolling count and will be deduplicated in the final risk register.
 
 
+
+
+## 33. Staff check-in, camera/location capture and geospatial settings review — fourteenth pass
+
+### Files reviewed
+
+- `app/src/features/staff-checkin/pages/StaffCheckInPage.tsx` (498 lines; consent, camera, geolocation, capture, upload and submit flow sampled)
+- `app/src/features/staff-checkin/pages/StaffCheckInReviewPage.tsx` (462 lines; inbox, reviewed history, selfie preview and decision flow sampled)
+- `app/src/features/staff-checkin/pages/CheckInLocationSettingsPage.tsx` (420 lines; campus location, map search, configuration and retention settings sampled)
+- `app/src/features/staff-checkin/components/LocationMap.tsx` (78 lines)
+- `app/src/features/staff-checkin/lib/deviceCapture.ts` (149 lines)
+- `app/src/features/staff-checkin/lib/mapProvider.ts` (55 lines)
+- `app/src/features/staff-checkin/lib/checkInPresentation.ts` (213 lines)
+- `app/src/features/staff-checkin/StaffCheckIn.css` (285 lines)
+- Test files inventoried: `CheckInLocationSettingsPage.test.tsx`, `StaffCheckInPage.test.tsx`, `StaffCheckInReviewPage.test.tsx`, `mapProvider.test.ts`.
+
+### FE-SEC-011 — Camera stream can remain active if getUserMedia resolves after page unmount
+
+- **Severity:** High
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/staff-checkin/pages/StaffCheckInPage.tsx`
+- **Evidence:** Lines 205–211 define `stopCamera` and register it as the page-unmount cleanup. Lines 237–250 call `openCamera()` asynchronously and assign its result to `streamRef.current` only after the permission/device promise resolves. If the user navigates away while the browser camera permission prompt or device initialization is pending, unmount cleanup runs while `streamRef.current` is still null. The promise can then resolve after unmount and assign a live stream with no remaining cleanup.
+- **Impact:** The camera track can remain active after the user leaves the check-in page, keeping the device camera in use and its browser privacy indicator active. The user has no visible page control to stop the late stream.
+- **Recommended remediation:** Track a mounted/capture-generation flag. After `openCamera()` resolves, immediately stop the returned stream if the component is no longer mounted or the capture attempt has been cancelled; otherwise assign it to the ref. Also stop any stream created by a superseded attempt. Do not rely only on unmount cleanup of the ref.
+- **Verification required:** Test with a deferred `openCamera()` promise: unmount before resolving, resolve with a fake MediaStream, and assert every track's `stop()` is called and no post-unmount state update occurs.
+
+### FE-UX-017 — Staff check-in data loaders do not consistently discard stale tenant/institution responses
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `StaffCheckInPage.tsx`, `StaffCheckInReviewPage.tsx`, `CheckInLocationSettingsPage.tsx`
+- **Evidence:**
+  - `StaffCheckInPage.tsx` lines 142–188 load own check-in history and consent when `tenantId` changes, but the async callbacks do not verify the captured tenant before writing state.
+  - `StaffCheckInReviewPage.tsx` lines 152–177 and 179–213 load pending/reviewed check-ins and commit results without an active/request-generation guard.
+  - `CheckInLocationSettingsPage.tsx` lines 128–162 loads configuration for `tenantId` and `institutionId` but does not invalidate the request when either changes. A late configuration response can replace the form/saved state for the currently selected institution and can initiate reverse geocoding for the old campus point.
+- **Impact:** During account, tenant or institution context changes, delayed results can populate a new context with another context's attendance history, review queue, consent state or campus settings. The API still has to authorize each request; this is a client-side data-isolation and data-integrity defect.
+- **Recommended remediation:** Add request generations keyed by authenticated principal, tenant and institution. Clear old data immediately on context change and ignore all late success/error/finally handlers. For location settings, also bind reverse-geocode results to the same configuration generation.
+- **Verification required:** Deferred-response tests for tenant A→B and institution A→B; resolve old requests after the new context and assert no old records/configuration/address are displayed or saved.
+
+### FE-PERF-003 — Nominatim place search can issue overlapping requests from repeated Enter submissions
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/staff-checkin/pages/CheckInLocationSettingsPage.tsx`
+- **Evidence:** Lines 184–202 define `runSearch()` and call `searchPlaces(searchText)` without an in-flight guard or AbortController. The search button exposes a busy state, but the text field's Enter handler at the map-search form can call `runSearch()` again while a prior search is pending. The provider module comment at `mapProvider.ts` lines 5–7 explicitly says OpenStreetMap/Nominatim should be queried only on explicit search and one request at a time.
+- **Impact:** Repeated Enter presses can create overlapping Nominatim requests, out-of-order results and unnecessary external traffic, contrary to the provider's stated light-use constraint.
+- **Recommended remediation:** Guard `runSearch` while `searching`, use a single AbortController/request generation, and disable the Enter submission while the request is pending.
+- **Verification required:** Test repeated Enter events during a deferred search and assert only one provider request is in flight and stale results cannot replace newer ones.
+
+### Positive security/privacy controls observed
+
+- `deviceCapture.ts` requests only the front camera with audio disabled, requires a secure context, requests a fresh high-accuracy geolocation fix with `maximumAge: 0`, and provides a central `stopStream` helper.
+- The check-in flow records explicit server-side consent against a notice version and blocks submission until consent matches the current version.
+- The page refreshes location if the fix is older than 60 seconds, and sends reported GPS accuracy to the server rather than pretending the coordinates are exact.
+- Camera frames are downscaled to at most 960 px wide and JPEG-encoded; the code comments document expected size limits, though actual client-side Blob/frame-size enforcement is not performed here.
+- The review page fetches selfies through the protected file-download endpoint; its `SelfiePreview` component uses an active flag and revokes the Blob URL on cleanup.
+- The reviewer UI explicitly says the liveness score is only a camera-liveness signal and does not identify the person. A human must compare the photo.
+- Check-in location settings validate latitude/longitude/radius/accuracy/timezone/retention fields through a dedicated helper and use a row-version optimistic concurrency token when saving.
+- `lookupAddress` aborts the previous reverse-geocode request and aborts on unmount; this is a good cancellation pattern.
+- The map uses OpenStreetMap tiles and Nominatim search/reverse geocoding over HTTPS, encodes the typed search query, caps returned labels, and retains attribution. Third-party map requests disclose IP/network metadata; product privacy notice and vendor/data-processing review should cover this dependency.
+- The map marker is configured with `keyboard: false`; exact coordinate fields are available as a keyboard alternative. Verify that this alternative is sufficiently discoverable and usable without a pointer.
+
+## 34. Updated coverage status
+
+- [x] Reviewed camera permission, stream creation/cleanup and geolocation capture helpers.
+- [x] Reviewed staff self-check-in consent, location refresh, selfie upload and submission.
+- [x] Reviewed reviewer inbox, selfie access and decision workflow.
+- [x] Reviewed campus map, Nominatim search/reverse geocoding and location configuration.
+- [x] Added FE-SEC-011 (High), FE-UX-017 (Medium) and FE-PERF-003 (Low).
+- [ ] Inspect all staff-check-in tests and add deferred-camera/unmount and tenant-switch regression tests.
+- [ ] Validate real camera behavior on mobile Safari/Chrome and low-end Android devices.
+- [ ] Verify server-side selfie limits, liveness payload validation, GPS accuracy enforcement and retention/legal-hold deletion.
+- [ ] Review map third-party privacy notice and Content Security Policy.
+- [ ] Continue with remaining institution setup, academic, admissions, HR and platform feature modules.
+
+### Updated provisional finding count
+
+There are now **29 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002, FE-SEC-011 (3)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015, FE-UX-017 (14)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016, FE-PERF-003 (12)
+
+The report's findings are not yet a final risk register; final reconciliation and duplicate/root-cause consolidation are pending.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 26 provisional findings (two High, thirteen Medium, eleven Low). No application code changed.  
-**Next review slice:** Continue platform tenant/role modules, then institution administration and remaining academic/finance feature pages.
+**Current audit state:** Ongoing; 29 provisional findings (three High, fourteen Medium, twelve Low). No application code changed.  
+**Next review slice:** Continue remaining feature modules, including institution setup, HR, student academic workflows and remaining platform pages.
