@@ -3171,3 +3171,45 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 19 / 746 Read fully (2.55%); 727 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 70 — ConfirmDialog and DataTable review (DS-04)
+
+### Files read fully
+- app/src/design-system/components/ConfirmDialog.test.tsx — 59 lines
+- app/src/design-system/components/ConfirmDialog.tsx — 63 lines
+- app/src/design-system/components/DataTable.test.tsx — 186 lines
+- app/src/design-system/components/DataTable.tsx — 206 lines
+
+### ConfirmDialog observations
+- ConfirmDialog delegates overlay, dialog semantics and dismissal behavior to the shared Modal component; it supplies title, optional kicker, small size and footer actions.
+- String messages are passed to Modal as description and are not duplicated in the body; rich ReactNode messages remain in the dialog body and do not receive aria-describedby. Tests verify both cases.
+- Confirm and cancel actions are distinct shared Button variants; busy disables cancel and is passed to confirm Button.
+- The footer layout and rich-message body still use inline style objects (ConfirmDialog.tsx lines 34 and 46). This is a consistency candidate for the shared stylesheet/component API, not a standalone defect absent evidence of behavior or accessibility failure.
+- Tests cover description association, rich content placement and confirmation callback. Modal keyboard, focus trap, close button, Escape and backdrop behavior are delegated and must be inspected in Modal's own component/tests.
+
+### DataTable observations
+- DataTable centralizes desktop semantic table rendering, optional mobile cards, loading skeletons, empty state, client-side pagination and optional row-detail dialog.
+- Desktop table uses scoped column headers. The scroll wrapper is a named region and is removed from the accessibility tree when mobile cards replace the table.
+- Mobile card rendering uses list/listitem semantics and retains cell content/actions. Loading skeletons expose a labelled busy status while hiding decorative duplicate desktop/mobile skeleton structures.
+- Pagination false correctly avoids slicing rows; tests cover this, page navigation/page-size changes, empty state, loading skeletons and mobile cards.
+- Row details use a dialog and exclude action/header fields from extracted details. The generated row handler supports Enter on the row itself (DataTable.tsx lines 143–148), but not Space. The mobile card receives that handler and becomes tabbable where an onClick exists (lines 180–183). This overlaps the existing FE-A11Y-003 concern around focusable clickable mobile DataTable cards lacking complete keyboard activation. No duplicate issue ID created; existing finding should include this source-level evidence.
+- Existing caller-provided onClick handlers are preserved rather than wrapped with a keyboard handler (decorate returns the row unchanged when onClick exists, line 143). The mobile card then receives onClick/onKeyDown from that row and is focusable if onClick exists. Keyboard parity therefore depends on each caller; inspect consumers before deciding whether to extend FE-A11Y-003 scope.
+- The component's mobile media query subscription uses useSyncExternalStore with addEventListener/removeEventListener; older browser support for MediaQueryList.addEventListener should be considered against the project's browser support matrix, not assumed defective.
+- The tests include a mobile card click activation case, but no keyboard activation assertions for mobile cards or rowDetails.
+
+### Existing finding cross-reference
+**FE-A11Y-003 — Medium — clickable mobile DataTable cards lack default keyboard activation.** Add DataTable.tsx lines 143–148 and 180–183 as evidence in the existing issue register. In particular, the default rowDetails handler supports Enter only, and mobile card role=listitem is not itself a native interactive element; focusability is added when an onClick exists. Space activation is absent. This batch does not create a duplicate issue.
+
+### Progress
+- [x] ConfirmDialog.test.tsx read fully.
+- [x] ConfirmDialog.tsx read fully.
+- [x] DataTable.test.tsx read fully.
+- [x] DataTable.tsx read fully.
+- [ ] Continue remaining design-system components and tests.
+
+**Last file finished:** app/src/design-system/components/DataTable.tsx  
+**Next file:** app/src/design-system/components/DateField.test.tsx  
+**Tracker:** 23 / 746 Read fully (3.08%); 723 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
