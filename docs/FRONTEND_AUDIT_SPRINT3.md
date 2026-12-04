@@ -2249,6 +2249,20 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-UX-020 — User detail exposes edit and account-security controls without per-action UI gating
+
+- **Severity:** Low (unauthorized action affordance; backend must deny)
+- **Status:** Open; no backend bypass established
+- **Files:** `app/src/routes/tenantRouteActions.ts`, `app/src/routes/Routes.tsx`, `app/src/features/user-management/pages/UserManagementPages.tsx`
+- **Evidence:** The user detail route is gated by any of `USER_VIEW`, `USER_CREATE`, `USER_EDIT` or `USER_DEACTIVATE`. Once loaded, `UserDetailPage` renders profile edit fields and Save, Deactivate, Reset password, Unlock account and Reset two-step login controls without checking the corresponding individual action codes. The component does not call `useTenantAccess` for these controls. The API service/server remains responsible for rejecting actions the actor cannot perform.
+- **Impact:** A user with read-only `USER_VIEW` access can see edit/deactivate/password/MFA controls that their role cannot execute. This creates confusing failed actions and may expose workflow affordances beyond the role's actual authority. No successful unauthorized mutation is demonstrated.
+- **Recommended remediation:** Derive a per-action capability map from `useTenantAccess` and render/disable each control according to its specific action. Keep backend authorization and self-MFA-reset prohibition authoritative.
+- **Verification required:** Component tests for read-only, edit-only, deactivate-only, password-reset, account-unlock and MFA-reset roles; assert only authorized controls are visible and denied API responses still fail closed.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 34 provisional findings (two High, twenty Medium, twelve Low). No application code changed.  
-**Next review slice:** Finish user-management create/detail/role actions, then reconcile role-specific controls across tenant and platform pages.
+**Current audit state:** Ongoing; 35 provisional findings (two High, twenty Medium, thirteen Low). No application code changed.  
+**Next review slice:** Continue user-management modal/component review and reconcile the remaining action-specific permission controls.
