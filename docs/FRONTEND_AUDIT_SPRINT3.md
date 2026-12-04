@@ -2194,6 +2194,25 @@ The count is provisional. Findings require confirmation against tests, backend c
 - [ ] Verify every frontend permission gate is backed by server authorization and that no UI action implies authority beyond the source action list.
 
 
+
+
+### FE-SEC-016 — Tenant directory/detail route is granted by Support Ticket Manage despite the V4.0 ticket-bound data-access restriction
+
+- **Severity:** Medium (potential platform-to-tenant data boundary violation; backend enforcement unverified)
+- **Status:** Open; confirm against endpoint authorization and platform permission service
+- **Files:** `app/src/features/platform/platformAccess.ts`, `app/src/routes/Routes.tsx`, `app/src/features/platform/components/tenants/TenantsView.tsx`, `app/src/features/platform/api/platformTenantService.ts`
+- **Evidence:**
+  - `PLATFORM_PAGE_ACTIONS.tenants` includes `SUPPORT_TICKET_MANAGE` as an alternative to tenant lifecycle actions and `INVOICE_MANAGE`.
+  - The `/platform/tenants` and `/platform/tenants/:tenantId` routes use this same `PlatformPageGate`.
+  - `TenantsView` calls `platformTenantService.getTenants()` for the full tenant directory and maps first-admin contact fields into its tenant model. `TenantItem` includes first-admin email/mobile and national-ID last four digits.
+  - `TenantDetailBody` also loads first-admin, provisioning, setup and usage information for a selected tenant.
+  - The V4.0 Action Register says `SUPPORT_ACCESS_USE` is the only way platform staff may view tenant data: Support Manager, granted ticket only, read-only, 24 hours, every view logged. The Support Manager baseline template has `SUPPORT_TICKET_MANAGE` and `SUPPORT_ACCESS_USE`, but no tenant lifecycle or tenant-oversight action.
+- **Impact:** A Support Manager passes the frontend route gate for the tenant directory and detail route solely by holding `SUPPORT_TICKET_MANAGE`. The route then attempts to load tenant directory/contact data outside the explicit ticket-bound support session. If the list/detail endpoints do not independently require a tenant-oversight/lifecycle action, this conflicts with the source's “only way” support-access restriction and may expose first-admin contact details and tenant operational metadata.
+- **Recommended remediation:** Remove `SUPPORT_TICKET_MANAGE` as a tenant-directory route grant. If support needs tenant lookup, provide a minimal ticket-linked lookup that returns only the tenant identifier/name needed to bind the ticket and does not expose admin contact, setup, usage or tenant records outside the granted session. Keep all tenant data endpoints independently action-gated and audited.
+- **Verification required:** Platform-role integration tests for Support Manager, Billing Manager, Platform Admin and Product Owner. Confirm Support Manager cannot list tenant contacts or open tenant details without an active ticket-bound support grant; verify every tenant-data view is logged and expires/withdraws with the grant.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 31 provisional findings (two High, twenty Medium, nine Low). No application code changed.  
-**Next review slice:** Continue the role/action crosswalk and verify route/page/action permissions against the V4.0 register.
+**Current audit state:** Ongoing; 32 provisional findings (two High, twenty-one Medium, nine Low). No application code changed.  
+**Next review slice:** Complete platform permission route/action crosswalk and verify every sensitive data endpoint against the V4.0 role/action register.
