@@ -1336,6 +1336,73 @@ There are now **33 provisional findings**:
 This is a provisional working register, not a final severity distribution.
 
 
+
+
+## 39. Certificate and identity-card issuance workflows — seventeenth pass
+
+### Files reviewed
+
+- `app/src/features/documents/pages/CertificateRequestPage.tsx` — 251 lines; permission-dependent template/request/issuance loading, request/withdrawal/prepare/approve/revoke flows sampled.
+- `app/src/features/documents/pages/IdCardManagementPage.tsx` — 342 lines; institution, academic batch audience, templates, card list, replacement queue, issue/preview/revoke and PDF downloads sampled.
+- `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx` — 40 lines; full public input/query/verification result flow reviewed.
+- `app/src/design-system/components/JsonDocumentBuilder.tsx` — 192 lines; recursive JSON field editor reviewed.
+- `PrintableCertificate.tsx` and `PrintableIdCard.tsx` — iframe sandbox behavior cross-checked.
+- API layer: `documentsApi.ts` and its URL encoding differences were cross-referenced.
+
+### FE-UX-020 — Certificate and identity-card data loaders can render stale records after institution changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `CertificateRequestPage.tsx`, `IdCardManagementPage.tsx`
+- **Evidence:**
+  - `CertificateRequestPage.tsx` lines 76–90 loads templates, requests and issuances for the selected institution, then commits each result through `.then(set...)` without verifying that the captured institution is still current. A separate effect clears the arrays on institution change (lines 88–90), but an older in-flight request can repopulate them afterward.
+  - `IdCardManagementPage.tsx` lines 76–81 loads batch audience options on tenant/institution/scope changes without an active/request-generation guard.
+  - `IdCardManagementPage.tsx` lines 83–104 loads templates, cards and replacement requests and commits them without a stale institution check. The reset effect at lines 106–112 does not cancel or invalidate in-flight work.
+- **Impact:** After switching institutions, the old institution's certificate requests/issuances, ID cards, replacement queue or academic group options can reappear under the newly selected institution. These are identity and credential records; operators could review or act on the wrong institution's record.
+- **Recommended remediation:** Add request-generation guards keyed by tenant, institution, role/action set and selected batch scope. Clear all dependent state immediately when the institution changes and discard stale responses, including individual Promise.all task completions.
+- **Verification required:** Deferred-response tests switching A→B and resolving A last for templates, requests, issuances, cards, replacement requests and batch audiences; assert no A records appear or can be acted on under B.
+
+### FE-UX-021 — Public certificate verifier can display a stale result for a different code
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/documents/pages/PublicCertificateVerificationPage.tsx`
+- **Evidence:** Lines 14–18 issue a verification request and commit its result without tracking the code that initiated it. The verification input remains editable while `busy` is true (line 29); only the Verify button is busy/disabled. The query-parameter effect at lines 20–26 also issues a request without cancellation or request-generation checks.
+- **Impact:** If code A is being verified and the user edits the field to code B, the response for A can appear below the B input. Similarly, query-param changes can allow an earlier result/error to overwrite the current request. The public verifier may therefore show a VALID result for the wrong code, undermining credential verification trust.
+- **Recommended remediation:** Capture the submitted code and only commit results if it still matches the current input and request generation. Disable the input during verification or clearly label the result with the exact verified code. Abort/invalidate automatic query-param requests when the parameter changes or the page unmounts.
+- **Verification required:** Deferred-request test for A→B input changes and query-param changes; resolve A last and assert the page never labels A's result as B's verification result.
+
+### Additional observations
+
+- `IdCardManagementPage` uses a 60-second delayed Blob URL revocation for print preview and a shared download helper with delayed cleanup; this is preferable to immediate revocation.
+- Its expiry checkbox compares a date-only expiry string against `new Date().toISOString().slice(0,10)`, which uses UTC rather than the user's/institution's date. This is another occurrence of the date-only timezone concern already tracked under FE-UX-012.
+- `CertificateRequestPage` clears templates/requests/issuances when institution changes, but that alone is insufficient while requests remain in flight (FE-UX-020).
+- `CertificateRequestPage` uses active flags for the institution and department dropdown lookups. This is a positive pattern; the main certificate-record loader does not use the same guard.
+- `JsonDocumentBuilder` renders recursive object/array structures using React text nodes and does not inject raw HTML. It has no explicit maximum nesting depth or total node count; deeply nested/large JSON can create an excessively deep/large editor tree. Add bounds if document data is user-controlled and can become large.
+- `PrintableIdCard` uses a fully sandboxed iframe. `PrintableCertificate` allows same-origin but not scripts; the reason for that difference still needs confirmation.
+- Public certificate verification renders metadata through React text nodes and does not disclose request-level details in the UI, a positive data-minimization pattern.
+
+## 40. Updated coverage status
+
+- [x] Reviewed certificate request and ID-card issuance page data loaders and mutation flows.
+- [x] Reviewed public verification input, query parameter and result lifecycle.
+- [x] Reviewed JsonDocumentBuilder recursion and print iframe sandbox attributes.
+- [x] Added FE-UX-020 (Medium) and FE-UX-021 (Medium).
+- [ ] Complete the remaining 251/342-line document pages, including all tabs, forms, approval and revocation paths.
+- [ ] Add stale-institution and stale-verification regression tests.
+- [ ] Verify certificate template HTML substitution/sanitization and server-side verification-code format/length.
+- [ ] Review all other public verification and QR-token paths for URL encoding and response minimization.
+
+### Updated provisional finding count
+
+There are now **34 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002, FE-SEC-011 (3)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015, FE-UX-017, FE-ARCH-001, FE-UX-018, FE-UX-019, FE-UX-020, FE-UX-021 (18)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016, FE-PERF-003, FE-PERF-004 (13)
+
+All findings remain provisional pending full codebase review and backend contract verification.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 33 provisional findings (three High, seventeen Medium, thirteen Low). No application code changed.  
-**Next review slice:** Continue remaining student academic, HR and finance workflows; then complete test/route/permission coverage reconciliation.
+**Current audit state:** Ongoing; 34 provisional findings (three High, eighteen Medium, thirteen Low). No application code changed.  
+**Next review slice:** Continue remaining academic/student/guardian pages, then payroll, finance and platform role/tenant screen coverage.
