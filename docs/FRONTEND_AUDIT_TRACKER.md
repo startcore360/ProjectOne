@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **233 / 746** (31.23%); includes the timestamped and latest Markdown/JSON Playwright reports, application-root/common components, and eight public/preview assets in ROOT-06.
+- Fully read: **258 / 746** (34.58%); includes the timestamped and latest Markdown/JSON Playwright reports, application-root/common components, and eight public/preview assets in ROOT-06.
 - Findings logged: **2** new findings to date in this tracker sequence (FE-DS-001 Low; FE-A11Y-004 Low); this batch adds DataTable evidence to existing FE-A11Y-003.
-- Last file finished: `app/src/components/ui/Icon.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/components/ui/Spinner.tsx`.
+- Last file finished: `app/src/design-system/components/Modal.test.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/design-system/components/Modal.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -36,6 +36,7 @@
 | ROOT-05 | 25 | 24 tenant, ticket, usage-counts and users PNGs metadata-reviewed; full report.json parsed (108 captures, aggregate counters and console errors reviewed). |
 | ROOT-06 | 25 | Timestamped/latest Markdown and JSON reports, PostCSS/robots/app root/logo, eight public/preview assets and common components reviewed; clipboard feedback and dropped-file type handling retained as validation candidates. |
 | ROOT-07 | 25 | Person role/account controls, academic pickers, timetable grid and tests, feedback wrappers, shared exports, role switcher and legacy UI adapters reviewed; no new finding ID assigned; duplicate warning-region IDs, silent async failures and print/export input handling retained for targeted validation. |
+| DS-10 | 25 | Remaining shared UI adapters and design-system primitives reviewed, including full 4,885-line component stylesheet, ActionMenu, DataTable, forms, document builder, metrics and dialog tests; existing FE-DS-001, FE-A11Y-003 and FE-A11Y-004 cross-referenced; no new finding ID assigned. |
 
 ## File inventory
 
@@ -216,9 +217,9 @@
 | `app/src/components/ui/Button.test.tsx` | Automated tests for adjacent feature/component | components/ui | util | Read fully | — |
 | `app/src/components/ui/Button.tsx` | Shared application component | components/ui | UI | Read fully | — |
 | `app/src/components/ui/Icon.tsx` | Shared application component | components/ui | UI | Read fully | — |
-| `app/src/components/ui/Spinner.tsx` | Shared application component | components/ui | UI | Not started | — |
-| `app/src/components/ui/ThemeToggle.tsx` | Shared application component | components/ui | UI | Not started | — |
-| `app/src/components/ui/index.ts` | Shared application component | components/ui | UI | Not started | — |
+| `app/src/components/ui/Spinner.tsx` | Shared application component | components/ui | UI | Read fully | — |
+| `app/src/components/ui/ThemeToggle.tsx` | Shared application component | components/ui | UI | Read fully | — |
+| `app/src/components/ui/index.ts` | Shared application component | components/ui | UI | Read fully | — |
 | `app/src/design-system/components.css` | Shared design-system tokens, components or utilities | design-system/components.css | style | Findings logged | FE-DS-001 |
 | `app/src/design-system/components/ActionMenu.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Findings logged | FE-A11Y-004 |
 | `app/src/design-system/components/ActionMenu.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Findings logged | FE-A11Y-004 |
