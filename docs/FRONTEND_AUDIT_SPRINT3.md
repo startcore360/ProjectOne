@@ -1188,6 +1188,91 @@ There are now **29 provisional findings**:
 The report's findings are not yet a final risk register; final reconciliation and duplicate/root-cause consolidation are pending.
 
 
+
+
+## 35. Institution administration and academic setup workflows — fifteenth pass
+
+### Inventory and module structure
+
+The `app/src/features/institution-admin/` subtree contains **92 files**. Major reviewed files include:
+
+- `InstitutionSetupPages.tsx`: **3,943 lines**, **11 exported route-page components**, **24 `useEffect` calls**.
+- `InstitutionAdminPages.tsx`: 899 lines, four exported page components.
+- `InstitutionDetailPage.tsx`: 41 lines.
+- `CreateInstitutionModal.tsx`: 321 lines.
+- Academic modals: AddAcademicSessionModal (121), AddDepartmentModal (90), PromotionRunModal (107), SetProgramRulesModal (91).
+- Previously reviewed role and staff import modals are included in the 92-file inventory.
+
+### FE-ARCH-001 — Institution setup route pages are concentrated in a 3,943-line multi-page module
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx`
+- **Evidence:** The file exports 11 separate page components (InstitutionHierarchyPage, HodAssignmentPage, MentorAssignmentPage, ClassTeacherAssignmentPage, StudentLoginSwitchPage, CalendarEventsPage, WeeklyOffRulesPage, AcademicStructurePage, TermLockPage, DelegationsApprovalsPage and AcademicGovernancePage) and contains 24 effects plus a large set of unrelated page-specific forms and API workflows.
+- **Impact:** A single module owns institution hierarchy, staff assignment, student-login controls, calendar, weekly-off rules, academic structure, term locks, delegations and academic governance. This raises cognitive load, increases merge/conflict risk, makes per-screen tests harder to isolate, and causes each lazy route import from this module to load the shared module chunk rather than a focused screen chunk.
+- **Recommended remediation:** Split by existing domain/page boundaries (not by arbitrary tiny components), preserve the current route exports as compatibility re-exports if needed, and keep only genuinely shared helpers in a small module. Extract one page at a time with no business-logic rewrite.
+- **Verification required:** Route-level regression tests for all 11 exports, unchanged route-action behavior, bundle analysis showing per-page chunks where useful, and no increase in total transfer size.
+
+### FE-UX-018 — Institution setup loaders can commit stale institution-scoped data after selection changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx`
+- **Evidence:**
+  - `AcademicStructurePage.loadStructureFor()` at lines 1618–1674 fetches school/college structure and writes multiple state collections without a request-generation or selected-institution check. An older institution response can therefore overwrite the new institution's classes, sections, sessions, departments, programs, subjects and offerings.
+  - `CalendarEventsPage.loadEvents()` at lines 826–849 commits event rows without checking the selected institution; its effect at lines 851–856 invokes it on institution change.
+  - `WeeklyOffRulesPage.loadRules()` at lines 1224–1247 commits rules without checking the selected institution; its effect at lines 1249–1253 invokes it on institution change.
+  - `TermLockPage.fetchLocks()` at lines 2847–2856 commits locks without checking the institution after the request resolves.
+- **Impact:** When an operator changes institutions before prior requests complete, the page can show records from the previous institution under the newly selected institution. Academic structure, calendar and weekly-off settings are used for operational decisions; stale state can lead to incorrect follow-up actions.
+- **Recommended remediation:** Add request-generation keys including tenant, institution and selected academic entity. Clear institution-scoped data immediately on selection changes and discard results whose captured key no longer matches. Use the same generation guard for loading/error/finally state.
+- **Verification required:** Deferred API tests that switch institution A→B and resolve A last for each page; assert only B's structure/events/rules/locks are visible and that submitted mutations use B's IDs and row versions.
+
+### FE-PERF-004 — TermLockPage reloads the institution list whenever the selected institution changes
+
+- **Severity:** Low
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/institution-admin/pages/InstitutionSetupPages.tsx`
+- **Evidence:** Lines 2858–2872 fetch the tenant's institution list in an effect whose dependency array includes `institutionId`. The effect itself only needs the list when `tenantId` changes; selecting a different institution therefore repeats `listInstitutions(tenantId)`. The first auto-selection also changes `institutionId` and triggers a second list call.
+- **Impact:** Unnecessary repeated API traffic and avoidable loading/race opportunities in the term-lock page.
+- **Recommended remediation:** Depend on `tenantId` only for institution discovery; keep the institution-specific lock/session fetch in its separate effect.
+- **Verification required:** Test initial one-institution auto-selection and multiple institution changes; assert the institution list is requested once per tenant mount while sessions/locks reload only for the selected institution.
+
+### Additional institution-setup observations
+
+- HOD, mentor and class-teacher assignment effects use active flags for institution/department/section-specific lookups, and mutation requests include row-version `If-Match` headers. These are positive stale-response and optimistic-concurrency patterns.
+- Student login switch page clears class selection and row version on institution change and uses an active flag for class and class-detail lookups.
+- Calendar session/master-event and local-event loaders do not consistently use active flags; the institution-scoped local event issue is included in FE-UX-018.
+- Weekly-off institution discovery and rule loading do not use active flags; stale rule rows are included in FE-UX-018.
+- Academic structure auto-loads the first institution and loads multiple datasets in parallel. The function does not guard late responses and can update many related state variables after the selected institution changes.
+- TermLockPage's institution list effect is coupled to institution selection (FE-PERF-004); its lock and academic-session requests also need coordinated stale-response handling (FE-UX-018).
+- DelegationsApprovalsPage uses cancellation for eligible delegate lookup but the delegation/inbox list fetches require further review.
+- AcademicGovernancePage loads rules/grading/allocations/promotion runs based on selected tab; the request callback has no generation guard. This remains queued for follow-up.
+- `InstitutionAdminPages.tsx` currently uses real institution, role, leave-approver and rolldown services in the reviewed exports. The comment in `InstitutionSetupPages.tsx` describing older sample-data screens should not be treated as proof that current route pages still use mock data.
+- The long academic structure and governance forms need complete field-by-field validation, keyboard, error-summary and responsive review.
+
+## 36. Updated coverage status
+
+- [x] Enumerated the 92-file institution-admin subtree.
+- [x] Counted the 11 exported page components and 24 effects in InstitutionSetupPages.
+- [x] Reviewed HOD/mentor/class-teacher, student-login switch, calendar, weekly-off, academic structure and term-lock loading patterns.
+- [x] Reviewed InstitutionAdminPages exports and confirmed real service usage in sampled views.
+- [x] Added FE-ARCH-001 (Medium), FE-UX-018 (Medium) and FE-PERF-004 (Low).
+- [ ] Complete all 3,943 lines of InstitutionSetupPages and its delegated forms/modals.
+- [ ] Complete all 899 lines of InstitutionAdminPages and its tests.
+- [ ] Review institution creation/governance decision/vice-chancellor/leave-approver modals in full.
+- [ ] Review academic structure, term lock, calendar and delegation forms field by field.
+- [ ] Trace every institution-admin route action against the role/action workbook and server authorization.
+
+### Updated provisional finding count
+
+There are now **32 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002, FE-SEC-011 (3)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015, FE-UX-017, FE-ARCH-001, FE-UX-018 (16)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016, FE-PERF-003, FE-PERF-004 (13)
+
+This count is provisional and may change as the remaining 92 files are reviewed.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 29 provisional findings (three High, fourteen Medium, twelve Low). No application code changed.  
-**Next review slice:** Continue remaining feature modules, including institution setup, HR, student academic workflows and remaining platform pages.
+**Current audit state:** Ongoing; 32 provisional findings (three High, sixteen Medium, thirteen Low). No application code changed.  
+**Next review slice:** Continue institution-admin detail pages and forms, then HR/staff management and student academic workflows.
