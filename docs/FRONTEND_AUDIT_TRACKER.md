@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **286 / 746** (38.34%), reconciled from unique file-inventory statuses; includes approvals, authentication and tenant-branding/trial-state workflows with tests.
-- Findings logged: **19** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001 and FE-SECURITY-001); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/branding/useTenantBranding.ts`.
-- Next file in the prioritized frontend sequence: `app/src/features/campus-operations/api/campusOperationsApi.ts`.
+- Fully read: **298 / 746** (39.95%), reconciled from unique file-inventory statuses; includes campus operations API, notices, communications, library, executive dashboard and transport workflows with tests.
+- Findings logged: **23** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005 and FE-DATA-007); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/campus-operations/pages/TransportRoutePage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/community/api/communityApi.ts`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -340,18 +340,18 @@
 | `app/src/features/branding/TrialExpiredBanner.tsx` | Feature implementation: branding | features/branding | UI | Read fully | — |
 | `app/src/features/branding/useTenantBranding.test.ts` | Automated tests for adjacent feature/component | features/branding | util | Read fully | — |
 | `app/src/features/branding/useTenantBranding.ts` | Feature implementation: branding | features/branding | logic | Read fully | — |
-| `app/src/features/campus-operations/api/campusOperationsApi.ts` | Feature implementation: campus-operations | features/campus-operations | logic | Not started | — |
-| `app/src/features/campus-operations/pages/C16ScreenCopyAndStateContract.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
-| `app/src/features/campus-operations/pages/ExecutiveDashboardPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
-| `app/src/features/campus-operations/pages/ExecutiveDashboardPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
-| `app/src/features/campus-operations/pages/LibraryCatalogPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
-| `app/src/features/campus-operations/pages/LibraryCatalogPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
-| `app/src/features/campus-operations/pages/MessageComposerPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
-| `app/src/features/campus-operations/pages/MessageComposerPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
-| `app/src/features/campus-operations/pages/NoticeBulletinPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
-| `app/src/features/campus-operations/pages/NoticeBulletinPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
-| `app/src/features/campus-operations/pages/TransportRoutePage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Not started | — |
-| `app/src/features/campus-operations/pages/TransportRoutePage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Not started | — |
+| `app/src/features/campus-operations/api/campusOperationsApi.ts` | Feature implementation: campus-operations | features/campus-operations | logic | Read fully | — |
+| `app/src/features/campus-operations/pages/C16ScreenCopyAndStateContract.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Read fully | — |
+| `app/src/features/campus-operations/pages/ExecutiveDashboardPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Read fully | — |
+| `app/src/features/campus-operations/pages/ExecutiveDashboardPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Read fully | — |
+| `app/src/features/campus-operations/pages/LibraryCatalogPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Read fully | — |
+| `app/src/features/campus-operations/pages/LibraryCatalogPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Findings logged | FE-PERF-004 / FE-DATA-006 |
+| `app/src/features/campus-operations/pages/MessageComposerPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Read fully | — |
+| `app/src/features/campus-operations/pages/MessageComposerPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Read fully | — |
+| `app/src/features/campus-operations/pages/NoticeBulletinPage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Read fully | — |
+| `app/src/features/campus-operations/pages/NoticeBulletinPage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Read fully | — |
+| `app/src/features/campus-operations/pages/TransportRoutePage.test.tsx` | Automated tests for adjacent feature/component | features/campus-operations | util | Read fully | — |
+| `app/src/features/campus-operations/pages/TransportRoutePage.tsx` | Feature implementation: campus-operations | features/campus-operations | UI | Findings logged | FE-STATE-005 / FE-DATA-007 |
 | `app/src/features/community/api/communityApi.ts` | Feature implementation: community | features/community | logic | Not started | — |
 | `app/src/features/community/pages/CommunityPage.test.tsx` | Automated tests for adjacent feature/component | features/community | util | Not started | — |
 | `app/src/features/community/pages/CommunityPage.tsx` | Feature implementation: community | features/community | UI | Not started | — |
