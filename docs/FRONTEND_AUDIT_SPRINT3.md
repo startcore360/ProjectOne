@@ -1574,6 +1574,103 @@ There are now **41 provisional findings**:
 The risk register is provisional; all remaining page, hook, style and test files are still in scope.
 
 
+
+
+## 45. Fee structure, student invoices, payment checkout and payroll self-service — twentieth pass
+
+### Files reviewed
+
+- `FeeStructureManagementPage.tsx` — 555 lines; institution setup, fee policies, fee heads, structures, installment totals, approval readiness, assignment preview/assign-all and reports.
+- `FeePaymentPortalPage.tsx` — 200 lines; linked accounts, invoices, checkout idempotency, provider handoff and receipt retrieval.
+- `StudentFeeInvoicesPage.tsx` — 138 lines; self-service linked account and invoice list.
+- `RazorpayCheckoutModal.tsx` — 121 lines; dynamic provider SDK loading and checkout handler.
+- `MyPayslipsPage.tsx` — 69 lines; self-service payslip list and PDF download.
+- `MyBankAccountSection.tsx` — 84 lines; private bank details, access notice and change request.
+- `PayrollPage.tsx` — 640 lines; previously sampled, cross-referenced for staff/preview/history state.
+
+### FE-UX-027 — Student fee invoice and receipt requests can display data for an earlier account/reference
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `StudentFeeInvoicesPage.tsx`, `FeePaymentPortalPage.tsx`
+- **Evidence:**
+  - `StudentFeeInvoicesPage.tsx` lines 65–84 captures `accountId` for an invoice request and commits its response without verifying the currently selected account. The account selector at lines 93–98 clears visible rows but does not cancel or invalidate the pending request.
+  - `FeePaymentPortalPage.tsx` lines 54–71 similarly commits invoice results without checking the selected account ID after the await. Its selector at lines 143–152 clears state but does not invalidate an in-flight request.
+  - `FeePaymentPortalPage.tsx` lines 122–132 loads a receipt for `receiptPaymentId` and commits it without checking that the reference is still current; the reference input remains editable while loading.
+- **Impact:** A slow response for student/account A can populate the invoice table after the user has selected student/account B. A delayed receipt response can display receipt A below a newly entered reference B. This is financial/student personal data and can confuse payment selection or receipt reconciliation.
+- **Recommended remediation:** Capture the requested account/payment reference and only commit results if it still matches current state and request generation. Clear receipt state immediately when the reference changes; disable or identify the input while a receipt lookup is pending.
+- **Verification required:** Deferred A→B account and receipt-reference tests; assert no A invoice/receipt is rendered under B and checkout payloads only include the currently displayed account's invoice IDs.
+
+### FE-A11Y-002 — Razorpay/Stripe checkout dialog lacks modal focus management
+
+- **Severity:** Medium (WCAG 2.2 AA keyboard/focus behavior)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/finance/components/RazorpayCheckoutModal.tsx`
+- **Evidence:** Lines 96–119 implement a custom `role="dialog"` / `aria-modal="true"` overlay. It does not move focus into the dialog on open, trap Tab/Shift+Tab within the dialog, restore focus to the invoking control on close, or handle Escape. The shared design-system `Modal.tsx` implements these behaviors, but this payment modal does not use it.
+- **Impact:** Keyboard and screen-reader users can tab behind the modal into the page while checkout is open, and focus can be lost when the modal closes. This is especially problematic during a financial transaction.
+- **Recommended remediation:** Compose the shared Modal component or implement equivalent initial-focus, focus-trap, Escape, and focus-restoration behavior. Ensure closing the provider checkout returns focus to the payment action.
+- **Verification required:** Keyboard-only and screen-reader tests for open, tab cycle, Shift+Tab, Escape, backdrop close and focus restoration.
+
+### FE-UX-029 — Fee structure setup/options can be overwritten by an earlier institution response
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/finance/pages/FeeStructureManagementPage.tsx`
+- **Evidence:** Lines 93–108 define `loadOptions(id)`, which writes setup/policy/year/form state without a generation check. Lines 110–114 define `loadStructures(id)`, which writes the structure list without a generation check. Lines 142–147 change the selected institution and await both requests, but do not cancel/invalidate requests already started for the previous institution.
+- **Impact:** If an operator switches from institution A to B before A's options/structures requests finish, A's fee policies, fee heads, academic years or structures can overwrite B's state. The page creates and assigns financial structures; mismatched institution context can lead to incorrect financial setup.
+- **Recommended remediation:** Use a request generation keyed by tenant/institution; clear all institution-bound setup/structure/policy/preview/report state on change; only commit results when the request key remains current.
+- **Verification required:** Deferred A→B tests resolving A last for options, structures, reports and assignment previews; assert only B's values are visible and mutation payloads contain B's institution ID.
+
+### FE-SEC-013 — Payroll self-service payslip and bank-account loaders do not guard tenant-context changes
+
+- **Severity:** Medium
+- **Status:** Open; no remediation applied
+- **Files:** `app/src/features/payroll/pages/MyPayslipsPage.tsx`, `app/src/features/payroll/pages/MyBankAccountSection.tsx`
+- **Evidence:**
+  - `MyPayslipsPage.tsx` lines 22–30 reloads payslips when `tenantId/allowed` changes, but the loader does not clear old rows or check that the captured tenant is still current before writing rows/error/no-profile/loading state.
+  - `MyBankAccountSection.tsx` lines 19–29 loads the current user's bank accounts for `tenantId` and commits the result without an active flag/request-generation check. Its `tenantId` prop can change while the component remains mounted.
+- **Impact:** If the self-service page is reused across a tenant/account context change, a delayed prior-tenant response can display the previous tenant's salary documents or bank details in the new tenant context. Bank account numbers are particularly sensitive; the UI states that full-number access is audited, but stale UI state still needs identity scoping.
+- **Recommended remediation:** Key each request by authenticated principal and tenant; clear old payslip/bank rows on context change and discard stale responses. Ensure the backend logs every full bank-account-number retrieval and returns only the authenticated user's own records.
+- **Verification required:** Deferred tenant A→B tests; assert A payslips/bank details never appear in B and all full-number access is audited server-side.
+
+### Additional finance/payroll observations
+
+- `FeePaymentPortalPage` uses a checkout fingerprint and `crypto.randomUUID()` request key to avoid duplicate checkout creation for the same account/provider/installment set. It explicitly treats the browser callback as submission only and waits for signed provider webhook reconciliation before confirming payment. These are strong controls.
+- `RazorpayCheckoutModal` loads the official Razorpay script from `checkout.razorpay.com`; third-party script execution runs in the application page context. Keep the script host tightly allowlisted in CSP and include this dependency in the third-party script/supply-chain review. The payment amount/order ID/key are supplied by the server session; the public key is not a secret.
+- `RazorpayCheckoutModal` does not trust the browser handler as proof of payment; the code comment correctly states that only the signed server notification reconciles status.
+- `FeeStructureManagementPage` validates fee-head ranges, installment totals and independent approval readiness before submission. Assignment preview is separate from assign-all, and the UI explicitly states that repeated assignment creates no duplicates. Verify that this idempotency is enforced by the backend.
+- `FeeStructureManagementPage` uses `Promise.all` for setup and structure loads; one failure can fail the combined load. The page catches and surfaces the error. Its reports loader also needs a request-generation guard if institution/date filters can change while loading.
+- `MyBankAccountSection` displays full bank account numbers and IFSC details in the authenticated self-service view and states that access is audited. Confirm the server-side access log and field-level ownership checks; do not mask only in the UI and assume security.
+- `MyBankAccountSection` initializes effective dates with `new Date().toISOString().slice(0,10)`, another UTC/local date-only issue already tracked in FE-UX-012.
+- `MyPayslipsPage` downloads payslip PDFs via Blob URLs and revokes immediately after click; this should use the tested delayed cleanup helper.
+- `PayrollPage.loadSalaryHistory()` and `loadPreview()` do not guard stale staff/month/institution responses; this was included in FE-UX-006 and remains a priority because salary history and bank account data are sensitive.
+- `PayrollPage.loadInstitutionData()` requests the tenant staff list using `staffService.list(tenantId, "")` without passing the selected institution ID. Confirm that the backend filters staff by the caller's institution scope and does not return all tenant staff to an institution-scoped payroll operator.
+- The payroll and fee screens mix design-system components with raw Tailwind utilities; consistency, responsive table behavior and contrast need full screen-level review.
+
+## 46. Updated coverage status
+
+- [x] Reviewed fee structure setup, policy, totals, approval and assignment flows.
+- [x] Reviewed student fee invoice and online checkout flows.
+- [x] Reviewed Razorpay/Stripe checkout dialog and provider trust boundary.
+- [x] Reviewed payslip and own bank-account self-service.
+- [x] Added FE-UX-027, FE-A11Y-002, FE-UX-029 and FE-SEC-013.
+- [ ] Add stale-account/reference regression tests for invoices and receipt retrieval.
+- [ ] Add focus-trap and keyboard tests for checkout modal.
+- [ ] Verify Razorpay CSP/third-party script controls and server webhook signature/idempotency.
+- [ ] Verify payroll staff-list institution scoping and full bank-account access audit.
+- [ ] Complete all 640 lines of PayrollPage and all 555 lines of FeeStructureManagementPage, including every form/tab/action.
+- [ ] Continue remaining finance, payroll, HR and platform modules.
+
+### Updated provisional finding count
+
+There are now **45 provisional findings**:
+- High: FE-SEC-001, FE-SEC-002, FE-SEC-011 (3)
+- Medium: FE-UX-001, FE-SEC-003, FE-SEC-004, FE-SEC-005, FE-UX-006, FE-UX-007, FE-SEC-007, FE-UX-010, FE-UX-013, FE-SEC-008, FE-UX-014, FE-SEC-010, FE-UX-015, FE-UX-017, FE-ARCH-001, FE-UX-018, FE-UX-019, FE-UX-020, FE-UX-021, FE-UX-022, FE-SEC-012, FE-UX-023, FE-UX-024, FE-UX-025, FE-UX-026, FE-A11Y-001, FE-UX-027, FE-A11Y-002, FE-UX-029, FE-SEC-013 (30)
+- Low: FE-UX-002, FE-UX-003, FE-UX-004, FE-UX-005, FE-PERF-001, FE-UX-008, FE-UX-009, FE-PERF-002, FE-UX-011, FE-UX-012, FE-UX-016, FE-PERF-003, FE-PERF-004 (13)
+
+The findings remain provisional pending complete UI, backend contract, and test verification.
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 41 provisional findings (three High, twenty-six Medium, thirteen Low). No application code changed.  
-**Next review slice:** Complete remaining academic/admissions route targets and inspect finance/payroll details and the full test suite.
+**Current audit state:** Ongoing; 45 provisional findings (three High, thirty Medium, thirteen Low). No application code changed.  
+**Next review slice:** Continue remaining finance/payroll forms and HR modules; then complete global UI/accessibility/performance and test coverage.
