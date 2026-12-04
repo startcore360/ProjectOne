@@ -1960,6 +1960,54 @@ The count is provisional. Findings require confirmation against tests, backend c
 - `DisciplinaryIncidentManagementPage.tsx` and `GrievanceCaseManagementPage.tsx` are covered by FE-SEC-012. Both show role-specific confidentiality messaging, append-only case history and scan-state messaging for evidence.
 
 
+
+
+## 31. Platform security, support and data-protection workflow review — thirteenth pass
+
+### Components reviewed
+
+- `SecurityPolicyView.tsx`
+- `SupportAccessView.tsx`
+- `DataProtectionWorkspaceView.tsx`
+- `RbacMappingCheckView.tsx` (component inventory/targeted review)
+- `AuditLogView.tsx`
+- `BackupStatusView.tsx`
+- `RoleEditorModal.tsx`
+- `StepInModal.tsx`
+- `PermissionPicker.tsx`
+- `PlatformDetailPages.tsx` (tenant detail, platform-user detail and tenant branding/features panels)
+
+### Positive security and governance controls observed
+
+- `SecurityPolicyView.tsx` reads back the persisted security policy after save rather than trusting the submitted values, and reports realm-sync failures rather than calling a partially applied policy successful. Realm sync is explicitly previewed before apply, uses a server-issued preview ID, and supports retrying failed realms.
+- `SupportAccessView.tsx` requires the `SUPPORT_ACCESS_USE` platform action to assume a session, opens a separate tenant tab, and describes ticket-linked, read-only, tenant-approved, time-limited access. It listens for a tenant-origin support-session-end message and calls the platform end-session endpoint. Verify message source/origin binding and server ticket/grant enforcement in integration testing.
+- `DataProtectionWorkspaceView.tsx` gates export, deletion and retention decisions separately by platform action, requires a reason for rejection, and passes the export row version into the decision request. Delegation is separately action-gated and requires a valid from/to interval. The queue refresh is shared across all three request classes.
+- `AuditLogView.tsx` filters server-side by tenant, actor, action, outcome and time range; uses active flags for the main event list and actor/tenant-name lookups; exports only the current server-side filters; and displays the event payload in a bounded scroll area. CSV Blob URL is revoked after click. Actor lookup on tenant changes is not generation-scoped and can briefly show actor options from the previous tenant filter.
+- `BackupStatusView.tsx` explicitly warns when it is not connected to a real backup system and distinguishes recorded backup/restore status from a live integrated backup provider. This is an important truth-in-status control.
+- `RoleEditorModal.tsx` and `PermissionPicker.tsx` expose platform role customization through a catalog and the allowed access modes; full policy-level validation of forbidden/privileged action combinations remains to be compared with the platform role governance spec.
+- `StepInModal.tsx` requires a reason before a platform operator can step into a tenant role. Server-side approval, expiry, audit and read-only/operational scope are still the authoritative controls.
+- `TenantDetailBody` shows first-admin identity, tenant plan/status, region, limits, setup and usage, with a one-time temporary-password control. Its route-parameter request race is recorded as FE-SEC-011.
+
+### Platform component verification gaps
+
+- `SecurityPolicyView` needs tests for partial realm-sync failure, stale preview expiry, and a policy update racing a second preview/apply attempt.
+- `DataProtectionWorkspaceView` needs tests for permission changes while a decision modal is open, stale queue responses after refresh, and the export row-version conflict path.
+- `SupportAccessView` needs a message-event test proving that unrelated windows/origins cannot terminate the current support session, and a test for popup failure/assume-session failure cleanup.
+- `AuditLogView` needs an actor-list tenant-switch race test and validation that a reversed From/To interval is rejected before `toISOString()` can throw.
+- `BackupStatusView` has a positive active-flag request cleanup pattern; the source's explicit non-production integration warning should be retained until a real backup provider is wired.
+- `PlatformDetailPages.tsx` includes several asynchronous detail panels and should be reviewed in full for route-param isolation. FE-SEC-011 currently covers the tenant detail body's main record/admin/setup/usage state; platform-user detail also needs a separate userId generation test.
+
+## 32. Updated coverage status
+
+- [x] Reviewed the platform security policy and realm synchronization flow.
+- [x] Reviewed support access grant/assume/end-session UI.
+- [x] Reviewed data-protection export/deletion/retention decision and delegation flow.
+- [x] Reviewed audit log filters/details/export and backup status messaging.
+- [x] Reviewed platform role editor, permission picker and step-in reason dialog.
+- [ ] Complete platform components line by line, including billing, plans, entitlements, integrations, reports, releases, tenant lifecycle modals, tickets and notification views.
+- [ ] Compare platform action catalog and role-editor restrictions against platform governance specifications.
+- [ ] Verify backend support-session, tenant export/deletion and security-policy realm-sync contracts.
+
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 23 provisional findings (two High, thirteen Medium, eight Low). No application code changed.  
-**Next review slice:** Finish platform pages and remaining self-service/communications subcomponents, then perform cross-cutting test and responsive/accessibility review.
+**Next review slice:** Complete platform component families, then perform broad component/test coverage reconciliation and responsive/accessibility checks.
