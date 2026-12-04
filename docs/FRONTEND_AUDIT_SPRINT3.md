@@ -1875,6 +1875,18 @@ The count is provisional. Findings require confirmation against tests, backend c
 - `InstitutionAdminPages.tsx` (899 lines) and `InstitutionSetupPages.tsx` (3,943 lines) remain too large for a complete review in this pass; they require segmented line-by-line review of each embedded workflow, modal, effect and permission gate.
 
 
+
+
+### Institution-admin review extension
+
+- `InstitutionsPage` combines institution CRUD/go-live readiness, executive block decisions, Principal/VC leave approver setup and ID-format configuration. The UI displays the server's go-live blockers and states that activation remains subject to server checks. The role-derived visibility fallback is not a substitute for backend authorization; activation and governance endpoint checks must be verified against the permission workbook.
+- `RolesPermissionsPage` hides university/college role levels for standalone-school tenants and presents custom role create/retire and permission-copy flows. Standard roles are displayed read-only. Full review of modal validation, sensitive-role safeguards, and action-set diffs remains pending.
+- `MissingRolesPage` separates approval work from operational work and explicitly states that approval rights cannot be withheld. Override/revoke actions are shown only when `ROLLDOWN_OVERRIDE_SET` is present; backend policy must also prohibit approval-withholding overrides.
+- `InstitutionUsersPage` is an explicit not-yet-available state that directs users to tenant-wide user management; it does not present a nonfunctional form.
+- `InstitutionAdminPages.tsx` has a substantial role/governance surface; only Institutions, Roles & Permissions and Missing Roles received the targeted review above. Other exports in this file remain queued.
+
+
+
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 20 provisional findings (two High, eleven Medium, seven Low). No application code changed.  
-**Next review slice:** Continue institution setup/admin embedded workflows and then finance/payroll/platform/support routes.
+**Next review slice:** Inspect remaining institution-admin setup workflows and continue finance/payroll/platform/support feature audits.
