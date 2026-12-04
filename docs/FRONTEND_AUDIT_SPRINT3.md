@@ -2025,6 +2025,31 @@ The count is provisional. Findings require confirmation against tests, backend c
 
 
 
+
+
+### FE-UX-014 — Invoice line details are not protected against out-of-order invoice selection
+
+- **Severity:** Medium (billing record integrity and operator-confusion risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/platform/components/billing/InvoicesView.tsx`
+- **Evidence:** `openInvoiceLines(invoice)` sets the selected `lineInvoice`, clears the current line array and starts `listInvoiceLines(invoice.invoiceId)`. The response is committed without checking that the selected invoice is still the same. The add/remove handlers subsequently use the current `lineInvoice.invoiceId` together with the line IDs currently in `invoiceLines`.
+- **Impact:** If an operator opens invoice A and then invoice B before A's line request completes, A's slower response can populate the modal after B is selected. The modal can then display A's line details under B's invoice heading; an attempted remove can pair B's invoice ID with A's line ID. Server-side ownership checks should reject mismatched IDs, but the UI presents misleading billing data and can produce failed or confusing edits.
+- **Recommended remediation:** Use a request generation keyed by invoice ID and commit lines only when it still matches `lineInvoice.invoiceId`. Clear line details on selection changes and disable line mutations until the matching invoice lines are loaded.
+- **Verification required:** Deferred-promise test opening A→B and resolving A last; assert only B's lines render and all mutation calls use matching invoice/line identifiers.
+
+### Platform billing, plans, reporting and support observations
+
+- `InvoicesView.tsx` uses a request ID for its main invoice/tenant list and a separate invoice ID ref for estimate sharing. Billing-cycle creation and discounts use idempotency keys. The invoice line drawer does not yet use equivalent request identity protection (FE-UX-014).
+- Invoice create validates positive amount and period ordering. Discount reason is required and discount application is Product Owner gated in the UI; verify percentage bounds and all state transitions in the backend. Payment recording requires a reference and clearly distinguishes offline/gateway mode.
+- `PlansView.tsx` loads plan/catalog data, uses row-versioned plan status updates and a debounced search timer. The plan-builder flow resets its key and component draft before opening. Full pricing, feature and plan-retirement validation remains pending.
+- `ReportsView.tsx` loads report, tenant, invoice and ticket datasets concurrently with `Promise.allSettled`, so one failed data source does not suppress the others. It does not use a request generation when report tabs change; a slower prior report load can overwrite the report and datasets after a newer tab is selected. CSV/PDF exports use locally generated Blob URLs and revoke them immediately after click.
+- `TenantsView.tsx` includes activation payment verification and readiness checks, row-versioned settings, tenant lifecycle modals and explicit setup/activation states. Activation dialog reads are cancelled on close/target change; the entire tenant list and plan list still require complete review.
+- `TicketsView.tsx` resets and cancels ticket-comment requests when the selected ticket changes. Its main ticket/grant list load is not generation-scoped, and the support-session end message listener uses the same origin-only message validation pattern as SupportAccessView. Verify source binding and ticket authorization server-side.
+- `ReleasesView.tsx` supports draft/create, edit, schedule/deploy and rollout status, but its initial release-list request is not guarded on unmount. Deployment reason and schema compatibility validation need to be checked against release governance and API contract.
+- `PlatformUsersView.tsx` action-gates create/role/status/reset/unlock/MFA operations, prevents self-MFA reset in the UI and requires a reason for MFA reset. Server authorization and audit evidence must be verified for every administrative action.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 24 provisional findings (two High, fourteen Medium, eight Low). No application code changed.  
-**Next review slice:** Continue platform billing, plans, reports, tenant lifecycle, integrations and release-management workflows.
+**Current audit state:** Ongoing; 25 provisional findings (two High, fifteen Medium, eight Low). No application code changed.  
+**Next review slice:** Complete platform billing/tenant lifecycle modal families and campus operations; then reconcile component tests, design-system usage and responsive/accessibility checks.
