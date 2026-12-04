@@ -3268,3 +3268,64 @@ Section 65 described RP-07 as “implementation not located”. That statement w
 **Tracker:** 29 / 746 Read fully (3.89%); 717 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 72 — Notice, Pagination, PhoneField, ReasonDialog and SampleNote review (DS-06)
+
+### Files read fully
+- app/src/design-system/components/Notice.tsx — 111 lines
+- app/src/design-system/components/Pagination.tsx — 133 lines
+- app/src/design-system/components/PhoneField.test.tsx — 68 lines
+- app/src/design-system/components/PhoneField.tsx — 103 lines
+- app/src/design-system/components/ReasonDialog.tsx — 61 lines
+- app/src/design-system/components/SampleNote.tsx — 21 lines
+
+### Component observations
+
+**Notice**
+- Supports inline semantic status/alert presentation and delegates popup mode to Toast; maps info/success/warning/danger to the shared toast variants.
+- Inline danger uses role=alert/assertive; other tones use role=status/polite. Icon is hidden from assistive technology.
+- The popup prop documentation says success defaults to popup, but implementation defaults popup to undefined and popup mode requires alert, popup or asToast to be truthy (unless inline). Documentation and implementation are inconsistent; confirm intended contract and consumers before raising a finding.
+- autoDismiss defaults true and duration defaults 4000ms for popup mode; verify Toast live-region and timeout behavior in its own source/tests.
+
+**Pagination**
+- Uses a labelled nav landmark, shared Button primitives, disabled navigation boundaries, page-size selection and range text.
+- Page number is clamped for display, but callback correctness and zero/negative page-size handling depend on callers and inputs. Page-size select value can be undefined when pageSize is omitted while the control is enabled; consumer validation is needed.
+- Range text is ordinary text; current page has a separate polite live region.
+- No confirmed defect assigned without reviewing consumer input contracts.
+
+**PhoneField**
+- Uses native type=tel and inputMode=tel; associates label, hint and error IDs; preserves caller aria-describedby and aria-invalid; error uses role=alert.
+- Blur validation is delegated to validatePhoneNumber and optional form-error callbacks; change clears an existing field error.
+- Test covers default label/hint/placeholder, custom label/error state, country-code validation examples and integration callbacks.
+- Default placeholder and hint are India-specific (+91). This is a localization/default-value candidate; assess product locale and tenant configuration before deciding whether it is a defect.
+- Component forces type, inputMode, value, onChange, onBlur, aria-describedby and aria-invalid after spreading remaining props, so callers cannot override those controlled semantics through rest props.
+
+**ReasonDialog**
+- useReasonDialog returns an async ask() API resolving trimmed text or null; renders the shared Modal and TextAreaField with required validation and explicit cancel/confirm controls.
+- Confirm remains disabled for whitespace-only content; form submit prevents native navigation.
+- Field ID is a fixed literal (reason-dialog-text). Multiple hook instances rendered concurrently could duplicate DOM IDs and label associations; validate whether concurrent instances are possible in consumers before classifying.
+- No cancellation/unmount resolver cleanup is visible; inspect hook consumers and lifecycle before assessing pending Promise behavior.
+
+**SampleNote**
+- Lightweight sample-data disclosure with a decorative shield icon hidden from assistive technology; customizable message and class name.
+- Default copy explicitly communicates that displayed data is sample-only and actions are not connected.
+
+### Findings
+- No new confirmed issue ID assigned in DS-06.
+- Cross-consumer validation candidates: Notice popup default documentation/implementation mismatch; PhoneField locale-specific defaults; Pagination optional pageSize behavior; ReasonDialog duplicate fixed field IDs and pending Promise lifecycle.
+
+### Progress
+- [x] Notice.tsx read fully.
+- [x] Pagination.tsx read fully.
+- [x] PhoneField.test.tsx read fully.
+- [x] PhoneField.tsx read fully.
+- [x] ReasonDialog.tsx read fully.
+- [x] SampleNote.tsx read fully.
+- [ ] Continue remaining design-system components and tests.
+
+**Last file finished:** app/src/design-system/components/SampleNote.tsx  
+**Next file:** app/src/design-system/components/SearchBox.tsx  
+**Tracker:** 35 / 746 Read fully (4.69%); 711 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
