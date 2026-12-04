@@ -3791,3 +3791,54 @@ Reviewed the next 25 unreviewed tracker entries after the 133-file checkpoint. A
 **Tracker:** 183 / 746 files reviewed (24.53%); 563 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 81 — Playwright report mirrors, application root/assets and common components review (ROOT-06)
+
+### Files inspected
+- Timestamped `report.md` — complete 108-capture human-readable audit report.
+- `latest/report.json` and `latest/report.md` — complete latest mirrors of the timestamped report; JSON parsed and all 108 findings inspected.
+- `postcss.config.ts`, `public/robots.txt`, `App.css`, `App.tsx`, `Edu360Logo.tsx`, and `components/README.md`.
+- Eight assets: `favicon.ico`, `favicon.svg`, `vite.svg`, four platform-preview PNGs and `react.svg`. Binary headers and metadata inspected; no pixel-level visual inspection.
+- Common components: `DiffTable.tsx`, `EmergencyContactPanel.tsx`, `FileDrop.test.tsx`, `FileDrop.tsx`, `PendingCredentials.tsx`, `PercentBars.css`, `PercentBars.tsx`, and `PersonPicker.tsx`.
+
+### File observations
+
+**Playwright report mirrors**
+- Latest JSON and Markdown reports match the timestamped report snapshot: generated 2026-11-19T18:19:26.750Z, 108 captures across 18 routes, with the same aggregate counters and two console errors.
+- The two console errors remain a 404 for `/favicon.ico` and a 401 from `/api/auth/login`. The repository contains both `public/favicon.ico` and favicon SVG declarations in the HTML shell reviewed earlier; the 404 therefore needs runtime/static-serving correlation rather than a claim that the asset is absent.
+- All six data-protection captures show “Access unavailable”, with main/nav landmarks, no banner landmark, and 12 API calls per capture without failed/repeated calls. Authorization expectations remain unverified.
+
+**Root, configuration and assets**
+- PostCSS enables Tailwind CSS and Autoprefixer.
+- `robots.txt` disallows every path for every user agent. This may be correct for a non-public deployment; confirm production indexing policy before treating it as an issue.
+- `App.css` contains only a token-usage comment. `App.tsx` composes the outer Suspense/AppLoader, route title listener, route tree and top-positioned ToastHost.
+- `Edu360Logo` supports full and mark variants, uses generated SVG IDs, provides title/description for the full logo and marks the compact mark decorative.
+- The ICO header is valid (150 bytes, one image entry). The four preview PNGs have valid signatures and dimensions: login captures 1356×917; platform captures 1356×1111. SVG assets were fetched as source. No pixel review was performed.
+
+**Common components**
+- `DiffTable` renders a semantic table, row headers and an empty-state message.
+- `EmergencyContactPanel` loads contact data with an active-effect guard, exposes editing only when `canEdit` and no load error, and reports load/save errors. Server-side authorization is outside this component review.
+- `FileDrop` enforces its size limit for both picker and drop paths, but the `accept` attribute is only applied to the native input; dropped files are not checked against the accepted extension/type list. Retain as a validation candidate pending confirmation of the component's contract and parent-side validation.
+- `PendingCredentials` renders temporary credentials and offers Copy/Share. Its Copy handler calls optional `navigator.clipboard.writeText` without awaiting/catching the result, then immediately displays “Copied”. If the Clipboard API is unavailable or the write is rejected, the success feedback can be false; this is a confirmed component-level behavior, but no new finding ID was assigned in this report-only pass.
+- `PercentBars` documents values as 0–100 and clamps only the visual bar width; the displayed number uses the original input. Invalid caller values could therefore produce a clamped bar with an out-of-range label. Caller-contract validation remains a follow-up.
+- `PersonPicker` uses a native controlled select nested in a label, so the visible label is implicitly associated. No separate `id`/ `htmlFor` is required for this structure.
+- FileDrop tests cover oversized-file rejection and input reset, accepted-file callback, and accept-derived helper text; they do not cover drag/drop type rejection.
+
+### Findings and validation candidates
+- No new FE issue ID assigned.
+- Confirmed behavior to track: PendingCredentials can display “Copied” even when the clipboard write is unavailable or rejected.
+- Validation candidates: FileDrop dropped-file type enforcement; PercentBars caller range; robots.txt production policy; favicon 404 despite a repository ICO asset; and data-protection authorization state.
+- No application code changed and no tests run.
+
+### Progress
+- [x] 25 files fetched and inspected; JSON report fully parsed; binary assets metadata-checked.
+- [ ] Confirm runtime favicon serving, robots deployment policy and data-protection role expectations.
+- [ ] Validate clipboard failure feedback, FileDrop drag/drop type contract and PercentBars caller ranges.
+- [ ] Continue with the next 25 unreviewed tracker entries.
+
+**Last file finished:** app/src/components/common/PersonPicker.tsx  
+**Next file:** app/src/components/common/PersonRolesCard.tsx  
+**Tracker:** 208 / 746 files reviewed (27.88%); 538 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
