@@ -1800,6 +1800,54 @@ The count is provisional. Findings require confirmation against tests, backend c
 - No test files were found for `StudentFeesTab`, `StudentOverviewTab`, `EmergencyContactPanel`, `PersonRolesCard`, or `SignInAccountCard` in the current frontend tree. This is a component-level coverage gap, not evidence that the behavior is untested at integration level.
 
 
+
+
+## 29. Remaining academic/examination workflows — twelfth pass
+
+### Pages reviewed
+
+- `AssignmentManagementPage.tsx`
+- `AssignmentSubmissionReviewPage.tsx`
+- `ExamSchedulePage.tsx)
+- `HallTicketManagementPage.tsx`
+- `HomeworkCompliancePage.tsx`
+- `MedicalExemptionReviewPage.tsx`
+- `ReportCardViewerPage.tsx`
+- `StudentMedicalExemptionPage.tsx`
+- `StudentRecordsCorrectionPage.tsx`
+- `TimetableGridPage.tsx` and `TimetableGridView.tsx` (targeted data lifecycle, conflict and mutation review)
+
+### Positive controls and implementation observations
+
+- `AssignmentSubmissionReviewPage.tsx` uses active flags for institution and assignment-scoped requests. It clears assignments/submissions when the parent selection is removed, and uses weighted rubric totals with a maximum-marks check before grading. The submitted student file is downloaded through a Blob URL; immediate revocation is a repeated download-lifecycle issue already recorded in earlier sections.
+- `ExamSchedulePage.tsx` uses an active flag for institution-scoped setup lookups and uses `Promise.allSettled` so one missing lookup does not discard all available options. Date-only values are formatted without UTC day-shift; timestamps are converted to local time.
+- `HallTicketManagementPage.tsx` fails closed by default for attendance and fee checks and describes that missing eligibility data withholds a ticket. Override requires a reason and records an audit message in the UI. Its institution-options effect is guarded, but manual ticket loads are not generation-scoped; changing cycle/institution while a ticket request is pending can allow the earlier response to repopulate the register. This remains a candidate stale-scope defect pending a targeted test.
+- `MedicalExemptionReviewPage.tsx` uses a delayed object-URL revocation for medical certificates (60 seconds) and records approval/rejection notes. The page exposes a raw Department ID text input rather than a name-based department picker, which is inconsistent with the broader task-first UX pattern and invites malformed IDs. Its request loader is not guarded against rapid institution/department changes.
+- `StudentMedicalExemptionPage.tsx` loads the current user's active enrolments and allows an exemption request only for a listed enrolment. The initial request has no unmount/identity-change guard; backend ownership checks are mandatory.
+- `ReportCardViewerPage.tsx` requires a report-card reference, displays student identity and verification hash, and gates publication through the API response. Its PDF download immediately revokes the Blob URL after click; use a tested shared download helper.
+- `StudentRecordsCorrectionPage.tsx` separates immutable original notes from linked correction notes and applies only approved record corrections. This supports an auditable correction workflow. Student search, note loading and approved-correction loading are manual and currently lack request-generation guards; ensure selected institution/student changes cannot leave old sensitive notes or correction rows visible.
+- `TimetableGridView.tsx` uses active flags for institution-scoped setup lookups and conflict-slot data. It provides draft/publish separation, clash checks, room/teacher assignment, and one-time meeting-token access. The main timetable `load` callback commits responses without a request-generation guard; rapid changes to institution/session/view/filter can allow an old response to replace the current timetable. Online meeting creation and slot creation are two sequential mutations, so a meeting-link failure can leave a draft slot without the expected meeting link; the UI reports failure but does not reconcile the created slot. The meeting URL is opened in a new tab with `noopener noreferrer`, which is positive.
+- `AssignmentManagementPage.tsx` and `HomeworkCompliancePage.tsx` are small pages with simple data loading and are queued for line-by-line form/empty-state review.
+- `MarksEntrySheetPage.tsx` remains a minimal manual-reference form that asks for exam schedule ID, student profile ID and external examiner user ID directly. This conflicts with the name-based selection principle documented in the same feature's exam-scheduling UX. Confirm whether this page is a transitional internal workflow or a production route before assigning severity.
+
+### Additional verification work still required
+
+- Compare hall-ticket eligibility policy controls and override permissions with the role/action workbook and backend policy enforcement.
+- Verify medical certificate document retention, access logs, download authorization and cache headers.
+- Verify assignment submission upload size/type validation and the backend malware scan before teacher download.
+- Verify timetable overlap constraints, draft/publish state machine, meeting token TTL, one-time semantics and idempotency against backend implementation.
+- Verify report-card reference entropy/public lookup behavior and ensure the verification hash is not a bearer secret.
+- Inspect all remaining components/tests for these modules and run targeted UI tests after the audit-only pass is complete.
+
+## 30. Updated coverage status
+
+- [x] Enumerated 20 academic feature page files (including one test file and the timetable wrapper/view); targeted-review pass completed across the remaining examination pages.
+- [x] Reviewed assignment grading, exam scheduling, hall-ticket generation/override, medical exemptions, report cards, record correction and timetable workflows.
+- [ ] Complete detailed review of the 572-line timetable view and all timetable child components.
+- [ ] Complete detailed review of medical exemption modal, report-card publish gate, assignment creation and upload components.
+- [ ] Verify API/backend contracts for hall-ticket, attendance exemption, student-record correction and timetable.
+- [ ] Continue with remaining feature pages and all route-target components.
+
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 19 provisional findings (two High, ten Medium, seven Low). No application code changed.  
-**Next review slice:** Complete student detail child tabs and inspect the remaining academic/exam and institution-admin page modules.
+**Next review slice:** Complete institution-admin and staff/student workflows, then finance, payroll, platform and support.
