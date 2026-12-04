@@ -2008,6 +2008,23 @@ The count is provisional. Findings require confirmation against tests, backend c
 - [ ] Compare platform action catalog and role-editor restrictions against platform governance specifications.
 - [ ] Verify backend support-session, tenant export/deletion and security-policy realm-sync contracts.
 
+
+### FE-UX-013 — Entitlement editor retains unsaved switches when the target plan/tenant changes
+
+- **Severity:** Medium (commercial configuration integrity)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/platform/components/entitlements/EntitlementEditor.tsx`
+- **Evidence:**
+  - The `base` endpoint changes with `target` and `targetId`; `load` reloads modules when that base changes.
+  - The load effect does not clear `changes`, reset `loading` to true, or invalidate a prior request when the modal closes or its target changes.
+  - `toggle` stores changes by module/feature key independently of the target identity.
+  - `save` submits the entire retained `changes` object to the current `base` endpoint.
+- **Impact:** An operator can open the editor for plan/tenant A, make unsaved changes, close it, then open the same mounted editor for plan/tenant B. The unsaved switches from A can remain and be submitted to B. A late A load can also overwrite B's module state. This can unintentionally enable/disable features for the wrong commercial target.
+- **Recommended remediation:** Reset `changes`, open-module state, errors and loading state whenever the target kind/ID changes or the modal closes. Associate each load with a target generation and ignore late results. Consider keying the editor component by target kind and ID.
+- **Verification required:** Component tests that open A, toggle a feature, close, open B and assert no unsaved A changes remain; add an A→B deferred-load race test and verify only B's module set is saved.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 23 provisional findings (two High, thirteen Medium, eight Low). No application code changed.  
-**Next review slice:** Complete platform component families, then perform broad component/test coverage reconciliation and responsive/accessibility checks.
+**Current audit state:** Ongoing; 24 provisional findings (two High, fourteen Medium, eight Low). No application code changed.  
+**Next review slice:** Continue platform billing, plans, reports, tenant lifecycle, integrations and release-management workflows.
