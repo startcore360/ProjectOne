@@ -3958,3 +3958,89 @@ Reviewed the next 25 unreviewed tracker entries after the 133-file checkpoint. A
 **Tracker:** 258 / 746 files reviewed (34.58%); 488 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+
+## Section 84 — Academic module first-pass review (ACAD-01)
+
+### Files reviewed
+25 files were fetched and inspected in full on `sprint-3-development`:
+
+- Academic workflow tests: AttendanceRegisterPage, MarksEntrySheetPage, StepInDialog, TimetableGenerationPanel, TimetableGenerationReview and TimetableGenerationWizard.
+- Shared academic components: ClashWarningToast, MedicalExemptionModal, PublishGateBlockModal, StepInDialog and TimetableGenerationPanel.
+- Academic pages: AssignmentManagementPage, AssignmentSubmissionReviewPage, AttendanceBulkUploadPage, AttendanceCorrectionRequestPage, AttendanceOversightPage, AttendanceRegisterPage, AttendanceShortagePage, DailyAttendanceSheetPage, ExamSchedulePage, HallTicketManagementPage, HomeworkCompliancePage, MarksEntrySheetPage, MedicalExemptionReviewPage and ReportCardViewerPage.
+
+### New findings
+
+**FE-PERF-001 — Medium — attendance pages refetch lookup data when selection state changes**
+
+- **Files:** `AttendanceRegisterPage.tsx`, `AttendanceOversightPage.tsx`.
+- **Evidence:** AttendanceRegisterPage's institution lookup effect depends on `institutionId` even though its purpose is to load the institution list; selecting an institution therefore reruns the same institution-list request. Its timetable-slot effect also depends on `slotId`, then sets the first slot when no slot is selected, causing the selected-slot state update to retrigger the same slot request. AttendanceOversightPage's institution-list effect likewise depends on `institutionId`, so changing the selected institution repeats that lookup.
+- **Impact:** Avoidable network requests, loading churn and unnecessary work on common selection changes. The timetable effect can issue a duplicate request immediately after defaulting the first slot.
+- **Recommendation:** Separate one-time tenant-level institution loading from institution selection state. Remove selected slot from the timetable lookup dependencies; use a stable query key for tenant/institution/section/date/session kind. Add request cancellation or stale-response guards to the related section/roster fetches.
+- **Status:** Open; report-only. No code changed and no runtime request trace was performed.
+
+**FE-STATE-001 — Low — attendance correction loading can remain stuck after the selected scope is cleared**
+
+- **File:** `AttendanceCorrectionRequestPage.tsx`.
+- **Evidence:** The attendance lookup effect sets `loading=true` when it starts. When the scope becomes incomplete, its early-return branch clears rows but does not clear loading. Cleanup marks the previous request inactive, so its `finally` deliberately skips `setLoading(false)`. If the user clears the section/group or changes institution while a request is pending, the loading state can remain true.
+- **Impact:** The page can continue showing a loading state after there is no active request, obscuring the empty-state and preventing accurate feedback.
+- **Recommendation:** Set loading false in the incomplete-scope branch and consider a request ID/AbortController pattern so only the latest request owns loading state.
+- **Status:** Open; report-only.
+
+**FE-ERROR-001 — Medium — a successful grade can be reported as failed if the subsequent refresh fails**
+
+- **File:** `AssignmentSubmissionReviewPage.tsx`.
+- **Evidence:** The grade POST succeeds and the page sets a success message, but the subsequent GET that refreshes submissions is inside the same `try`. If that GET fails, the shared `catch` displays “The submission was not graded,” even though the grade mutation already succeeded.
+- **Impact:** The teacher receives a false failure message and may retry a grading action that has already been committed.
+- **Recommendation:** Treat the grade POST and post-save refresh as separate outcomes. Preserve the successful mutation message; report refresh failure separately and provide a retry-refresh action without repeating the grade POST.
+- **Status:** Open; report-only.
+
+**FE-ERROR-002 — Medium — a successful medical-exemption decision can be reported as failed if the list reload fails**
+
+- **File:** `MedicalExemptionReviewPage.tsx`.
+- **Evidence:** The decision POST succeeds and sets a success message, then `await load()` runs inside the same `try`. If the list GET fails, the outer `catch` reports that the decision could not be made, although the server may already have accepted it.
+- **Impact:** Reviewers may misunderstand the request's final state or repeat an approval/rejection.
+- **Recommendation:** Separate decision mutation success from list refresh. Keep the decision confirmation and show a distinct refresh warning if reloading the queue fails.
+- **Status:** Open; report-only.
+
+**FE-DATA-001 — Medium — changing institution does not reset the selected exam cycle and paper state**
+
+- **File:** `ExamSchedulePage.tsx`.
+- **Evidence:** The institution-dependent lookup effect reloads sessions, offerings, subjects, rooms, teachers and semesters, but it does not clear `cycleId`, `scheduleId` or `schedules`. The institution picker updates `institutionId` without resetting those selected-cycle values. The existing cycle can therefore remain selected while the lookup data now belongs to another institution.
+- **Impact:** The UI can display stale cycle/paper context and continue exposing the add-paper or invigilator workflow for an old cycle after the institution changes. Backend authorization remains authoritative, but the UI state is misleading and may cause failed or mis-scoped requests.
+- **Recommendation:** On institution change, synchronously clear cycle, schedule, invigilator, and schedule-list state before loading the new institution's cycles. Ensure the selected cycle belongs to the current institution before rendering cycle actions.
+- **Status:** Open; report-only.
+
+**FE-DATA-002 — Medium — blank marks can be silently submitted as zero for a present student**
+
+- **File:** `MarksEntrySheetPage.tsx`.
+- **Evidence:** The “Marks obtained” input is not marked `required`. When the student is not marked absent and the field is blank, `Number(marks)` converts the empty string to `0`, and the form submits that value.
+- **Impact:** An omitted mark can be recorded as an intentional zero, creating an incorrect academic result that may proceed into moderation.
+- **Recommendation:** Require a marks value when `absent=false`, validate it as a finite number within the exam's maximum marks, and keep the absent path explicitly sending `null`.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- AttendanceRegisterPage has an automatic roster-loading effect and a separate manual “Load class roster” action. Confirm intended UX and ensure both paths cannot race and overwrite a newer roster.
+- AttendanceRegisterPage and AttendanceOversightPage have asynchronous section/roster requests that should be checked for stale-response protection when the institution, section or date changes.
+- AttendanceRegisterPage's keyboard helper maps `O` to approved leave, while the visible mark chip uses `L`; the helper text does say `O`. Confirm that the displayed shortcut and keyboard shortcut are intentionally different.
+- AttendanceBulkUploadPage and ReportCardViewerPage revoke download object URLs immediately after `link.click()`; verify cross-browser download behavior and use delayed cleanup where needed.
+- AssignmentManagementPage and MarksEntrySheetPage, plus MedicalExemptionReviewPage, still use legacy `form-grid`, native fields/buttons and raw table markup rather than the shared PageHeader/Panel/field primitives. This is a consistency and accessibility remediation candidate, not a confirmed runtime defect.
+- TimetableGenerationPanel uses a multi-step flow and separate requests for setup, substitute search, generation, swap and publication. Tests cover core wizard progression, unplaced-period handling, substitute results, review modes and swap/publish paths. The test suite does not establish full API/backend correctness or browser-level responsive behavior.
+- Attendance tests cover canonical statuses, half-day submission, live summary and disabled save while unmarked. They do not cover stale-response races, duplicate lookup calls, partial multi-request save failure or keyboard shortcuts.
+- Hall-ticket, homework-compliance, medical-exemption and report-card workflows were source-reviewed only; API permissions, backend invariants and end-to-end user journeys still require integration testing.
+
+### Progress and verification
+
+- [x] 25 academic files fully fetched and inspected.
+- [x] Six new findings recorded: FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001 and FE-DATA-002.
+- [x] Tracker file statuses and next-file pointer updated.
+- [ ] Execute targeted component tests and end-to-end flows in a controlled test environment.
+- [ ] Continue the remaining academic pages and feature workflows.
+
+**Last file finished:** `app/src/features/academic/pages/ReportCardViewerPage.tsx`  
+**Next file:** `app/src/features/academic/pages/ResultsAndMarksheetPage.tsx`  
+**Unique inventory progress:** 261 / 746 files (35.00%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
