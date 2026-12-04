@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { suggestShortCode } from "../../lib/idFormat";
 
 export interface AddDepartmentModalProps {
   isOpen: boolean;
@@ -18,12 +19,14 @@ export function AddDepartmentModal({
 }: AddDepartmentModalProps) {
   const [deptCode, setDeptCode] = useState("");
   const [deptName, setDeptName] = useState("");
+  const [codeEdited, setCodeEdited] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     await onSubmit(deptCode, deptName);
     setDeptCode("");
     setDeptName("");
+    setCodeEdited(false);
   };
 
   return (
@@ -36,36 +39,32 @@ export function AddDepartmentModal({
       }}
       title="Add Department"
       titleId="add-dept-title"
-      description="Create an academic department for this college [Rule HI-12]."
+      description="Create an academic department for this college."
       size="sm"
     >
-      <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>
-        {error && (
-          <div style={{ marginBottom: "1rem" }}>
-            <Notice tone="danger">{error}</Notice>
-          </div>
-        )}
-        <div style={{ marginBottom: "1rem" }}>
-          <TextField
-            id="dept-code-input"
-            label="Department Code"
-            required
-            value={deptCode}
-            onChange={(e) => setDeptCode(e.target.value)}
-            placeholder="e.g. CSE"
-          />
-        </div>
-        <div style={{ marginBottom: "1rem" }}>
-          <TextField
-            id="dept-name-input"
-            label="Department Name"
-            required
-            value={deptName}
-            onChange={(e) => setDeptName(e.target.value)}
-            placeholder="e.g. Computer Science and Engineering"
-          />
-        </div>
-        <footer style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+      <form onSubmit={handleSubmit} className="app-form">
+        {error && <Notice tone="danger">{error}</Notice>}
+        <TextField
+          id="dept-name-input"
+          label="Department name"
+          required
+          value={deptName}
+          onChange={(e) => {
+            setDeptName(e.target.value);
+            if (!codeEdited) setDeptCode(suggestShortCode(e.target.value));
+          }}
+          placeholder="e.g. Computer Science and Engineering"
+        />
+        <TextField
+          id="dept-code-input"
+          label="Short code"
+          required
+          value={deptCode}
+          onChange={(e) => { setDeptCode(e.target.value.toUpperCase()); setCodeEdited(true); }}
+          placeholder="e.g. CSE"
+          hint="A short name used in lists and reports. We suggest one from the name; change it if you like."
+        />
+        <footer>
           <Button
             type="button"
             variant="secondary"

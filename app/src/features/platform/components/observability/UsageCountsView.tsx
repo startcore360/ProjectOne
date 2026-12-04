@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { Spinner } from "../../../../components/ui";
-import { Icon } from "../../../../components/ui/Icon";
 import { PageHeader } from "../../../../components/layout/PageHeader";
-import { MetricCard, Notice } from "../../../../design-system/components";
+import { Button, MetricCard, SkeletonMetricCard } from "../../../../design-system/components";
+import { ErrorState } from "../../../../components/feedback/ErrorState";
 import {
   readErrorMessage,
   type FetchStatus,
@@ -15,9 +14,11 @@ export function UsageCountsView() {
   const [status, setStatus] = useState<FetchStatus>("loading");
   const [data, setData] = useState<UsageCounts | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let active = true;
+    // "loading" is set by the initial state and by the Retry handler, not here.
     api
       .get("/platform/usage-counts")
       .then((res) => {
@@ -33,19 +34,25 @@ export function UsageCountsView() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [retryCount]);
 
   return (
-    <div className="platform-page">
+    <div className="app-page">
       <PageHeader
-        title="Usage counts"
-        description="Anonymous, combined platform usage numbers. No per-tenant or per-user figures are shown here."
+        title="Usage & metrics"
+        description="See combined usage numbers for the whole platform, updated every night. To protect privacy, figures for individual institutions or users are not shown."
       />
-      {status === "error" && <Notice tone="danger">Could not load usage counts: {errorMessage}</Notice>}
+      {status === "error" && (
+        <ErrorState
+          message={`Could not load usage counts: ${errorMessage}`}
+          action={<Button variant="secondary" onClick={() => { setStatus("loading"); setRetryCount((c) => c + 1); }}>Retry</Button>}
+        />
+      )}
 
       {status === "loading" ? (
-        <div className="platform-empty-inline">
-          <Spinner label="Loading usage counts" />
+        <div className="kpi-grid" role="status" aria-busy="true" aria-label="Loading usage counts">
+          <span className="sr-only">Loading usage counts...</span>
+          {Array.from({ length: 5 }, (_, index) => <SkeletonMetricCard key={index} />)}
         </div>
       ) : (
         data && (
@@ -55,7 +62,7 @@ export function UsageCountsView() {
               {data.metrics.map((m) => (
                 <MetricCard
                   key={m.metricCode}
-                  label={USAGE_METRIC_LABELS[m.metricCode] ?? m.metricCode}
+                  label={USAGE_METRIC_LABELS[m.metricCode] ?? humanizeCode(m.metricCode)}
                   value={m.value ?? "Not available"}
                   note={m.asOfDate ? `As of ${m.asOfDate}` : "No value computed yet"}
                   mark="clock"
@@ -63,22 +70,18 @@ export function UsageCountsView() {
               ))}
             </div>
 
-            {data.totalUserCountGap && (
-              <p className="platform-sample-note" style={{ marginTop: "var(--space-4)", color: "var(--color-text-muted)" }}>
-                <span aria-hidden="true" style={{ color: "var(--color-text-muted)" }}>
-                  <Icon name="info" size={14} />
-                </span>
-                <span style={{ color: "var(--color-text-muted)" }}>
-                  <strong style={{ color: "var(--color-text)", fontWeight: "var(--fw-medium)" }}>Total user count: not available.</strong>{" "}
-                  {data.totalUserCountGap.replace(/^Not available:\s*/i, "")}
-                </span>
-              </p>
-            )}
+
           </>
         )
       )}
     </div>
   );
+}
+
+// Turns an internal code such as "ACTIVE_USER_COUNT" into "Active user count" for display.
+function humanizeCode(code: string): string {
+  const words = code.replace(/[_\s]+/g, " ").trim().toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Metric";
 }
 
 // Export alias

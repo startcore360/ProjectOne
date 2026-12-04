@@ -72,6 +72,29 @@ export type CreateUserPayload = {
   departmentId?: string;
 };
 
+export type StudentCreatePayload = {
+  institutionId: string;
+  fullName: string;
+  dateOfBirth?: string;
+  admissionDate?: string;
+  sectionId: string;
+  academicSessionId: string;
+  createLogin?: boolean;
+  rollNumber?: string;
+};
+
+export type StudentProfileResponse = {
+  id: string;
+  userAccountId: string | null;
+  institutionId: string;
+  studentCode: string;
+  fullName: string;
+  dateOfBirth?: string | null;
+  admissionDate?: string | null;
+  status: string;
+  temporaryPassword?: string | null;
+};
+
 export type CreateUserResponse = {
   userAccountId: string;
   displayName: string;
@@ -105,6 +128,7 @@ export type ImportJobResponse = {
   startedAt?: string;
   finishedAt?: string;
   createdAt: string;
+  signInSheetAvailable?: boolean;
 };
 
 export type ImportRowErrorResponse = {
@@ -184,9 +208,33 @@ export const userManagementService = {
   resetPassword: (tenantId: string, userId: string, institutionId: string) =>
     api.post<PasswordResetResponse>(`/tenants/${tenantId}/users/${userId}/password-reset`, { institutionId }),
 
+  // TPA-16: is a temporary password still waiting for this person, and show it (audit logged).
+  temporaryPasswordPending: (tenantId: string, userId: string) =>
+    api.get<{ pending: boolean }>(`/tenants/${tenantId}/users/${userId}/temporary-password`),
+  showTemporaryPassword: (tenantId: string, userId: string, institutionId: string) =>
+    api.post<{ temporaryPassword: string }>(`/tenants/${tenantId}/users/${userId}/temporary-password`, { institutionId }),
+
   // POST /api/tenants/{tenantId}/users/{userId}/unlock (USER_PASSWORD_RESET_UNLOCK)
   unlockUser: (tenantId: string, userId: string, institutionId: string) =>
     api.post<ActionResponse>(`/tenants/${tenantId}/users/${userId}/unlock`, { institutionId }),
+
+  // E1-S5: accounts in use against the tenant's user limit, and "Request upgrade" (a BILLING ticket).
+  getUserLimit: (tenantId: string) =>
+    api.get<{ limit: number | null; active: number; percent: number }>(`/tenants/${tenantId}/user-limit`),
+  requestUpgrade: (tenantId: string, note?: string) =>
+    api.post<{ ticketId?: string }>(`/tenants/${tenantId}/upgrade-requests`, { note }),
+
+  // POST /api/tenants/{tenantId}/users/{userId}/mfa-reset (USER_MFA_RESET, MFA-01) - removes the
+  // user's authenticator and backup codes; their next sign-in sets up a new authenticator.
+  resetMfa: (tenantId: string, userId: string, institutionId: string, reason: string) =>
+    api.post<{ actionCode: string; status: string; message: string }>(
+      `/tenants/${tenantId}/users/${userId}/mfa-reset`,
+      { institutionId, reason },
+    ),
+
+  // POST /api/tenants/{tenantId}/students (USER_CREATE) - creates a student profile and active enrolment.
+  createStudentProfile: (tenantId: string, payload: StudentCreatePayload) =>
+    api.post<StudentProfileResponse>(`/tenants/${tenantId}/students`, payload),
 
   // POST /api/tenants/{tenantId}/users (USER_CREATE) - real user creation
   // with Keycloak provisioning, user account creation, DPDP Act 2023 compliance, and temporary credentials.
@@ -200,6 +248,10 @@ export const userManagementService = {
   // GET /api/tenants/{tenantId}/import-templates/{kind} (USER_BULK_UPLOAD / Rule MD-26)
   getImportTemplate: (tenantId: string, kind: string = "USERS") =>
     api.get<ImportTemplateResponse>(`/tenants/${tenantId}/import-templates/${kind}`),
+
+  // GET institution-specific student-family CSV template (School or College).
+  getStudentFamilyTemplate: (tenantId: string, institutionId: string) =>
+    api.get<ImportTemplateResponse>(`/tenants/${tenantId}/institutions/${institutionId}/student-import-template`),
 
   // POST /api/tenants/{tenantId}/user-imports (USER_BULK_UPLOAD / Rule MD-27 pre-validation)
   createUserImport: (
@@ -221,6 +273,10 @@ export const userManagementService = {
   // GET /api/tenants/{tenantId}/imports/{importJobId}/errors (Rule MD-27 bad rows breakdown)
   listImportErrors: (tenantId: string, importJobId: string) =>
     api.get<ImportRowErrorResponse[]>(`/tenants/${tenantId}/imports/${importJobId}/errors`),
+
+  // GET /api/tenants/{tenantId}/imports/{importJobId}/sign-in-sheet (one-time confidential PDF)
+  downloadSignInSheet: (tenantId: string, importJobId: string) =>
+    api.get<Blob>(`/tenants/${tenantId}/imports/${importJobId}/sign-in-sheet`, { responseType: "blob" }),
 
   // POST /api/tenants/{tenantId}/imports/{importJobId}/start (execute import under chosen mode: CLEAN_ONLY | GOOD_ROWS_ONLY)
   startImport: (

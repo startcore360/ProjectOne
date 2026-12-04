@@ -1,0 +1,54 @@
+import { useCallback, useState } from "react";
+import { useParams } from "react-router-dom";
+import { useAppSelector } from "../../../store/hooks";
+import { getAcademicSessionDetail, setCurrentAcademicSession } from "../api/academicHierarchyApi";
+import { Button, Notice } from "../../../design-system/components";
+import { DetailFrame } from "./DetailPageFrame";
+
+export default function AcademicSessionDetailPage() {
+  const { institutionId, academicSessionId } = useParams<{ institutionId: string; academicSessionId: string }>();
+  const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+  const [revision, setRevision] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState("");
+
+  const load = useCallback(() => {
+    if (!tenantId) return Promise.reject(new Error("Tenant context is unavailable"));
+    if (!institutionId) return Promise.reject(new Error("Missing institution identifier"));
+    if (!academicSessionId) return Promise.reject(new Error("Missing academic session identifier"));
+    return getAcademicSessionDetail(tenantId, institutionId, academicSessionId);
+  }, [tenantId, institutionId, academicSessionId]);
+
+  const makeCurrent = async () => {
+    if (!tenantId || !institutionId || !academicSessionId) return;
+    setSaving(true);
+    setFeedback("");
+    try {
+      await setCurrentAcademicSession(tenantId, institutionId, academicSessionId);
+      setFeedback("This academic session is now current.");
+      setRevision((value) => value + 1);
+    } catch (cause) {
+      setFeedback(cause instanceof Error ? cause.message : "Unable to set current academic session.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      {feedback && <Notice tone="info">{feedback}</Notice>}
+      <DetailFrame
+        key={revision}
+        actions={<Button onClick={() => void makeCurrent()} busy={saving} disabled={!tenantId || !institutionId || !academicSessionId}>Make current academic session</Button>}
+        title="Academic session details" description="See the name, dates and status of this academic session."
+        backTo="/admin/setup/calendar-events"
+        backLabel="Academic calendar"
+        load={load}
+        fields={[
+          "academicSessionId", "sessionLabel", "academicYear", "startDate", "endDate",
+          "status", "current", "institutionId", "rowVersion",
+        ]}
+      />
+    </>
+  );
+}

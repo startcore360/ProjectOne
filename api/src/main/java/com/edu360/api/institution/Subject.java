@@ -45,6 +45,10 @@ public class Subject {
     @Column(name = "credits")
     private BigDecimal credits;
 
+    @Column(name = "category", nullable = false)
+    @Builder.Default
+    private String category = "COMPULSORY";
+
     @Column(name = "is_elective", nullable = false)
     @Builder.Default
     private boolean isElective = false;

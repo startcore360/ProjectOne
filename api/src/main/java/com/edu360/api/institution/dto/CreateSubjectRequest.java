@@ -6,6 +6,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.Locale;
 
 public record CreateSubjectRequest(
         @NotBlank(message = "subjectCode is required")
@@ -19,9 +20,16 @@ public record CreateSubjectRequest(
         @DecimalMin(value = "0.0", message = "credits must be non-negative")
         BigDecimal credits,
 
-        Boolean isElective
+        Boolean isElective,
+
+        @Pattern(regexp = "COMPULSORY|OPTIONAL|LANGUAGE", message = "category must be COMPULSORY, OPTIONAL, or LANGUAGE")
+        String category
 ) {
+    public String effectiveCategory() {
+        if (category != null && !category.isBlank()) return category.trim().toUpperCase(Locale.ROOT);
+        return Boolean.TRUE.equals(isElective) ? "OPTIONAL" : "COMPULSORY";
+    }
     public boolean effectiveIsElective() {
-        return Boolean.TRUE.equals(isElective);
+        return "OPTIONAL".equals(effectiveCategory());
     }
 }

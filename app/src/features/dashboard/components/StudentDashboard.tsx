@@ -1,149 +1,60 @@
 import { Icon } from "../../../components/ui/Icon";
-import { PageHeader, Kpi } from "../../../design-system/components";
-import { DashboardPanel, QuietEmpty } from "./DashboardPanel";
+import { PageHeader, Panel } from "../../../design-system/components";
+import { renderGreeting } from "../../../utils/greeting";
+import { RolePortalFeed } from "./RolePortalFeed";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
+import { EngagementStudentPanel } from "./EngagementPanels";
 
 export interface StudentDashboardProps {
   name: string;
+  tenantId: string;
+  roleCode?: string | null;
 }
 
-export function StudentDashboard({ name }: StudentDashboardProps) {
+/**
+ * Student Today workspace. Each feed is independently loaded and scoped to the authenticated
+ * student's active enrollment; unpublished results and unpermitted fees remain hidden.
+ */
+export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardProps) {
+  const { can, loading: permissionsLoading, error: permissionsError } = useTenantAccess();
+  const base = `/api/tenants/${tenantId}/portal/student`;
+  const isCollege = roleCode === "STUDENT_COLLEGE";
+  const classLabel = isCollege ? "Program and Semester" : "Class and Section";
+  const teacherLabel = isCollege ? "Faculty" : "Class Teacher";
+
   return (
-    <div className="student-dashboard">
+    <div className="app-dashboard app-page">
       <PageHeader
-        title={`Good morning, ${name}.`}
-        description="A little clarity for the day ahead."
+        title={renderGreeting(name)}
+        description="Your day at a glance. This workspace shows only information verified for your own student account."
       />
 
-      <section className="hero" aria-labelledby="student-hero-title">
-        <div>
-          <p className="kicker">Your week, in balance</p>
-          <h2 className="hero__title" id="student-hero-title">
-            Progress isn&rsquo;t a race.
-            <br />
-            It&rsquo;s a rhythm.
-          </h2>
-          <p>
-            Take it one step at a time. Your classes and tasks for today will appear here once your
-            institution timetable is connected.
-          </p>
-          <a className="hero__cta" href="#student-plan">
-            View today&rsquo;s plan
-            <Icon name="send" size={16} />
-          </a>
-        </div>
-        <div className="hero__art" aria-hidden="true">
-          <span className="halo" />
-          <span className="leaf" />
-          <span className="star" />
-        </div>
-      </section>
-
-      <section className="student-section" aria-labelledby="student-glance">
-        <div className="student-section__heading">
-          <div>
-            <p className="student-eyebrow">AT A GLANCE</p>
-            <h2 id="student-glance">Your progress</h2>
+      <Panel title="Today" description="YOUR TIMETABLE, HOMEWORK AND CLASS UPDATES">
+      <div className="app-content-grid">
+        <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="PUBLISHED SLOTS · YOUR CURRENT ENROLLMENT" />
+        <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description={isCollege ? "PUBLISHED ASSIGNMENTS · YOUR PROGRAM AND SEMESTER" : "PUBLISHED ASSIGNMENTS · YOUR CLASS AND SECTION"} />
+        <Panel title={isCollege ? "Program notices" : "Class notices"} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`}>
+          <div className="app-dashboard__data-status" role="status">
+            <strong>Class notices are not available yet</strong>
+            <p>The current action catalogue has no student/parent notice-read permission. Notices remain hidden until the authorised read action is added. Contact your {teacherLabel} or institution Admin for urgent information.</p>
           </div>
-          <span className="student-muted">A clear view of this term</span>
-        </div>
-        <div className="kpi-grid">
-          <Kpi label="Attendance" value="—" context="Term-to-date · awaiting data" icon="calendar" />
-          <Kpi
-            label="Current CGPA"
-            value="—"
-            context="Latest published academic record"
-            icon="chart"
-          />
-          <Kpi label="To-do list" value="—" context="Tasks due soon" icon="book" />
-          <Kpi label="Fee status" value="—" context="Current outstanding balance" icon="wallet" />
-        </div>
-      </section>
-
-      <div className="student-content-grid">
-        <DashboardPanel
-          id="student-plan"
-          title="Your timetable"
-          eyebrow="TODAY · WHAT’S AHEAD"
-          action={{ label: "Full calendar", href: "#student-plan" }}
-        >
-          <div className="student-week-strip" aria-label="Weekly timetable preview">
-            <span>MON</span>
-            <span>TUE</span>
-            <span>WED</span>
-            <span>THU</span>
-            <span>FRI</span>
-          </div>
-          <QuietEmpty
-            title="Your classes will appear here"
-            description="See today’s periods, subjects, rooms and teachers when your institution timetable is connected."
-          />
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-focus"
-          title="Next small steps"
-          eyebrow="CLEAR PRIORITIES, NO CLUTTER"
-          action={{ label: "All tasks", href: "#student-focus" }}
-        >
-          <QuietEmpty
-            title="You’re all caught up for now"
-            description="Published assignments, due dates and tasks that need your attention will appear here."
-          />
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-updates"
-          title="From your campus"
-          eyebrow="USEFUL UPDATES, IN ONE PLACE"
-          action={{ label: "All notices", href: "#student-updates" }}
-        >
-          <QuietEmpty
-            title="No new notices"
-            description="School announcements, class updates and useful reminders will appear here."
-          />
-        </DashboardPanel>
-        <DashboardPanel
-          id="student-results"
-          title="Recent results"
-          eyebrow="LATEST PUBLISHED ASSESSMENTS"
-          action={{ label: "All results", href: "#student-results" }}
-        >
-          <QuietEmpty
-            title="Your results will appear here"
-            description="Only results that have been approved and published will be shown."
-          />
-        </DashboardPanel>
+        </Panel>
       </div>
+      </Panel>
 
-      <div className="student-content-grid student-content-grid--lower">
-        <DashboardPanel
-          id="student-attendance"
-          title="Attendance, at a glance"
-          eyebrow="TERM TO DATE · ALL SUBJECTS"
-          action={{ label: "Attendance details", href: "#student-attendance" }}
-        >
-          <div className="student-attendance-summary">
-            <div className="student-attendance-ring" aria-hidden="true">
-              <span>—</span>
-            </div>
-            <div>
-              <strong>Attendance data isn’t available yet</strong>
-              <p>
-                When registers are connected, this view will show your attendance percentage and
-                sessions attended.
-              </p>
-            </div>
-          </div>
-        </DashboardPanel>
-        <DashboardPanel id="student-study" title="Your learning rhythm" eyebrow="STUDY HABITS">
-          <QuietEmpty
-            title="Your weekly streak starts here"
-            description="Study goals and consistent learning activity will help you see your progress over time."
-          />
-        </DashboardPanel>
+      <Panel title="Your progress" description="PERSONAL ATTENDANCE AND PUBLISHED RESULTS ONLY">
+      <div className="app-content-grid">
+        <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage={`No held attendance sessions have been recorded for your enrollment. Contact your ${teacherLabel} if this seems incorrect.`} description="YOUR ATTENDANCE · TERM TO DATE" />
+        <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="APPROVED AND PUBLISHED ASSESSMENTS ONLY" />
+        {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="YOUR OWN FEE ACCOUNT" actionHref={can("FEE_PAY_ONLINE") ? "/student/payments" : undefined} actionLabel="Pay fees" />}
       </div>
-      <p className="student-data-note">
-        <Icon name="info" size={16} /> Your dashboard shows information available to your signed-in
-        account. No sample scores, attendance figures or assignment counts are presented as live
-        data.
+      </Panel>
+
+      <div className="app-dashboard__extension-slot" data-feature-slot="C19">
+        <EngagementStudentPanel endpoint={`/api/tenants/${tenantId}/engagement/student`} />
+      </div>
+      <p className="app-data-note">
+        <Icon name="info" size={16} /> Fees appear only when your active role has FEE_VIEW_OWN. Unavailable data is not replaced with sample figures, and staff leave balances are never shown on a student account.
       </p>
     </div>
   );

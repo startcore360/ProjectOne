@@ -20,6 +20,7 @@ const CATALOG = [
   { actionCode: "OVERDUE_FLAG", description: "Flag overdue tenants", moduleName: "Platform", sensitive: false, lockedReason: null },
   { actionCode: "DISCOUNT_APPLY", description: "Give a discount", moduleName: "Platform", sensitive: false, lockedReason: null },
   { actionCode: "TENANT_DELETION_APPROVE", description: "Approve tenant deletion", moduleName: "Governance", sensitive: true, lockedReason: "Stays with the Data Protection Officer." },
+  { actionCode: "TENANT_DELETION_REQUEST", description: "Request tenant deletion", moduleName: "Governance", sensitive: true, lockedReason: null },
 ];
 const TEMPLATES = [
   { platformRoleTemplateId: "tpl-1", templateName: "Billing Manager", description: "Standard", basePlatformRole: "BILLING_MANAGER", standard: true, locked: false, status: "ACTIVE", actionCodes: ["INVOICE_MANAGE", "OVERDUE_FLAG"] },
@@ -170,7 +171,7 @@ describe("Platform roles page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create role" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save draft" }));
-    expect(within(dialog).getByText("Enter a role name of at least 2 characters.")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("Enter a role name of at least 2 characters.").length).toBeGreaterThan(0);
     expect(mockedApi.post).not.toHaveBeenCalled();
 
     fireEvent.change(within(dialog).getByLabelText(/Role name/), { target: { value: "XY" } });
@@ -271,4 +272,43 @@ describe("Role templates page", () => {
       ),
     );
   });
+
+  it("searches templates by name, description and base role, and restores results when cleared", async () => {
+    serve();
+    renderPage(<PlatformRoleTemplatesPage />);
+    await screen.findByRole("button", { name: "Edit" });
+
+    const search = screen.getByRole("textbox", { name: "Search" });
+    fireEvent.change(search, { target: { value: "Data Protection" } });
+    expect(screen.getAllByText("Data Protection Officer").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Billing Manager")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "no matching template" } });
+    expect(screen.getByText("No templates match your search.")).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getAllByText("Billing Manager").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Data Protection Officer").length).toBeGreaterThan(0);
+  });
+  it("allows a Product Owner to select and save tenant deletion requests in a custom template", async () => {
+    serve();
+    mockedApi.put.mockResolvedValue({ data: {} });
+    renderPage(<PlatformRoleTemplatesPage />);
+    await screen.findByRole("button", { name: "Edit" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const requestDeletion = within(dialog).getByRole("checkbox", { name: /Request tenant deletion/i });
+    expect(requestDeletion).toBeEnabled();
+    fireEvent.click(requestDeletion);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save template" }));
+
+    await waitFor(() =>
+      expect(mockedApi.put).toHaveBeenCalledWith(
+        "/platform/role-templates/tpl-1",
+        expect.objectContaining({ actionCodes: ["INVOICE_MANAGE", "OVERDUE_FLAG", "TENANT_DELETION_REQUEST"] }),
+      ),
+    );
+  });
+
 });

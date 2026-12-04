@@ -1,13 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+﻿import { useEffect, useState, type FormEvent } from "react";
 import {
   Button,
+  Notice,
   Panel,
   StatusBadge,
   DataTable,
   SearchBox,
-  Notice,
 } from "../../../../design-system/components";
-import { Spinner } from "../../../../components/ui";
+import { ErrorState } from "../../../../components/feedback/ErrorState";
 import { PageHeader } from "../../../../components/layout/PageHeader";
 import { formatTimestamp, readErrorMessage, type FetchStatus } from "../common/types";
 import api from "../../../../services/axios";
@@ -70,23 +70,34 @@ export function IntegrationTypesView() {
     load();
   }, []);
 
+  const search = query.trim().toLowerCase();
   const filtered = items.filter((i) =>
-    (i.integrationTypeCode + i.description).toLowerCase().includes(query.toLowerCase())
+    (i.integrationTypeCode + i.description).toLowerCase().includes(search)
   );
+
+  const emptyCreateDraft: CreateIntegrationTypeDraft = { integrationTypeCode: "", description: "", allowedProviders: "" };
+
+  // Cancel (and the close button) throws away the typed values and any error.
+  const closeCreate = () => {
+    setShowCreate(false);
+    setCreateDraft(emptyCreateDraft);
+    setCreateError("");
+  };
 
   const submitCreate = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!createDraft.integrationTypeCode.trim() || !createDraft.description.trim()) return;
     setCreateError("");
     setCreating(true);
     api
       .post("/platform/integration-types", {
-        integrationTypeCode: createDraft.integrationTypeCode,
-        description: createDraft.description,
+        integrationTypeCode: createDraft.integrationTypeCode.trim(),
+        description: createDraft.description.trim(),
         allowedProviders: parseProviders(createDraft.allowedProviders),
       })
       .then(() => {
         setShowCreate(false);
-        setCreateDraft({ integrationTypeCode: "", description: "", allowedProviders: "" });
+        setCreateDraft(emptyCreateDraft);
         setMessage("Integration type created.");
         return load();
       })
@@ -108,11 +119,13 @@ export function IntegrationTypesView() {
   const submitEdit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editing) return;
+    // Spaces-only description is not a value: the modal shows the inline error, never send it.
+    if (!editDraft.description.trim()) return;
     setEditError("");
     setSaving(true);
     api
       .patch(`/platform/integration-types/${editing.integrationTypeId}`, {
-        description: editDraft.description,
+        description: editDraft.description.trim(),
         status: editDraft.status,
         allowedProviders: parseProviders(editDraft.allowedProviders),
       })
@@ -126,10 +139,10 @@ export function IntegrationTypesView() {
   };
 
   return (
-    <div className="platform-page">
+    <div className="app-page">
       <PageHeader
-        title="Integration types"
-        description="The catalogue of integration types a tenant may enable (e.g. SMS, payments). Type catalogue only - never a tenant's own keys or webhooks."
+        title="Integrations"
+        description="Manage the list of services that an institution can connect, such as SMS or payments. This page shows only the types of service. It never shows an institution’s own keys or settings."
         actions={
           <Button
             onClick={() => {
@@ -142,28 +155,26 @@ export function IntegrationTypesView() {
           </Button>
         }
       />
-      {message && (
-        <div className="platform-inline-notice" role="status">
-          {message}
-        </div>
+      {message && <Notice tone="success">{message}</Notice>}
+      {status === "error" && (
+        <ErrorState
+          message={`Could not load integration types: ${errorMessage}`}
+          action={<Button variant="secondary" onClick={() => void load()}>Retry</Button>}
+        />
       )}
-      {status === "error" && <Notice tone="danger">Could not load integration types: {errorMessage}</Notice>}
-      <Panel title="Allowed integration types" description="platform.integration_type">
-        <div className="platform-toolbar">
+      <Panel title="Allowed integration types">
+        <div className="app-toolbar">
           <SearchBox value={query} onChange={setQuery} placeholder="Search by code or description" />
         </div>
-        {status === "loading" ? (
-          <div className="platform-empty-inline">
-            <Spinner label="Loading integration types" />
-          </div>
-        ) : (
-          <DataTable
-            headers={["Code", "Description", "Status", "Allowed providers", "Updated", ""]}
-            empty={!filtered.length}
-            emptyMessage={
-              status === "error" ? "Integration types could not be loaded." : "No integration types defined yet."
-            }
-          >
+        <DataTable
+          headers={["Code", "Description", "Status", "Allowed providers", "Updated", ""]}
+          loading={status === "loading" && items.length === 0}
+          loadingLabel="Loading integration types"
+          empty={status !== "loading" && !filtered.length}
+          emptyMessage={
+            status === "error" ? "Integration types could not be loaded." : "No integration types defined yet."
+          }
+        >
             {filtered.map((item) => (
               <tr key={item.integrationTypeId}>
                 <td>
@@ -182,13 +193,12 @@ export function IntegrationTypesView() {
                 </td>
               </tr>
             ))}
-          </DataTable>
-        )}
+        </DataTable>
       </Panel>
 
       <CreateIntegrationTypeModal
         isOpen={showCreate}
-        onClose={() => setShowCreate(false)}
+        onClose={closeCreate}
         onSubmit={submitCreate}
         createDraft={createDraft}
         setCreateDraft={setCreateDraft}

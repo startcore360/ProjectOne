@@ -1,0 +1,365 @@
+package com.edu360.api.academic;
+
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.rbac.PermissionEvaluatorService;
+import com.edu360.api.rbac.RbacPrincipal;
+import com.edu360.api.rbac.RbacScope;
+import com.edu360.api.rbac.RbacTarget;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.time.Instant;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class ExaminationService {
+    private final JdbcTemplate jdbc;
+    private final PermissionEvaluatorService permissions;
+
+    public ExaminationService(JdbcTemplate jdbc, PermissionEvaluatorService permissions) {
+        this.jdbc = jdbc;
+        this.permissions = permissions;
+    }
+
+    @Transactional
+    public Map<String, Object> createCycle(UUID tenantId, TenantPrincipal actor, ExamCycleRequest request) {
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", request.institutionId());
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO app.exam_cycle
+                (tenant_id, exam_cycle_id, institution_id, academic_session_id, semester_id,
+                 cycle_name, cycle_type, start_date, end_date, status, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)
+                """, tenantId, id, request.institutionId(), request.academicSessionId(), request.semesterId(),
+                request.name(), request.cycleType(), request.startDate(), request.endDate(),
+                actor.userAccountId(), actor.userAccountId());
+        return jdbc.queryForMap("SELECT * FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?", tenantId, id);
+    }
+
+    @Transactional
+    public Map<String, Object> schedule(UUID tenantId, TenantPrincipal actor, ExamScheduleRequest request) {
+        UUID institutionId = jdbc.query("""
+                SELECT institution_id FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ? AND status IN ('DRAFT','SCHEDULED')
+                """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, request.examCycleId());
+        if (institutionId == null) throw new ResourceNotFoundException("Exam cycle not found or no longer editable.");
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO app.exam_schedule
+                (tenant_id, exam_schedule_id, exam_cycle_id, course_offering_id, exam_date,
+                 start_time, end_time, max_marks, pass_marks, room_id, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, tenantId, id, request.examCycleId(), request.courseOfferingId(), request.examDate(),
+                request.startTime(), request.endTime(), request.maxMarks(), request.passMarks(),
+                request.roomId(), actor.userAccountId(), actor.userAccountId());
+        return jdbc.queryForMap("SELECT * FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?", tenantId, id);
+    }
+
+    @Transactional
+    public void assignInvigilator(UUID tenantId, TenantPrincipal actor, UUID scheduleId, UUID staffUserId) {
+        UUID institutionId = institutionForSchedule(tenantId, scheduleId);
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        jdbc.update("""
+                INSERT INTO app.exam_invigilator
+                (tenant_id, exam_invigilator_id, exam_schedule_id, staff_user_id, assigned_by)
+                VALUES (?, ?, ?, ?, ?)
+                """, tenantId, UUID.randomUUID(), scheduleId, staffUserId, actor.userAccountId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String,Object>> cycles(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
+        authorizeAny(tenantId,actor,institutionId,"EXAM_SCHEDULE_INTERNAL","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
+        return jdbc.queryForList("""
+                SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status,academic_session_id,semester_id
+                  FROM app.exam_cycle
+                 WHERE tenant_id=? AND institution_id=?
+                 ORDER BY start_date DESC,cycle_name
+                """,tenantId,institutionId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> schedules(UUID tenantId, TenantPrincipal actor, UUID cycleId) {
+        UUID institutionId = jdbc.query("""
+                SELECT institution_id FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?
+                """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, cycleId);
+        if (institutionId == null) throw new ResourceNotFoundException("Exam cycle not found.");
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        return jdbc.queryForList("""
+                SELECT es.*, ec.cycle_name, ec.cycle_type
+                  FROM app.exam_schedule es JOIN app.exam_cycle ec
+                    ON ec.tenant_id = es.tenant_id AND ec.exam_cycle_id = es.exam_cycle_id
+                 WHERE es.tenant_id = ? AND es.exam_cycle_id = ?
+                 ORDER BY es.exam_date, es.start_time
+                """, tenantId, cycleId);
+    }
+
+    @Transactional
+    public Map<String, Object> enterMarks(UUID tenantId, TenantPrincipal actor, MarksEntryRequest request) {
+        UUID institutionId = institutionForSchedule(tenantId, request.examScheduleId());
+        authorize(tenantId, actor, "MARKS_ENTER", institutionId);
+        if (request.isAbsent() && request.marksObtained() != null) {
+            throw new BusinessRuleViolationException("ABSENT_MARKS_CONFLICT", "An absent student cannot also have a marks value.");
+        }
+        if (!request.isAbsent() && request.marksObtained() == null) {
+            throw new BusinessRuleViolationException("MARKS_REQUIRED", "Marks are required unless the student is absent.");
+        }
+        BigDecimal max = jdbc.queryForObject("SELECT max_marks FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?",
+                BigDecimal.class, tenantId, request.examScheduleId());
+        if (request.marksObtained() != null && (request.marksObtained().signum() < 0 || request.marksObtained().compareTo(max) > 0)) {
+            throw new BusinessRuleViolationException("INVALID_MARKS", "Marks must be within the exam's maximum marks.");
+        }
+        String existingStatus = jdbc.query("""
+                SELECT status FROM app.exam_mark
+                 WHERE tenant_id = ? AND exam_schedule_id = ? AND student_profile_id = ?
+                """, rs -> rs.next() ? rs.getString(1) : null, tenantId, request.examScheduleId(), request.studentProfileId());
+        if (existingStatus != null && !List.of("ENTERED", "REJECTED").contains(existingStatus)) {
+            throw new BusinessRuleViolationException("MARKS_ALREADY_SUBMITTED", "Marks cannot be edited after course-teacher submission or moderation has started.");
+        }
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO app.exam_mark
+                (tenant_id, exam_mark_id, exam_schedule_id, student_profile_id, marks_obtained, is_absent,
+                 course_teacher_user_id, external_examiner_user_id, status, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ENTERED', ?, ?)
+                ON CONFLICT (tenant_id, exam_schedule_id, student_profile_id)
+                DO UPDATE SET marks_obtained = EXCLUDED.marks_obtained, is_absent = EXCLUDED.is_absent,
+                              status = 'ENTERED', course_teacher_decision = 'PENDING',
+                              external_examiner_user_id = EXCLUDED.external_examiner_user_id, external_examiner_decision = 'PENDING', moderated_marks = NULL,
+                              updated_at = now(), updated_by = EXCLUDED.updated_by,
+                              row_version = app.exam_mark.row_version + 1
+                """, tenantId, id, request.examScheduleId(), request.studentProfileId(), request.marksObtained(),
+                request.isAbsent(), actor.userAccountId(), request.externalExaminerUserId(),
+                actor.userAccountId(), actor.userAccountId());
+        return jdbc.queryForMap("""
+                SELECT * FROM app.exam_mark WHERE tenant_id = ? AND exam_schedule_id = ? AND student_profile_id = ?
+                """, tenantId, request.examScheduleId(), request.studentProfileId());
+    }
+
+    @Transactional
+    public Map<String, Object> courseTeacherApprove(UUID tenantId, TenantPrincipal actor, UUID markId) {
+        Map<String, Object> mark = mark(tenantId, markId);
+        if (!actor.userAccountId().equals(mark.get("course_teacher_user_id"))) {
+            throw new BusinessRuleViolationException("COURSE_TEACHER_REQUIRED", "Only the assigned course teacher may complete the first moderation tier.");
+        }
+        authorize(tenantId, actor, "MARKS_SUBMIT", institutionForSchedule(tenantId, (UUID) mark.get("exam_schedule_id")));
+        jdbc.update("""
+                UPDATE app.exam_mark SET course_teacher_decision = 'APPROVED', status = 'MODERATION_PENDING',
+                       updated_at = now(), updated_by = ?, row_version = row_version + 1
+                 WHERE tenant_id = ? AND exam_mark_id = ? AND status = 'ENTERED'
+                """, actor.userAccountId(), tenantId, markId);
+        return mark(tenantId, markId);
+    }
+
+    @Transactional
+    public Map<String, Object> externalModerate(UUID tenantId, TenantPrincipal actor, UUID markId,
+            BigDecimal moderatedMarks, String decision, String comment) {
+        Map<String, Object> mark = mark(tenantId, markId);
+        UUID examiner = (UUID) mark.get("external_examiner_user_id");
+        if (examiner == null || !examiner.equals(actor.userAccountId())) {
+            throw new BusinessRuleViolationException("EXTERNAL_EXAMINER_REQUIRED", "Only the assigned external examiner may complete the second moderation tier.");
+        }
+        if (examiner.equals(mark.get("course_teacher_user_id"))) {
+            throw new BusinessRuleViolationException("MODERATOR_INDEPENDENCE_REQUIRED", "The course teacher cannot moderate their own marks.");
+        }
+        if (!"APPROVED".equals(mark.get("course_teacher_decision"))) {
+            throw new BusinessRuleViolationException("FIRST_TIER_PENDING", "Course-teacher approval is required before external moderation.");
+        }
+        if (!List.of("APPROVED", "REJECTED").contains(decision)) {
+            throw new BusinessRuleViolationException("INVALID_MODERATION_DECISION", "Decision must be APPROVED or REJECTED.");
+        }
+        authorize(tenantId, actor, "MARKS_EXTERNAL_UPLOAD", institutionForSchedule(tenantId, (UUID) mark.get("exam_schedule_id")));
+        BigDecimal max = jdbc.queryForObject("SELECT max_marks FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?",
+                BigDecimal.class, tenantId, mark.get("exam_schedule_id"));
+        if ("APPROVED".equals(decision) && !Boolean.TRUE.equals(mark.get("is_absent"))
+                && (moderatedMarks == null || moderatedMarks.signum() < 0 || moderatedMarks.compareTo(max) > 0)) {
+            throw new BusinessRuleViolationException("INVALID_MODERATED_MARKS", "Moderated marks must be within the maximum marks.");
+        }
+        jdbc.update("""
+                UPDATE app.exam_mark SET external_examiner_decision = ?, external_examiner_comment = ?,
+                       moderated_marks = ?, status = ?, updated_at = now(), updated_by = ?,
+                       row_version = row_version + 1
+                 WHERE tenant_id = ? AND exam_mark_id = ? AND status = 'MODERATION_PENDING'
+                """, decision, comment, moderatedMarks, "APPROVED".equals(decision) ? "APPROVED" : "REJECTED",
+                actor.userAccountId(), tenantId, markId);
+        return mark(tenantId, markId);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String,Object> hallTicketPolicy(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
+        authorizeAny(tenantId,actor,institutionId,"HALL_TICKET_CHECKS_SET","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT attendance_check_enabled,fee_check_enabled,row_version FROM app.hall_ticket_check_policy WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
+        return rows.isEmpty()?Map.of("attendance_check_enabled",true,"fee_check_enabled",true,"row_version",0):rows.get(0);
+    }
+
+    @Transactional
+    public Map<String,Object> updateHallTicketPolicy(UUID tenantId,TenantPrincipal actor,UUID institutionId,
+            boolean attendanceEnabled,boolean feeEnabled) {
+        authorize(tenantId,actor,"HALL_TICKET_CHECKS_SET",institutionId);
+        jdbc.update("""
+                INSERT INTO app.hall_ticket_check_policy
+                (tenant_id,hall_ticket_check_policy_id,institution_id,attendance_check_enabled,fee_check_enabled,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?)
+                ON CONFLICT (tenant_id,institution_id)
+                DO UPDATE SET attendance_check_enabled=EXCLUDED.attendance_check_enabled,
+                              fee_check_enabled=EXCLUDED.fee_check_enabled,updated_by=EXCLUDED.updated_by,
+                              row_version=app.hall_ticket_check_policy.row_version+1
+                """,tenantId,UUID.randomUUID(),institutionId,attendanceEnabled,feeEnabled,actor.userAccountId(),actor.userAccountId());
+        return hallTicketPolicy(tenantId,actor,institutionId);
+    }
+
+    @Transactional
+    public Map<String,Object> generateHallTickets(UUID tenantId,TenantPrincipal actor,UUID cycleId) {
+        UUID institutionId=jdbc.query("SELECT institution_id FROM app.exam_cycle WHERE tenant_id=? AND exam_cycle_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,cycleId);
+        if(institutionId==null) throw new ResourceNotFoundException("Exam cycle not found.");
+        authorize(tenantId,actor,"HALL_TICKET_GENERATE",institutionId);
+        Map<String,Object> cycle=jdbc.queryForMap("SELECT academic_session_id,semester_id FROM app.exam_cycle WHERE tenant_id=? AND exam_cycle_id=?",tenantId,cycleId);
+        Map<String,Object> policy=jdbc.queryForMap("""
+                SELECT COALESCE((SELECT attendance_check_enabled FROM app.hall_ticket_check_policy WHERE tenant_id=? AND institution_id=?),true) attendance_check_enabled,
+                       COALESCE((SELECT fee_check_enabled FROM app.hall_ticket_check_policy WHERE tenant_id=? AND institution_id=?),true) fee_check_enabled
+                """,tenantId,institutionId,tenantId,institutionId);
+        List<Map<String,Object>> students=jdbc.queryForList("""
+                SELECT DISTINCT p.student_profile_id,p.student_code
+                  FROM app.student_enrollment e
+                  JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id AND p.student_profile_id=e.student_profile_id
+                  JOIN app.section s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id AND s.section_id=e.section_id
+                 WHERE e.tenant_id=? AND e.institution_id=? AND e.academic_session_id=?
+                   AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL AND p.status='ACTIVE'
+                   AND (?::uuid IS NULL OR s.semester_id=?::uuid)
+                 ORDER BY p.student_code
+                """,tenantId,institutionId,cycle.get("academic_session_id"),cycle.get("semester_id"),cycle.get("semester_id"));
+        int issued=0,withheld=0;
+        for(Map<String,Object> student:students) {
+            UUID studentId=(UUID)student.get("student_profile_id");
+            Boolean exists=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM app.hall_ticket WHERE tenant_id=? AND exam_cycle_id=? AND student_profile_id=?)",Boolean.class,tenantId,cycleId,studentId);
+            if(Boolean.TRUE.equals(exists)) continue;
+            boolean eligible=true; String reason="ELIGIBLE";
+            if(Boolean.TRUE.equals(policy.get("attendance_check_enabled"))) {
+                try {
+                    Map<String,Object> attendance=jdbc.queryForMap("SELECT eligible FROM app.fn_attendance_exam_eligibility(?,?,(SELECT enrollment_id FROM app.student_enrollment WHERE tenant_id=? AND institution_id=? AND student_profile_id=? AND academic_session_id=? AND outcome='IN_PROGRESS' LIMIT 1))",
+                            tenantId,institutionId,tenantId,institutionId,studentId,cycle.get("academic_session_id"));
+                    if(!Boolean.TRUE.equals(attendance.get("eligible"))) {eligible=false;reason="ATTENDANCE_SHORTAGE";}
+                } catch(Exception ex) { eligible=false;reason="ATTENDANCE_DATA_UNAVAILABLE"; }
+            }
+            if(eligible && Boolean.TRUE.equals(policy.get("fee_check_enabled"))) {
+                try {
+                    Boolean hasDues=jdbc.queryForObject("SELECT has_dues FROM app.v_student_dues_flag WHERE tenant_id=? AND student_profile_id=?",Boolean.class,tenantId,studentId);
+                    if(hasDues==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                    else if(hasDues) {eligible=false;reason="FEE_DUES";}
+                } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
+                    eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
+                } catch(DataAccessException ex) {
+                    eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
+                }
+            }
+            UUID ticketId=UUID.randomUUID();
+            String hash=sha256(tenantId+":"+cycleId+":"+studentId+":"+UUID.randomUUID());
+            String number="HT-"+UUID.randomUUID().toString().replace("-","").substring(0,16).toUpperCase();
+            jdbc.update("""
+                    INSERT INTO app.hall_ticket
+                    (tenant_id,hall_ticket_id,exam_cycle_id,student_profile_id,ticket_number,is_eligible,ineligible_reason,qr_code_hash,issued_at,created_by)
+                    VALUES (?,?,?,?,?,?,?,?,?,?)
+                    """,tenantId,ticketId,cycleId,studentId,number,eligible,reason,hash,eligible?java.sql.Timestamp.from(Instant.now()):null,actor.userAccountId());
+            if(eligible) issued++; else withheld++;
+        }
+        return Map.of("generated",issued+withheld,"issued",issued,"withheld",withheld);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Map<String,Object>> hallTickets(UUID tenantId,TenantPrincipal actor,UUID cycleId) {
+        UUID institutionId=jdbc.query("SELECT institution_id FROM app.exam_cycle WHERE tenant_id=? AND exam_cycle_id=?",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,cycleId);
+        if(institutionId==null) throw new ResourceNotFoundException("Exam cycle not found.");
+        authorizeAny(tenantId,actor,institutionId,"HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
+        return jdbc.queryForList("""
+                SELECT h.hall_ticket_id,h.ticket_number,h.is_eligible,h.ineligible_reason,
+                       CASE h.ineligible_reason
+                         WHEN 'ATTENDANCE_SHORTAGE' THEN 'Attendance is below the required threshold'
+                         WHEN 'FEE_DUES' THEN 'Outstanding fee balance'
+                         WHEN 'ATTENDANCE_DATA_UNAVAILABLE' THEN 'Attendance records could not be verified'
+                         WHEN 'FEE_BALANCE_UNAVAILABLE' THEN 'Fee balance could not be verified'
+                         WHEN 'ELIGIBLE' THEN 'Eligibility checks passed'
+                         ELSE 'Eligibility checks require review'
+                       END AS ineligible_reason_label,h.issued_at,
+                       p.full_name,p.student_code,p.admission_id
+                  FROM app.hall_ticket h JOIN app.student_profile p
+                    ON p.tenant_id=h.tenant_id AND p.student_profile_id=h.student_profile_id
+                 WHERE h.tenant_id=? AND h.exam_cycle_id=?
+                 ORDER BY p.full_name,p.student_code
+                """,tenantId,cycleId);
+    }
+
+    @Transactional
+    public Map<String,Object> overrideHallTicket(UUID tenantId,TenantPrincipal actor,UUID ticketId,String reason) {
+        if(reason==null||reason.isBlank()) throw new BusinessRuleViolationException("HALL_TICKET_OVERRIDE_REASON_REQUIRED","Enter a reason before releasing this withheld hall ticket.");
+        Map<String,Object> ticket;
+        try { ticket=jdbc.queryForMap("""
+                SELECT h.is_eligible,h.exam_cycle_id,ec.institution_id
+                  FROM app.hall_ticket h JOIN app.exam_cycle ec
+                    ON ec.tenant_id=h.tenant_id AND ec.exam_cycle_id=h.exam_cycle_id
+                 WHERE h.tenant_id=? AND h.hall_ticket_id=?
+                """,tenantId,ticketId); }
+        catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Hall ticket not found.");}
+        UUID institutionId=(UUID)ticket.get("institution_id");
+        authorize(tenantId,actor,"HALL_TICKET_OVERRIDE",institutionId);
+        if(Boolean.TRUE.equals(ticket.get("is_eligible"))) throw new BusinessRuleViolationException("HALL_TICKET_ALREADY_ELIGIBLE","This hall ticket is already released.");
+        jdbc.update("UPDATE app.hall_ticket SET is_eligible=true,ineligible_reason='ELIGIBLE',issued_at=now() WHERE tenant_id=? AND hall_ticket_id=? AND is_eligible=false",tenantId,ticketId);
+        jdbc.update("""
+                INSERT INTO app.hall_ticket_override
+                (tenant_id,hall_ticket_override_id,institution_id,hall_ticket_id,reason,overridden_by_user_id,created_by)
+                VALUES (?,?,?,?,?,?,?)
+                """,tenantId,UUID.randomUUID(),institutionId,ticketId,reason.trim(),actor.userAccountId(),actor.userAccountId());
+        return jdbc.queryForMap("SELECT hall_ticket_id,ticket_number,is_eligible,ineligible_reason,issued_at FROM app.hall_ticket WHERE tenant_id=? AND hall_ticket_id=?",tenantId,ticketId);
+    }
+
+    private static String sha256(String value) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+        catch(Exception ex) { throw new IllegalStateException("Secure ticket fingerprint could not be generated.",ex); }
+    }
+
+    private Map<String, Object> mark(UUID tenantId, UUID markId) {
+        try {
+            return jdbc.queryForMap("SELECT * FROM app.exam_mark WHERE tenant_id = ? AND exam_mark_id = ?", tenantId, markId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("Exam mark not found.");
+        }
+    }
+
+    private UUID institutionForSchedule(UUID tenantId, UUID scheduleId) {
+        UUID institutionId = jdbc.query("""
+                SELECT ec.institution_id FROM app.exam_schedule es JOIN app.exam_cycle ec
+                  ON ec.tenant_id = es.tenant_id AND ec.exam_cycle_id = es.exam_cycle_id
+                 WHERE es.tenant_id = ? AND es.exam_schedule_id = ?
+                """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, scheduleId);
+        if (institutionId == null) throw new ResourceNotFoundException("Exam schedule not found.");
+        return institutionId;
+    }
+
+    private void authorizeAny(UUID tenantId,TenantPrincipal actor,UUID institutionId,String... actions) {
+        RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
+        for(String action:actions) if(permissions.can(principal,action,RbacScope.institution(institutionId),RbacTarget.NONE).allowed()) return;
+        throw new UnauthorizedException("You do not have permission to view hall tickets for this institution.");
+    }
+
+    private void authorize(UUID tenantId, TenantPrincipal actor, String action, UUID institutionId) {
+        permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), action,
+                RbacScope.institution(institutionId), RbacTarget.NONE);
+    }
+
+    public record ExamCycleRequest(UUID institutionId, UUID academicSessionId, UUID semesterId,
+            String name, String cycleType, java.time.LocalDate startDate, java.time.LocalDate endDate) {}
+    public record ExamScheduleRequest(UUID examCycleId, UUID courseOfferingId, java.time.LocalDate examDate,
+            java.time.LocalTime startTime, java.time.LocalTime endTime, BigDecimal maxMarks,
+            BigDecimal passMarks, UUID roomId) {}
+    public record MarksEntryRequest(UUID examScheduleId, UUID studentProfileId, BigDecimal marksObtained,
+            boolean isAbsent, UUID externalExaminerUserId) {}
+}

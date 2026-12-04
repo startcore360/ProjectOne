@@ -1,0 +1,135 @@
+import { useEffect, useState } from "react";
+import api from "../../../services/axios";
+import { useAppSelector } from "../../../store/hooks";
+import { Button, EmptyState, Notice, PageHeader, Panel, SelectField, TextAreaField, TextField } from "../../../design-system/components";
+import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
+
+type Student = { studentProfileId: string; fullName: string; admissionId: string; studentCode: string };
+type Note = { student_note_id: string; note_type: string; body: string; added_by_user_id: string; created_at: string; corrects_note_id: string | null };
+type Correction = { certificate_request_id: string; details: string; correction_payload: unknown; full_name: string; admission_id: string; student_code: string };
+
+function noteTypeLabel(type: string) { return type === "DISCIPLINE" ? "Discipline note" : type === "HEALTH" ? "Health note" : "Student note"; }
+
+export default function StudentRecordsCorrectionPage() {
+  const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const [institutionId, setInstitutionId] = useState("");
+  const [search, setSearch] = useState("");
+  const [students, setStudents] = useState<Student[]>([]);
+  const [studentId, setStudentId] = useState("");
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [noteId, setNoteId] = useState("");
+  const [correctionBody, setCorrectionBody] = useState("");
+  const [corrections, setCorrections] = useState<Correction[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!tenantId) return;
+    institutionService.listInstitutions(tenantId)
+      .then((response) => setInstitutions(response?.items ?? []))
+      .catch(() => setError("Institutions could not be loaded. Contact your institution administrator."));
+  }, [tenantId]);
+
+  async function findStudents() {
+    if (!tenantId || !institutionId || !search.trim()) return;
+    setLoading(true); setError(""); setStudents([]);
+    try {
+      const response = await api.get(`/api/tenants/${tenantId}/students`, { params: { institutionId, q: search.trim() } });
+      setStudents(response.data.items ?? []);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Students could not be found. Check your access or contact the student records office."); }
+    finally { setLoading(false); }
+  }
+
+  async function loadNotes() {
+    if (!tenantId || !studentId) return;
+    setLoading(true); setError(""); setMessage("");
+    try {
+      const response = await api.get<Note[]>(`/api/tenants/${tenantId}/students/${studentId}/notes`);
+      setNotes(response.data ?? []); setNoteId("");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Student notes could not be loaded. Check note-view permission or contact the student welfare office."); }
+    finally { setLoading(false); }
+  }
+
+  async function loadApprovedCorrections() {
+    if (!tenantId || !institutionId) return;
+    setLoading(true); setError("");
+    try {
+      const response = await api.get<Correction[]>(`/api/tenants/${tenantId}/record-corrections`, { params: { institutionId } });
+      setCorrections(response.data ?? []);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Approved record corrections could not be loaded. Contact the school or college records office."); }
+    finally { setLoading(false); }
+  }
+
+  async function correctNote() {
+    if (!tenantId || !studentId || !noteId || !correctionBody.trim()) return;
+    const old = notes.find((item) => item.student_note_id === noteId);
+    if (!old) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await api.post(`/api/tenants/${tenantId}/students/${studentId}/notes/${noteId}/correction`, {
+        category: old.note_type, body: correctionBody.trim(),
+      });
+      setMessage("A new note was added and linked to the original. The original note was not edited or deleted.");
+      setCorrectionBody(""); await loadNotes();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The note correction was not added. Only the original author with NOTE_CORRECT can correct this note."); }
+    finally { setBusy(false); }
+  }
+
+  async function applyCorrection(requestId: string) {
+    if (!tenantId) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      await api.post(`/api/tenants/${tenantId}/record-corrections/${requestId}/apply`);
+      setMessage("The approved student record correction has been applied. The request is now marked as applied.");
+      await loadApprovedCorrections();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The record correction was not applied. Confirm approval and contact the student records office."); }
+    finally { setBusy(false); }
+  }
+
+  return <main className="app-page">
+    <PageHeader title="Student notes and record corrections" description="Note corrections are appended as new linked notes; the original is retained. Approved student record corrections are applied only by an authorized College or School Admin." />
+    {error && <Notice tone="danger">{error}</Notice>}
+    {message && <Notice tone="success">{message}</Notice>}
+    <Panel title="Find a student" description="Search by student name, admission number or student code.">
+      <div className="app-form-grid">
+        <SelectField autoSingle id="records-institution" label="School or college" required value={institutionId} onChange={(event) => { setInstitutionId(event.target.value); setStudents([]); setStudentId(""); setNotes([]); }}>
+          <option value="">Choose an institution</option>
+          {institutions.map((item) => <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>)}
+        </SelectField>
+        <TextField id="records-student-search" label="Student name or admission number" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </div>
+      <Button type="button" disabled={!institutionId || !search.trim() || loading} busy={loading} onClick={() => void findStudents()}>Search students</Button>
+      {students.length > 0 && <SelectField id="records-student" label="Student" value={studentId} onChange={(event) => setStudentId(event.target.value)}>
+        <option value="">Choose a student</option>
+        {students.map((student) => <option key={student.studentProfileId} value={student.studentProfileId}>{student.fullName} · {student.admissionId || student.studentCode}</option>)}
+      </SelectField>}
+      <Button type="button" variant="secondary" disabled={!studentId || loading} busy={loading} onClick={() => void loadNotes()}>Load notes</Button>
+    </Panel>
+    <Panel title="Append-only note correction" description="Only the author of the original note can add a correction. A new note references the original and preserves its text.">
+      {loading ? <p role="status">Loading student notes…</p> : notes.length === 0 ? <EmptyState title="No notes loaded" description="Choose a student and load the notes visible to your active role." /> : <>
+        <SelectField id="original-note" label="Original note" value={noteId} onChange={(event) => setNoteId(event.target.value)}>
+          <option value="">Choose a note to correct</option>
+          {notes.map((note) => <option key={note.student_note_id} value={note.student_note_id}>{noteTypeLabel(note.note_type)} · {new Date(note.created_at).toLocaleDateString()} · {note.body.slice(0,70)}</option>)}
+        </SelectField>
+        {noteId && <p>{notes.find((note) => note.student_note_id === noteId)?.body}</p>}
+        <TextAreaField id="note-correction-body" label="Correction note" required value={correctionBody} onChange={(event) => setCorrectionBody(event.target.value)} rows={4} />
+        <Button type="button" disabled={!noteId || !correctionBody.trim() || busy} busy={busy} onClick={() => void correctNote()}>Add linked correction</Button>
+      </>}
+    </Panel>
+    <Panel title="Approved record corrections" description="Only requests already approved through the Principal's shared approval inbox appear here. Applying a request uses RECORD_CORRECTION_APPLY.">
+      <Button type="button" variant="secondary" disabled={!institutionId || loading} busy={loading} onClick={() => void loadApprovedCorrections()}>Load approved corrections</Button>
+      {corrections.length === 0 ? <EmptyState title="No approved corrections loaded" description="Load the queue to see approved student record changes awaiting application." /> :
+        <div className="attendance-oversight__table-wrap"><table className="eds-table">
+          <thead><tr><th>Student</th><th>Admission number</th><th>Reason</th><th>Requested change</th><th>Action</th></tr></thead>
+          <tbody>{corrections.map((item) => <tr key={item.certificate_request_id}>
+            <td>{item.full_name}</td><td>{item.admission_id || item.student_code}</td><td>{item.details}</td>
+            <td>{typeof item.correction_payload === "string" ? item.correction_payload : JSON.stringify(item.correction_payload)}</td>
+            <td><Button type="button" size="sm" disabled={busy} busy={busy} onClick={() => void applyCorrection(item.certificate_request_id)}>Apply approved change</Button></td>
+          </tr>)}</tbody>
+        </table></div>}
+    </Panel>
+  </main>;
+}

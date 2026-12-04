@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
 export interface PageHeaderProps {
-  title: string;
-  description?: string;
+  title: ReactNode;
+  description: string;
   actions?: ReactNode;
   className?: string;
 }
@@ -18,7 +18,7 @@ export function PageHeader({
     <header className={cn("eds-page-header", className)}>
       <div>
         <h1 className="eds-page-header__title">{title}</h1>
-        {description ? <p className="eds-page-header__description">{description}</p> : null}
+        <p className="eds-page-header__description">{description}</p>
       </div>
       {actions ? <div className="eds-page-header__actions">{actions}</div> : null}
     </header>

@@ -1,7 +1,5 @@
 package com.edu360.api.rbac;
 
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +17,9 @@ import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.security.RateLimitService;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import com.edu360.api.identity.IdentityLinkStatus;
 import com.edu360.api.identity.UserIdentityLink;
 import com.edu360.api.identity.UserIdentityLinkRepository;
@@ -37,17 +38,20 @@ import jakarta.validation.Valid;
  * Enforces T01 (institution scope boundary) and T02 (hierarchy boundary) protection.
  */
 @RestController
-@RequestMapping("/api/tenants/{tenantId}/users")
+@RequestMapping({"/v1/tenants/{tenantId}/users", "/api/tenants/{tenantId}/users"})
 @Tag(name = "Users", description = "USER_PASSWORD_RESET_UNLOCK - reset a password or unlock an account")
 public class UserPasswordResetUnlockController {
 
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PermissionEvaluatorService permissionEvaluatorService;
     private final TenantRepository tenantRepository;
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final KeycloakAdminClient keycloakAdminClient;
     private final AuditLogService auditLogService;
+    @Autowired(required = false)
+    private RateLimitService rateLimits;
+    @Autowired(required = false)
+    private com.edu360.api.auth.TemporaryPasswordVault temporaryPasswordVault;
     private final UserGovernanceGuard userGovernanceGuard;
 
     /** B3 / I-05 (R2-35): restarts the 7-day window of a student's printed password on reset. */
@@ -87,6 +91,7 @@ public class UserPasswordResetUnlockController {
             @Valid @RequestBody InstitutionScopeRequest request,
             Authentication authentication) {
 
+        if (rateLimits != null) rateLimits.checkPasswordReset(tenantId, userId, remoteAddress());
         TenantPrincipal principal = authorize(authentication, tenantId, userId, request);
 
         String keycloakUserId = activeKeycloakSubjectFor(tenantId, userId);
@@ -98,6 +103,9 @@ public class UserPasswordResetUnlockController {
         keycloakAdminClient.logoutUser(tenant.getKeycloakRealm(), keycloakUserId);
         if (printedPasswordPolicy != null) {
             printedPasswordPolicy.markIssued(tenantId, userId);
+        }
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(tenantId, userId, principal.userAccountId(), temporaryPassword);
         }
 
         auditLogService.record(
@@ -169,9 +177,14 @@ public class UserPasswordResetUnlockController {
         return link.getIdentitySubject();
     }
 
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
+    }
+
     private String generateTemporaryPassword() {
-        byte[] randomBytes = new byte[18];
-        RANDOM.nextBytes(randomBytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        return com.edu360.api.auth.TemporaryPasswordGenerator.generate();
     }
 }

@@ -1,0 +1,297 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { configureStore } from "@reduxjs/toolkit";
+import { Provider } from "react-redux";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import authReducer, { setUser } from "../store/slices/authSlice";
+import platformPermissionsReducer, { setPlatformPermissions } from "../store/slices/platformPermissionsSlice";
+import type { SupportSessionState } from "../features/support/useSupportSession";
+import AppLayout from "./AppLayout";
+
+vi.setConfig({ testTimeout: 15000, hookTimeout: 15000 });
+
+vi.mock("../services/axios", () => ({
+  default: {
+    get: vi.fn().mockResolvedValue({ data: {} }),
+    post: vi.fn().mockResolvedValue({ data: {} }),
+  },
+}));
+
+vi.mock("../services/authManager", () => ({
+  logout: vi.fn(),
+  idleLogout: vi.fn(),
+}));
+
+vi.mock("../services/inactivityTracker", () => ({
+  SESSION_IDLE_LIMIT_MS: 1800000,
+  startInactivityTracker: vi.fn(() => () => {}),
+}));
+
+vi.mock("../features/live/liveSocket", () => ({
+  LIVE_EVENT_NAME: "edu360:live-event",
+  useLiveSocket: vi.fn(),
+}));
+
+vi.mock("../features/branding/useTenantBranding", () => ({
+  useTenantBranding: vi.fn(() => ({ logoUrl: null, primaryColor: null })),
+}));
+
+vi.mock("../features/profile/hooks/useProfilePhoto", () => ({
+  useProfilePhoto: vi.fn(() => null),
+}));
+
+const mockCanTenantAny = vi.fn();
+vi.mock("../features/profile/hooks/useTenantAccess", () => ({
+  useTenantAccess: () => ({
+    canAny: mockCanTenantAny,
+    loading: false,
+    error: null,
+    permissions: null,
+  }),
+}));
+
+const mockSupportSession: { isSupportSession: boolean; session: SupportSessionState | null } = {
+  isSupportSession: false,
+  session: null,
+};
+vi.mock("../features/support/useSupportSession", () => ({
+  useSupportSession: () => mockSupportSession,
+}));
+
+function renderLayout(userConfig: Parameters<typeof setUser>[0], initialRoute = "/dashboard") {
+  const store = configureStore({
+    reducer: {
+      auth: authReducer,
+      platformPermissions: platformPermissionsReducer,
+    },
+  });
+  store.dispatch(setUser(userConfig));
+  if (userConfig?.platformRole) {
+    store.dispatch(
+      setPlatformPermissions({
+        userId: userConfig.id,
+        actions: [
+          "PLATFORM_USER_MANAGE",
+          "TENANT_MANAGE",
+          "SECURITY_POLICY_VIEW",
+          "INTEGRATION_MANAGE",
+          "RELEASE_VIEW",
+          "TENANT_EXPORT_APPROVE",
+          "LANDING_MANAGE",
+        ],
+        customRoleName: null,
+        stepInRequired: [],
+        steppedIn: [],
+      })
+    );
+  }
+
+  return render(
+    <Provider store={store}>
+      <MemoryRouter initialEntries={[initialRoute]}>
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route path="*" element={<div>Page Content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </Provider>
+  );
+}
+
+const UNIVERSITY_ADMIN = {
+  id: "u1",
+  displayName: "University Admin",
+  tenantId: "tenant-1",
+  userType: "STAFF" as const,
+  platformRole: null,
+  roleCode: "UNIVERSITY_ADMIN",
+  roleName: "University Admin",
+  photoUrl: null,
+  mustChangePassword: false,
+};
+
+function sidebar() {
+  return screen.getByRole("navigation", { name: "Main navigation" });
+}
+
+describe("AppLayout navigation (one grouped menu for every role)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Desktop width: at 1024px or less the app collapses the sidebar to an icon rail (no group headings).
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+    localStorage.setItem("edu360-sidebar-collapsed", "false");
+    localStorage.removeItem("edu360-nav-closed-groups-v2");
+    mockSupportSession.isSupportSession = false;
+    mockSupportSession.session = null;
+    mockCanTenantAny.mockReturnValue(false);
+  });
+
+  it("groups a University Admin's menu under headings, folds the rarely used groups, and keeps personal links", () => {
+    mockCanTenantAny.mockReturnValue(true);
+    renderLayout(UNIVERSITY_ADMIN);
+    const nav = sidebar();
+
+    for (const heading of ["People", "Classes & teaching", "Exams & results", "Money", "Documents", "Communication", "Campus", "Setup", "Governance", "Reports & help", "My space"]) {
+      expect(within(nav).getByRole("button", { name: heading })).toBeInTheDocument();
+    }
+
+    // Everyday groups are open: Roles & permissions keeps its shield icon.
+    const rolesLink = within(nav).getByRole("link", { name: /Roles & permissions/i });
+    expect(rolesLink.querySelector('svg[data-icon="shield"]')).toBeInTheDocument();
+
+    // Setup is folded by default, so Term lock only appears once the person opens it.
+    expect(within(nav).getByRole("button", { name: "Setup" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav).queryByRole("link", { name: /Term lock/i })).not.toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole("button", { name: "Setup" }));
+    const termLockLink = within(nav).getByRole("link", { name: /Term lock/i });
+    expect(termLockLink.querySelector('svg[data-icon="lock"]')).toBeInTheDocument();
+
+    // Data protection keeps the key icon (not lock, not shield).
+    fireEvent.click(within(nav).getByRole("button", { name: "Reports & help" }));
+    const dataProtectionLink = within(nav).getByRole("link", { name: /Data protection/i });
+    expect(dataProtectionLink.querySelector('svg[data-icon="key"]')).toBeInTheDocument();
+    expect(dataProtectionLink.querySelector('svg[data-icon="lock"]')).toBeNull();
+
+    // Self-service and My sessions stay one click away, under "My space".
+    expect(within(nav).getByRole("link", { name: /Self-service/i })).toBeInTheDocument();
+    const mySessionsLink = within(nav).getByRole("link", { name: /My sessions/i });
+    expect(mySessionsLink.querySelector('svg[data-icon="clock"]')).toBeInTheDocument();
+  });
+
+  it("shows only the pages the active role may use, and drops a group that has nothing left", () => {
+    mockCanTenantAny.mockImplementation((actions: readonly string[]) => actions.includes("STUDENT_SEARCH"));
+    renderLayout(UNIVERSITY_ADMIN);
+    const nav = sidebar();
+
+    expect(within(nav).getByRole("link", { name: /Students/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Users & roles/i })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Timetable/i })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: "Setup" })).not.toBeInTheDocument();
+    // Overview needs no permission, so a role with almost nothing still has a way home.
+    expect(within(nav).getByRole("link", { name: /Overview/i })).toBeInTheDocument();
+  });
+
+  it("names the structure page for the level: classes for a school, academic structure for a college", () => {
+    mockCanTenantAny.mockReturnValue(true);
+    const school = renderLayout({ ...UNIVERSITY_ADMIN, roleCode: "SCHOOL_ADMIN", roleName: "School Admin" });
+    expect(within(sidebar()).getByRole("link", { name: /Classes & structure/i })).toBeInTheDocument();
+    // A standalone school still needs its institution page (for example to name the Principal's leave approver).
+    fireEvent.click(within(sidebar()).getByRole("button", { name: "Setup" }));
+    expect(within(sidebar()).getByRole("link", { name: /^Institution$/i })).toBeInTheDocument();
+    school.unmount();
+
+    renderLayout({ ...UNIVERSITY_ADMIN, roleCode: "COLLEGE_ADMIN", roleName: "College Admin" });
+    expect(within(sidebar()).getByRole("link", { name: /Academic structure/i })).toBeInTheDocument();
+    expect(within(sidebar()).queryByRole("link", { name: /Classes & structure/i })).not.toBeInTheDocument();
+  });
+
+  it("remembers which groups a person folded", () => {
+    mockCanTenantAny.mockReturnValue(true);
+    renderLayout(UNIVERSITY_ADMIN);
+    const nav = sidebar();
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Setup" }));
+    expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups-v2") ?? "[]")).not.toContain("Setup");
+    fireEvent.click(within(nav).getByRole("button", { name: "People" }));
+    expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups-v2") ?? "[]")).toContain("People");
+    expect(within(nav).queryByRole("link", { name: /Roles & permissions/i })).not.toBeInTheDocument();
+  });
+
+  it("never folds away the group that holds the page the person is on", () => {
+    mockCanTenantAny.mockReturnValue(true);
+    localStorage.setItem("edu360-nav-closed-groups-v2", JSON.stringify(["Setup"]));
+    renderLayout(UNIVERSITY_ADMIN, "/admin/setup/term-lock");
+    expect(within(sidebar()).getByRole("link", { name: /Term lock/i })).toBeInTheDocument();
+  });
+
+  it("scrolls a searched destination into view inside the sidebar", async () => {
+    mockCanTenantAny.mockReturnValue(true);
+    renderLayout(UNIVERSITY_ADMIN);
+    const nav = sidebar();
+    Object.defineProperty(nav, "clientHeight", { configurable: true, value: 120 });
+    Object.defineProperty(nav, "scrollHeight", { configurable: true, value: 600 });
+    vi.spyOn(nav, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 10, top: 10, right: 220, bottom: 130, left: 0, width: 220, height: 120, toJSON: () => ({}),
+    });
+    const scrollTo = vi.fn();
+    Object.defineProperty(nav, "scrollTo", { configurable: true, value: scrollTo });
+
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Term lock" } });
+    fireEvent.click(within(screen.getByRole("listbox")).getAllByRole("option")[0]);
+    const activeLink = await within(nav).findByRole("link", { name: /Term lock/i });
+    vi.spyOn(activeLink, "getBoundingClientRect").mockReturnValue({
+      x: 0, y: 160, top: 160, right: 200, bottom: 204, left: 0, width: 200, height: 44, toJSON: () => ({}),
+    });
+
+    await waitFor(() => {
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "instant", top: expect.any(Number) }));
+    });
+  });
+
+  it("does not expose Role Preview to support sessions", () => {
+    mockSupportSession.isSupportSession = true;
+    mockSupportSession.session = {
+      ticketNumber: "T-100",
+      token: "mock-token",
+      tenantId: "tenant-1",
+      expiresAt: null,
+    };
+
+    renderLayout({
+      id: "sup-1",
+      displayName: "Support Engineer",
+      tenantId: "tenant-1",
+      userType: "STAFF",
+      platformRole: null,
+      roleCode: "SUPPORT_OPERATOR",
+      roleName: "Support Operator",
+      photoUrl: null,
+      mustChangePassword: false,
+    });
+
+    expect(screen.queryByRole("link", { name: /Role Previews/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps Role Preview available to the Product Owner", () => {
+    renderLayout({
+      id: "owner-1",
+      displayName: "Product Owner",
+      tenantId: null,
+      userType: null,
+      platformRole: "PRODUCT_OWNER",
+      roleCode: null,
+      roleName: "Product Owner",
+      photoUrl: null,
+      mustChangePassword: false,
+    });
+
+    const rolePreviewsLink = screen.getByRole("link", { name: /Role previews/i });
+    expect(rolePreviewsLink.querySelector('svg[data-icon="eye"]')).toBeInTheDocument();
+  });
+
+  it("groups the platform console the same way, with Data protection under Insight & governance", () => {
+    renderLayout({
+      id: "plt-1",
+      displayName: "Platform Admin",
+      tenantId: null,
+      userType: null,
+      platformRole: "PLATFORM_ADMIN",
+      roleCode: null,
+      roleName: null,
+      photoUrl: null,
+      mustChangePassword: false,
+    });
+    const nav = sidebar();
+
+    expect(within(nav).getByRole("button", { name: "People & access" })).toBeInTheDocument();
+    // Nothing in the platform menu is folded away: Data protection and Security policy are visible straight away.
+    expect(within(nav).getByRole("button", { name: "Insight & governance" })).toHaveAttribute("aria-expanded", "true");
+
+    const dataProtectionLink = within(nav).getByRole("link", { name: /Data protection/i });
+    expect(dataProtectionLink.querySelector('svg[data-icon="key"]')).toBeInTheDocument();
+    expect(dataProtectionLink.querySelector('svg[data-icon="shield"]')).toBeNull();
+    // The platform console has no tenant "My space" group.
+    expect(within(nav).queryByRole("button", { name: "My space" })).not.toBeInTheDocument();
+  });
+});
