@@ -3842,3 +3842,57 @@ Reviewed the next 25 unreviewed tracker entries after the 133-file checkpoint. A
 **Tracker:** 208 / 746 files reviewed (27.88%); 538 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+
+## Section 82 — Shared person controls, academic pickers, feedback components and role navigation (ROOT-07)
+
+### Files inspected
+- Common person and academic components: `PersonRolesCard.tsx`, `SectionPicker.tsx`, `SignInAccountCard.tsx`, `StatusToggleRoster.tsx`, `SubjectAllocationPicker.tsx`, `WarningsPanel.tsx`, `WeekGrid.tsx`, `WeekGrid.test.tsx`, `components.test.tsx`, `exportList.ts`, and common component barrel exports.
+- Feedback components and exports: `EmptyState.tsx`, `ErrorState.tsx`, `NoStaffProfileNotice.tsx`, `noStaffProfile.ts`, and feedback/root component barrels.
+- Layout and role navigation: `PageHeader.tsx`, `RoleSwitcher.tsx`, `RoleSwitcher.test.tsx`, and layout barrel.
+- Legacy UI adapters: `Badge.tsx`, `Button.tsx`, `Button.test.tsx`, and `Icon.tsx`.
+- Supporting dependencies read to understand component behavior: `RoleSelect.tsx`, `InstitutionPicker.tsx`, role assignment and institution services, API error helpers, `PendingCredentials.tsx`, `FileDrop.tsx`, and `DiffTable.tsx`.
+
+### File observations
+
+**Person roles and sign-in account**
+- `PersonRolesCard` loads role assignments and institution options separately. Role-assignment load failures are surfaced through a danger notice; institution-list failures are silently ignored, leaving the institution picker empty and the role-assignment action unavailable without an explanatory error. The child `RoleSelect` has its own loading/failure message, but it does not report the separate institution lookup failure.
+- Role assignment creation is explicitly scoped to `INSTITUTION`; the UI does not offer tenant- or department-scope assignment in this card. This may be intentional for this shared staff/student card; verify against the intended role-administration workflow before treating it as a gap.
+- The role list labels every `TENANT` assignment as “Whole school”. The tenant hierarchy supports more than school-only tenants, so this wording may be inaccurate for university/college tenants. Validate with the product terminology and tenant types before assigning a finding.
+- `SignInAccountCard` guards its institution lookup against unmount/tenant changes. It intentionally chooses the first institution for the permission-check context; multi-institution authorization semantics should be confirmed with the backend contract.
+- `PendingCredentials`'s clipboard success-feedback behavior was already recorded in Section 81; it was not duplicated here.
+
+**Academic shared controls and timetable**
+- `SectionPicker` and `SubjectAllocationPicker` are small controlled native-select wrappers. `StatusToggleRoster` exposes status selection with per-row accessible names and a read-only mode.
+- `WeekGrid` implements a one-dimensional ARIA grid with roving tabindex and arrow/Home/End keyboard navigation. Its tests cover roles, keyboard movement, shrinking collections, and activation; no tests were run in this audit batch.
+- `WarningsPanel` uses a fixed `id="warnings-title"`. If multiple instances are rendered on one page, the document contains duplicate IDs and each region's `aria-labelledby` can resolve ambiguously. Repository-wide usage and multi-instance rendering still require confirmation; retain as an accessibility validation candidate rather than assigning a finding ID.
+- The shared component tests exercise basic selection callbacks, grid navigation, oversized file rejection, warning rendering and diff-table output. They do not establish responsive behavior or full keyboard/screen-reader conformance.
+
+**Exports and feedback**
+- `downloadCsv` quotes cell values and doubles embedded quotes, but it does not neutralize spreadsheet formula prefixes. Review caller-controlled values and the intended export threat model before deciding whether formula injection mitigation is required.
+- `printAsPdf` interpolates the supplied title and column labels into HTML without escaping them; cell values pass through a helper that escapes ampersand and less-than. Callers were not fully traced in this batch, so this remains an input-trust/XSS validation candidate, not a confirmed finding.
+- Feedback components mostly delegate to the design-system EmptyState/ErrorState/Notice implementations. `NoStaffProfileNotice` uses role-dependent school/institution wording; `isNoStaffProfileError` classifies Axios 404 responses as the no-staff-profile state, which should be checked against endpoint-specific 404 semantics at call sites.
+
+**Role navigation and legacy adapters**
+- `RoleSwitcher` uses an active-effect guard for its role-list request and removes its global active-role-required event listener on unmount. On role-switch failure, the catch block silently retains the previous role and does not expose an error message; the user receives no visible explanation. The existing test confirms the page and stored role remain unchanged, but does not assert user-facing failure feedback.
+- The role-switch tests cover single-role display, multi-role selection, successful switch dispatch/navigation, and failed-switch state retention. They do not assert error feedback, permission reload failure, or rapid repeated selection behavior.
+- The legacy Button adapter maps old variants/sizes/loading/full-width props to the design-system Button; its tests cover the ghost/full-width and loading mappings. Badge and PageHeader are thin design-system adapters.
+- `Icon` renders decorative SVGs by default (`aria-hidden`, `focusable=false`) while spreading caller props afterward; callers can override those defaults. Verify whether overrideability is intentional and ensure meaningful icons receive accessible text at their usage sites.
+
+### Findings and validation candidates
+- No new finding ID assigned; no defect was confirmed to the standard required for a formal finding in this batch.
+- Validation candidates: silent institution-list failure in `PersonRolesCard`; tenant-scope label “Whole school” across non-school tenant types; fixed duplicate warning-region ID; spreadsheet formula injection in CSV exports; unescaped print title/column labels; silent role-switch failure feedback; and caller overrides of decorative Icon accessibility defaults.
+- Existing Section 81 clipboard feedback and FileDrop type-validation candidates remain cross-referenced and were not duplicated.
+
+### Progress
+- [x] 25 tracker files fully fetched and inspected; supporting dependencies were read where needed to understand behavior.
+- [x] Tracker inventory updated; no application files changed.
+- [ ] Validate the listed candidates against call sites, tenant terminology, permission contracts and rendered multi-instance pages.
+- [ ] Continue with the next 25 unreviewed tracker entries.
+
+**Last file finished:** `app/src/components/ui/Icon.tsx`  
+**Next file:** `app/src/components/ui/Spinner.tsx`  
+**Tracker:** 233 / 746 files reviewed (31.23%); 513 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
