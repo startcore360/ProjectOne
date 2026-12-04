@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **555 / 746** (74.40%), reconciled from unique file-inventory statuses; includes self-profile APIs, role permissions, profile editing, photo upload/cache, device summary, security/backup codes and profile routing.
-- Findings logged: **153** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001, FE-STATE-023, FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002, FE-STATE-024, FE-CSS-001, FE-UX-006, FE-LANDING-001, FE-SECURITY-004, FE-PERF-009, FE-LIVE-001, FE-PERF-010, FE-SECURITY-005, FE-PAYROLL-001, FE-PAYROLL-002, FE-PAYROLL-003, FE-PAYROLL-004, FE-PAYROLL-005, FE-PAYROLL-006, FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003, FE-BILLING-004, FE-PLATFORM-006, FE-PLATFORM-007, FE-PLATFORM-008, FE-PLATFORM-009, FE-PLATFORM-011, FE-PLATFORM-013, FE-PLATFORM-014, FE-PLATFORM-015, FE-PLATFORM-016, FE-PLATFORM-017, FE-BILLING-005, FE-BILLING-006, FE-BILLING-007, FE-PLATFORM-018, FE-PLATFORM-019, FE-SECURITY-006, FE-PLATFORM-020, FE-SECURITY-007, FE-SECURITY-008, FE-SECURITY-009 and FE-SECURITY-010, FE-PLATFORM-021, FE-PLATFORM-022, FE-PLATFORM-023, FE-PLATFORM-024, FE-PLATFORM-025, FE-PLATFORM-026, FE-PLATFORM-027, FE-PLATFORM-028, FE-PLATFORM-030 and FE-PLATFORM-031 and FE-SECURITY-011, FE-SECURITY-012, FE-SECURITY-013 and FE-PROFILE-001, FE-REPORT-001, FE-SELF-001, FE-SELF-002, FE-CHECKIN-001, FE-CHECKIN-002 and FE-CHECKIN-003, FE-STAFF-001 and FE-STAFF-002, FE-STUDENT-001 through FE-STUDENT-006, FE-SUPPORT-003, FE-USERMGMT-001 through FE-USERMGMT-006, FE-LAYOUT-001); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/lib/trimInputs.test.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/lib/trimInputs.ts`.
+- Fully read: **605 / 746** (81.10%), reconciled from unique file-inventory statuses; includes self-profile APIs, role permissions, profile editing, photo upload/cache, device summary, security/backup codes and profile routing.
+- Findings logged: **154** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009, FE-STATE-009, FE-API-001, FE-ERROR-006, FE-STATE-010, FE-STATE-011, FE-UX-003, FE-STATE-012, FE-DATA-013, FE-STATE-013, FE-STATE-014, FE-GOV-001, FE-GOV-002, FE-GOV-003, FE-PERF-006, FE-ROLE-001, FE-STAFF-001, FE-STATE-015, FE-ROLLOVER-001, FE-UX-004, FE-DATA-014, FE-DATA-015, FE-STATE-016, FE-INST-001, FE-SECURITY-002, FE-STATE-017, FE-STAFF-002, FE-STAFF-003, FE-SECURITY-003, FE-STAFF-004, FE-PERF-007, FE-STATE-018, FE-ERROR-007, FE-STAFF-005, FE-APPROVAL-002, FE-APPROVAL-003, FE-STATE-019, FE-STATE-022, FE-LEAVE-001, FE-STATE-023, FE-STAFF-006, FE-STAFF-007, FE-ERROR-008, FE-SUPPORT-001, FE-SUPPORT-002, FE-STATE-024, FE-CSS-001, FE-UX-006, FE-LANDING-001, FE-SECURITY-004, FE-PERF-009, FE-LIVE-001, FE-PERF-010, FE-SECURITY-005, FE-PAYROLL-001, FE-PAYROLL-002, FE-PAYROLL-003, FE-PAYROLL-004, FE-PAYROLL-005, FE-PAYROLL-006, FE-PLATFORM-001, FE-PLATFORM-003, FE-PLATFORM-004, FE-PLATFORM-005, FE-BILLING-001, FE-BILLING-002, FE-BILLING-003, FE-BILLING-004, FE-PLATFORM-006, FE-PLATFORM-007, FE-PLATFORM-008, FE-PLATFORM-009, FE-PLATFORM-011, FE-PLATFORM-013, FE-PLATFORM-014, FE-PLATFORM-015, FE-PLATFORM-016, FE-PLATFORM-017, FE-BILLING-005, FE-BILLING-006, FE-BILLING-007, FE-PLATFORM-018, FE-PLATFORM-019, FE-SECURITY-006, FE-PLATFORM-020, FE-SECURITY-007, FE-SECURITY-008, FE-SECURITY-009 and FE-SECURITY-010, FE-PLATFORM-021, FE-PLATFORM-022, FE-PLATFORM-023, FE-PLATFORM-024, FE-PLATFORM-025, FE-PLATFORM-026, FE-PLATFORM-027, FE-PLATFORM-028, FE-PLATFORM-030 and FE-PLATFORM-031 and FE-SECURITY-011, FE-SECURITY-012, FE-SECURITY-013 and FE-PROFILE-001, FE-REPORT-001, FE-SELF-001, FE-SELF-002, FE-CHECKIN-001, FE-CHECKIN-002 and FE-CHECKIN-003, FE-STAFF-001 and FE-STAFF-002, FE-STUDENT-001 through FE-STUDENT-006, FE-SUPPORT-003, FE-USERMGMT-001 through FE-USERMGMT-006, FE-LAYOUT-001, FE-ROUTE-001); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/services/activeRoleRequired.test.ts`.
+- Next file in the prioritized frontend sequence: `app/src/services/activeRoleRequired.ts`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -48,6 +48,7 @@
 | SUPPORT-02 | 5 | Support-session banner, hook, dashboard, key constants and banner tests reviewed line by line; one finding logged for missing/invalid expiry metadata leaving the client in support mode; report-only. |
 | USERMGMT-01 | 25 | User-management API services, guardian/child scope controls, student onboarding/detail panels, bulk upload and account-creation/credential dialogs plus adjacent tests reviewed line by line; four findings logged for stale context, asynchronous option races and confidential credential handling; report-only. |
 | LAYOUT-01 | 25 | Remaining user-management import/limit/page components, shared hooks, app shell, navigation search/configuration, tenant-host and theme utilities reviewed line by line; three findings logged for import lifecycle, stale user-list requests and user-specific pinned navigation state; report-only. |
+| ROUTE-01 | 25 | Shared input utilities, application entry/styles, route guards, root routing, route-action contracts, title listener and route error handling reviewed line by line; one low-severity route-title coverage finding recorded; support-session route bypass cross-referenced to prior finding; report-only. |
 
 ## File inventory
 
@@ -733,31 +734,31 @@
 | `app/src/lib/tenantHost.ts` | Application source/support file; exact responsibility to be established during full read | lib/tenantHost.ts | logic | Read fully | — |
 | `app/src/lib/theme.ts` | Application source/support file; exact responsibility to be established during full read | lib/theme.ts | logic | Read fully | — |
 | `app/src/lib/trimInputs.test.tsx` | Automated tests for adjacent feature/component | lib/trimInputs.test.tsx | util | Read fully | — |
-| `app/src/lib/trimInputs.ts` | Application source/support file; exact responsibility to be established during full read | lib/trimInputs.ts | logic | Not started | — |
-| `app/src/lib/utils.ts` | Application source/support file; exact responsibility to be established during full read | lib/utils.ts | logic | Not started | — |
-| `app/src/main.css` | Application styling | main.css | style | Not started | — |
-| `app/src/main.tsx` | Application source/support file; exact responsibility to be established during full read | main.tsx | UI | Not started | — |
-| `app/src/routes/ActionGate.test.tsx` | Automated tests for adjacent feature/component | routes/ActionGate.test.tsx | util | Not started | — |
-| `app/src/routes/ActionGate.tsx` | Routing and navigation | routes/ActionGate.tsx | UI | Not started | — |
-| `app/src/routes/PlatformConsoleRoute.test.tsx` | Automated tests for adjacent feature/component | routes/PlatformConsoleRoute.test.tsx | util | Not started | — |
-| `app/src/routes/PlatformConsoleRoute.tsx` | Routing and navigation | routes/PlatformConsoleRoute.tsx | UI | Not started | — |
-| `app/src/routes/PlatformOwnerRoute.test.tsx` | Automated tests for adjacent feature/component | routes/PlatformOwnerRoute.test.tsx | util | Not started | — |
-| `app/src/routes/PlatformOwnerRoute.tsx` | Routing and navigation | routes/PlatformOwnerRoute.tsx | UI | Not started | — |
-| `app/src/routes/PrivateRoute.tsx` | Routing and navigation | routes/PrivateRoute.tsx | UI | Not started | — |
-| `app/src/routes/PublicRoute.tsx` | Routing and navigation | routes/PublicRoute.tsx | UI | Not started | — |
-| `app/src/routes/RootEntry.test.tsx` | Automated tests for adjacent feature/component | routes/RootEntry.test.tsx | util | Not started | — |
-| `app/src/routes/RouteActionContracts.test.ts` | Automated tests for adjacent feature/component | routes/RouteActionContracts.test.ts | util | Not started | — |
-| `app/src/routes/RouteErrorBoundary.test.tsx` | Automated tests for adjacent feature/component | routes/RouteErrorBoundary.test.tsx | util | Not started | — |
-| `app/src/routes/RouteErrorBoundary.tsx` | Routing and navigation | routes/RouteErrorBoundary.tsx | UI | Not started | — |
-| `app/src/routes/RouteTitleListener.test.tsx` | Automated tests for adjacent feature/component | routes/RouteTitleListener.test.tsx | util | Not started | — |
-| `app/src/routes/RouteTitleListener.tsx` | Routing and navigation | routes/RouteTitleListener.tsx | UI | Not started | — |
-| `app/src/routes/Routes.tsx` | Routing and navigation | routes/Routes.tsx | UI | Not started | — |
-| `app/src/routes/StudentFeatureRoutes.tsx` | Routing and navigation | routes/StudentFeatureRoutes.tsx | UI | Not started | — |
-| `app/src/routes/TenantUserRoute.test.tsx` | Automated tests for adjacent feature/component | routes/TenantUserRoute.test.tsx | util | Not started | — |
-| `app/src/routes/TenantUserRoute.tsx` | Routing and navigation | routes/TenantUserRoute.tsx | UI | Not started | — |
-| `app/src/routes/tenantRouteActions.test.ts` | Automated tests for adjacent feature/component | routes/tenantRouteActions.test.ts | util | Not started | — |
-| `app/src/routes/tenantRouteActions.ts` | Routing and navigation | routes/tenantRouteActions.ts | logic | Not started | — |
-| `app/src/services/activeRoleRequired.test.ts` | Automated tests for adjacent feature/component | services/activeRoleRequired.test.ts | util | Not started | — |
+| `app/src/lib/trimInputs.ts` | Application source/support file; exact responsibility to be established during full read | lib/trimInputs.ts | logic | Read fully | — |
+| `app/src/lib/utils.ts` | Application source/support file; exact responsibility to be established during full read | lib/utils.ts | logic | Read fully | — |
+| `app/src/main.css` | Application styling | main.css | style | Read fully | — |
+| `app/src/main.tsx` | Application source/support file; exact responsibility to be established during full read | main.tsx | UI | Read fully | — |
+| `app/src/routes/ActionGate.test.tsx` | Automated tests for adjacent feature/component | routes/ActionGate.test.tsx | util | Read fully | — |
+| `app/src/routes/ActionGate.tsx` | Routing and navigation | routes/ActionGate.tsx | UI | Read fully | — |
+| `app/src/routes/PlatformConsoleRoute.test.tsx` | Automated tests for adjacent feature/component | routes/PlatformConsoleRoute.test.tsx | util | Read fully | — |
+| `app/src/routes/PlatformConsoleRoute.tsx` | Routing and navigation | routes/PlatformConsoleRoute.tsx | UI | Read fully | — |
+| `app/src/routes/PlatformOwnerRoute.test.tsx` | Automated tests for adjacent feature/component | routes/PlatformOwnerRoute.test.tsx | util | Read fully | — |
+| `app/src/routes/PlatformOwnerRoute.tsx` | Routing and navigation | routes/PlatformOwnerRoute.tsx | UI | Read fully | — |
+| `app/src/routes/PrivateRoute.tsx` | Routing and navigation | routes/PrivateRoute.tsx | UI | Read fully | — |
+| `app/src/routes/PublicRoute.tsx` | Routing and navigation | routes/PublicRoute.tsx | UI | Read fully | — |
+| `app/src/routes/RootEntry.test.tsx` | Automated tests for adjacent feature/component | routes/RootEntry.test.tsx | util | Read fully | — |
+| `app/src/routes/RouteActionContracts.test.ts` | Automated tests for adjacent feature/component | routes/RouteActionContracts.test.ts | util | Read fully | — |
+| `app/src/routes/RouteErrorBoundary.test.tsx` | Automated tests for adjacent feature/component | routes/RouteErrorBoundary.test.tsx | util | Read fully | — |
+| `app/src/routes/RouteErrorBoundary.tsx` | Routing and navigation | routes/RouteErrorBoundary.tsx | UI | Read fully | — |
+| `app/src/routes/RouteTitleListener.test.tsx` | Automated tests for adjacent feature/component | routes/RouteTitleListener.test.tsx | util | Read fully | — |
+| `app/src/routes/RouteTitleListener.tsx` | Routing and navigation | routes/RouteTitleListener.tsx | UI | Read fully | — |
+| `app/src/routes/Routes.tsx` | Routing and navigation | routes/Routes.tsx | UI | Read fully | — |
+| `app/src/routes/StudentFeatureRoutes.tsx` | Routing and navigation | routes/StudentFeatureRoutes.tsx | UI | Read fully | — |
+| `app/src/routes/TenantUserRoute.test.tsx` | Automated tests for adjacent feature/component | routes/TenantUserRoute.test.tsx | util | Read fully | — |
+| `app/src/routes/TenantUserRoute.tsx` | Routing and navigation | routes/TenantUserRoute.tsx | UI | Read fully | — |
+| `app/src/routes/tenantRouteActions.test.ts` | Automated tests for adjacent feature/component | routes/tenantRouteActions.test.ts | util | Read fully | — |
+| `app/src/routes/tenantRouteActions.ts` | Routing and navigation | routes/tenantRouteActions.ts | logic | Read fully | — |
+| `app/src/services/activeRoleRequired.test.ts` | Automated tests for adjacent feature/component | services/activeRoleRequired.test.ts | util | Read fully | — |
 | `app/src/services/activeRoleRequired.ts` | API/service integration | services/activeRoleRequired.ts | logic | Not started | — |
 | `app/src/services/apiHelper.test.ts` | Automated tests for adjacent feature/component | services/apiHelper.test.ts | util | Not started | — |
 | `app/src/services/apiHelper.ts` | API/service integration | services/apiHelper.ts | logic | Not started | — |
