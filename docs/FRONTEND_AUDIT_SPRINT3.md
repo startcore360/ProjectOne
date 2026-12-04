@@ -1787,6 +1787,19 @@ There are now **19 provisional findings**:
 The count is provisional. Findings require confirmation against tests, backend controls and the authoritative role/permission matrix.
 
 
+
+
+### Student-detail child component and test follow-up
+
+- Reviewed `StudentOverviewTab.tsx`: it uses an active flag and waits for both permitted attendance/results requests before committing data. Permission flags determine which requests are issued and which metrics are rendered. This is a positive pattern.
+- Reviewed `StudentFeesTab.tsx`: it filters the tenant invoice response to the selected student code, but its request has no active/generation guard. If the student detail component is reused for another student, an earlier invoice response can overwrite the new student's fee rows. FE-SEC-009 should therefore be considered to cover the parent profile/guardian/hold/note race; a separate student-fee request-generation test is still required.
+- Reviewed `EmergencyContactPanel.tsx`: the URL-dependent read uses an active flag; edit is hidden unless `canEdit` is true. This is a positive stale-response and UI-permission pattern.
+- Reviewed `GuardianManagerModal.tsx` and its test suite: tests cover successful link/preferences creation, API failure, preferences failure, guardian-count cap, field validation, and one-time password display. The two-call create-then-preferences sequence can leave a linked guardian if preferences update fails; the test explicitly expects a retry. Confirm server idempotency/upsert semantics so retry cannot create a duplicate guardian or lose preference changes.
+- Reviewed `PersonRolesCard.tsx`: it loads role assignments and institutions and exposes assign/end actions. This component has no local action-permission gating; the code comment delegates authorization to the server. Verify that server checks are comprehensive and decide whether the UI should hide controls for users without role-assignment permissions.
+- Reviewed `SignInAccountCard.tsx`: reset/unlock actions are confirmation-gated and require an institution context. Temporary-password visibility is delegated to `PendingCredentials`. The component does not fetch account state itself; it relies on server permission checks for password reset/unlock/show operations.
+- No test files were found for `StudentFeesTab`, `StudentOverviewTab`, `EmergencyContactPanel`, `PersonRolesCard`, or `SignInAccountCard` in the current frontend tree. This is a component-level coverage gap, not evidence that the behavior is untested at integration level.
+
+
 **Last updated:** 2026-12-04  
 **Current audit state:** Ongoing; 19 provisional findings (two High, ten Medium, seven Low). No application code changed.  
-**Next review slice:** Inspect student detail child tabs and guardian/emergency-contact components, then continue remaining feature pages.
+**Next review slice:** Complete student detail child tabs and inspect the remaining academic/exam and institution-admin page modules.
