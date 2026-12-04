@@ -4691,3 +4691,78 @@ Thirteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 340 / 746 files (45.58%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 94 — Governance and confidential case workflows review (GOV-01)
+
+### Files reviewed
+Five files were fetched and inspected in full on `sprint-3-development`:
+
+- `governance/__tests__/GrievanceCaseManagementPage.test.tsx`
+- `governance/api/governanceApi.ts`
+- `governance/components/HearingMinutesModal.tsx`
+- `governance/pages/DisciplinaryIncidentManagementPage.tsx`
+- `governance/pages/GrievanceCaseManagementPage.tsx`
+
+### New findings
+
+**FE-GOV-001 — Medium — the same notes state is reused for different governance actions**
+
+- **Files:** `GrievanceCaseManagementPage.tsx`, `DisciplinaryIncidentManagementPage.tsx`.
+- **Evidence:** The grievance page uses one `notes` state value for both investigator-assignment notes and hearing-notice notes. The disciplinary page reuses its `notes` state for incident status updates and for the separate append-only action ledger.
+- **Impact:** Notes typed for one action can remain in the other action's field and be submitted in the wrong context. This can put misleading or unrelated text into a confidential governance record.
+- **Recommendation:** Use separate state variables for assignment notes, hearing notes, incident update notes and action-ledger notes. Clear the relevant draft when the selected case or action type changes. Add tests that switch between action forms and confirm values do not leak.
+- **Status:** Open; report-only.
+
+**FE-GOV-002 — Medium — grievance and disciplinary details can be overwritten by slower responses for a previously selected case**
+
+- **Files:** `GrievanceCaseManagementPage.tsx`, `DisciplinaryIncidentManagementPage.tsx`.
+- **Evidence:** Both pages load list data for the selected institution and load details/history/evidence after a case row is clicked. The list and detail handlers apply responses without an active request guard or request identity. In the grievance page, `openCase` runs detail, action, hearing and evidence requests concurrently and writes all results when they finish. In the disciplinary page, `open` similarly writes the incident and related history/evidence after awaiting requests.
+- **Impact:** When a user changes institution or selects another case while a request is pending, an earlier response can overwrite the currently selected case or institution data. For confidential grievance and disciplinary evidence, this creates a cross-case presentation risk.
+- **Recommendation:** Use request IDs keyed by tenant, institution and selected case/incident. Clear selected details immediately on selection changes and ignore any response that does not match the latest key. Cancel prior requests where supported.
+- **Status:** Open; report-only.
+
+**FE-GOV-003 — Low — successfully saved hearing minutes remain in the modal when it is reopened**
+
+- **File:** `HearingMinutesModal.tsx`.
+- **Evidence:** The modal clears its `notes` state in the `close()` handler. The Save button calls `onSave(notes.trim())` but does not clear the notes. In the grievance page, a successful save closes the modal by setting the parent's `minutesOpen=false`; it does not call the modal's `close()` handler.
+- **Impact:** Reopening the modal can show the previous hearing's minutes in the text area. A user may accidentally submit the same minutes again for the current hearing.
+- **Recommendation:** Clear the local notes after a confirmed successful save, or have the modal own an async save contract and close/reset only after success. Keep the text on failure so the user can retry.
+- **Status:** Open; report-only.
+
+**FE-PERF-006 — Low — grievance review mode fetches the institution user directory even though it is only used by submission mode**
+
+- **File:** `GrievanceCaseManagementPage.tsx`.
+- **Evidence:** The institution-user lookup effect calls `userManagementService.listUsers` whenever tenant and institution IDs are available. It does not check `mode`, while the loaded directory is only used by the “Accused person” dropdown rendered in `mode="submit"`.
+- **Impact:** Review mode makes an unnecessary user-directory request for every selected institution, adding network work and retrieving data that the review UI does not use.
+- **Recommendation:** Add `mode === "submit"` to the effect guard/dependencies, or move the directory lookup into a submit-only component.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- Grievance submission distinguishes a receipt from permission to access case details, and the UI supports named or anonymous submissions. Verify that the backend does not expose the identity of anonymous complainants to unauthorised roles and that audit access is appropriately restricted.
+- The grievance review page gates case detail, evidence, assignment, hearing, resolution and penalty controls by separate permissions. The frontend does not prove backend enforcement, independent approver rules, committee membership checks, case confidentiality or append-only audit persistence.
+- The page allows evidence uploads and says files are subject to clean scanning and confidentiality controls. Validate file-size/type enforcement, malware scan status, download authorization and audit events at the API layer.
+- The disciplinary page allows guardians to see only incidents linked to their own child through an active verified guardian link, while staff actions and evidence remain restricted. This is a critical backend relationship/authorization requirement and cannot be confirmed from UI role checks alone.
+- Both governance pages revoke downloaded evidence object URLs immediately after clicking the anchor. Validate browser behaviour and use delayed cleanup if required.
+- `HearingMinutesModal.tsx` limits minutes to 5,000 characters and advises users to avoid unnecessary personal details. The frontend cannot enforce immutable storage; verify that the server prevents editing/deletion and preserves author/time audit metadata.
+- The grievance test covers named/anonymous submission, receipt-only response and loading only cases returned by the protected API. It does not cover institution-switch races, cross-case detail races, role matrices for every action, evidence scan/download or minutes reset.
+- `DisciplinaryIncidentManagementPage.tsx` shares a single busy state across list loads, detail loads, mutations and evidence downloads. Concurrent operations can overwrite the busy indicator; consider action-specific busy state.
+- After a disciplinary incident status update, the page calls `load()`, which resets the selected detail panel. Confirm that returning to the list is the intended post-save workflow; otherwise preserve the selected incident and refresh its details.
+- The disciplinary incident action form allows the action type to be changed while notes, penalty and file IDs remain in component state. Clear irrelevant fields when action type changes or ensure only the active action's fields are submitted. The payload currently sends penalty/file IDs conditionally, but retained values can still confuse users.
+- Governance API helpers consistently centralize tenant-scoped endpoints and use FormData for evidence upload. The client contracts do not prove tenant isolation, evidence retention, case lifecycle transitions, hearing scheduling constraints or no-self-approval controls.
+
+### Progress and verification
+
+- [x] Five governance files fully fetched and inspected.
+- [x] Four new findings recorded: FE-GOV-001, FE-GOV-002, FE-GOV-003 and FE-PERF-006.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add tests for notes isolation, cross-case request races and hearing-minutes reset after successful save.
+- [ ] Continue institution administration services and workflows.
+
+**Last file finished:** `app/src/features/governance/pages/GrievanceCaseManagementPage.tsx`  
+**Next file:** `app/src/features/institution-admin/api/academicHierarchyApi.ts`  
+**Unique inventory progress:** 345 / 746 files (46.25%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
