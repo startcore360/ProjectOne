@@ -5920,3 +5920,68 @@ Four files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 494 / 746 files (66.22%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 109 — Platform detail routes and page registry (PLATFORM-PAGES-01)
+
+### Files reviewed
+Four files were fetched and inspected in full on `sprint-3-development`:
+
+- `platform/pages/PlatformDetailPages.tsx`
+- `platform/pages/PlatformPages.test.tsx`
+- `platform/pages/PlatformPages.tsx`
+- `platform/pages/PlatformRoles.test.tsx`
+
+### New findings
+
+**FE-PLATFORM-018 — Medium — tenant detail route searches only the first 200 tenants**
+
+- **File:** `PlatformDetailPages.tsx`.
+- **Evidence:** `TenantDetailBody.load` calls `platformTenantService.getTenants(0, 200)` and then finds the requested tenant ID within that page. It does not call a tenant-by-ID endpoint or continue pagination.
+- **Impact:** A valid tenant whose record is beyond the first 200 can show “Institution not found” even though it exists and is accessible.
+- **Recommendation:** Use a tenant-by-ID detail endpoint. If one is not available, page through the tenant list or provide a server-side lookup by ID; do not treat a first-page miss as a deleted tenant.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-019 — High — tenant detail and first-admin requests can overwrite state after the route changes to another tenant**
+
+- **File:** `PlatformDetailPages.tsx`.
+- **Evidence:** `TenantDetailBody.load` starts the first-admin request and then fetches tenant, provisioning and usage data. None of these requests is keyed to the current tenant ID or guarded against a stale response. The effect reruns when `tenantId` changes, but an earlier response can still update `admin`, `tenant`, `setup` or `usage` after the new route is active. The nested provisioning/usage requests also write state without checking the tenant ID.
+- **Impact:** The detail page can display an administrator, setup steps or usage from the previous tenant under the current tenant route. This is a cross-tenant data presentation risk.
+- **Recommendation:** Use an AbortController or active request key for every tenant-scoped request. Clear tenant-specific state immediately on tenant ID change and apply responses only when their captured tenant ID still matches the route.
+- **Status:** Open; high-priority tenant data isolation remediation.
+
+**FE-SECURITY-006 — High — PlatformUserDetailPage fails open when the platform permission checker is unavailable**
+
+- **File:** `PlatformDetailPages.tsx`.
+- **Evidence:** `canManage` is computed as `access.can?.("PLATFORM_USER_MANAGE") ?? true`. If the permission checker is undefined or unavailable, the fallback is `true`, so role change, deactivate/reactivate, unlock, password reset and MFA reset controls are rendered.
+- **Impact:** A missing permission API on the client results in management controls being shown rather than hidden. The backend must still reject unauthorized requests, but the frontend's default is unsafe and can mislead operators.
+- **Recommendation:** Default to false when the permission checker is unavailable. Render a loading/permission-unavailable state until permissions are resolved, and keep backend authorization authoritative.
+- **Status:** Open; high-priority authorization UI remediation.
+
+### Additional observations and validation candidates
+
+- `BrandingAndFeatures` uses an active flag for tenant branding and module lookups and revokes a created logo object URL on cleanup. If the logo blob request resolves after cleanup, it creates an object URL after the cleanup already ran; add a post-response active check that revokes the newly created URL when inactive.
+- `PlatformUserDetailPage.load` fetches the platform user list and finds the requested user ID rather than using a direct detail endpoint. Confirm the service returns the complete list; if it is paginated, use a direct user detail route or pagination.
+- `PlatformUserDetailPage` loads role options once on mount and does not guard a stale role response after unmount. The page is platform-scoped, but it should follow the same active-request pattern as tenant details.
+- `PlatformUserDetailPage` performs status, role, password, unlock and MFA actions from a single detail view. Verify that every action requires the correct server-side platform permission, reason where required, session revocation and audit entry.
+- `TenantDetailBody` displays first-admin email/mobile and last four national-ID digits and exposes a one-time temporary password through `PendingCredentials`. Verify field-level permission checks and that the password endpoint is audited and returns the credential only once.
+- `TenantDetailBody` loads setup progress and monthly usage as separate requests after the tenant list lookup. Consider a dedicated tenant detail endpoint that returns the required panel data and supports field-level redaction.
+- `PlatformPages.tsx` is a clean re-export barrel for the platform views and backward-compatible design-system primitives; no new defect was identified.
+- `PlatformPages.test.tsx` is a large integration-style page suite for tenant, invoice, audit, support, backup, usage and integration screens. `PlatformRoles.test.tsx` covers custom role creation, template copying, sensitive action locks, step-in, take-back and template editing. Neither suite covers the tenant detail request race or permission-checker fallback.
+- The platform user detail page uses `ConfirmDialog` for status/unlock/password actions and a reasoned MFA reset dialog. Ensure status deactivation also revokes active sessions server-side and the UI refreshes user status after the action.
+- `day()` formats timestamps with local timezone conversion. If backend fields are date-only values, use a date-only parser to avoid timezone shifts in non-India deployments.
+
+### Progress and verification
+
+- [x] Four platform detail/page registry/test files fully fetched and inspected.
+- [x] Three new findings recorded: FE-PLATFORM-018, FE-PLATFORM-019 and FE-SECURITY-006.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for tenants beyond page 200, tenant route changes during pending requests and missing permission-checker behaviour.
+- [ ] Continue platform role/permission management and support access.
+
+**Last file finished:** `app/src/features/platform/pages/PlatformRoles.test.tsx`  
+**Next file:** `app/src/features/platform/components/roles/PermissionPicker.test.tsx`  
+**Unique inventory progress:** 498 / 746 files (66.76%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
