@@ -5824,3 +5824,99 @@ Sixteen files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 490 / 746 files (65.68%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 108 — Platform commercial plans, catalog and customer quote workflows (PLATFORM-PLANS-01)
+
+### Files reviewed
+Four files were fetched and inspected in full on `sprint-3-development`:
+
+- `plans/CommercialCatalogModal.tsx`
+- `plans/CreatePlanModal.tsx` (924 lines)
+- `plans/PlansView.tsx` (1,359 lines)
+- `plans/plainError.ts`
+
+### New findings
+
+**FE-PLATFORM-014 — Medium — plan allocation counts use only the first 50 tenants**
+
+- **File:** `PlansView.tsx`.
+- **Evidence:** `loadPlans` calls `platformTenantService.getTenants()` with the default first-page size and stores only `items`. Each plan card calculates allocation count by filtering this array.
+- **Impact:** If the platform has more than 50 tenants, the displayed allocation count under-reports tenants assigned to a plan.
+- **Recommendation:** Use cursor/page traversal or a server-side plan allocation count endpoint. Avoid using a first-page tenant list as the denominator for platform-wide plan metrics.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-015 — High — clearing all package items or all selected modules does not persist the empty state**
+
+- **Files:** `PlansView.tsx`, `CreatePlanModal.tsx`.
+- **Evidence:** `submitCreatePlan` calls `replacePlanComponents` only when `planComponents.length > 0`. If an administrator removes every package item from an existing plan, the empty array is not sent and the server retains the old package items. Similarly, the features PUT is sent only when `selectedModules.length > 0`; clearing all modules skips the request, leaving previously enabled modules unchanged.
+- **Impact:** The editor can show no package items/modules after save while the stored plan still contains the previous items/modules. Administrators cannot reliably remove all package items or disable all plan modules.
+- **Recommendation:** Distinguish “not loaded/not edited” from an intentional empty array. Always send an explicit replacement payload after the user edits a collection, including `[]` when the intended state is empty. Add regression tests for removing the final package item and clearing the final module.
+- **Status:** Open; high-priority plan configuration integrity.
+
+**FE-PLATFORM-016 — Medium — plan builder can silently ignore package-item persistence when the catalog/component API returns 404**
+
+- **File:** `PlansView.tsx`.
+- **Evidence:** The plan builder treats a 404 from `getCommercialCatalog` or `getPlanComponents` as an empty list. During save, a 404 from `replacePlanComponents` is also swallowed as non-blocking, after which the UI reports “Plan created/updated successfully.” The component editor can fall back to synthetic `mod-...` catalog IDs when the catalog is empty.
+- **Impact:** An administrator can configure package items in the UI, save a plan, and receive a success message even though the package items were not persisted. Synthetic fallback catalog IDs may also be submitted when the real catalog is unavailable.
+- **Recommendation:** Do not treat package-item API absence as successful persistence. Disable package-item editing/save until the real catalog is available, or explicitly label the mode as unsupported. If plan save succeeds but package items fail, show a partial-success warning and retain the draft for retry.
+- **Status:** Open; report-only.
+
+**FE-PLATFORM-017 — Medium — selected module updates are silently skipped when the feature list is empty or the endpoint fails**
+
+- **File:** `PlansView.tsx`.
+- **Evidence:** The feature update PUT is conditional on `createDraft.selectedModules.length > 0`. An intentionally empty module selection does not send a payload to turn all modules off. The PUT catch is also swallowed, so a failed entitlement update does not prevent the page from showing the overall plan save as successful.
+- **Impact:** The plan's visible module selection can differ from its persisted entitlements, and the user receives no warning when the feature update fails.
+- **Recommendation:** Send an explicit full feature-state replacement (including all false values) after a deliberate module edit. Treat feature update failure as a partial-save result with a clear warning and a retry action.
+- **Status:** Open; report-only.
+
+**FE-BILLING-005 — High — local customer quote fallback uses simplified pricing that does not represent combo/custom/per-module plan rules**
+
+- **File:** `PlansView.tsx`.
+- **Evidence:** When the quote API returns 404, `computeLocalCustomerQuote` calculates a quote from `PlanItem` fields. It treats COMBO and CUSTOM as flat pricing, calculates PER_MODULE using only the number of requested modules and base price, and does not use the commercial catalog or saved plan components. It also selects a “best fit” plan based on this simplified total.
+- **Impact:** The fallback can recommend a plan or quote a total that differs from the actual commercial package, especially for combo/custom plans and plans with priced capacity/service components. The result is shareable with a customer and can be mistaken for an authoritative quote.
+- **Recommendation:** Do not generate a customer-facing quote from an incomplete local pricing model. Show “Quote service unavailable” and retry, or implement the complete pricing engine locally from the same versioned catalog/component rules and clearly mark the result as provisional.
+- **Status:** Open; high-priority commercial pricing correctness.
+
+**FE-BILLING-006 — Medium — shared plan-comparison estimate has line-item totals that do not reconcile to the displayed total**
+
+- **File:** `PlansView.tsx`.
+- **Evidence:** `shareQuoteComparison` creates line items for every plan in the comparison, but sets subtotal/discount/total using only the recommended plan. The sum of the displayed plan line items therefore does not equal the summary total.
+- **Impact:** The exported comparison document can show several plan prices as billable line items but a single recommended-plan total, creating a misleading financial document.
+- **Recommendation:** Render comparison options as separate plan sections/cards with their own totals, not as additive invoice line items. Alternatively, include only the recommended plan's line items in the estimate and attach the other plans as a clearly labelled comparison table.
+- **Status:** Open; report-only.
+
+**FE-BILLING-007 — High — flat/combo/custom plan live estimate multiplies the base price by the number of months**
+
+- **File:** `CreatePlanModal.tsx`.
+- **Evidence:** The live estimate formula for non-PER_STUDENT_YEAR and non-PER_MODULE pricing is `priceAmount * billingCycleMonths`. The same component labels FLAT pricing as “/ year flat fee”, so a 12-month cycle multiplies an annual flat price by 12 instead of scaling by `billingCycleMonths / 12` or using the plan's defined billing interval.
+- **Impact:** The live estimate can be overstated by a factor of 12 for annual flat pricing and by other multiples for multi-month terms. Administrators may configure or communicate incorrect plan prices.
+- **Recommendation:** Use one shared pricing calculation function based on `pricingType`, `billingCycleMonths` and the plan's billing interval. Keep the modal preview, customer quote endpoint and saved plan calculation aligned; add tests for 1, 3, 6, 12 and 24-month flat/combo/custom terms.
+- **Status:** Open; high-priority pricing correctness.
+
+### Additional observations and validation candidates
+
+- `PlansView` generates a share estimate currency symbol as ₹ for INR and $ for every other currency code. This needs to be corrected with FE-BILLING-001's currency-aware handling for USD, EUR, GBP and any future supported currencies.
+- The plan builder opens the modal before its asynchronous plan-component lookup completes. The current empty-array persistence guard prevents clearing existing components by accident, but the UI can still briefly show an empty package list for an existing plan. Add an explicit component-loading state and disable save until the edit data has loaded.
+- `CreatePlanModal` uses a static `AVAILABLE_SYSTEM_MODULES` list while the customer quote workspace uses the commercial catalog. Confirm the static list is kept in sync with actual entitlement codes; ideally use one server-backed source for selectable modules.
+- `CreatePlanModal`'s live estimate is a client-side preview and does not show tax. The actual quote endpoint returns tax separately. Label the estimate as pre-tax and show tax only when supplied by the authoritative pricing engine.
+- `CommercialCatalogModal` locks identity fields on edit and uses rowVersion for update. It allows category-specific pricing bases and clamps quantity/interval values. Backend validation must still enforce category/basis compatibility, module-code uniqueness, row-version conflicts and whether catalog items are referenced by active plans.
+- `plainError.ts` maps technical/network/HTTP errors into short user-facing messages and handles 400/401/403/404/409/412/5xx. Its message classifier should be tested against structured field-validation errors so useful user-facing details are not replaced unnecessarily.
+- `PlansView` loads plans and tenants together; a tenant lookup failure currently fails the entire plans list even though plan data may have loaded. Consider separate source states so pricing administration can remain available when tenant allocation counts fail.
+- The plan builder's package-component API and feature-entitlement API are separate mutations from the base plan create/update. Use a server-side transactional command or explicit partial-save status so users can tell which parts persisted.
+
+### Progress and verification
+
+- [x] Four plan/catalog files fully fetched and inspected.
+- [x] Seven new findings recorded: FE-PLATFORM-014, FE-PLATFORM-015, FE-PLATFORM-016, FE-PLATFORM-017, FE-BILLING-005, FE-BILLING-006 and FE-BILLING-007.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add pricing regression tests for flat terms, combo/custom plans, local quote fallback and comparison estimate reconciliation.
+- [ ] Add persistence tests for clearing all package items/modules and catalog endpoint failure.
+- [ ] Continue platform detail pages, user/role administration and tenant operations.
+
+**Last file finished:** `app/src/features/platform/components/plans/plainError.ts`  
+**Next file:** `app/src/features/platform/pages/PlatformDetailPages.tsx`  
+**Unique inventory progress:** 494 / 746 files (66.22%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
