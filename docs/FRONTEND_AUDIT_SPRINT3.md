@@ -2457,6 +2457,23 @@ Remaining high-priority work includes:
 
 
 
+
+
+### FE-SEC-012 — User register results are not bound to the selected acting scope
+
+- **Severity:** Medium (role-scope data display/isolation risk)
+- **Status:** Open; no remediation applied
+- **File:** `app/src/features/user-management/pages/UserManagementPages.tsx` (`UserListPage`)
+- **Evidence:**
+  - Lines 300–327: `load` captures the current `scope`, calls `listUsers`, and writes returned users/state without a request-generation or scope-key check.
+  - Lines 369–376: scope changes update `scope`, but do not invalidate an in-flight request or clear the previous user set.
+  - The list is hidden while `state === "loading"`, but whichever request resolves last sets `state` to `loaded`, regardless of whether its captured scope is still selected.
+- **Impact:** A user can load a broad scope, switch to a narrower institution/department scope and load again; if the broad request resolves after the narrow request, the broad user set can be rendered under the narrower scope selection. The API should still enforce server-side scope, but the UI can misrepresent which scope the rows belong to and expose data beyond the currently selected acting scope in the browser session.
+- **Recommended remediation:** Derive a stable scope key from tenant, scope type, institution and department. Increment a request generation on every scope/filter load and only commit the result when the generation and key still match. Clear user rows immediately on scope change and display the loaded scope in the result heading.
+- **Verification required:** Deferred-request tests for TENANT→INSTITUTION and INSTITUTION→DEPARTMENT changes with responses resolved in reverse order; assert stale broader results are never rendered.
+
+
+
 **Last updated:** 2026-12-04  
-**Current audit state:** Ongoing; 23 provisional findings (two High, twelve Medium, nine Low). No application code changed.  
-**Next review slice:** Complete UserManagementPages, institution setup, remaining check-in capture/settings, then cross-cutting design system, accessibility, responsive and performance validation.
+**Current audit state:** Ongoing; 24 provisional findings (two High, thirteen Medium, nine Low). No application code changed.  
+**Next review slice:** Complete user-management scope/action review and institution setup, then cross-cutting design-system, accessibility, responsive and performance validation.
