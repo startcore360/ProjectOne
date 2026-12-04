@@ -3725,3 +3725,38 @@ Reviewed the next 25 unreviewed tracker entries after the 108-file checkpoint. A
 **Tracker:** 133 / 746 files reviewed (17.83%); 613 remaining.  
 **Tests:** None run.  
 **Application code changes:** None.
+
+
+## Section 79 — Playwright screenshot asset metadata review (ROOT-04)
+
+### Scope
+Reviewed the next 25 unreviewed tracker entries after the 133-file checkpoint. All are PNG screenshot assets under `app/playwright-report/edu360-audit/2026-11-19_23-43-52/`.
+
+### Coverage
+- Reports: final light-mode mobile capture.
+- Role templates: dark and light themes, desktop and mobile.
+- Roles: dark and light themes, desktop and mobile.
+- Security policy: dark and light themes, desktop and mobile.
+- Support: dark and light themes, desktop and mobile.
+
+### Metadata observations
+- All 25 fetched assets have valid PNG signatures.
+- PNG dimensions and byte sizes were inspected and recorded individually in the tracker.
+- Full-page capture dimensions vary by route. The role-templates, roles and security-policy mobile captures are 380px wide; the support captures are viewport-sized at 390×844.
+- Desktop full-page captures in these route groups commonly report 1356px or 1430px widths despite 1366px or 1440px filename profiles. Support viewport captures are exact 1366×768 and 1440×900.
+- No pixel decoding or visual comparison was performed.
+
+### Limitations and findings
+- This is a binary-metadata pass, not pixel-level visual inspection. No conclusion is made about layout, contrast, accessibility, responsive behavior, or content accuracy.
+- No confirmed defect or new finding ID assigned. Width differences remain metadata observations only.
+- No application code changed and no tests run.
+
+### Progress
+- [x] 25 PNG files fetched; signatures, dimensions and byte sizes inspected.
+- [ ] Pixel-level visual inspection and screenshot-to-test traceability.
+- [ ] Continue with the next 25 unreviewed tracker entries.
+
+**Last file finished:** app/playwright-report/edu360-audit/2026-11-19_23-43-52/platform_support-light-390x844.png  
+**Tracker:** 158 / 746 files reviewed (21.18%); 588 remaining.  
+**Tests:** None run.  
+**Application code changes:** None.
