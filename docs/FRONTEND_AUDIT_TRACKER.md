@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **267 / 746** (35.79%), reconciled from unique file-inventory statuses; includes the results/marksheet workflow, student medical exemption and records correction pages, and timetable grid implementation and tests.
-- Findings logged: **12** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003 and FE-ERROR-004); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/academic/pages/TimetableGridView.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx`.
+- Fully read: **276 / 746** (37.00%), reconciled from unique file-inventory statuses; includes the results/marksheet and timetable workflows plus nine admissions tests, components and pages.
+- Findings logged: **16** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004 and FE-DATA-005); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/admissions/pages/MeritListGenerationPage.tsx`.
+- Next file in the prioritized frontend sequence: `app/src/features/approvals/pages/ApprovalInboxPage.tsx`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -39,6 +39,7 @@
 | DS-10 | 25 | Remaining shared UI adapters and design-system primitives reviewed, including full 4,885-line component stylesheet, ActionMenu, DataTable, forms, document builder, metrics and dialog tests; existing FE-DS-001, FE-A11Y-003 and FE-A11Y-004 cross-referenced; no new finding ID assigned. |
 | ACAD-01 | 25 | Academic tests, shared dialogs, timetable generation, attendance workflows, assignment grading, exam scheduling, hall tickets, homework compliance and report-card viewing reviewed; six new findings recorded; report-only, no code changes. |
 | ACAD-02 | 6 | Results/marksheet publication, student medical exemption, append-only record correction and timetable grid workflows plus timetable tests reviewed; four new findings recorded; no application code changed. |
+| ADM-01 | 9 | Admission-cycle setup, enquiry/checklist management, applicant portal, scrutiny, merit ranking and approval controls reviewed with their tests; four new findings recorded; report-only. |
 
 ## File inventory
 
@@ -311,15 +312,15 @@
 | `app/src/features/academic/pages/TimetableGridPage.tsx` | Feature implementation: academic | features/academic | UI | Read fully | — |
 | `app/src/features/academic/pages/TimetableGridView.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Read fully | — |
 | `app/src/features/academic/pages/TimetableGridView.tsx` | Feature implementation: academic | features/academic | UI | Findings logged | FE-ERROR-004 |
-| `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
-| `app/src/features/admissions/__tests__/ApplicantPortalPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
-| `app/src/features/admissions/__tests__/MeritListGenerationPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Not started | — |
-| `app/src/features/admissions/components/AdmissionEnquiryPanel.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
-| `app/src/features/admissions/components/MeritApprovalModal.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
-| `app/src/features/admissions/pages/AdmissionCyclesPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
-| `app/src/features/admissions/pages/ApplicantPortalPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
-| `app/src/features/admissions/pages/ApplicationScrutinyPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
-| `app/src/features/admissions/pages/MeritListGenerationPage.tsx` | Feature implementation: admissions | features/admissions | UI | Not started | — |
+| `app/src/features/admissions/__tests__/AdmissionCyclesPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Read fully | — |
+| `app/src/features/admissions/__tests__/ApplicantPortalPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Read fully | — |
+| `app/src/features/admissions/__tests__/MeritListGenerationPage.test.tsx` | Automated tests for adjacent feature/component | features/admissions | util | Read fully | — |
+| `app/src/features/admissions/components/AdmissionEnquiryPanel.tsx` | Feature implementation: admissions | features/admissions | UI | Findings logged | FE-PERF-003 |
+| `app/src/features/admissions/components/MeritApprovalModal.tsx` | Feature implementation: admissions | features/admissions | UI | Read fully | — |
+| `app/src/features/admissions/pages/AdmissionCyclesPage.tsx` | Feature implementation: admissions | features/admissions | UI | Findings logged | FE-VALIDATION-001 |
+| `app/src/features/admissions/pages/ApplicantPortalPage.tsx` | Feature implementation: admissions | features/admissions | UI | Read fully | — |
+| `app/src/features/admissions/pages/ApplicationScrutinyPage.tsx` | Feature implementation: admissions | features/admissions | UI | Findings logged | FE-DATA-005 |
+| `app/src/features/admissions/pages/MeritListGenerationPage.tsx` | Feature implementation: admissions | features/admissions | UI | Findings logged | FE-DATA-004 |
 | `app/src/features/approvals/pages/ApprovalInboxPage.tsx` | Feature implementation: approvals | features/approvals | UI | Not started | — |
 | `app/src/features/auth/components/AuthenticatorSetup.css` | Feature implementation: auth | features/auth | style | Not started | — |
 | `app/src/features/auth/components/AuthenticatorSetup.test.tsx` | Automated tests for adjacent feature/component | features/auth | util | Not started | — |
