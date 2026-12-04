@@ -5820,7 +5820,7 @@ Sixteen files were fetched and inspected in full on `sprint-3-development`:
 - [ ] Continue plan management, roles, security, support, tenants and platform users.
 
 **Last file finished:** `app/src/features/platform/components/overview/ProductOwnerDashboard.tsx`  
-**Next file:** `app/src/features/platform/components/plans/PlanEditorModal.test.tsx`  
+**Next file:** `app/src/features/platform/components/plans/CommercialCatalogModal.tsx`  
 **Unique inventory progress:** 490 / 746 files (65.68%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
