@@ -4616,3 +4616,78 @@ Six files were fetched and inspected in full on `sprint-3-development`:
 **Unique inventory progress:** 327 / 746 files (43.83%).  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+
+## Section 93 — Finance and payment workflows review (FINANCE-01)
+
+### Files reviewed
+Thirteen files were fetched and inspected in full on `sprint-3-development`:
+
+- Tests: `finance/__tests__/FeePaymentPortalPage.test.tsx`, `FeeStructureManagementPage.test.tsx`, `PrintableFeeReceipt.test.tsx`, `RazorpayCheckoutModal.test.tsx`, `StudentFeeInvoicesPage.test.tsx`, `finance/components/FeeHandoverPanel.test.tsx`.
+- Components: `FeeHandoverPanel.tsx`, `PrintableFeeReceipt.tsx`, `RazorpayCheckoutModal.tsx`, `StaffInvoiceList.tsx`.
+- Pages: `FeePaymentPortalPage.tsx`, `FeeStructureManagementPage.tsx`, `StudentFeeInvoicesPage.tsx`.
+
+### New findings
+
+**FE-STATE-012 — Medium — invoice requests can display the previous student's invoices after the selected account changes**
+
+- **Files:** `FeePaymentPortalPage.tsx`, `StudentFeeInvoicesPage.tsx`.
+- **Evidence:** Both pages clear the visible invoice array when the account selection changes, but their in-flight invoice GET requests are not cancelled or associated with the account ID that initiated them. When the response resolves, it unconditionally updates the invoice state. The payment portal's `loadInvoices` callback and the own-invoice form handler can therefore apply a previous account's response after the user has selected a different account.
+- **Impact:** The screen can show invoices for a previously selected student under the newly selected student field. In the payment portal this can also affect which invoice IDs are offered for checkout. Backend account ownership must still reject cross-account requests, but the frontend must not display mismatched financial records.
+- **Recommendation:** Use an AbortController or request identity keyed by tenant and fee-account ID. Clear invoices immediately on account change and only apply results whose key still matches the selected account.
+- **Status:** Open; report-only.
+
+**FE-DATA-013 — Medium — a previous receipt remains visible when a different receipt lookup fails**
+
+- **File:** `FeePaymentPortalPage.tsx`.
+- **Evidence:** `loadReceipt` does not clear the existing `receipt` before requesting the new payment reference. On failure, it sets an error but does not clear the previous receipt. Editing the payment reference also leaves the previously loaded receipt rendered.
+- **Impact:** A user can enter a new payment reference, receive an error for that reference and still see the previous receipt. They may mistake the old receipt for the result of the latest lookup.
+- **Recommendation:** Clear the displayed receipt as soon as the reference changes or a new lookup begins. Track the payment ID associated with each returned receipt and render it only while it matches the current reference. Add a receipt-specific loading state.
+- **Status:** Open; report-only.
+
+**FE-STATE-013 — Medium — fee structure setup and structure lists can be overwritten by a previous institution's response**
+
+- **File:** `FeeStructureManagementPage.tsx`.
+- **Evidence:** `changeInstitution` clears current setup and structures, then concurrently calls `loadOptions(id)` and `loadStructures(id)`. Those helpers write their responses directly into shared state and have no request identity or cancellation. If the user switches institutions quickly, a slower response for the earlier institution can overwrite the setup options and fee structures for the currently selected institution.
+- **Impact:** Fee policies, academic groups and fee structures from one institution can be presented under another institution's selected scope. This can lead to an invalid draft or misdirected follow-up action; server authorization was not tested.
+- **Recommendation:** Key setup and structure state by institution ID and apply responses only if the request key matches the current selection. Abort prior loads when changing institution and clear dependent draft selections.
+- **Status:** Open; report-only.
+
+**FE-STATE-014 — Medium — staff invoice search can show results from an earlier institution or search term**
+
+- **File:** `StaffInvoiceList.tsx`.
+- **Evidence:** The `load` callback fetches invoices using institution ID and search term, but it unconditionally writes returned rows. The effect starts a new request whenever institution or term changes, without aborting or ignoring earlier requests.
+- **Impact:** A slower response for an earlier search or institution can overwrite the latest ledger result. This can show a previous institution's student invoices under the current scope.
+- **Recommendation:** Use a request ID keyed by tenant, institution and normalized search term. Clear or mark old rows as stale while a new scope loads; only the latest request should set rows, errors and loading state.
+- **Status:** Open; report-only.
+
+### Additional observations and validation candidates
+
+- The payment portal uses a stable request key for retrying the same checkout intent and sends selected installment IDs with the fee-account ID. The UI explicitly states that provider callbacks are not payment proof and that the signed server notification is authoritative. Preserve this distinction.
+- `RazorpayCheckoutModal.tsx` loads the provider script asynchronously and uses a ref to prevent opening a second checkout. If a script element already exists but is still loading, a second modal does not subscribe to its load event; it can show “provider is still loading” until the user retries. Consider a shared script-loader promise.
+- The payment portal and receipt tests cover unpaid-only selection, retrying checkout with the same idempotency key, and receipt display without exposing the internal payment ID. They do not cover account-switch request races, receipt-reference mismatch, Stripe redirect return validation, webhook reconciliation or duplicate webhook handling.
+- The fee structure page validates fee-head totals, installment totals, policy ranges, program/year/semester scope and second-approver readiness. The form performs explicit validation in `createStructure` even though its submit button can remain enabled for incomplete rows; consider disabling submission until every fee line and installment row is valid to improve feedback.
+- `FeeStructureManagementPage.tsx` uses one general `loading` state for initial setup, institution switching and report loading. Concurrent refreshes across tabs can produce inaccurate loading feedback. Consider separate loading states for setup, structure list and reports.
+- The fee structure tests cover school/college naming, installment totals, second approver readiness, negative amounts, standard policy creation, policy range validation and reports tab visibility. They do not cover institution-switch races, simultaneous assignment actions, report date boundaries, duplicate assignment attempts or server-side fee calculation integrity.
+- `assignAll` reports the server-returned enrollment and invoice counts and explicitly says repeated assignment creates no duplicates. Only backend idempotency and transaction tests can prove that guarantee.
+- `FeeHandoverPanel.tsx` presents role handover and reasoned owner step-in as separate actions. The frontend does not prove that the backend enforces step-in expiry, owner override rules, audit persistence or that handed-over roles cannot act without the required state.
+- `StaffInvoiceList.tsx` automatically loads the current institution ledger and allows staff to search by student name or ID. Its 500-row limit is disclosed. Validate server-side pagination/search completeness and ensure the permission gate remains server-enforced.
+- `StudentFeeInvoicesPage.tsx` switches between staff ledger and own-account views based on `LEDGER_VIEW`. The own-account page uses an in-flight ref to prevent duplicate submit requests; it still needs request-scope protection for account changes.
+- `PrintableFeeReceipt.tsx` displays the server-issued receipt label, student/institution, paid date, payment method, allocated installments and total. It deliberately hides the internal payment ID. Its test checks that display and print action; backend reconciliation and receipt immutability remain outside this source review.
+- CSV export in `FeeStructureManagementPage.tsx` immediately revokes its object URL after clicking the anchor. Validate browser download behaviour and delay cleanup if required.
+- The staff ledger is a sensitive financial view. Confirm backend permission checks and institution RLS on every list/search endpoint; hiding the component based on `LEDGER_VIEW` is not a security boundary.
+
+### Progress and verification
+
+- [x] Thirteen finance files fully fetched and inspected.
+- [x] Four new findings recorded: FE-STATE-012, FE-DATA-013, FE-STATE-013 and FE-STATE-014.
+- [x] Tracker statuses, batch log and next-file pointer updated.
+- [ ] Add regression tests for invoice account switches, receipt reference changes, fee-structure institution switches and ledger search races.
+- [ ] Continue governance and approvals workflows.
+
+**Last file finished:** `app/src/features/finance/pages/StudentFeeInvoicesPage.tsx`  
+**Next file:** `app/src/features/governance/__tests__/GrievanceCaseManagementPage.test.tsx`  
+**Unique inventory progress:** 340 / 746 files (45.58%).  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
