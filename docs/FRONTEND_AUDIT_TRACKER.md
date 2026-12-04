@@ -10,10 +10,10 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **317 / 746** (42.49%), reconciled from unique file-inventory statuses; includes Community and dashboard role workspaces, feeds, engagement panels, setup guidance and associated tests.
-- Findings logged: **30** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002 and FE-DATA-009); FE-A11Y-003 remains an existing cross-reference.
-- Last file finished: `app/src/features/dashboard/pages/DashboardPage.tsx`.
-- Next file in the prioritized frontend sequence: `app/src/features/dataprotection/TenantDataProtectionPage.css`.
+- Fully read: **321 / 746** (43.03%), reconciled from unique file-inventory statuses; includes tenant data-protection export/deletion workflow, service contracts, styles and tests.
+- Findings logged: **31** new findings to date (FE-DS-001, FE-A11Y-004, FE-PERF-001, FE-STATE-001, FE-ERROR-001, FE-ERROR-002, FE-DATA-001, FE-DATA-002, FE-DATA-003, FE-STATE-002, FE-STATE-003, FE-ERROR-004, FE-PERF-003, FE-VALIDATION-001, FE-DATA-004, FE-DATA-005, FE-APPROVAL-001, FE-UX-001, FE-SECURITY-001, FE-PERF-004, FE-DATA-006, FE-STATE-005, FE-DATA-007, FE-PERF-005, FE-STATE-008, FE-DATA-008, FE-MOD-001, FE-STATE-006, FE-UX-002, FE-DATA-009 and FE-STATE-009); FE-A11Y-003 remains an existing cross-reference.
+- Last file finished: `app/src/features/dataprotection/tenantDataProtectionService.ts`.
+- Next file in the prioritized frontend sequence: `app/src/features/documents/api/documentsApi.ts`.
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
 
 ## Batch log
@@ -371,10 +371,10 @@
 | `app/src/features/dashboard/components/StudentDashboard.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
 | `app/src/features/dashboard/components/index.ts` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
 | `app/src/features/dashboard/pages/DashboardPage.tsx` | Feature implementation: dashboard | features/dashboard | UI | Read fully | — |
-| `app/src/features/dataprotection/TenantDataProtectionPage.css` | Feature implementation: dataprotection | features/dataprotection | style | Not started | — |
-| `app/src/features/dataprotection/TenantDataProtectionPage.test.tsx` | Automated tests for adjacent feature/component | features/dataprotection | util | Not started | — |
-| `app/src/features/dataprotection/TenantDataProtectionPage.tsx` | Feature implementation: dataprotection | features/dataprotection | UI | Not started | — |
-| `app/src/features/dataprotection/tenantDataProtectionService.ts` | Feature implementation: dataprotection | features/dataprotection | logic | Not started | — |
+| `app/src/features/dataprotection/TenantDataProtectionPage.css` | Feature implementation: dataprotection | features/dataprotection | style | Read fully | — |
+| `app/src/features/dataprotection/TenantDataProtectionPage.test.tsx` | Automated tests for adjacent feature/component | features/dataprotection | util | Read fully | — |
+| `app/src/features/dataprotection/TenantDataProtectionPage.tsx` | Feature implementation: dataprotection | features/dataprotection | UI | Findings logged | FE-STATE-009 |
+| `app/src/features/dataprotection/tenantDataProtectionService.ts` | Feature implementation: dataprotection | features/dataprotection | logic | Read fully | — |
 | `app/src/features/documents/api/documentsApi.ts` | Feature implementation: documents | features/documents | logic | Not started | — |
 | `app/src/features/documents/components/PrintableCertificate.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
 | `app/src/features/documents/components/PrintableIdCard.tsx` | Feature implementation: documents | features/documents | UI | Not started | — |
