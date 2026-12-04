@@ -10,11 +10,17 @@
 ## Progress
 
 - Total tracked files: **746**.
-- Fully read: **0** at tracker initialization; previously reviewed files are not retroactively marked complete without re-verification against this branch snapshot.
-- Findings logged: **0** in this tracker at initialization.
-- Last file finished in this new tracker sequence: **None**.
-- Next file: `app/.audit-login.example.json`.
+- Fully read: **15 / 746** (2.01%); one design-system batch inspected in full.
+- Findings logged: **0** in this batch; candidate token redundancy requires cross-file impact review before issue assignment.
+- Last file finished: `app/src/design-system/components/Spinner.tsx`.
+- Next file in the prioritized design-system sequence: `app/src/design-system/components.css` (then remaining design-system components).
 - Binary assets: recorded individually; line-by-line reading is inapplicable to binary formats. Their metadata and source references must still be inspected and the exact limitation recorded.
+
+## Batch log
+
+| Batch | Files fully read | Outcome |
+|---|---:|---|
+| DS-01 | 15 | Token foundation and 14 shared components inspected; no application code changed. |
 
 ## File inventory
 
@@ -202,31 +208,31 @@
 | `app/src/design-system/components/ActionMenu.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/ActionMenu.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/AppLoader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/Badge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/Button.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/CheckboxField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Badge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/Button.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/CheckboxField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/ConfirmDialog.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/ConfirmDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/DataTable.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/DataTable.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/DateField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
-| `app/src/design-system/components/DateField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/DateTimeField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/EmptyState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/ErrorState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/DateField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/DateTimeField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/EmptyState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/ErrorState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/JsonDocumentBuilder.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/Kicker.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/LinkButton.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Kicker.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/LinkButton.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/MetricCard.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/MetricCard.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/Modal.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/Modal.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/Notice.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/PageHeader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/PageHeader.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/Pagination.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/Panel.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/PasswordField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/PermissionDeniedState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Panel.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/PasswordField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
+| `app/src/design-system/components/PermissionDeniedState.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/PhoneField.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/PhoneField.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/ReasonDialog.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
@@ -238,7 +244,7 @@
 | `app/src/design-system/components/Skeleton.css` | Shared design-system tokens, components or utilities | design-system/components | style | Not started | — |
 | `app/src/design-system/components/Skeleton.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/Skeleton.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
-| `app/src/design-system/components/Spinner.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
+| `app/src/design-system/components/Spinner.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Read fully | — |
 | `app/src/design-system/components/StatusBadge.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
 | `app/src/design-system/components/StatusBadge.tsx` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/Tabs.test.tsx` | Automated tests for adjacent feature/component | design-system/components | util | Not started | — |
@@ -255,7 +261,7 @@
 | `app/src/design-system/components/phoneUtils.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/components/toastRegistry.ts` | Shared design-system tokens, components or utilities | design-system/components | UI | Not started | — |
 | `app/src/design-system/index.ts` | Shared design-system tokens, components or utilities | design-system/index.ts | logic | Not started | — |
-| `app/src/design-system/tokens.css` | Shared design-system tokens, components or utilities | design-system/tokens.css | style | Not started | — |
+| `app/src/design-system/tokens.css` | Shared design-system tokens, components or utilities | design-system/tokens.css | style | Read fully | — |
 | `app/src/features/academic/__tests__/AttendanceRegisterPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
 | `app/src/features/academic/__tests__/MarksEntrySheetPage.test.tsx` | Automated tests for adjacent feature/component | features/academic | util | Not started | — |
 | `app/src/features/academic/components/ClashWarningToast.tsx` | Feature implementation: academic | features/academic | UI | Not started | — |
