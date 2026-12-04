@@ -6687,3 +6687,58 @@ Twelve files were fetched and inspected line by line on `sprint-3-development`:
 **Findings logged:** 145.  
 **Tests:** Inspected only; none executed in this batch.  
 **Application code changes:** None.
+
+
+## Section 120 — Support-session banner, lifecycle and diagnostics (SUPPORT-02)
+
+### Files reviewed
+
+Five files were fetched and inspected line by line on `sprint-3-development`:
+
+- `app/src/features/support/SupportSessionBanner.test.tsx`
+- `app/src/features/support/SupportSessionBanner.tsx`
+- `app/src/features/support/SupportSessionDashboard.tsx`
+- `app/src/features/support/supportSessionKeys.ts`
+- `app/src/features/support/useSupportSession.ts`
+
+The related Axios request interceptor and the AppLayout/ActionGate integration were also inspected to establish how the support token is applied and how support-mode navigation is selected. No application code was changed.
+
+### New finding
+
+**FE-SUPPORT-003 — Medium — missing or malformed support-session expiry metadata leaves the client in support mode**
+
+- **Files:** `support/useSupportSession.ts` (session parsing and expiry timer); `services/axios.ts` (support-token active predicate).
+- **Evidence:** `readSession()` accepts a stored support token even when the expiry key is absent or malformed. In `useSupportSession()`, `expiresAtMs` becomes `null` for missing expiry or `NaN` for an invalid date. The expiry timer is not scheduled for `null`; for `NaN`, the timeout delay effectively becomes zero but `expiredAtMs === expiresAtMs` can never be true because `NaN !== NaN`. The resulting `isExpired` value remains false and the banner/navigation continue to identify the browser as a support session. Separately, the Axios interceptor explicitly treats a token with no expiry value as active (`!supportExpiry`) and continues attaching it to tenant API paths.
+- **Impact:** Missing/corrupt expiry metadata does not establish a valid client-side session lifetime. The UI can remain in read-only support mode indefinitely and the interceptor can keep selecting the support token instead of the signed-in user's token. The backend must still validate the signed support JWT and enforce its own expiry; this finding does not assert that an expired JWT is accepted by the server.
+- **Recommendation:** Treat missing, unparsable or non-finite expiry metadata as an invalid support session. Validate the expiry before exposing support mode or attaching the support token; clear all support-session keys and emit the ended event on invalid state. Add tests for absent expiry, invalid date, expired date and valid future expiry in both the hook and Axios interceptor.
+- **Status:** Open; medium-priority client lifecycle and token-selection defect. Backend JWT expiry remains the security boundary.
+
+### Positive patterns and observations
+
+- The support banner clearly labels the mode as read-only, includes the ticket reference and expiry display, and exposes an explicit End session action.
+- Ending a support session removes the token, expiry, ticket and platform-origin values from session storage, dispatches a local ended event and asks the opener tab to end the server session using an explicit target origin.
+- The token is transferred in the URL fragment rather than a query string; the Axios module removes the fragment from browser history after extracting the support token and metadata.
+- The Axios interceptor blocks requests to origins other than the configured API origin and attaches the support bearer token only to tenant API paths; it does not attach that token to platform or unrelated API paths.
+- AppLayout switches to the dedicated support navigation and displays the banner only while the hook reports an active support session. ActionGate allows the read-only support navigation path but explicitly denies confidential grievance workflows and routes configured with `allowSupportSession={false}`.
+- SupportSessionDashboard clears its interval on unmount/expiry change and uses an effect-local active flag to prevent stale tenant diagnostic responses from committing after a tenant change or unmount.
+- Dashboard diagnostic requests use `Promise.allSettled`, so one unavailable endpoint does not prevent the other diagnostic counts from loading. However, failed endpoints are represented as empty arrays and therefore displayed as zero; this can make an unavailable diagnostic endpoint look like a genuine zero count. Consider rendering an unavailable/unknown state per failed endpoint rather than zero.
+- The dashboard's tenant-name request is also guarded by the effect-local active flag. Its errors are intentionally silent and the UI falls back to a shortened tenant ID.
+- The banner tests cover ticket/expiry presentation and the local end-session flow including opener notification and token removal. They do not cover expiry timing, malformed/missing metadata, storage corruption, cross-tab behavior or dashboard request failures.
+- The reviewed dashboard says that all reads are audited to the tenant outbox and platform compliance log and that mutation is blocked. This is a UI assertion; enforcement and audit completeness must be confirmed in backend/service tests. The frontend interceptor scopes token attachment but does not itself implement a general HTTP write-method block.
+
+### Progress and verification
+
+- [x] Five support-session files fully fetched and inspected line by line.
+- [x] One new finding recorded: FE-SUPPORT-003.
+- [x] Tracker inventory statuses, finding references, batch log and next-file pointer updated.
+- [ ] Add expiry metadata validation and regression tests for missing, malformed, expired and valid support-session expiry values.
+- [ ] Add tests proving invalid support metadata cannot leave the client in support mode or select the support bearer token.
+- [ ] Verify backend read-only enforcement and audited-read behavior against the support-session endpoints.
+- [ ] Continue with the next prioritized user-management workflow.
+
+**Last file finished:** `app/src/features/support/useSupportSession.ts`  
+**Next file:** `app/src/features/user-management/api/guardianService.ts`  
+**Unique inventory progress:** 530 / 746 files (71.05%).  
+**Findings logged:** 146.  
+**Tests:** Inspected only; none executed in this batch.  
+**Application code changes:** None.
